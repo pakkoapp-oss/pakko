@@ -97,7 +97,7 @@
          WinAppSDK 2.5.1 brings) then packages the JIT runtime beside the AOT exe. This one removes
          _RuntimePackFilesToSkipPublish and _IlcManagedInputAssemblies from the payload. -->
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.MSIX" Version="1.7.261102100" />
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.5.1" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
     <!-- T-F363: the 2.x metapackage publishes Windows ML's onnxruntime/DirectML DLLs (16 MB); Pakko never calls them. -->
     <PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.5.96" ExcludeAssets="native" />
   </ItemGroup>
