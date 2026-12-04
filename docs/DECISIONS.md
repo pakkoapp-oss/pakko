@@ -14983,6 +14983,86 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F576 - creating tar and 7z through the archive helper: research and plan (2026-12-05)
+
+The wave after v1.12.0, batch 3. Read-only research; batch 4 implements it after the user's OK.
+
+**Why.** tar.exe takes its member names on a command line in the ANSI code page
+(`TarCommandLineEncoding.IsRepresentable`), so Pakko refuses a source whose name is outside it. The
+user's 409 GB home folder (88,647 items, code page 1251) has 60 such names (German, Greek, Georgian,
+combining marks in Ukrainian names) and cannot go to tar or 7z.
+
+**Findings.**
+- tar.exe is a front end over the same DLL. Its import table (read 2026-12-05 from
+  `C:\Windows\System32\tar.exe`, build 26300) names `archiveint.dll` beside the CRT and core API sets.
+  The codecs, their threads and the 7z writer that `Archiver.ArchiveHelper.exe` would call are the code
+  tar.exe runs now. So the archive bytes and the compression time can differ only in what the front end
+  does: bsdtar walks and reads the sources itself, the helper would get them from Pakko through a pipe.
+- `archiveint.dll` exports the writer: `archive_write_new`, `set_format_*`,
+  `add_filter_gzip/bzip2/xz/zstd/lzma`, `set_options`, `header`, `data`, `open_filename_w`, and
+  `archive_entry_copy_pathname_w` (export table, 2026-12-04). A ctypes probe wrote pax tar (none,
+  gzip, bzip2, xz, zstd with `threads=0`, lzma) and 7z with names U+00DC, U+0397, U+10E6, U+0301,
+  U+2713 and U+1F600; 7za lists and tests every one.
+- tar.exe cannot read those names back ("Archive entry has empty or unreadable filename": it converts
+  names to the code page). On Win11 every read already goes through the helper: list
+  (`TarSandboxedService.cs:1070`), extract (:400), Test (:1168) and scan
+  (`AntivirusScanService.cs:596`) open `ISandboxedArchiveReader.OpenAsync` with the
+  `ArchiveintGate`, which picks the helper. Where the gate picks tar.exe (Group Policy, no helper, an
+  x64 process emulated on ARM64, an unsigned or unmeasured DLL, a failed probe), creation must stay
+  tar.exe's too, or Pakko writes archives it cannot read.
+- libarchive pads an entry it was not given enough bytes for. v3.8.1,
+  `libarchive/archive_write_set_format_pax.c:1827`:
+
+  ```c
+  archive_write_pax_finish_entry(struct archive_write *a)
+  {
+  	...
+  	remaining = pax->entry_bytes_remaining;
+  	...
+  	ret = __archive_write_nulls(a, (size_t)(remaining + pax->entry_padding));
+  ```
+
+  So a file that shrinks after Pakko declared its size becomes an entry padded with zeros, silently.
+  Pakko must count the bytes it sends against the declared size and fail a short or grown file itself
+  (as the ZIP writer does, T-F357).
+- The 7z writer spools entry data to a temporary file. v3.8.1,
+  `libarchive/archive_write_set_format_7zip.c:676`:
+
+  ```c
+  	if (zip->temp_fd == -1) {
+  		zip->temp_offset = 0;
+  		zip->temp_fd = __archive_mktemp(NULL);
+  ```
+
+  `__archive_mktemp(NULL)` uses TMP, so the helper's TMP must be a folder in the work root (as
+  `WriterEnvironment` does for tar.exe now), never the user's temp folder.
+
+**Plan for batch 4 (needs the user's OK).**
+1. Helper mode `create` (`main.c`): framed records on stdin (UTF-16 name, type, size, mtime, data),
+   `archive_entry_copy_pathname_w`, pax with `hdrcharset=UTF-8` or 7z, the filter and its options as
+   tar.exe gets them now. The output is one file in the work root, which Pakko commits as it commits
+   tar.exe's output now.
+2. The helper runs in the AppContainer, as it does for reading. It needs no source access, since Pakko
+   feeds it, and writes only in the work root. This sandboxes creation, which tar.exe runs outside the
+   AppContainer today (`RunUnsandboxedTarAsync`). New: streamed stdin in `ProcessLaunchOptions`.
+3. Pakko walks the sources with its own owners (names, hard links, reparse points), opens each file
+   and sends it. It counts the bytes against the size it declared, and fails a file that changed.
+   Progress is the bytes sent.
+4. `TarSandboxedService.CompressAsync` uses the helper where the gate picks it and a write probe
+   passes. Otherwise tar.exe is used as now, with the code-page refusal kept there only.
+5. Tests: names outside the code page round-trip through the helper. 7za and the helper read every
+   format. The fallback to tar.exe follows the gate's decision. Measured with
+   `scripts/Measure-Comparison.ps1` against tar.exe on the same data: the same size, and the time
+   within the pipe's cost.
+6. `SECURITY.md` (creation is now sandboxed) and the hard constraints (tar.exe stays for the fallback)
+   are changed only with the user's OK.
+
+**Open.**
+- Whether Windows 10's `archiveint.dll` (libarchive 3.5.2, which the gate accepts for reading) writes
+  7z and zstd. This needs a writer probe on the PakkoW10 VM.
+- Whether ARM64's `archiveint.dll` exports the same writer. This needs an ARM64 device or CI's ARM64
+  runner.
+
 ## T-F561 - a tar.exe run writes no more than it declares (2026-11-21)
 
 **Found.** T-F561 was filed as P3 on the premise that no format tar.exe reads prints 0 for an entry
