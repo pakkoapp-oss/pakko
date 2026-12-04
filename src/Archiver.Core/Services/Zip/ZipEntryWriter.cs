@@ -143,7 +143,8 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     /// leaving an entry whose header disagrees with its data.
     /// </summary>
     public async Task WriteStoredEntryFromSourceAsync(
-        string entryName, FileStream source, long size, uint crc32, DateTime lastWriteTime, CancellationToken ct)
+        string entryName, FileStream source, long size, uint crc32, DateTime lastWriteTime, CancellationToken ct,
+        Action<long>? onBytesWritten = null)
     {
         var method = new EntryMethod(StoredMethod);
         long localHeaderOffset = _output.Position;
@@ -159,6 +160,8 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
             acc.Update(buffer.AsSpan(0, read));
             await _output.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
             left -= read;
+            if (read > 0)
+                onBytesWritten?.Invoke(read);
         }
         if (left != 0 || source.ReadByte() != -1 || acc.Finish() != crc32)
             throw new IOException($"'{entryName}' changed while it was being archived.");

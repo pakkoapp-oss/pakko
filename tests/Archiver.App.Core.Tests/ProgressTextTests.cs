@@ -52,6 +52,13 @@ public sealed class ProgressTextTests
         ProgressText.Remaining(TimeSpan.FromSeconds(elapsedSeconds), percent, startPercent).Should().Be(expected);
     }
 
+    // On a 409 GB source one percent is 4 GB: the estimate starts within the first percent.
+    [Fact]
+    public void Remaining_WithinTheFirstPercent_EstimatesFromTheFraction()
+    {
+        ProgressText.Remaining(TimeSpan.FromSeconds(10), 0.25, 0).Should().Be("~66:30 remaining");
+    }
+
     private sealed class CultureScope : IDisposable
     {
         private readonly CultureInfo _previous = CultureInfo.CurrentCulture;

@@ -133,10 +133,17 @@ public sealed class AntivirusScanService : IAntivirusScanService
     }
 
     /// <inheritdoc/>
-    public async Task<ThreatScanResult> ScanAsync(
+    // On the thread pool: a scan started on the App's UI thread ran its synchronous part there (2026-12-04).
+    public Task<ThreatScanResult> ScanAsync(
         AntivirusScanOptions options,
         IProgress<ProgressReport>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        Task.Run(() => ScanOnPoolAsync(options, progress, cancellationToken), CancellationToken.None);
+
+    private async Task<ThreatScanResult> ScanOnPoolAsync(
+        AntivirusScanOptions options,
+        IProgress<ProgressReport>? progress,
+        CancellationToken cancellationToken)
     {
         // T-F449: no archive given is nothing scanned, never "nothing found".
         if (options.ArchivePaths.Count == 0)

@@ -579,6 +579,58 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
         File.Delete(sourceFile);
     }
 
+    // T-F577: a stored file's CRC read ran a window ahead of the copy, so the bar stood while the
+    // writer copied a large file and jumped when it finished (409 GB, E: to E:, on-device 2026-12-04).
+    [Fact]
+    public async Task CompressToTempFileAsync_StoredFile_ReportsNoBytesAndLeavesThemToTheCopy()
+    {
+        string sourceFile = Path.Combine(_tempDir, "big.bin");
+        byte[] content = BuildContent(2 * 1024 * 1024);
+        File.WriteAllBytes(sourceFile, content);
+        var reports = new List<ProgressReport>();
+        var tracker = new ParallelSingleArchiveWriter.ProgressTracker(new InlineProgress(reports.Add), content.Length);
+        var item = new FileWorkItem(sourceFile, "big.bin", FileWorkKind.File, content.Length, DateTime.Now);
+
+        WorkResult result = await ParallelSingleArchiveWriter.CompressToTempFileAsync(
+            item, _tempDir, new ParallelSingleArchiveWriter.CompressionSettings(CompressionLevel.NoCompression), tracker, CancellationToken.None);
+
+        try
+        {
+            result.Kind.Should().Be(WorkResultKind.SourceStored);
+            result.ProgressOnCopy.Should().BeTrue();
+            reports.Should().BeEmpty();
+        }
+        finally
+        {
+            result.Source?.Dispose();
+        }
+    }
+
+    [Theory]
+    [InlineData(true, 4096L)]
+    [InlineData(false, 0L)] // T-F299's fallback: the worker's Deflate pass reported these bytes already
+    public async Task RunPipelineAsync_SourceStored_CountsTheCopiedBytesOnlyWhenTheCopyCarriesThem(bool progressOnCopy, long expected)
+    {
+        byte[] content = BuildContent(4096);
+        string sourceFile = Path.Combine(_tempDir, "a.bin");
+        File.WriteAllBytes(sourceFile, content);
+        uint crc = Archiver.Core.IO.Crc32.Compute(new MemoryStream(content));
+        Func<FileWorkItem, CancellationToken, Task<WorkResult>> compressToTempFile = (item, _) =>
+            Task.FromResult(WorkResult.ForSourceStored(item.EntryName,
+                new FileStream(sourceFile, FileMode.Open, FileAccess.Read, FileShare.Read),
+                crc, content.Length, item.LastWriteTime) with { ProgressOnCopy = progressOnCopy });
+        FileWorkItem[] items = [new("a", "a.bin", FileWorkKind.File, ParallelSingleArchiveWriter.InMemoryCompressByteThreshold + 1, DateTime.Now)];
+        long copied = 0;
+
+        await ParallelSingleArchiveWriter.RunPipelineAsync(
+            TempArchivePath, items, NeverCalledInMemoryCompressor, compressToTempFile, windowCapacity: 2,
+            totalBytes: content.Length, progress: null, reportError: _ => { }, CancellationToken.None,
+            onCopied: (bytes, _) => copied += bytes);
+
+        copied.Should().Be(expected);
+        File.Delete(sourceFile);
+    }
+
     // T-F357: the drain copies exactly what the worker measured, or fails the archive - never an
     // entry whose header disagrees with its data.
     [Theory]
@@ -856,6 +908,23 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
         // name being compressed. This must reach the dialog too, not just BytesTransferred/Percent.
         reports.Should().Contain(r => r.CurrentFile == "source/big.bin",
             "the real entry name being compressed must reach the dialog, matching TAR's own fix");
+    }
+
+    // A 409 GB folder: one percent is 4 GB, and a report gated on a new percent left the dialog at
+    // "0% - 39 KB" and the first file's name while the chunk files grew past 1 GB (on-device, 2026-12-04).
+    [Fact]
+    public async Task ProgressTracker_BytesMovingWithinOnePercent_AreReportedOnceTheThrottleWindowPasses()
+    {
+        var reports = new List<ProgressReport>();
+        var tracker = new ParallelSingleArchiveWriter.ProgressTracker(new InlineProgress(reports.Add), totalBytes: 1_000_000);
+
+        tracker.ReportBytes(10, "first");
+        await Task.Delay(250);
+        tracker.ReportBytes(10, "second");
+
+        reports.Select(r => r.BytesTransferred).Should().Equal(10, 20);
+        reports.Should().OnlyContain(r => r.Percent == 0);
+        reports[^1].CurrentFile.Should().Be("second");
     }
 
     // Fast, deterministic companion to the Slow "OneLargeFile" test above — proves the in-memory

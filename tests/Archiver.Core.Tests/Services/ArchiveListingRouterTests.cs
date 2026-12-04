@@ -13,6 +13,7 @@ file sealed class FakeArchiveService : IArchiveService
     public string? LastListedPath;
     public int ListCallCount;
     public ArchiveListResult ListResult = new() { Success = true };
+    public SynchronizationContext? ContextSeen;
 
     public Task<ArchiveResult> ArchiveAsync(ArchiveOptions options, IProgress<ProgressReport>? progress = null, CancellationToken cancellationToken = default)
         => throw new NotImplementedException();
@@ -28,6 +29,7 @@ file sealed class FakeArchiveService : IArchiveService
 
     public Task<ArchiveListResult> ListEntriesAsync(string archivePath, CancellationToken cancellationToken = default)
     {
+        ContextSeen ??= SynchronizationContext.Current;
         ListCallCount++;
         LastListedPath = archivePath;
         return Task.FromResult(ListResult);
@@ -100,6 +102,30 @@ public sealed class ArchiveListingRouterTests : IDisposable
         SupportsBz2 = true,
         Version = "bsdtar 3.8.4",
     };
+
+    // As ArchiveCreationRouter: listing a large ZIP on the App's UI thread froze the window (2026-12-04).
+    [Fact]
+    public async Task ListEntriesAsync_CalledOnAUiContext_RunsTheEngineOffIt()
+    {
+        string zip = WriteZip("ui.zip");
+        var zipService = new FakeArchiveService();
+        var router = new ArchiveListingRouter(zipService, new FakeTarService(), AllSupported, new GroupPolicyOptions());
+        var uiContext = new SynchronizationContext();
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        Task<ArchiveListSummary> run;
+        SynchronizationContext.SetSynchronizationContext(uiContext);
+        try
+        {
+            run = router.ListEntriesAsync(zip, _ => { });
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+        await run;
+
+        zipService.ContextSeen.Should().NotBeSameAs(uiContext);
+    }
 
     [Fact]
     public async Task ListEntriesAsync_ZipFile_RoutesToZipService()

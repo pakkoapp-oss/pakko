@@ -35,7 +35,7 @@ public static class ProgressText
 
     /// <summary>As <see cref="Remaining(TimeSpan, int)"/>, with <paramref name="elapsed"/> measured
     /// from the moment the bar stood at <paramref name="startPercent"/> (T-F307).</summary>
-    public static string Remaining(TimeSpan elapsed, int percent, int startPercent)
+    public static string Remaining(TimeSpan elapsed, double percent, double startPercent)
     {
         if (elapsed.TotalSeconds < 1.0 || percent <= startPercent)
             return string.Empty;

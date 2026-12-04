@@ -219,6 +219,21 @@ public sealed class ProgressStreamTests
         reports.Should().ContainSingle();
     }
 
+    // On a 409 GB total one percent is 4 GB: bytes that stay within it still reach the dialog,
+    // once the throttle window has passed (on-device, 2026-12-04).
+    [Fact]
+    public async Task Report_SamePercentAfterTheThrottleWindow_ReportsTheNewBytes()
+    {
+        var reports = new List<ProgressReport>();
+        using var stream = new ProgressStream(new MemoryStream(), totalBytes: 1_000_000, new SynchronousProgress<ProgressReport>(r => reports.Add(r)));
+
+        stream.Write([1], 0, 1);
+        await Task.Delay(250);
+        stream.Write([2], 0, 1);
+
+        reports.Select(r => r.BytesTransferred).Should().Equal(1, 2);
+    }
+
     [Fact]
     public void Dispose_DisposesInnerStream()
     {
