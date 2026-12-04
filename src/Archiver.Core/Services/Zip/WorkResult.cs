@@ -38,6 +38,10 @@ internal sealed record WorkResult
 
     /// <summary>T-F357: owned by this result; the writer disposes it after copying, or the pipeline at its end.</summary>
     public FileStream? Source { get; init; }
+
+    /// <summary>T-F577: the worker read <see cref="Source"/> only for its CRC and reported none of it;
+    /// its bytes count as the writer copies them, so the bar follows the copy, not a read a window ahead.</summary>
+    public bool ProgressOnCopy { get; init; }
     public CoreText? ErrorText { get; init; }
     public Exception? ErrorException { get; init; }
 

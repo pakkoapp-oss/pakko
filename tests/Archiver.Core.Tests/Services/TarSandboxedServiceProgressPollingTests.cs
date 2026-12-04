@@ -273,4 +273,19 @@ public sealed class TarSandboxedServiceProgressPollingTests
 
         percents.Should().NotBeEmpty().And.OnlyContain(p => p >= 0 && p <= 99);
     }
+
+    // On a 409 GB archive one percent is 4 GB: bytes that stay within it still reach the dialog,
+    // once the throttle window has passed (on-device, 2026-12-04).
+    [Fact]
+    public async Task ContentProgress_SamePercentAfterTheThrottleWindow_ReportsTheNewBytes()
+    {
+        var bytes = new List<long>();
+        Action<int> onBytes = TarSandboxedService.ContentProgress(new SynchronousProgress<ProgressReport>(r => bytes.Add(r.BytesTransferred)), 1_000_000);
+
+        onBytes(1);
+        await Task.Delay(250);
+        onBytes(1);
+
+        bytes.Should().Equal(1, 2);
+    }
 }

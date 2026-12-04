@@ -36,10 +36,18 @@ public sealed class ExtractionRouter : IExtractionRouter
     }
 
     /// <inheritdoc/>
-    public async Task<ArchiveResult> ExtractAsync(
+    // On the thread pool: an engine runs synchronously up to its first real await, which froze the
+    // App's window on a large archive (2026-12-04); a cancelled run is the engine's to end.
+    public Task<ArchiveResult> ExtractAsync(
         ExtractOptions options,
         IProgress<ProgressReport>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        Task.Run(() => ExtractOnPoolAsync(options, progress, cancellationToken), CancellationToken.None);
+
+    private async Task<ArchiveResult> ExtractOnPoolAsync(
+        ExtractOptions options,
+        IProgress<ProgressReport>? progress,
+        CancellationToken cancellationToken)
     {
         // T-F146: classification (zip/tar/unsupported split + Group Policy gating) is now shared
         // with AntivirusScanService via ArchiveFormatPolicy, so a scan can never silently drift
@@ -112,13 +120,22 @@ public sealed class ExtractionRouter : IExtractionRouter
             : [];
 
     /// <inheritdoc/>
-    public async Task<ArchiveResult> TestAsync(
+    public Task<ArchiveResult> TestAsync(
         IReadOnlyList<string> archivePaths,
         IProgress<ProgressReport>? progress = null,
         Func<PasswordPromptInfo, Task<PasswordDecision>>? resolvePasswordAsync = null,
         bool verifyRecoveryData = false,
         Func<string, bool, bool>? entryFilter = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        Task.Run(() => TestOnPoolAsync(archivePaths, progress, resolvePasswordAsync, verifyRecoveryData, entryFilter, cancellationToken), CancellationToken.None);
+
+    private async Task<ArchiveResult> TestOnPoolAsync( // NOSONAR: S107 - TestAsync's own parameters, passed through
+        IReadOnlyList<string> archivePaths,
+        IProgress<ProgressReport>? progress,
+        Func<PasswordPromptInfo, Task<PasswordDecision>>? resolvePasswordAsync,
+        bool verifyRecoveryData,
+        Func<string, bool, bool>? entryFilter,
+        CancellationToken cancellationToken)
     {
         if (verifyRecoveryData)
             return await TestWithRecoveryDataAsync(archivePaths, progress, resolvePasswordAsync, entryFilter, cancellationToken).ConfigureAwait(false);

@@ -19,7 +19,7 @@ internal static class ProgressText
             timeLeft?.Restart();
             return OperationTextLocalizer.Get("StatusCheckingArchive");
         }
-        string timePart = timeLeft?.SecondsLeft(r.Percent, DateTime.UtcNow) is { } seconds
+        string timePart = timeLeft?.SecondsLeft(r.ExactPercent, DateTime.UtcNow) is { } seconds
             ? $"  ·  {FormatTimeLeft(seconds)}"
             : string.Empty;
         if (r.TotalBytes <= 0)

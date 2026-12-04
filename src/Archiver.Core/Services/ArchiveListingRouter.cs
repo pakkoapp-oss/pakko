@@ -41,12 +41,21 @@ public sealed class ArchiveListingRouter : IArchiveListingRouter
         ListingCallback.CollectAsync(onEntry => ListEntriesAsync(archivePath, onEntry, cancellationToken));
 
     /// <inheritdoc/>
-    public async Task<ArchiveListSummary> ListEntriesAsync(
+    public Task<ArchiveListSummary> ListEntriesAsync(
         string archivePath,
         Action<ArchiveEntryInfo> onEntry,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(onEntry);
+        // On the thread pool: listing a large ZIP on the App's UI thread froze the window (2026-12-04).
+        return Task.Run(() => ListOnPoolAsync(archivePath, onEntry, cancellationToken), CancellationToken.None);
+    }
+
+    private async Task<ArchiveListSummary> ListOnPoolAsync(
+        string archivePath,
+        Action<ArchiveEntryInfo> onEntry,
+        CancellationToken cancellationToken)
+    {
         ArchiveFormatPolicy.Classification classification = await ArchiveFormatPolicy
             .ClassifyAsync([archivePath], _tarCapabilities, _policy, cancellationToken).ConfigureAwait(false);
 

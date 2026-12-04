@@ -88,7 +88,7 @@ public sealed partial class MainViewModel : ObservableObject
     // T-F307: where the time-left estimate starts counting; moved to the end of a tar archive's
     // listing passes, which take time at a standing bar.
     private TimeSpan _estimateStart;
-    private int _estimateStartPercent;
+    private double _estimateStartPercent;
     private bool _checkingArchive;
 
     [ObservableProperty]
@@ -2181,7 +2181,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             _checkingArchive = false;
             _estimateStart = _operationStopwatch.Elapsed;
-            _estimateStartPercent = report.Percent;
+            _estimateStartPercent = report.ExactPercent;
         }
 
         string speedPart = string.Empty;
@@ -2192,7 +2192,7 @@ public sealed partial class MainViewModel : ObservableObject
             double smoothedBytesPerSec = _speedSampler?.Sample(report.BytesTransferred, DateTime.UtcNow) ?? 0;
             if (smoothedBytesPerSec >= 1)
                 speedPart = ProgressText.Speed(smoothedBytesPerSec);
-            etaPart = ProgressText.Remaining(_operationStopwatch.Elapsed - _estimateStart, report.Percent, _estimateStartPercent);
+            etaPart = ProgressText.Remaining(_operationStopwatch.Elapsed - _estimateStart, report.ExactPercent, _estimateStartPercent);
         }
 
         var sb = new System.Text.StringBuilder(_operationStatusPrefix);

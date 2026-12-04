@@ -1123,7 +1123,8 @@ internal static class ParallelSingleArchiveWriter
         Func<FileWorkItem, CancellationToken, Task<WorkResult>> compressInMemory,
         Func<FileWorkItem, CancellationToken, Task<WorkResult>> compressToTempFile,
         int windowCapacity, long totalBytes, IProgress<ProgressReport>? progress,
-        Action<ArchiveError> reportError, CancellationToken cancellationToken);
+        Action<ArchiveError> reportError, CancellationToken cancellationToken,
+        Action<long, string>? onCopied = null); // T-F577: a stored entry's bytes count as the drain copies them
 }
 
 // ZipEntryWriter.cs — hand-rolled ZIP container writer (local file header/central directory/

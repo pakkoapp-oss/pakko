@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Archiver.Core.Models;
 
 namespace Archiver.Core.IO;
@@ -14,6 +15,9 @@ internal sealed class ProgressStream : Stream
     private readonly string? _currentFile;
     private long _bytesTransferred;
     private int _lastReported;
+    private long _lastReportTimestamp;
+
+    private static readonly long ThrottleTicks = Stopwatch.Frequency / 10;
 
     public ProgressStream(Stream inner, long totalBytes, IProgress<ProgressReport> progress)
         : this(inner, totalBytes, startOffset: 0, progress) { }
@@ -87,9 +91,12 @@ internal sealed class ProgressStream : Stream
         if (bytes <= 0 || _totalBytes <= 0) return;
         _bytesTransferred += bytes;
         int pct = (int)Math.Min(100, _bytesTransferred * 100L / _totalBytes);
-        if (pct != _lastReported)
+        // A new percent, or new bytes once the window passed: on a 409 GB total a percent is 4 GB.
+        long now = Stopwatch.GetTimestamp();
+        if (pct != _lastReported || now - _lastReportTimestamp >= ThrottleTicks)
         {
             _lastReported = pct;
+            _lastReportTimestamp = now;
             _progress.Report(new ProgressReport
             {
                 Percent          = pct,

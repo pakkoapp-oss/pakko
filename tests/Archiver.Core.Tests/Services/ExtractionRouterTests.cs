@@ -20,12 +20,14 @@ file sealed class FakeArchiveService : IArchiveService
     // assert the mixed-selection real-byte-progress suppression without needing an actual
     // IProgress<T> implementation.
     public bool LastExtractReceivedNonNullProgress;
+    public SynchronizationContext? ContextSeen;
 
     public Task<ArchiveResult> ArchiveAsync(ArchiveOptions options, IProgress<ProgressReport>? progress = null, CancellationToken cancellationToken = default)
         => throw new NotImplementedException();
 
     public Task<ArchiveResult> ExtractAsync(ExtractOptions options, IProgress<ProgressReport>? progress = null, CancellationToken cancellationToken = default)
     {
+        ContextSeen = SynchronizationContext.Current;
         ExtractCallCount++;
         LastExtractOptions = options;
         LastExtractReceivedNonNullProgress = progress != null;
@@ -42,6 +44,7 @@ file sealed class FakeArchiveService : IArchiveService
 
     public Task<ArchiveResult> TestAsync(IReadOnlyList<string> archivePaths, IProgress<ProgressReport>? progress = null, Func<PasswordPromptInfo, Task<PasswordDecision>>? resolvePasswordAsync = null, Func<string, bool, bool>? entryFilter = null, CancellationToken cancellationToken = default)
     {
+        ContextSeen = SynchronizationContext.Current;
         TestCallCount++;
         LastTestedPaths = archivePaths;
         LastTestResolver = resolvePasswordAsync;
@@ -141,6 +144,35 @@ public sealed class ExtractionRouterTests : IDisposable
         SupportsBz2 = true,
         Version = "bsdtar 3.8.4",
     };
+
+    // As ArchiveCreationRouter: an engine started on the App's UI thread runs its synchronous part
+    // there (opening a large ZIP's directory) and the window stops responding (2026-12-04).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExtractOrTest_CalledOnAUiContext_RunsTheEngineOffIt(bool test)
+    {
+        string zip = WriteZip("ui.zip");
+        var zipService = new FakeArchiveService();
+        var router = new ExtractionRouter(zipService, new FakeTarService(), AllSupported, new GroupPolicyOptions());
+        var uiContext = new SynchronizationContext();
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        Task<ArchiveResult> run;
+        SynchronizationContext.SetSynchronizationContext(uiContext);
+        try
+        {
+            run = test
+                ? router.TestAsync([zip])
+                : router.ExtractAsync(new ExtractOptions { ArchivePaths = [zip], DestinationFolder = _temp.Path });
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+        await run;
+
+        zipService.ContextSeen.Should().NotBeSameAs(uiContext);
+    }
 
     [Fact]
     public async Task ExtractAsync_PureZipSelection_OnlyCallsZipService()

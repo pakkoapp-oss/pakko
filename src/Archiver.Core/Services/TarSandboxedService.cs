@@ -1207,11 +1207,14 @@ public sealed class TarSandboxedService : ITarService
     }
 
     // TestOneArchiveAsync's counter of the bytes tar.exe writes to stdout, as percents of the
-    // entries' declared sizes; reports only a changed percent.
+    // entries' declared sizes; reports a changed percent, or new bytes once ~100 ms passed (on a
+    // 409 GB archive a percent is 4 GB).
     internal static Action<int> ContentProgress(IProgress<ProgressReport>? progress, long declaredSize)
     {
+        long throttleTicks = Stopwatch.Frequency / 10;
         long read = 0;
         int lastPercent = -1;
+        long lastTimestamp = 0;
         return count =>
         {
             // T-F479 review: never past the declared size, and the percent in double, so a helper's
@@ -1219,9 +1222,11 @@ public sealed class TarSandboxedService : ITarService
             read += Math.Min(Math.Max(count, 0), Math.Max(declaredSize - read, 0));
             // 99 at most: 100 is said once tar.exe has exited with no error.
             int percent = declaredSize > 0 ? (int)Math.Min(99, read * 100.0 / declaredSize) : 0;
-            if (percent == lastPercent)
+            long now = Stopwatch.GetTimestamp();
+            if (percent == lastPercent && now - lastTimestamp < throttleTicks)
                 return;
             lastPercent = percent;
+            lastTimestamp = now;
             progress?.Report(new ProgressReport { Percent = percent, BytesTransferred = Math.Min(read, declaredSize), TotalBytes = declaredSize });
         };
     }
