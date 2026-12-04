@@ -883,6 +883,26 @@ re-measured with T-F346's script before and after.
     colour of `ITaskbarList3`, T-F432 where it applies).
   - **Not in scope:** `pakko` (a console has Ctrl+C only); sleep and sign-out while paused are
     checked, not designed for.
+- **Plan (2026-12-05, the wave's batch 5):**
+  1. Core: a public `PauseGate` (`Pause`, `Resume`, `IsPaused`; an internal `WaitAsync` that
+     returns at once when not paused, wakes on resume or on the token, and resumes its waiters off
+     the caller's thread: `RunContinuationsAsynchronously`). It reaches the engine as
+     `ArchiveOptions.Pause` / `ExtractOptions.Pause` (null: no pause).
+  2. One owner says when Pause works: `ProgressReport.CanPause`, set only by `ZipArchiveService`
+     around the progress it hands its own loops when the options carry a gate. tar.exe's formats,
+     a mixed selection's tar part and the PAR2 tail report it false, so the button is unavailable there.
+  3. The gate is awaited where ZIP moves bytes: the parallel writer's worker reads, its writer's
+     copies and its drain between entries (small in-memory entries stop by backpressure, at most 16),
+     the sequential writer's file copy, and extraction's entry copy. It is not added to the other
+     cancellation checks. Cancel while paused ends the run as Cancel does now.
+  4. App: while a run reports `CanPause`, the busy button reads "Pause"/"Resume" and toggles the gate.
+     `OperationIndicator` gets a paused input apart from prompts (yellow). The elapsed time behind the
+     time left stops while paused, and the speed sampler restarts on resume.
+  5. Tests without timing: the gate's waiter count; Cancel while paused releases every source;
+     each create/extract path either stops or reports `CanPause` false. Then `docs/SMOKE.md` (the new
+     App command), `docs/DIAGRAMS.md` (operation lifecycle, a paused state), `docs/ARCHITECTURE.md`,
+     37 locales for the two strings, and a device check on the deployed package.
+  6. Explorer's operation window (OperationUi, a pipe message) and Test: follow-ups, not this batch.
 - **Order:** the wave's batch 5, after T-F577 and before T-F576's implementation, so `create` is
   built with the gate from the start.
 - **Reported by:** the user, 2026-12-04.
