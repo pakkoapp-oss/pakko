@@ -62,7 +62,7 @@ push; a speed change measured before and after with `scripts/Measure-Comparison.
 | # | Batch | Tasks | Checked once per batch |
 |---|---|---|---|
 | 1 | Progress that moves | T-F577 part 1 (done 2026-12-04: bytes reported every ~100 ms, not per whole percent, in the ZIP writer, the folder hash, `ProgressStream` and tar.exe's Test; the time left from the bytes' fraction in the App and the operation window; a stored file counted as the writer copies it; create, extract, Test, list and scan started on the thread pool, not the App's UI thread, which a 88,647-file walk froze for 10-15 s) | `Category=Slow`; on the device: the bar, bytes, file name and time left move on a 400 GB ZIP, "No compression" and "Optimal" |
-| 2 | One read per stored file | T-F577 part 2: the CRC computed while the writer copies, written back into the local header (measure first, E: to E: and on NTFS; keep it only if it wins) | Measured before and after; every archive read by 7-Zip and .NET; T-F357's "changed while archived" cases kept or replaced by a test of the same promise |
+| 2 | One read per stored file (measured 2026-12-05, no win, not kept) | T-F577 part 2: the CRC computed while the writer copies, written back into the local header (measure first, E: to E: and on NTFS; keep it only if it wins) | Measured before and after; every archive read by 7-Zip and .NET; T-F357's "changed while archived" cases kept or replaced by a test of the same promise |
 | 3 | Research: creation through the helper | T-F576 research: what `archiveint.dll` writes on Win11 x64 and ARM64 and whether PakkoW10 has it; every Win11 read path of tar and 7z (list, extract, Test, scan) through the helper, none through tar.exe; the `create` protocol; the helper in the AppContainer or not; the same archive size and time as tar.exe | A `docs/DECISIONS.md` entry quoting libarchive's source; a plan the user approves before batch 4 |
 | 5 | Pause and resume | T-F578: the gate in Core, the App's busy button as Pause/Resume, the time left without paused time; Explorer's window and child processes as its research decides | Pause, resume and Cancel while paused on ZIP create and extract at every test level; a paused run's handles and work root on the device; the taskbar's paused state |
 | 4 | Creation through the helper | T-F576, as batch 3's plan says, with batch 5's gate | Names outside the code page in every format, read back by Pakko and 7-Zip; both tar builds for the fallback; an opus reviewer of the sandbox boundary with the user's OK |
@@ -829,7 +829,12 @@ re-measured with T-F346's script before and after.
 ### T-F577 - ZIP's bar stands still while the writer copies a file, then jumps (P2, user, 2026-12-04)
 
 - [~] **Status:** part 1 done 2026-12-04 (the wave's batch 1; deployed 1.12.0.4, the device check
-  open); part 2, one read per stored file, open. Before: open. The user (App, ZIP, "No compression", 409 GB from E: to E:): the bar moves
+  open); part 2, one read per stored file, measured 2026-12-05 and not kept: built and tested (the
+  CRC computed by the copy, written back into the local header; 7za and .NET read it, Zip64
+  included), then timed against batch 1's build on 5 x 4 GiB stored files (the CLI, `a -tzip -mx0`):
+  E: to E: (USB) 1,887.6 s before and 1,903.2 s after; C: (NTFS SSD) 121.5/129.3 s and 90.1/81.7 s.
+  No win: the second read comes from the file cache (each file far below the 30 GB of RAM) and the
+  write bounds the run. Revisit only for a file larger than the free RAM, unmeasured. Before: open. The user (App, ZIP, "No compression", 409 GB from E: to E:): the bar moves
   only when a file is done, with stretches where nothing moves; disk or code? Code: with Stored and
   no password the worker reads each file only for its CRC (`CopyWithCrcAsync` into `Stream.Null`,
   `src/Archiver.Core/Services/Zip/ParallelSingleArchiveWriter.cs:640`), and that read is all the
