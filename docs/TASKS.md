@@ -789,7 +789,10 @@ re-measured with T-F346's script before and after.
 
 ### T-F576 - Creating tar and the other tar.exe formats through the archive helper, names as ZIP takes them (P2, user, 2026-12-04)
 
-- [ ] **Status:** open. The user (2026-12-04): tar and the other formats should be supported as ZIP
+- [ ] **Status:** research done 2026-12-05 (the wave's batch 3): findings and the plan for batch 4 in
+  `docs/DECISIONS.md`, "T-F576 - creating tar and 7z through the archive helper"; tar.exe itself
+  imports `archiveint.dll`, so the codecs and the 7z writer are the same code. Batch 4 waits for the
+  user's OK; open: Windows 10's and ARM64's writer. Before: open. The user (2026-12-04): tar and the other formats should be supported as ZIP
   is; tar.exe's refusal of names outside the ANSI code page limits what Pakko can do. This is the
   condition T-F514 was closed with ("names outside the code page become a reported need").
   The user's case: a 409 GB home folder (88,647 items, ANSI code page 1251) cannot go to tar or 7z
