@@ -15010,8 +15010,9 @@ combining marks in Ukrainian names) and cannot go to tar or 7z.
   `ArchiveintGate`, which picks the helper. Where the gate picks tar.exe (Group Policy, no helper, an
   x64 process emulated on ARM64, an unsigned or unmeasured DLL, a failed probe), creation must stay
   tar.exe's too, or Pakko writes archives it cannot read.
-- libarchive pads an entry it was not given enough bytes for. v3.8.1,
-  `libarchive/archive_write_set_format_pax.c:1827`:
+- libarchive pads an entry it was not given enough bytes for. v3.8.9, the version this build's
+  `archiveint.dll` reports (`archive_version_string`, 2026-12-05),
+  `libarchive/archive_write_set_format_pax.c:1979` (v3.8.1 has the same lines at :1827):
 
   ```c
   archive_write_pax_finish_entry(struct archive_write *a)
@@ -15019,14 +15020,14 @@ combining marks in Ukrainian names) and cannot go to tar or 7z.
   	...
   	remaining = pax->entry_bytes_remaining;
   	...
-  	ret = __archive_write_nulls(a, (size_t)(remaining + pax->entry_padding));
+  	ret = __archive_write_nulls(a, remaining + pax->entry_padding);
   ```
 
   So a file that shrinks after Pakko declared its size becomes an entry padded with zeros, silently.
   Pakko must count the bytes it sends against the declared size and fail a short or grown file itself
   (as the ZIP writer does, T-F357).
-- The 7z writer spools entry data to a temporary file. v3.8.1,
-  `libarchive/archive_write_set_format_7zip.c:676`:
+- The 7z writer spools entry data to a temporary file. v3.8.9,
+  `libarchive/archive_write_set_format_7zip.c:673` (v3.8.1: :676):
 
   ```c
   	if (zip->temp_fd == -1) {
