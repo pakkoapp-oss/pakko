@@ -69,8 +69,8 @@ push; a speed change measured before and after with `scripts/Measure-Comparison.
 
 Order: 1, 2, 3, 5, then 4 after the user's OK.
 After batch 4b (the user's OK, 2026-12-05):
-1. The rest of T-F578: Explorer's operation window, Test, and the archive browser's extract buttons.
-2. T-F580.
+1. The rest of T-F578: Explorer's operation window, Test, and the archive browser's extract buttons (code in a3a04441; its device checks wait for the release).
+2. T-F580 (done 2026-12-05, `docs/TASKS_DONE.md`).
 3. T-F579's research and plan.
 4. T-F576's stage C, as a batch of its own.
 
@@ -968,47 +968,6 @@ re-measured with T-F346's script before and after.
     Measured against the helper at equal size (T-F565's data), never at equal level only.
   - Reading checks the helper path applies now (names, links, sizes, the quarantine, T-F457/T-F561's
     limits): which move to Core's own owners, which `TarReader` already gives.
-- **Reported by:** the user, 2026-12-05.
-
-### T-F580 - The archive helper loads only Microsoft-signed images (P2, user, 2026-12-05)
-
-- [ ] **Status:** code in (2026-12-05): every `SandboxedProcessLauncher` launch, the helper and every
-  tar.exe run (the user's choice), gets the creation attribute; `SECURITY.md` updated with the user's OK;
-  measured on both tar builds (`docs/DECISIONS.md`, "T-F580"). Left: smoke CLI-050 and CLI-078 on the
-  deployed package, then graduation.
-- **The user (2026-12-05):** asked whether a replaced libarchive or one of its DLLs can reach the
-  helper, then said "file it and continue".
-- **What holds now.** The helper loads `archiveint.dll` by absolute path with
-  `LOAD_LIBRARY_SEARCH_SYSTEM32`, which also confines its dependencies to System32. The helper's own
-  only import is `KERNEL32.dll`, a KnownDLL. `ArchiveintGate` checks the DLL's signature with
-  `WinVerifyTrust` and `O=Microsoft Corporation` (`TarSignatureVerifier`). Reading and writing run in
-  an AppContainer under a Job Object.
-- **The gap.**
-  - The signature is checked once, by Pakko's process, and the DLL is loaded later by the helper
-    (TOCTOU).
-  - The check matches the signer's Organization, not a Microsoft root, so a root an administrator
-    installs passes it.
-  - Both gaps need administrator rights (System32 or the machine root store). T-F52 calls this check
-    cheap, not load-bearing.
-- **The change.** The helper sets `ProcessSignaturePolicy` with `MicrosoftSignedOnly` through
-  `SetProcessMitigationPolicy` before its first `LoadLibraryExW`. The kernel then refuses any image
-  without Microsoft's signature at the moment it is mapped. That covers `archiveint.dll` and every
-  dependency, closes the TOCTOU and checks a real Microsoft chain.
-- **Verify first:**
-  - that the helper still loads on Windows 11 (3.8.x, x64 and ARM64) and on PakkoW10 (3.5.2): ucrtbase,
-    the api-set hosts, bcrypt and XmlLite are all Microsoft-signed, but measure it;
-  - that a policy the call cannot set fails the probe, so the gate keeps tar.exe;
-  - whether the AppContainer launch can set the same policy from outside
-    (`PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY` with
-    `PROCESS_CREATION_MITIGATION_POLICY_BLOCK_NON_MICROSOFT_BINARIES_ALWAYS_ON`), which also covers
-    the helper's own start. Measured: the attribute reaches the child before `main`, but the kernel
-    never checks the main image, so it does not cover the helper's own exe.
-- **Tests:**
-  - the probe still passes on both systems;
-  - a non-Microsoft-signed DLL that the helper is made to load in a test build is refused;
-  - smoke CLI-050 and CLI-078.
-- **Docs:** `SECURITY.md` (on the user's OK), `docs/ARCHITECTURE.md` (the helper's startup),
-  `docs/DECISIONS.md`.
 - **Reported by:** the user, 2026-12-05.
 
 ### T-F447 — More AMSI providers on the PakkoW10 VM, through winget, no Russian products (P2, user-requested, stream B)
