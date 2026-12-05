@@ -803,6 +803,11 @@ re-measured with T-F346's script before and after.
   - Recorded in `docs/DECISIONS.md`, "T-F576 batch 4b".
   - Open: stage C (ISO, ar, raw and zip in gzip through the helper, research first), and the site's
     format note at release.
+  - ARM64: creation through the helper is now enabled (the AMD64 condition is gone) but unmeasured.
+    Measure the 7z spool junction, the job's memory split and `_o_setlocale` on ARM64's ucrtbase.
+    This replaces the "ARM64's writer stays open" above.
+  - The App's default 7z method (`MainViewModel` uses `DefaultSevenZipMethod`) has no automated test.
+    It is checked on the device by CLI-032 on Windows 10 at release.
 
   Before: research done 2026-12-05 (the wave's batch 3):
   findings and the plan in `docs/DECISIONS.md`, "T-F576 - creating tar and 7z through the archive

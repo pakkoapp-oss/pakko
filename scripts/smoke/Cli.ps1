@@ -1202,9 +1202,20 @@ Add-SmokeStep 'CLI-078' {
     $packages = Join-Path $env:LOCALAPPDATA 'Packages'
     $profilesBefore = @(Get-ChildItem -LiteralPath $packages -Directory -Filter 'Pakko.Tar.*' -Name)
 
+    # T-F576 batch 4b: what this system creates, from `pakko i`; Windows 10's libarchive has zlib only,
+    # so tar.xz and tar.zst are refused there and a 7z is made with Deflate.
+    $info = (Invoke-Pakko @('i')).Text
+    $lzma2 = $info -match '(?m)^\s*methods for 7z:.*LZMA2'
     $results = foreach ($type in 'tar', 'tar.xz', 'tar.zst', '7z') {
         $archive = Join-Path $folder "names.$type"
-        $made = Invoke-Pakko @('a', "-t$type", $archive, $src)
+        if ($info -notmatch "(?m)^\s*$([regex]::Escape($type))\s+create.*\(supported\)") {
+            $refused = Invoke-Pakko @('a', "-t$type", $archive, $src)
+            Assert-Smoke ($refused.ExitCode -ne 0 -and -not (Test-Path -LiteralPath $archive)) "a -t${type} on a system without it: exit $($refused.ExitCode) $($refused.Text)"
+            "$type refused"
+            continue
+        }
+        $method = if ($type -eq '7z' -and -not $lzma2) { @('-m0=deflate') } else { @() }
+        $made = Invoke-Pakko (@('a', "-t$type") + $method + @($archive, $src))
         Assert-Smoke ($made.ExitCode -eq 0) "a -t${type}: exit $($made.ExitCode) $($made.Text)"
         if ($type -ne 'tar.zst' -and (Test-Path -LiteralPath $Smoke.SevenZip)) {
             $reference = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('t', $archive)
