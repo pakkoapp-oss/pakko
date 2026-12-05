@@ -360,7 +360,7 @@ public sealed class ZipArchiveService : IArchiveService
 
                 byteOffset += await AddOneSourcePathToArchiveAsync(
                     archive, sortedSourcePaths[i], settings,
-                    new EntryWriteProgress(totalSourceBytes, byteOffset, progress),
+                    new EntryWriteProgress(totalSourceBytes, byteOffset, progress, settings.Pause),
                     usedEntryNames, sink, cancellationToken).ConfigureAwait(false);
             }
         }, cancellationToken).ConfigureAwait(false);
@@ -404,7 +404,7 @@ public sealed class ZipArchiveService : IArchiveService
             {
                 string entryName = GetUniqueEntryName(usedEntryNames, ownName);
                 await AddEntryFromFileAsync(archive, sourcePath, entryName,
-                    compressionLevel, progressInfo, settings.SourceShare, settings.Pause, cancellationToken).ConfigureAwait(false);
+                    compressionLevel, progressInfo, settings.SourceShare, cancellationToken).ConfigureAwait(false);
             }
             else
             {
@@ -718,7 +718,7 @@ public sealed class ZipArchiveService : IArchiveService
             {
                 using ZipArchive archive = ZipFile.Open(separateTempPath, ZipArchiveMode.Create); // NOSONAR: S6966 — on a pool thread already; synchronous I/O on purpose (docs/CONVENTIONS.md)
                 await AddEntryFromFileAsync(archive, sourcePath, settings.NameOf(sourcePath),
-                    compressionLevel, new EntryWriteProgress(totalSourceBytes, baseOffset, progress), settings.SourceShare, settings.Pause, cancellationToken)
+                    compressionLevel, new EntryWriteProgress(totalSourceBytes, baseOffset, progress, settings.Pause), settings.SourceShare, cancellationToken)
                     .ConfigureAwait(false);
                 hasEntries = true; // any failure of the one entry throws before the commit
             }
@@ -2245,9 +2245,9 @@ public sealed class ZipArchiveService : IArchiveService
         FileTimes.TrySetFile(fileStream.SafeFileHandle, modifiedUtc);
     }
 
-    // The progress-tracking trio AddEntryFromFileAsync's 3 call sites all pass explicitly —
+    // The progress-tracking values and the pause gate AddEntryFromFileAsync's 3 call sites all pass —
     // bundled to cut S107's parameter count.
-    private sealed record EntryWriteProgress(long TotalBytes, long StartOffset, IProgress<ProgressReport>? Progress);
+    private sealed record EntryWriteProgress(long TotalBytes, long StartOffset, IProgress<ProgressReport>? Progress, PauseGate? Pause);
 
     private static async Task AddEntryFromFileAsync(
         ZipArchive archive,
@@ -2256,7 +2256,6 @@ public sealed class ZipArchiveService : IArchiveService
         CompressionLevel compressionLevel,
         EntryWriteProgress progressInfo,
         FileShare sourceShare,
-        PauseGate? pause,
         CancellationToken cancellationToken)
     {
         // T-F21: Open the source file BEFORE creating the archive entry.
@@ -2281,12 +2280,12 @@ public sealed class ZipArchiveService : IArchiveService
         {
             Stream entryStream = entry.Open(); // NOSONAR: S6966 — on a pool thread already; synchronous I/O on purpose (docs/CONVENTIONS.md)
             await using var ps = new ProgressStream(entryStream, progressInfo.TotalBytes, progressInfo.StartOffset, progressInfo.Progress, entryName);
-            await PausableCopy.CopyAsync(fileStream, ps, CopyBufferSize, pause, cancellationToken).ConfigureAwait(false);
+            await PausableCopy.CopyAsync(fileStream, ps, CopyBufferSize, progressInfo.Pause, cancellationToken).ConfigureAwait(false);
         }
         else
         {
             using Stream entryStream = entry.Open(); // NOSONAR: S6966 — on a pool thread already; synchronous I/O on purpose (docs/CONVENTIONS.md)
-            await PausableCopy.CopyAsync(fileStream, entryStream, CopyBufferSize, pause, cancellationToken).ConfigureAwait(false);
+            await PausableCopy.CopyAsync(fileStream, entryStream, CopyBufferSize, progressInfo.Pause, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -2400,7 +2399,7 @@ public sealed class ZipArchiveService : IArchiveService
         try
         {
             await AddEntryFromFileAsync(archive, filePath, entryName, context.CompressionLevel,
-                new EntryWriteProgress(context.TotalBytes, startOffset, context.Progress), context.SourceShare, context.Pause, cancellationToken);
+                new EntryWriteProgress(context.TotalBytes, startOffset, context.Progress, context.Pause), context.SourceShare, cancellationToken);
         }
         catch (IOException ex)
         {
