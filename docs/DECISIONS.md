@@ -14983,6 +14983,43 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F580 - every child Pakko launches loads only Microsoft-signed images (2026-12-05)
+
+**The gap.** `TarSignatureVerifier` checks `archiveint.dll` and `tar.exe` once, in Pakko's process,
+and the child maps them later (TOCTOU). It also matches the signer's Organization, not a Microsoft
+root, so a root an administrator installs passes it. Both gaps need administrator rights.
+
+**The change.** `LaunchAttributeList` adds `PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY` with
+`PROCESS_CREATION_MITIGATION_POLICY_BLOCK_NON_MICROSOFT_BINARIES_ALWAYS_ON` to every
+`SandboxedProcessLauncher` launch. The kernel then refuses any DLL without Microsoft's signature at
+the moment it is mapped, from the child's first load. That covers `archiveint.dll` and every
+dependency, closes the TOCTOU and checks a real Microsoft chain. The user chose (2026-12-05) to cover
+every tar.exe launch too, not only the helper: the sandboxed runs, the 7z writer probe, `--version`
+and the unsandboxed creation. The attribute is in one place, so a new launch site gets it without a
+flag. `TarSignatureVerifier` stays: it is a security check, and it decides before anything runs.
+
+**Rejected: `SetProcessMitigationPolicy` in the helper's `main`.** It works, but it covers only the
+helper, only from its own first instruction, and only if the helper's code is the code that runs.
+The creation attribute is set by Pakko and reached the child before `main`: a child that set nothing
+itself was refused a non-Microsoft DLL.
+
+**What the policy does not cover.** The main image: the helper is not signed by Microsoft and starts
+under the policy. So the helper's own integrity still rests on the package signature.
+
+**Measured (outside the sandbox, `launch.exe` with the attribute; the test harness, not product code):**
+
+| Check | Win11 26300, bsdtar 3.8.9 | PakkoW10, bsdtar 3.5.2 |
+|---|---|---|
+| `archiveint.dll` loads under `MicrosoftSignedOnly` | yes | yes |
+| A non-Microsoft DLL (`Archiver.ShellExtension.dll`), policy from the attribute only | refused, 577 | refused, 577 |
+| The helper starts; `probe` | every reader and writer, `D` | the same lines as without the policy |
+| tar.exe `--version`, the 7z writer probe | exit 0 | exit 0 |
+| tar.exe create and extract | 7z, zst, xz, bz2 created, read back | gz created and read back; bzip2 and xz fail exactly as without the policy (3.5.2 has zlib only) |
+
+**Tests.** `SandboxedProcessLauncherSignaturePolicyTests` reads the child's `ProcessSignaturePolicy`
+while it is still suspended, plain and inside an AppContainer; both failed before the change. The
+fail-closed path needs no new code: a probe that fails or throws keeps tar.exe (`ArchiveintGate`).
+
 ## T-F576 batch 4b - every tar-family archive through the helper, tar.exe the last resort (2026-12-05)
 
 **The user's decisions (2026-12-05).** "Let everything go through the helper. tar.exe only as the very

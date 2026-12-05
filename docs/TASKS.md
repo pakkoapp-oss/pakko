@@ -972,7 +972,10 @@ re-measured with T-F346's script before and after.
 
 ### T-F580 - The archive helper loads only Microsoft-signed images (P2, user, 2026-12-05)
 
-- [ ] **Status:** open, after T-F576 batch 4b. Needs the user's OK for `SECURITY.md`.
+- [ ] **Status:** code in (2026-12-05): every `SandboxedProcessLauncher` launch, the helper and every
+  tar.exe run (the user's choice), gets the creation attribute; `SECURITY.md` updated with the user's OK;
+  measured on both tar builds (`docs/DECISIONS.md`, "T-F580"). Left: smoke CLI-050 and CLI-078 on the
+  deployed package, then graduation.
 - **The user (2026-12-05):** asked whether a replaced libarchive or one of its DLLs can reach the
   helper, then said "file it and continue".
 - **What holds now.** The helper loads `archiveint.dll` by absolute path with
@@ -998,7 +1001,8 @@ re-measured with T-F346's script before and after.
   - whether the AppContainer launch can set the same policy from outside
     (`PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY` with
     `PROCESS_CREATION_MITIGATION_POLICY_BLOCK_NON_MICROSOFT_BINARIES_ALWAYS_ON`), which also covers
-    the helper's own start.
+    the helper's own start. Measured: the attribute reaches the child before `main`, but the kernel
+    never checks the main image, so it does not cover the helper's own exe.
 - **Tests:**
   - the probe still passes on both systems;
   - a non-Microsoft-signed DLL that the helper is made to load in a test build is refused;

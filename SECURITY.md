@@ -495,6 +495,13 @@ What does not change, and what is new:
 - **The parser is the one `tar.exe` already runs**, not new code: Microsoft-signed, serviced by
   Windows Update. It is loaded by absolute path with `LOAD_LIBRARY_SEARCH_SYSTEM32`, only into the
   helper, never into a Pakko .NET process.
+- **Only Microsoft-signed DLLs map into the helper or `tar.exe` (T-F580).** Every child Pakko starts
+  gets `PROCESS_CREATION_MITIGATION_POLICY_BLOCK_NON_MICROSOFT_BINARIES_ALWAYS_ON` at creation, so the
+  kernel checks each DLL's Microsoft chain when it is mapped. This closes two gaps of the signature check
+  above: it runs in Pakko's process before the child loads the DLL (TOCTOU), and it matches the
+  signer's Organization, which a root an administrator installs would pass. Both gaps need
+  administrator rights. The check stays: it decides before anything runs. The policy does not cover the
+  main image, so the helper itself rests on the package signature.
 - **New code that handles archive data:** the helper itself, one C file (`src/Archiver.ArchiveHelper/main.c`),
   `/MT`, `/W4 /WX /analyze /sdl`, CFG, ASLR, NX and CET, importing only `kernel32.dll` (pinned by a
   test). It is built from this repository and signed with the package; it adds no third-party code.

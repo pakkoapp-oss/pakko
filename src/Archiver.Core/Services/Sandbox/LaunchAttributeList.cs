@@ -7,7 +7,10 @@ namespace Archiver.Core.Services.Sandbox;
 /// CAPABILITIES with an empty capability list when an AppContainer SID is given (no network, no
 /// other capability — confirmed against a real "tar.exe --version" launch in T-F52's Phase 0, see
 /// DECISIONS.md), and always PROC_THREAD_ATTRIBUTE_HANDLE_LIST naming the only handles the child
-/// may inherit (T-F244 item 5). Built per launch, since the inherited handles differ each time.
+/// may inherit (T-F244 item 5), and always PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY with
+/// BLOCK_NON_MICROSOFT_BINARIES_ALWAYS_ON (T-F580): the kernel refuses any DLL without Microsoft's
+/// signature when it is mapped, from the child's first load on. Built per launch, since the
+/// inherited handles differ each time.
 /// </summary>
 internal sealed partial class LaunchAttributeList : IDisposable
 {
@@ -19,10 +22,18 @@ internal sealed partial class LaunchAttributeList : IDisposable
     // ProcThreadAttributeValue(ProcThreadAttributeHandleList = 2, FALSE, TRUE, FALSE) = 0x00020002.
     private static readonly IntPtr ProcThreadAttributeHandleList = (IntPtr)0x00020002;
 
-    // Both buffers are only pointed at by the attribute list, never copied into it — they must
+    // ProcThreadAttributeValue(ProcThreadAttributeMitigationPolicy = 7, FALSE, TRUE, FALSE) = 0x00020007.
+    private static readonly IntPtr ProcThreadAttributeMitigationPolicy = (IntPtr)0x00020007;
+
+    // PROCESS_CREATION_MITIGATION_POLICY_BLOCK_NON_MICROSOFT_BINARIES_ALWAYS_ON (winbase.h): a DWORD64
+    // on every architecture.
+    private const ulong BlockNonMicrosoftBinariesAlwaysOn = 1UL << 44;
+
+    // The buffers are only pointed at by the attribute list, never copied into it — they must
     // outlive it, and are released in Dispose after it.
     private IntPtr _securityCapabilitiesBuffer;
     private IntPtr _handleListBuffer;
+    private IntPtr _mitigationPolicyBuffer;
 
     private LaunchAttributeList() { }
 
@@ -35,7 +46,7 @@ internal sealed partial class LaunchAttributeList : IDisposable
     /// </summary>
     public static LaunchAttributeList Create(IntPtr appContainerSid, IReadOnlyList<IntPtr> inheritedHandles)
     {
-        int attributeCount = (appContainerSid != IntPtr.Zero ? 1 : 0) + (inheritedHandles.Count > 0 ? 1 : 0);
+        int attributeCount = 1 + (appContainerSid != IntPtr.Zero ? 1 : 0) + (inheritedHandles.Count > 0 ? 1 : 0);
 
         IntPtr size = IntPtr.Zero;
         // First call is expected to "fail" (ERROR_INSUFFICIENT_BUFFER) — its only job is to
@@ -49,6 +60,10 @@ internal sealed partial class LaunchAttributeList : IDisposable
             list.AttributeList.SetBuffer(Marshal.AllocHGlobal(size));
             if (!NativeMethods.InitializeProcThreadAttributeList(list.AttributeList, attributeCount, 0, ref size))
                 throw new InvalidOperationException($"InitializeProcThreadAttributeList failed (Win32 error {Marshal.GetLastWin32Error()}).");
+
+            list._mitigationPolicyBuffer = Marshal.AllocHGlobal(sizeof(ulong));
+            Marshal.WriteInt64(list._mitigationPolicyBuffer, unchecked((long)BlockNonMicrosoftBinariesAlwaysOn));
+            Update(list.AttributeList, ProcThreadAttributeMitigationPolicy, list._mitigationPolicyBuffer, sizeof(ulong));
 
             if (appContainerSid != IntPtr.Zero)
             {
@@ -92,14 +107,17 @@ internal sealed partial class LaunchAttributeList : IDisposable
     public void Dispose()
     {
         // Attribute list (and its DeleteProcThreadAttributeList call) must go first — it may
-        // still reference both buffers internally until torn down.
+        // still reference the buffers internally until torn down.
         AttributeList.Dispose();
         if (_securityCapabilitiesBuffer != IntPtr.Zero)
             Marshal.FreeHGlobal(_securityCapabilitiesBuffer);
         if (_handleListBuffer != IntPtr.Zero)
             Marshal.FreeHGlobal(_handleListBuffer);
+        if (_mitigationPolicyBuffer != IntPtr.Zero)
+            Marshal.FreeHGlobal(_mitigationPolicyBuffer);
         _securityCapabilitiesBuffer = IntPtr.Zero;
         _handleListBuffer = IntPtr.Zero;
+        _mitigationPolicyBuffer = IntPtr.Zero;
     }
 
     [StructLayout(LayoutKind.Sequential)]
