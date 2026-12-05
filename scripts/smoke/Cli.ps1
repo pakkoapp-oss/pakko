@@ -1183,6 +1183,49 @@ Add-SmokeStep 'CLI-077' {
     $results -join '; '
 }
 
+# T-F576: names outside every code page go into tar and 7z through the archive helper; tar.exe refuses them.
+Add-SmokeStep 'CLI-078' {
+    $folder = Get-StepFolder 'cli078'
+    $src = Join-Path $folder 'src'
+    $inner = Join-Path $src ('d' + [char]0x00E9 + 'j' + [char]0x00E0)
+    $null = [System.IO.Directory]::CreateDirectory($inner)
+    $names = @(
+        ([char]0x00DC + 'ber.txt'),
+        ([string][char]0x0397 + [char]0x03BB + '.txt'),
+        ([char]0x10E6 + '.txt'),
+        ('se' + [char]0x0301 + 'lo.txt'),
+        ([char]::ConvertFromUtf32(0x1F600) + '.txt'))
+    foreach ($name in $names) { [System.IO.File]::WriteAllText((Join-Path $inner $name), "bytes of $name") }
+    $composed = { param($hash) ($hash -split "`n" | ForEach-Object { $_.Normalize([Text.NormalizationForm]::FormC) }) -join "`n" }
+    $expected = & $composed (Get-TreeHash $src)
+    $tempBefore = @(Get-ChildItem -LiteralPath ([System.IO.Path]::GetTempPath()) -Filter 'libarchive_*' -Name -ErrorAction SilentlyContinue)
+    $packages = Join-Path $env:LOCALAPPDATA 'Packages'
+    $profilesBefore = @(Get-ChildItem -LiteralPath $packages -Directory -Filter 'Pakko.Tar.*' -Name)
+
+    $results = foreach ($type in 'tar', 'tar.xz', 'tar.zst', '7z') {
+        $archive = Join-Path $folder "names.$type"
+        $made = Invoke-Pakko @('a', "-t$type", $archive, $src)
+        Assert-Smoke ($made.ExitCode -eq 0) "a -t${type}: exit $($made.ExitCode) $($made.Text)"
+        if ($type -ne 'tar.zst' -and (Test-Path -LiteralPath $Smoke.SevenZip)) {
+            $reference = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('t', $archive)
+            Assert-Smoke ($reference.ExitCode -eq 0) "7za t names.${type}: exit $($reference.ExitCode)"
+        }
+        $out = Join-Path $folder "out-$type"
+        $extracted = Invoke-Pakko @('x', $archive, "-o$out")
+        Assert-Smoke ($extracted.ExitCode -eq 0) "x names.${type}: exit $($extracted.ExitCode) $($extracted.Text)"
+        Assert-Smoke ((& $composed (Get-TreeHash (Join-Path $out 'src'))) -eq $expected) "x names.${type}: the files or their names differ"
+        "$type ok"
+    }
+    $tempAfter = @(Get-ChildItem -LiteralPath ([System.IO.Path]::GetTempPath()) -Filter 'libarchive_*' -Name -ErrorAction SilentlyContinue)
+    Assert-Smoke (@($tempAfter | Where-Object { $_ -notin $tempBefore }).Count -eq 0) 'the 7z left a libarchive_* spool in %TEMP%'
+    Assert-Smoke (@(Get-ChildItem -LiteralPath $packages -Directory -Filter 'Pakko.Tar.*' -Name | Where-Object { $_ -notin $profilesBefore }).Count -eq 0) 'a sandbox profile was left behind'
+
+    $byTarExe = Join-Path $folder 'tarexe.tar'
+    $refused = Invoke-Pakko @('a', '-ttar', $byTarExe, $src) -Exe (Get-TarExePakko -Folder $folder)
+    Assert-Smoke ($refused.ExitCode -ne 0 -and -not (Test-Path -LiteralPath $byTarExe)) "tar.exe: exit $($refused.ExitCode), an archive is there: $($refused.Text)"
+    ($results -join '; ') + '; tar.exe refuses'
+}
+
 Add-SmokeStep 'CLI-057' {
     $folder = Get-StepFolder 'cli057'
     $source = Join-Path $folder 'cs'
