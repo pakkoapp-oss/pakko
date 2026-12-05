@@ -14983,7 +14983,7 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
-## T-F580 - every child Pakko launches loads only Microsoft-signed images (2026-12-05)
+## T-F580 - every tar.exe and archive helper launch loads only Microsoft-signed DLLs (2026-12-05)
 
 **The gap.** `TarSignatureVerifier` checks `archiveint.dll` and `tar.exe` once, in Pakko's process,
 and the child maps them later (TOCTOU). It also matches the signer's Organization, not a Microsoft
@@ -14993,7 +14993,8 @@ root, so a root an administrator installs passes it. Both gaps need administrato
 `PROCESS_CREATION_MITIGATION_POLICY_BLOCK_NON_MICROSOFT_BINARIES_ALWAYS_ON` to every
 `SandboxedProcessLauncher` launch. The kernel then refuses any DLL without Microsoft's signature at
 the moment it is mapped, from the child's first load. That covers `archiveint.dll` and every
-dependency, closes the TOCTOU and checks a real Microsoft chain. The user chose (2026-12-05) to cover
+dependency, closes the TOCTOU for them and checks a real Microsoft chain. It does not cover a main
+image: a swapped `tar.exe` is still caught only by `TarSignatureVerifier`, with both of its gaps. The user chose (2026-12-05) to cover
 every tar.exe launch too, not only the helper: the sandboxed runs, the 7z writer probe, `--version`
 and the unsandboxed creation. The attribute is in one place, so a new launch site gets it without a
 flag. `TarSignatureVerifier` stays: it is a security check, and it decides before anything runs.
@@ -15021,7 +15022,18 @@ ARM64 is unmeasured; the nightly canary's ARM64 job runs the new tests and the h
 
 **Tests.** `SandboxedProcessLauncherSignaturePolicyTests` reads the child's `ProcessSignaturePolicy`
 while it is still suspended, plain and inside an AppContainer; both failed before the change. The
-fail-closed path needs no new code: a probe that fails or throws keeps tar.exe (`ArchiveintGate`).
+fail-closed path is the launch's own: a `CreateProcessW` that refused the attribute fails the run with
+its `IOException`, which every caller already handles. It is no fallback: tar.exe gets the same
+attribute, so the gate's choice of tar.exe would fail the same way (and `--version` would report no
+capabilities). Every build of the package's minimum, 10.0.19041, takes the attribute, so this is not
+a path a supported system reaches.
+
+**Review (fresh opus reviewer, the user's OK, 2026-12-05).** No blocking defect; the constants, buffer
+lifetime, attribute count and the six launch sites checked. Fixed from it: these three doc claims
+(the TOCTOU for tar.exe itself, "every child", the fallback), the graduated task's stale text, and
+the new test no longer throws from `OnProcessStarted`. Left as found: `OnProcessStarted` runs
+outside the launcher's try, so a callback that throws leaves the suspended child (pre-existing,
+T-F582). Not measured: third-party AV or EDR DLLs injected into the children are now refused.
 
 ## T-F576 batch 4b - every tar-family archive through the helper, tar.exe the last resort (2026-12-05)
 
