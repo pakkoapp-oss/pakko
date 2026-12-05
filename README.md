@@ -72,11 +72,13 @@ fixed upstream.
 
 `tar.exe` and `archiveint.dll`, the libarchive build behind it, are part of Windows, and which
 formats they handle depends on the Windows build. A current Windows 11 reads all of the above;
-Windows 10's build has zlib only and reads tar, tar.gz and the read-only formats except lzip.
+Windows 10's build has zlib only. It reads tar, tar.gz and the read-only formats except lzip.
+From the next release it also reads RAR and a 7z without LZMA, and creates tar, tar.gz and a 7z
+with Deflate or no compression.
 Since v1.10.0 Pakko reads through a small helper over `archiveint.dll` (checked for Microsoft's
 signature, as `tar.exe` is), so file names arrive exactly as stored; where the helper cannot run
 (an x64 Pakko emulated on ARM64, or when its startup check fails) it reads with `tar.exe` as before. From the
-next release the same helper also creates tar, its compressed forms and 7z on a current Windows 11 x64,
+next release the same helper also creates tar, its compressed forms and 7z wherever it reads, Windows 10 too,
 so a name in any language goes into the archive as it is; elsewhere archives are created with
 `tar.exe`, which takes only names the system's code page can write. Pakko asks the installed `tar.exe` and offers only what it can do
 (`pakko i` lists it and names the reader). Reading runs inside an AppContainer sandbox with no

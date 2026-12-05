@@ -19,6 +19,9 @@ internal sealed class ShellServices
     // T-F342: leaves what the 7z writer probe found where the Explorer menu reads it.
     public Func<Task> RecordSevenZipWriterAsync { get; init; } = () => Task.CompletedTask;
 
+    // T-F576 batch 4b: the method "Add to name.7z" writes, the first this system writes.
+    public Func<Task<SevenZipMethod>> SevenZipMethodAsync { get; init; } = () => Task.FromResult(SevenZipMethod.Lzma2);
+
     // T-F403: after any command, what tar.exe reads goes to the Explorer menu's snapshot when that
     // is missing or stale, so the menu learns it without the App having run.
     public Func<Task> RecordTarCapabilitiesIfStaleAsync { get; init; } = () => Task.CompletedTask;
@@ -38,6 +41,7 @@ internal sealed class ShellServices
             RecordSevenZipWriterAsync = async () => TarCapabilitySnapshot.TryRecord(
                 policy, await core.TarService.AskSevenZipWriterAsync().ConfigureAwait(false),
                 await core.GetTarCapabilitiesAsync().ConfigureAwait(false)),
+            SevenZipMethodAsync = async () => ArchiveFormatPolicy.DefaultSevenZipMethod(await core.GetTarCapabilitiesAsync().ConfigureAwait(false)),
             RecordTarCapabilitiesIfStaleAsync = () => TarCapabilitySnapshot.RecordIfStaleAsync(policy, core.TarService.DetectCapabilitiesAsync),
         };
     }

@@ -14983,6 +14983,96 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F576 batch 4b - every tar-family archive through the helper, tar.exe the last resort (2026-12-05)
+
+**The user's decisions (2026-12-05).** "Let everything go through the helper. tar.exe only as the very
+last resort. The DLL is signed by Microsoft and sandboxed too." ZIP stays .NET only. And on the 7z
+rule: "if we can read it, read it, even where we cannot create it". tar.exe itself imports
+`archiveint.dll`, so a version line between the two protected nothing: the same code, with tar.exe
+creating outside the sandbox.
+
+**What changed.**
+- `ArchiveintGate.WriterAsync` trusts the helper's writer wherever the gate reads through the helper
+  (its own version range and machine check, T-F562) and the `HelperWriterProbe` round trip passes. The
+  `libarchive 3.8.` and AMD64 conditions are gone. The probe accepts the name it listed back as stored
+  or in NFC (T-F466).
+- `HelperWriter.Writes` also checks a 7z's method against the probe's writer lines. LZMA and LZMA2
+  need `w-xz` (liblzma), BZip2 needs `w-bzip2`, Deflate needs `w-gzip` (zlib). Copy, and no
+  compression, need nothing.
+- `Sandbox/HelperCapabilities.From` turns the helper's probe into `TarCapabilities` wherever the gate
+  reads through the helper. A codec counts when it both reads and writes. `Supports7z` is the 7z
+  reader; `SupportsRar` needs `rar` and `rar5`; `Version` is the DLL's. Everywhere else, and when the
+  gate does not answer within the 5-second detection timeout, `tar --version` decides as before. The 7z
+  writer's answer comes from `HelperWriter.Writes` where the writer is trusted, else from tar.exe's
+  trial run. `pakko i` prints a `tar-family writer:` line.
+- **7z: the container decides reading (supersedes T-F403's "7z needs liblzma").** `Supports7z` is the
+  container reader, on `tar --version` too. A 7z whose entries use LZMA is refused when it is read,
+  with libarchive's "LZMA codec is unsupported". Creating LZMA or LZMA2 needs liblzma.
+- **The 7z made without a chosen method** (the App's first row, the Explorer menu's "Add to name.7z")
+  is `ArchiveFormatPolicy.DefaultSevenZipMethod`: the first method this system writes. On Windows 10
+  that is Deflate. Before, the App's list showed Deflate while the selected value stayed LZMA2, and the
+  menu always asked LZMA2, so both would have been refused. The CLI keeps 7-Zip's LZMA2 for `-t7z`
+  without `-m0` and refuses it there, naming it.
+
+**Windows 10's writer needed the CRT locale (root cause, measured on PakkoW10).** The first device
+run had the round trip fail, so the writer stayed tar.exe. The helper, called directly, refused every
+name with a character past U+00FF with "Can't record entry in tar file without pathname"
+(`ARCHIVE_FAILED`, -25). An ASCII name passed. libarchive 3.5.2's pax writer checks
+`archive_entry_pathname`, the narrow name (3.8 asks the wide one first,
+`archive_write_set_format_pax.c` at v3.8.1, `_WIN32` branch). That converts through
+`get_current_codepage()`, which reads `setlocale(LC_CTYPE, NULL)`. In the "C" locale every character
+past 255 fails the conversion (`archive_string.c` at v3.5.2, `CP_C_LOCALE`).
+`archiveint.dll` imports `_o_setlocale` and `_o_wcrtomb` from `api-ms-win-crt-private`, not
+`setlocale`. Setting `setlocale(LC_CTYPE, ".UTF8")` in ucrtbase did nothing: measured, `setlocale`
+then gave `English_United States.utf8` and `_o_setlocale` still gave `C`. The helper now calls
+ucrtbase's `_o_setlocale(LC_CTYPE, ".UTF8")` before it opens a writer. Measured afterwards: the pax
+`path=` holds the exact UTF-8 bytes for all four names, and tar.exe 3.5.2 lists them. The export is
+looked up, not linked. Without it, or if it refuses, the round trip fails and tar.exe creates as
+before.
+
+**PakkoW10 after batch 4b** (Windows 10 Pro 19045, ACP 1252; the published Native AOT `pakko` with the
+helper beside it):
+- `pakko i`: reader and writer both the archive helper. tar, tar.gz and 7z can be created; methods for
+  7z: Deflate, Copy. rar, iso, cab, cpio, ar and tar.Z can be read. tar.bz2, tar.xz, tar.zst, tar.lzma
+  and tar.lz are "not supported".
+- A source folder holding `caf` + U+00E9 + `.txt`, names outside 1252 (U+10E6, Greek, an emoji, a
+  combining accent), a fullwidth quote and an empty folder: `a -ttar`, `-ttar.gz`, `-t7z -m0=deflate`
+  and `-t7z -m0=copy` each exit 0, and `x` gives the same tree (NFC). A single file `-tgzip` exits 0.
+- `a -t7z` (LZMA2), `-ttar.xz`, `-ttar.zst` and `-ttar.bz2`: exit 2 with the reason, nothing written.
+- A hard-link pair: two files, as on Windows 11's helper path.
+- A device name inside a source (CLI-074): exit 2, everything kept.
+- `valid.rar`: l, t (structure only) and x pass. `valid.7z` (LZMA): `l` lists it, `t` and `x` are refused
+  with "LZMA codec is unsupported".
+- tar.exe 3.5.2 lists the helper's tar and tar.gz.
+- No `Pakko.Tar.*` profile or `libarchive_*` file left.
+
+**Speed, helper against tar.exe** (E:, 765 MB; "many" is 3649 files, "media" is 30 files of 10 MB; -mx=5;
+second pass with a warm cache):
+
+| Format, data | helper | tar.exe | size helper / tar.exe |
+|---|---|---|---|
+| tar.zst many | 12.9 s | 12.2 s | 163.6 / 163.7 MB |
+| tar.zst media | 14.2 s | 12.8 s | 314.6 / 314.6 MB |
+| tar.xz many | 35.3 s | 34.9 s | 138.5 / 138.5 MB |
+| tar.xz media | 34.7 s | 35.1 s | 314.6 / 314.6 MB |
+| 7z many (first pass) | 337.7 s | 375.2 s | 130.3 / 130.4 MB |
+| 7z media | 252.6 s | 247.4 s | 314.6 / 314.6 MB |
+
+The first pass of tar.zst "many" took 81.7 s through the helper against 11.8 s. That was a cold cache:
+the helper read the freshly copied files first. The second 7z "many" helper run was invalid (it ran
+alongside the test suite) and is not counted. Within about 5-10 %, and the same size.
+
+**tar.exe stays** where there is no helper beside the exe, the DLL is missing, unsigned or fails the
+probe, Group Policy turns the helper off, an x64 process is emulated on ARM64, the round trip fails, or
+a 7z goes where the sandbox cannot write its spool beside the destination (`HelperMayWriteNear`).
+Where tar.exe cannot either, the refusal stays. The refusal texts still say "this system's tar.exe
+(version X)": tar.exe and the helper use one DLL of one version, so they stay true.
+
+**Still open:**
+- Stage C: ISO, ar, raw single files and zip/LHA inside gzip through the helper, research first.
+- The public site's format note, at release.
+- The opus review and `SECURITY.md`, both on the user's OK.
+
 ## T-F576 - creating tar and 7z through the archive helper: what batch 4 built and measured (2026-12-05)
 
 The user approved the plan below on 2026-12-05 ("all ten formats but ZIP through this DLL": yes).
@@ -15054,7 +15144,8 @@ fullwidth quote: exit 2 with the code-page refusal, no archive. A folder with `c
 empty folder: tar and tar.gz exit 0, `x` gives the same bytes and the empty folder. 7z and tar.zst: refused
 with "requires tar.exe with libarchive >= 3.7.0", tar.xz "not supported", nothing written. A hard-link pair:
 exit 2 naming both; a device name inside a source (CLI-074): exit 2, all kept. No `Pakko.Tar.*` profile or
-`libarchive_*` file left. ARM64's writer stays open, as below.
+`libarchive_*` file left. ARM64's writer stays open, as below. **Superseded by batch 4b (the entry
+above):** Windows 10 now creates through the helper as well.
 
 ## T-F576 - creating tar and 7z through the archive helper: research and plan (2026-12-05)
 
