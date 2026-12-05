@@ -17623,11 +17623,8 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
   every tar.exe run (the user's choice), gets `BLOCK_NON_MICROSOFT_BINARIES_ALWAYS_ON` at creation;
   measured on both tar builds (`docs/DECISIONS.md`, "T-F580"); smoke CLI-050 and CLI-078 OK on 1.12.0.13,
   and CLI-050's PakkoW10 half (plus a tar and a tar.gz created) through the real launcher with the
-  published CLI. Open: ARM64 is unmeasured; the nightly canary's ARM64 job is its first run.
-  Before: code in (2026-12-05): every `SandboxedProcessLauncher` launch, the helper and every
-  tar.exe run (the user's choice), gets the creation attribute; `SECURITY.md` updated with the user's OK;
-  measured on both tar builds (`docs/DECISIONS.md`, "T-F580"). Left: smoke CLI-050 and CLI-078 on the
-  deployed package, then graduation.
+  published CLI. Open: ARM64 is unmeasured; the nightly canary's ARM64 job is its first run. A fresh
+  opus reviewer found no blocking defect (`docs/DECISIONS.md`, "T-F580", Review).
 - **The user (2026-12-05):** asked whether a replaced libarchive or one of its DLLs can reach the
   helper, then said "file it and continue".
 - **What holds now.** The helper loads `archiveint.dll` by absolute path with
@@ -17642,14 +17639,16 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
     installs passes it.
   - Both gaps need administrator rights (System32 or the machine root store). T-F52 calls this check
     cheap, not load-bearing.
-- **The change.** The helper sets `ProcessSignaturePolicy` with `MicrosoftSignedOnly` through
+- **The change, as planned (not taken).** The helper sets `ProcessSignaturePolicy` with `MicrosoftSignedOnly` through
   `SetProcessMitigationPolicy` before its first `LoadLibraryExW`. The kernel then refuses any image
   without Microsoft's signature at the moment it is mapped. That covers `archiveint.dll` and every
-  dependency, closes the TOCTOU and checks a real Microsoft chain.
+  dependency, closes the TOCTOU and checks a real Microsoft chain. Taken instead: the creation
+  attribute, set by Pakko for every launch (`docs/DECISIONS.md`, "T-F580").
 - **Verify first:**
   - that the helper still loads on Windows 11 (3.8.x, x64 and ARM64) and on PakkoW10 (3.5.2): ucrtbase,
     the api-set hosts, bcrypt and XmlLite are all Microsoft-signed, but measure it;
-  - that a policy the call cannot set fails the probe, so the gate keeps tar.exe;
+  - that a policy the call cannot set fails the probe, so the gate keeps tar.exe. Moot with the
+    attribute: a launch that refused it fails as any launch does, tar.exe's too;
   - whether the AppContainer launch can set the same policy from outside
     (`PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY` with
     `PROCESS_CREATION_MITIGATION_POLICY_BLOCK_NON_MICROSOFT_BINARIES_ALWAYS_ON`), which also covers

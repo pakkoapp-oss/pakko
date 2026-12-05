@@ -940,6 +940,15 @@ re-measured with T-F346's script before and after.
   built with the gate from the start.
 - **Reported by:** the user, 2026-12-04.
 
+### T-F582 - A throwing `OnProcessStarted` leaves the suspended child (P3, review, 2026-12-05)
+
+- [ ] **Status:** open.
+- **Seen:** `SandboxedProcessLauncher.RunAsync` calls `options.OnProcessStarted` after `CreateProcessW`
+  and before the `try` whose `catch` calls `TerminateAndWait`. A callback that throws leaves the child
+  suspended, not yet in its Job, never ended. Only tests pass a callback today.
+- **Direction:** move the call inside the `try`; a test with a throwing callback sees no child left.
+- **Reported by:** T-F580's opus reviewer, 2026-12-05.
+
 ### T-F581 - An unsandboxed tar.exe outlives a parent that died (P3, agent, 2026-12-05)
 
 - [ ] **Status:** open, not investigated.

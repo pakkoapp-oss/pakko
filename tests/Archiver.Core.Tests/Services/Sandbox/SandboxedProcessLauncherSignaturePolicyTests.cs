@@ -54,12 +54,12 @@ public sealed partial class SandboxedProcessLauncherSignaturePolicyTests : IDisp
         (flags!.Value & MicrosoftSignedOnly).Should().Be(MicrosoftSignedOnly);
     }
 
-    private static uint SignaturePolicyOf(int pid)
+    // Never throws: OnProcessStarted runs before the launcher's try, so a throw would leave the
+    // suspended child behind (T-F582). A failed query leaves the flags null and the test fails on them.
+    private static uint? SignaturePolicyOf(int pid)
     {
         using var child = Process.GetProcessById(pid);
-        if (!GetProcessMitigationPolicy(child.Handle, ProcessSignaturePolicy, out uint flags, sizeof(uint)))
-            throw new InvalidOperationException($"GetProcessMitigationPolicy failed (Win32 error {Marshal.GetLastPInvokeError()}).");
-        return flags;
+        return GetProcessMitigationPolicy(child.Handle, ProcessSignaturePolicy, out uint flags, sizeof(uint)) ? flags : null;
     }
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
