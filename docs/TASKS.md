@@ -849,7 +849,11 @@ re-measured with T-F346's script before and after.
 
 ### T-F578 - Pause and resume a running operation in the App (P2, user, 2026-12-04)
 
-- [ ] **Status:** open. The user (409 GB ZIP in the App): there is no pause, only Cancel. While an
+- [ ] **Status:** partial. Steps 1-5 done in 5c773400 and its follow-up commit (Pause turns off at
+  100 %, and the App drops it once the engine returns, before the summary and the cleanup); deployed as
+  1.12.0.6, device check APP-041 open. Left: Explorer's operation window (OperationUi, a pipe message),
+  Test, the archive browser's extract buttons, and T-F576's `create` with the gate.
+  The user (409 GB ZIP in the App): there is no pause, only Cancel. While an
   operation runs, the busy main button ("Compress..." / "Extract...") could become "Pause", then
   "Resume", by the operation and its state.
 - **Preliminary research (2026-12-04, code read only):**

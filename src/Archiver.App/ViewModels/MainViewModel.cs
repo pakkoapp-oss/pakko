@@ -1102,6 +1102,7 @@ public sealed partial class MainViewModel : ObservableObject
                 ? await Task.Run(() => SourceSnapshot.Take(options.SourcePaths), _cts.Token)
                 : null;
             ArchiveResult result = await _archiveCreationRouter.ArchiveAsync(options, progress, _cts.Token);
+            EndPause(); // the summary and the cleanup await no gate
             _operationStopwatch?.Stop();
             outcomeLine = OutcomeLine.From(result, _operationStopwatch?.Elapsed ?? TimeSpan.Zero, extract: false, DestinationPath);
             outcomeResult = result;
@@ -1223,6 +1224,7 @@ public sealed partial class MainViewModel : ObservableObject
                 ? await Task.Run(() => SourceSnapshot.Take(options.ArchivePaths), _cts.Token)
                 : null;
             ArchiveResult result = await _extractionRouter.ExtractAsync(options, progress, _cts.Token);
+            EndPause(); // the summary and the cleanup await no gate
             if (fromBrowser)
                 _browsePasswords.Complete(archivePaths[0], result);
             _operationStopwatch?.Stop();

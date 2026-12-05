@@ -20,6 +20,7 @@ internal sealed class PausableProgress(IProgress<ProgressReport> inner) : IProgr
         TotalBytes = value.TotalBytes,
         CurrentFile = value.CurrentFile,
         Phase = value.Phase,
-        CanPause = value.Phase == ProgressPhase.Transferring,
+        // At 100 % only the central directory, the rename and the summary are left, which no gate stops.
+        CanPause = value.Phase == ProgressPhase.Transferring && value.Percent < 100,
     });
 }
