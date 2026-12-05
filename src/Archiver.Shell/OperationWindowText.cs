@@ -37,6 +37,9 @@ internal static class OperationWindowText
             [WindowStrings.ApplyToRemaining] = PasswordDialogLocalizer.Get("PasswordDialogApplyToRemainingCheck"),
             [WindowStrings.PasswordOk] = PasswordDialogLocalizer.Get("PasswordDialogOkButton"),
             [WindowStrings.SkipArchive] = OperationTextLocalizer.Get("WindowSkipArchive"),
+            [WindowStrings.Pause] = OperationTextLocalizer.Get("WindowPause"),
+            [WindowStrings.Resume] = OperationTextLocalizer.Get("WindowResume"),
+            [WindowStrings.Paused] = OperationTextLocalizer.Get("WindowPaused"),
         });
     }
 

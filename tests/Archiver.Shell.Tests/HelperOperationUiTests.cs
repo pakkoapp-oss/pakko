@@ -9,7 +9,7 @@ namespace Archiver.Shell.Tests;
 
 // T-F268 step 4: Shell's side of the operation window helper, against a fake helper on real
 // anonymous pipes. The fallback is FakeOperationUi, so no test ever opens a native window.
-public sealed class HelperOperationUiTests : IDisposable
+public sealed partial class HelperOperationUiTests : IDisposable
 {
     private static readonly OperationMessage Warning = new("Extracting", MessageSeverity.Warning, "old.zip: damaged");
     private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(10);

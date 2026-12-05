@@ -55,6 +55,8 @@ internal sealed partial class OperationWindow : IDisposable
     private readonly ScrollViewer _resultScroll = new() { MaxHeight = 300 };
     private readonly FontFamily _monospaceFont = new("Cascadia Mono, Consolas");
     private readonly FontFamily _proportionalFont;
+    // T-F578: Pause/Resume, left of Cancel, while Shell says the run can pause or is paused.
+    private readonly Button _pause = new() { MinWidth = 120 };
     private readonly Button _cancel = new() { MinWidth = 120 };
     private readonly Button _close = new() { MinWidth = 120 };
 
@@ -131,6 +133,7 @@ internal sealed partial class OperationWindow : IDisposable
         SetVisible(_bar, progress);
         SetVisible(_file, progress && !string.IsNullOrEmpty(_model.CurrentFile));
         SetVisible(_status, progress && !string.IsNullOrEmpty(_model.Status));
+        SetVisible(_pause, progress && _model.CanTogglePause);
         SetVisible(_cancel, progress);
         SetVisible(_conflictPanel, prompt is AskConflict);
         SetVisible(_overwrite, prompt is AskConflict);
@@ -179,6 +182,7 @@ internal sealed partial class OperationWindow : IDisposable
             _bar.Value = _model.Percent;
             _file.Text = _model.CurrentFile ?? "";
             _status.Text = _model.Status ?? "";
+            _pause.Content = _model.PauseLabel;
             _cancel.Content = _model.CancelLabel;
             AutomationProperties.SetName(_bar, _model.ItemLine ?? _model.Title);
         }
@@ -388,6 +392,7 @@ internal sealed partial class OperationWindow : IDisposable
         // result twice; only the text itself stays in the control view.
         AutomationProperties.SetAccessibilityView(_resultScroll, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         _close.Style = WinRT.CastExtensions.As<Style>(Application.Current.Resources["AccentButtonStyle"]);
+        _pause.Click += (_, _) => _execute(_model.TogglePause());
         _cancel.Click += (_, _) => _execute(_model.UserClosed());
         _close.Click += (_, _) => _execute(_model.UserClosed());
 
@@ -404,7 +409,7 @@ internal sealed partial class OperationWindow : IDisposable
         _confirm.Click += (_, _) => _execute(_model.AnswerConfirm(true));
         _decline.Click += (_, _) => _execute(_model.AnswerConfirm(false));
         _decline.Style = WinRT.CastExtensions.As<Style>(Application.Current.Resources["AccentButtonStyle"]);
-        foreach (Button button in new[] { _overwrite, _rename, _skip, _passwordOk, _skipArchive, _confirm, _decline, _cancel, _close })
+        foreach (Button button in new[] { _overwrite, _rename, _skip, _passwordOk, _skipArchive, _confirm, _decline, _pause, _cancel, _close })
             buttons.Children.Add(button);
 
         var body = new StackPanel { Padding = new Thickness(24, 8, 24, 24), Spacing = 10 };

@@ -35,10 +35,10 @@
   <data name="AboutButton.Content" xml:space="preserve">
     <value>परिचय</value>
   </data>
-  <data name="ExtractSelectedButton.Content" xml:space="preserve">
+  <data name="ExtractSelectedButtonLabel" xml:space="preserve">
     <value>चयनित निकालें</value>
   </data>
-  <data name="ExtractAllButton.Content" xml:space="preserve">
+  <data name="ExtractAllButtonLabel" xml:space="preserve">
     <value>सभी निकालें</value>
   </data>
 
@@ -533,7 +533,7 @@
   <data name="DeleteAfterEitherLabel" xml:space="preserve">
     <value>सफल कार्रवाई के बाद, उपयोग की गई चीज़ों को रीसायकल बिन में ले जाएं: संपीड़न के बाद स्रोत फ़ाइलें, निकालने के बाद संग्रह</value>
   </data>
-  <data name="TestArchiveButton.Content" xml:space="preserve">
+  <data name="TestArchiveButtonLabel" xml:space="preserve">
     <value>संग्रह का परीक्षण करें</value>
   </data>
   <data name="CloseArchiveButton.Content" xml:space="preserve">

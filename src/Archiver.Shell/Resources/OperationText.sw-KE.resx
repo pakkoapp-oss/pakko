@@ -102,4 +102,13 @@
   <data name="RemainingMinutes" xml:space="preserve">
     <value>Zimebaki ~{0}</value>
   </data>
+  <data name="WindowPause" xml:space="preserve">
+    <value>Sitisha</value>
+  </data>
+  <data name="WindowResume" xml:space="preserve">
+    <value>Endelea</value>
+  </data>
+  <data name="WindowPaused" xml:space="preserve">
+    <value>Imesitishwa</value>
+  </data>
 </root>

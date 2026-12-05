@@ -26,7 +26,8 @@
 .PARAMETER List
     Print the selected rows and stop.
 .PARAMETER KeepWork
-    Keep the temporary folder (it is always kept when a row fails).
+    Keep the temporary folder (it is always kept when a row fails). The next run removes a kept
+    folder once it is a day old.
 .PARAMETER Hold
     After the scripted checks of a POL row, leave its policy set until a file named "go" appears
     in the temporary folder: the time to look at the App and the Explorer menu under that policy
@@ -111,6 +112,13 @@ if ($Tier -eq 'store' -and -not $Only -and -not ($Tag -and $ReleaseFiles -and $P
 # --- what is under test ----------------------------------------------------------------------
 $package = Get-AppxPackage -Name 'PavloRybchenko.Pakko' | Select-Object -First 1
 if (-not $package) { throw 'Pakko is not installed. Run scripts\Deploy.ps1 first.' }
+
+# Folders an earlier run kept (a failed row) pile up at gigabytes each: a day is time enough to look.
+foreach ($old in Get-ChildItem -LiteralPath ([System.IO.Path]::GetTempPath()) -Directory -Filter 'pakko-smoke-*' |
+        Where-Object LastWriteTime -lt (Get-Date).AddDays(-1)) {
+    Remove-Item -LiteralPath ('\\?\' + $old.FullName) -Recurse -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath ('\\?\' + $old.FullName)) { Write-Warning "An earlier run's fixtures could not be removed: $($old.FullName)" }
+}
 
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ('pakko-smoke-' + [System.IO.Path]::GetRandomFileName())
 $null = [System.IO.Directory]::CreateDirectory($work)
@@ -213,12 +221,13 @@ if ($failed -or $KeepWork) {
 }
 else {
     # A scanner or the indexer may still hold a file for a moment: one more try, then say so.
+    # Through \\?\: the CLI rows leave names such as "nul" that a plain path cannot delete.
     foreach ($attempt in 1..2) {
-        Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
-        if (-not (Test-Path -LiteralPath $work)) { break }
+        Remove-Item -LiteralPath ('\\?\' + $work) -Recurse -Force -ErrorAction SilentlyContinue
+        if (-not (Test-Path -LiteralPath ('\\?\' + $work))) { break }
         Start-Sleep -Seconds 2
     }
-    if (Test-Path -LiteralPath $work) { Write-Warning "The fixtures could not be removed: $work" }
+    if (Test-Path -LiteralPath ('\\?\' + $work)) { Write-Warning "The fixtures could not be removed: $work" }
 }
 
 if ($failed) { exit 1 }

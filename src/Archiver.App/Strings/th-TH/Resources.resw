@@ -35,10 +35,10 @@
   <data name="AboutButton.Content" xml:space="preserve">
     <value>เกี่ยวกับ</value>
   </data>
-  <data name="ExtractSelectedButton.Content" xml:space="preserve">
+  <data name="ExtractSelectedButtonLabel" xml:space="preserve">
     <value>แตกไฟล์ที่เลือก</value>
   </data>
-  <data name="ExtractAllButton.Content" xml:space="preserve">
+  <data name="ExtractAllButtonLabel" xml:space="preserve">
     <value>แตกไฟล์ทั้งหมด</value>
   </data>
 
@@ -533,7 +533,7 @@
   <data name="DeleteAfterEitherLabel" xml:space="preserve">
     <value>หลังจากดำเนินการสำเร็จ ให้ย้ายสิ่งที่ใช้ไปยังถังรีไซเคิล: ไฟล์ต้นฉบับหลังการบีบอัด ไฟล์บีบอัดหลังการแตกไฟล์</value>
   </data>
-  <data name="TestArchiveButton.Content" xml:space="preserve">
+  <data name="TestArchiveButtonLabel" xml:space="preserve">
     <value>ทดสอบไฟล์บีบอัด</value>
   </data>
   <data name="CloseArchiveButton.Content" xml:space="preserve">

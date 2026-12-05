@@ -102,4 +102,13 @@
   <data name="RemainingMinutes" xml:space="preserve">
     <value>Zostáva ~{0}</value>
   </data>
+  <data name="WindowPause" xml:space="preserve">
+    <value>Pozastaviť</value>
+  </data>
+  <data name="WindowResume" xml:space="preserve">
+    <value>Pokračovať</value>
+  </data>
+  <data name="WindowPaused" xml:space="preserve">
+    <value>Pozastavené</value>
+  </data>
 </root>

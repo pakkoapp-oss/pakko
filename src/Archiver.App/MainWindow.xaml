@@ -109,8 +109,8 @@
                   Visibility="{x:Bind ViewModel.IsBrowsingArchiveVisibility, Mode=OneWay}">
                 <Button
                     Grid.Column="1"
-                    x:Uid="TestArchiveButton"
-                    Command="{x:Bind ViewModel.TestBrowsedArchiveCommand, Mode=OneWay}"
+                    Content="{x:Bind ViewModel.TestArchiveButtonText, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.TestArchivePrimaryCommand, Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.TestArchiveVisibility, Mode=OneWay}"/>
                 <Button
                     Grid.Column="2"
@@ -888,20 +888,20 @@
                 <Button
                     Grid.Column="3"
                     TabIndex="3"
-                    x:Uid="ExtractSelectedButton"
                     MinWidth="120"
                     VerticalAlignment="Center"
-                    Command="{x:Bind ViewModel.ExtractSelectedFromBrowserCommand, Mode=OneWay}"
+                    Content="{x:Bind ViewModel.ExtractSelectedButtonText, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.ExtractSelectedPrimaryCommand, Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.BrowseExtractActionsVisibility, Mode=OneWay}"/>
                 <Button
                     Grid.Column="4"
                     TabIndex="4"
-                    x:Uid="ExtractAllButton"
                     MinWidth="120"
                     VerticalAlignment="Center"
                     Style="{StaticResource AccentButtonStyle}"
                     HighContrastAdjustment="None"
-                    Command="{x:Bind ViewModel.ExtractAllFromBrowserCommand, Mode=OneWay}"
+                    Content="{x:Bind ViewModel.ExtractAllButtonText, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.ExtractAllPrimaryCommand, Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.BrowseExtractActionsVisibility, Mode=OneWay}"/>
             </Grid>
         </Grid>

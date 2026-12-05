@@ -35,10 +35,10 @@
   <data name="AboutButton.Content" xml:space="preserve">
     <value>אודות</value>
   </data>
-  <data name="ExtractSelectedButton.Content" xml:space="preserve">
+  <data name="ExtractSelectedButtonLabel" xml:space="preserve">
     <value>חלץ נבחרים</value>
   </data>
-  <data name="ExtractAllButton.Content" xml:space="preserve">
+  <data name="ExtractAllButtonLabel" xml:space="preserve">
     <value>חלץ הכול</value>
   </data>
 
@@ -533,7 +533,7 @@
   <data name="DeleteAfterEitherLabel" xml:space="preserve">
     <value>לאחר פעולה מוצלחת, העבר לסל המיחזור את מה שהיא השתמשה בו: קובצי המקור אחרי דחיסה, הארכיונים אחרי חילוץ</value>
   </data>
-  <data name="TestArchiveButton.Content" xml:space="preserve">
+  <data name="TestArchiveButtonLabel" xml:space="preserve">
     <value>בדיקת ארכיון</value>
   </data>
   <data name="CloseArchiveButton.Content" xml:space="preserve">

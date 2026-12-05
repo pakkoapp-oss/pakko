@@ -16,7 +16,7 @@ public sealed class DeferredOperationSessionTests
     private readonly FakeOperationUi _ui = new();
     private readonly List<TimeSpan> _startedAfter = [];
 
-    private DeferredOperationSession Create(TimeSpan delay) => new(elapsed =>
+    private DeferredOperationSession Create(TimeSpan delay) => new((elapsed, _) =>
     {
         lock (_startedAfter)
             _startedAfter.Add(elapsed);

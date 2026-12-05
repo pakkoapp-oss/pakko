@@ -35,10 +35,10 @@
   <data name="AboutButton.Content" xml:space="preserve">
     <value>Про програму</value>
   </data>
-  <data name="ExtractSelectedButton.Content" xml:space="preserve">
+  <data name="ExtractSelectedButtonLabel" xml:space="preserve">
     <value>Видобути вибране</value>
   </data>
-  <data name="ExtractAllButton.Content" xml:space="preserve">
+  <data name="ExtractAllButtonLabel" xml:space="preserve">
     <value>Видобути все</value>
   </data>
 
@@ -534,7 +534,7 @@
   <data name="DeleteAfterEitherLabel" xml:space="preserve">
     <value>Після успішної операції перемістити в Кошик те, з чим вона працювала: вихідні файли після стиснення, архіви після видобування</value>
   </data>
-  <data name="TestArchiveButton.Content" xml:space="preserve">
+  <data name="TestArchiveButtonLabel" xml:space="preserve">
     <value>Тестувати архів</value>
   </data>
   <data name="CloseArchiveButton.Content" xml:space="preserve">

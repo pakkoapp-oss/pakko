@@ -186,6 +186,71 @@ public sealed class ZipArchiveServicePauseTests : IDisposable
         (Directory.Exists(destination) ? Directory.GetFiles(destination, "*.bin", SearchOption.AllDirectories) : []).Should().BeEmpty();
     }
 
+    // T-F578: Test reads every entry; a 400 GB archive's Test pauses as its extraction does.
+    [Fact]
+    public async Task TestAsync_Paused_StopsUntilResumedThenPasses()
+    {
+        (string folder, _) = WriteSource();
+        string archive = Path.Combine(_temp.Path, "in.zip");
+        ZipFile.CreateFromDirectory(folder, archive);
+        var gate = new PauseGate();
+        gate.Pause();
+        var reports = new List<ProgressReport>();
+
+        Task<ArchiveResult> run = _sut.TestAsync([archive],
+            new SynchronousProgress(r => { lock (reports) reports.Add(r); }), pause: gate);
+        await PauseGateTests.WaitForWaitersAsync(gate, 1);
+
+        run.IsCompleted.Should().BeFalse();
+        gate.Resume();
+        ArchiveResult result = await run;
+
+        result.Success.Should().BeTrue();
+        lock (reports)
+        {
+            reports.Should().Contain(r => r.CanPause);
+            reports.Where(r => r.Percent == 100).Should().NotContain(r => r.CanPause);
+        }
+    }
+
+    [Fact]
+    public async Task TestAsync_CancelledWhilePaused_EndsAndReleasesTheArchive()
+    {
+        (string folder, _) = WriteSource();
+        string archive = Path.Combine(_temp.Path, "in.zip");
+        ZipFile.CreateFromDirectory(folder, archive);
+        var gate = new PauseGate();
+        gate.Pause();
+        using var cts = new CancellationTokenSource();
+
+        Task<ArchiveResult> run = _sut.TestAsync([archive], progress: null, pause: gate, cancellationToken: cts.Token);
+        await PauseGateTests.WaitForWaitersAsync(gate, 1);
+        await cts.CancelAsync();
+
+        await run.Invoking(r => r).Should().ThrowAsync<OperationCanceledException>();
+        File.Delete(archive); // throws if the archive were still held
+    }
+
+    // One archive's Test moved the bar only at its end: Pause never showed, and the bar stood at 0 %.
+    [Fact]
+    public async Task TestAsync_OneArchive_ReportsWithinIt()
+    {
+        (string folder, _) = WriteSource();
+        string archive = Path.Combine(_temp.Path, "in.zip");
+        ZipFile.CreateFromDirectory(folder, archive);
+        var reports = new List<ProgressReport>();
+
+        await _sut.TestAsync([archive], new SynchronousProgress(r => { lock (reports) reports.Add(r); }));
+
+        lock (reports)
+        {
+            reports.Should().Contain(r => r.Percent < 100);
+            reports.Select(r => r.Percent).Should().BeInAscendingOrder();
+            reports[^1].Percent.Should().Be(100);
+            reports.Should().NotContain(r => r.CanPause, "no gate was given");
+        }
+    }
+
     [Fact]
     public async Task ArchiveAsync_NoGate_ReportsNothingPausable()
     {

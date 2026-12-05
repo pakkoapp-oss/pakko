@@ -126,22 +126,23 @@ public sealed class ExtractionRouter : IExtractionRouter
         Func<PasswordPromptInfo, Task<PasswordDecision>>? resolvePasswordAsync = null,
         bool verifyRecoveryData = false,
         Func<string, bool, bool>? entryFilter = null,
+        PauseGate? pause = null,
         CancellationToken cancellationToken = default) =>
-        Task.Run(() => TestOnPoolAsync(archivePaths, progress, resolvePasswordAsync, verifyRecoveryData, entryFilter, cancellationToken), CancellationToken.None);
+        Task.Run(() => TestOnPoolAsync(archivePaths, progress, resolvePasswordAsync, verifyRecoveryData, (entryFilter, pause), cancellationToken), CancellationToken.None);
 
     private async Task<ArchiveResult> TestOnPoolAsync( // NOSONAR: S107 - TestAsync's own parameters, passed through
         IReadOnlyList<string> archivePaths,
         IProgress<ProgressReport>? progress,
         Func<PasswordPromptInfo, Task<PasswordDecision>>? resolvePasswordAsync,
         bool verifyRecoveryData,
-        Func<string, bool, bool>? entryFilter,
+        (Func<string, bool, bool>? EntryFilter, PauseGate? Pause) run,
         CancellationToken cancellationToken)
     {
         if (verifyRecoveryData)
-            return await TestWithRecoveryDataAsync(archivePaths, progress, resolvePasswordAsync, entryFilter, cancellationToken).ConfigureAwait(false);
+            return await TestWithRecoveryDataAsync(archivePaths, progress, resolvePasswordAsync, run, cancellationToken).ConfigureAwait(false);
         ArchiveFormatPolicy.Classification classification = await ArchiveFormatPolicy
             .ClassifyAsync(archivePaths, _tarCapabilities, _policy, cancellationToken).ConfigureAwait(false);
-        return await TestClassifiedAsync(classification, progress, resolvePasswordAsync, entryFilter, cancellationToken).ConfigureAwait(false);
+        return await TestClassifiedAsync(classification, progress, resolvePasswordAsync, run, cancellationToken).ConfigureAwait(false);
     }
 
     // T-F261: same classifier as extraction. T-F397: a tar-family archive is tested by the tar
@@ -151,9 +152,10 @@ public sealed class ExtractionRouter : IExtractionRouter
         ArchiveFormatPolicy.Classification classification,
         IProgress<ProgressReport>? progress,
         Func<PasswordPromptInfo, Task<PasswordDecision>>? resolvePasswordAsync,
-        Func<string, bool, bool>? entryFilter,
+        (Func<string, bool, bool>? EntryFilter, PauseGate? Pause) run,
         CancellationToken cancellationToken)
     {
+        (Func<string, bool, bool>? entryFilter, PauseGate? pause) = run;
         IReadOnlyList<string> zipPaths = classification.ZipPaths;
         (IReadOnlyList<string> tarPaths, IReadOnlyList<string> barePaths) = SplitBareGzip(classification.TarPaths);
         bool mixed = progress is not null && zipPaths.Count > 0 && tarPaths.Count > 0;
@@ -163,7 +165,7 @@ public sealed class ExtractionRouter : IExtractionRouter
         IProgress<ProgressReport>? tarProgress = mixed ? new SliceProgress(progress!, zipSliceEnd, 100, bytesBefore: 0) : progress;
 
         ArchiveResult zipResult = zipPaths.Count > 0
-            ? await _archiveService.TestAsync(zipPaths, zipProgress, resolvePasswordAsync, entryFilter, cancellationToken).ConfigureAwait(false)
+            ? await _archiveService.TestAsync(zipPaths, zipProgress, resolvePasswordAsync, entryFilter, pause, cancellationToken).ConfigureAwait(false)
             : EmptyResult();
         ArchiveResult tarResult = tarPaths.Count > 0
             ? await _tarService.TestAsync(tarPaths, tarProgress, entryFilter, cancellationToken).ConfigureAwait(false)
@@ -200,9 +202,10 @@ public sealed class ExtractionRouter : IExtractionRouter
         IReadOnlyList<string> paths,
         IProgress<ProgressReport>? progress,
         Func<PasswordPromptInfo, Task<PasswordDecision>>? resolvePasswordAsync,
-        Func<string, bool, bool>? entryFilter,
+        (Func<string, bool, bool>? EntryFilter, PauseGate? Pause) run,
         CancellationToken cancellationToken)
     {
+        Func<string, bool, bool>? entryFilter = run.EntryFilter;
         RecoveryTestStep.Plan plan = await Task.Run(() => RecoveryTestStep.Locate(paths, _policy, cancellationToken), cancellationToken).ConfigureAwait(false);
         ArchiveFormatPolicy.Classification classification = await ArchiveFormatPolicy
             .ClassifyAsync(plan.ArchivePaths, _tarCapabilities, _policy, cancellationToken).ConfigureAwait(false);
@@ -214,7 +217,7 @@ public sealed class ExtractionRouter : IExtractionRouter
         RecoveryClimb? climb = progress is null || plan.Sets.Count == 0 ? null : new RecoveryClimb(progress, testEnd);
         IProgress<ProgressReport>? testProgress = climb is null ? progress : new SliceProgress(climb, 0, testEnd, bytesBefore: 0);
 
-        ArchiveResult tested = await TestClassifiedAsync(classification, testProgress, resolvePasswordAsync, entryFilter, cancellationToken).ConfigureAwait(false);
+        ArchiveResult tested = await TestClassifiedAsync(classification, testProgress, resolvePasswordAsync, run, cancellationToken).ConfigureAwait(false);
         // Keyed by full path: a check's archive may come from a .par2 path, spelled unlike the archive path given.
         // T-F397: a test that checked only the structure did not pass the contents. Counting it
         // would turn real damage into "a newer archive beside an older set". T-F410: nor did a

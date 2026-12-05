@@ -877,8 +877,11 @@ re-measured with T-F346's script before and after.
 
 - [ ] **Status:** partial. Steps 1-5 done in 5c773400 and its follow-up commit (Pause turns off at
   100 %, and the App drops it once the engine returns, before the summary and the cleanup); deployed as
-  1.12.0.6, device check APP-041 open. Left: Explorer's operation window (OperationUi, a pipe message),
-  Test, the archive browser's extract buttons, and T-F576's `create` with the gate.
+  1.12.0.6, device check APP-041 open. T-F576's `create` awaits the gate (batch 4b). 2026-12-05:
+  Explorer's operation window (protocol 3: `PauseRequested`/`PauseState`, Shell owns the state through
+  `OperationPause`, now in Core; a lost window resumes the run), ZIP's Test (a synchronous wait between
+  buffers, progress by bytes inside an archive) and the archive browser's Extract Selected/All and Test
+  buttons. Device checks APP-041, APP-042 and OPW-007 wait for the release run.
   The user (409 GB ZIP in the App): there is no pause, only Cancel. While an
   operation runs, the busy main button ("Compress..." / "Extract...") could become "Pause", then
   "Resume", by the operation and its state.

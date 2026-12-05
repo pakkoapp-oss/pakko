@@ -51,12 +51,17 @@ public interface IArchiveService
     /// <see cref="Models.ExtractOptions.EntryFilter"/> is. An archive none of whose entries passes
     /// is opened and reported clean, with nothing read.
     /// </param>
+    /// <param name="pause">
+    /// T-F578: stops the reading between buffers while paused, as <see cref="Models.ExtractOptions.Pause"/>
+    /// does for extraction; its progress then reports <see cref="Models.ProgressReport.CanPause"/>.
+    /// </param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     Task<ArchiveResult> TestAsync(
         IReadOnlyList<string> archivePaths,
         IProgress<ProgressReport>? progress = null,
         Func<PasswordPromptInfo, Task<PasswordDecision>>? resolvePasswordAsync = null,
         Func<string, bool, bool>? entryFilter = null,
+        PauseGate? pause = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>

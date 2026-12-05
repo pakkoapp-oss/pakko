@@ -61,6 +61,12 @@ internal interface IOperationSession : IDisposable
     CancellationToken Cancellation { get; }
 
     /// <summary>
+    /// T-F578: the run's gate, for its options; the window's Pause button pauses it. Null where the
+    /// window has no Pause (the Win32 fallback's IProgressDialog).
+    /// </summary>
+    PauseGate? Pause { get; }
+
+    /// <summary>
     /// One window covers a whole Explorer command; this names the archive now being processed,
     /// <paramref name="index"/> of <paramref name="count"/> (1-based).
     /// </summary>

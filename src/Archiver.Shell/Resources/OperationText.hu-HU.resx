@@ -102,4 +102,13 @@
   <data name="RemainingMinutes" xml:space="preserve">
     <value>Hátralévő idő: ~{0}</value>
   </data>
+  <data name="WindowPause" xml:space="preserve">
+    <value>Szüneteltetés</value>
+  </data>
+  <data name="WindowResume" xml:space="preserve">
+    <value>Folytatás</value>
+  </data>
+  <data name="WindowPaused" xml:space="preserve">
+    <value>Szüneteltetve</value>
+  </data>
 </root>

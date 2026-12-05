@@ -1190,6 +1190,7 @@ public sealed class ZipArchiveService : IArchiveService
         IProgress<ProgressReport>? progress = null,
         Func<PasswordPromptInfo, Task<PasswordDecision>>? resolvePasswordAsync = null,
         Func<string, bool, bool>? entryFilter = null,
+        PauseGate? pause = null,
         CancellationToken cancellationToken = default)
     {
         var errors = new List<ArchiveError>();
@@ -1198,14 +1199,16 @@ public sealed class ZipArchiveService : IArchiveService
         var passwordResolver = new PasswordResolver(resolvePasswordAsync, maxAttempts: 3);
 
         int total = archivePaths.Count;
+        var meter = new TestMeter(PausableProgress.For(pause, progress), pause, total, cancellationToken);
         for (int i = 0; i < total; i++)
         {
             // T-F268: was `break`, which returned Success = true for a cancelled Test (T-F260 contract).
             cancellationToken.ThrowIfCancellationRequested();
 
-            await TestOneArchiveAsync(archivePaths[i], passwordResolver, entryFilter, errors, skippedFiles, sources, cancellationToken)
+            meter.StartArchive(i);
+            await TestOneArchiveAsync(archivePaths[i], passwordResolver, entryFilter, errors, skippedFiles, sources, meter)
                 .ConfigureAwait(false);
-            progress?.Report(new ProgressReport { Percent = (i + 1) * 100 / total, BytesTransferred = 0, TotalBytes = 0 });
+            meter.EndArchive();
         }
 
         return new ArchiveResult
@@ -1219,8 +1222,9 @@ public sealed class ZipArchiveService : IArchiveService
     // One archive of TestAsync's loop.
     private async Task TestOneArchiveAsync(
         string archivePath, PasswordResolver passwordResolver, Func<string, bool, bool>? entryFilter, List<ArchiveError> errors,
-        List<SkippedFile> skippedFiles, List<SourceResult> sources, CancellationToken cancellationToken)
+        List<SkippedFile> skippedFiles, List<SourceResult> sources, TestMeter meter)
     {
+        CancellationToken cancellationToken = meter.Token;
         if (InputPaths.ArchiveProblem(archivePath) is { } pathProblem)
         {
             errors.Add(CoreMessages.Error(archivePath, pathProblem));
@@ -1264,7 +1268,7 @@ public sealed class ZipArchiveService : IArchiveService
         int errorsBefore = errors.Count;
         try
         {
-            await Task.Run(() => TestArchiveEntries(archivePath, password, NameCodePages, entryFilter, errors, cancellationToken), cancellationToken)
+            await Task.Run(() => TestArchiveEntries(archivePath, password, NameCodePages, entryFilter, errors, meter), cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (IOException ex)
@@ -1409,12 +1413,14 @@ public sealed class ZipArchiveService : IArchiveService
     // upfront, in TestAsync — same "once per archive" rule as ExtractAsync.
     private static void TestArchiveEntries(
         string archivePath, ResolvedZipPassword? password, ZipNameCodePages codePages, Func<string, bool, bool>? entryFilter,
-        List<ArchiveError> errors, CancellationToken cancellationToken)
+        List<ArchiveError> errors, TestMeter meter)
     {
+        CancellationToken cancellationToken = meter.Token;
         using var catalog = ZipCatalog.Open(archivePath, codePages);
         // T-F529: the whole archive's checks, before any entry is reported.
         ZipLocate locate = password is not null ? ZipLocate.Required : ZipLocate.None;
         catalog.Check(locate, cancellationToken);
+        meter.SetTotal(TestedBytes(catalog));
 
         // T-F280: as 7-Zip's Test reports "Headers Error".
         if (DescribeLocalHeaderMismatch(catalog) is { } mismatch)
@@ -1448,21 +1454,21 @@ public sealed class ZipArchiveService : IArchiveService
             }
 
             if (named.Encrypted is { } located2)
-                TestEncryptedEntry(archivePath, named.FullName, located2, rawArchiveStream!, password!, errors, cancellationToken);
+                TestEncryptedEntry(archivePath, named.FullName, located2, rawArchiveStream!, password!, errors, meter);
             else
-                TestPlainEntry(archivePath, named.FullName, entry, errors, cancellationToken);
+                TestPlainEntry(archivePath, named.FullName, entry, errors, meter);
         }
     }
 
     // T-F246/T-F231: the same wrapper extraction uses, so Test and Extract agree (a stored entry
     // longer than declared fails both).
     private static void TestPlainEntry(
-        string archivePath, string name, ZipArchiveEntry entry, List<ArchiveError> errors, CancellationToken cancellationToken)
+        string archivePath, string name, ZipArchiveEntry entry, List<ArchiveError> errors, TestMeter meter)
     {
         try
         {
             using var verified = VerifyingReadStream.OpenEntry(entry);
-            DrainForTest(verified, cancellationToken);
+            DrainForTest(verified, meter);
         }
         catch (InvalidDataException ex)
         {
@@ -1473,16 +1479,70 @@ public sealed class ZipArchiveService : IArchiveService
     private static bool FilteredOut(Func<string, bool, bool>? entryFilter, string name, bool isFolder) =>
         entryFilter is not null && !entryFilter(name, isFolder);
 
+    // T-F578: the bytes a Test reads, for its bar: the declared sizes of the archive's files. Only the
+    // bar uses it, so an archive that lies about them moves the bar wrongly and nothing else. The
+    // entry filter is not asked here: it is asked once per entry (the CLI counts with it), so with a
+    // filter the bar stops short and the archive's end takes it the rest of the way.
+    private static long TestedBytes(ZipCatalog catalog)
+    {
+        long total = 0;
+        foreach (ZipCatalogName name in catalog.Names())
+        {
+            if (name.IsFolder)
+                continue;
+            long length = Math.Max(0, name.Length);
+            total = length > long.MaxValue - total ? long.MaxValue : total + length;
+        }
+        return total;
+    }
+
+    /// <summary>
+    /// T-F578: a Test's bar inside each archive and its pause. The bytes come from the entries'
+    /// streams on one pool thread (T-F279), so the gate is waited for there without await. The
+    /// percent climbs across the archives and reaches 100 only at the last one's end.
+    /// </summary>
+    private sealed class TestMeter(IProgress<ProgressReport>? progress, PauseGate? pause, int archiveCount, CancellationToken token)
+    {
+        private const long ReportIntervalMs = 100;
+        private int _archive;
+        private long _total;
+        private long _read;
+        private long? _lastReportMs;
+
+        public CancellationToken Token => token;
+
+        public void StartArchive(int index) => (_archive, _total, _read, _lastReportMs) = (index, 0, 0, null);
+
+        public void SetTotal(long total) => _total = total;
+
+        /// <summary>After each buffer: stops on cancel, waits while paused, reports at most every 100 ms.</summary>
+        public void Read(int bytes)
+        {
+            token.ThrowIfCancellationRequested();
+            _read += bytes;
+            pause?.Wait(token);
+            long now = Environment.TickCount64;
+            if (progress is null || now - _lastReportMs < ReportIntervalMs)
+                return;
+            _lastReportMs = now;
+            double fraction = _total > 0 ? Math.Clamp((double)_read / _total, 0, 1) : 0;
+            progress.Report(new ProgressReport { Percent = Math.Min(99, (int)((_archive + fraction) * 100 / archiveCount)) });
+        }
+
+        public void EndArchive() => progress?.Report(new ProgressReport { Percent = (_archive + 1) * 100 / archiveCount });
+    }
+
     // T-F279: reads an entry to the end, as CopyTo(Stream.Null) did, but stops on cancel instead of
-    // finishing a multi-gigabyte entry first.
-    private static void DrainForTest(Stream stream, CancellationToken cancellationToken)
+    // finishing a multi-gigabyte entry first. T-F578: and waits while paused.
+    private static void DrainForTest(Stream stream, TestMeter meter)
     {
         // Pooled, as CopyTo's own buffer: called once per entry of an archive with many small files.
         byte[] buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(81920);
         try
         {
-            while (stream.Read(buffer, 0, buffer.Length) > 0)
-                cancellationToken.ThrowIfCancellationRequested();
+            int read;
+            while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+                meter.Read(read);
         }
         finally
         {
@@ -1498,7 +1558,7 @@ public sealed class ZipArchiveService : IArchiveService
     // whole story there; draining just runs the decompression harmlessly.
     private static void TestEncryptedEntry(
         string archivePath, string entryName, LocatedZipEntry located, Stream rawArchiveStream,
-        ResolvedZipPassword password, List<ArchiveError> errors, CancellationToken cancellationToken)
+        ResolvedZipPassword password, List<ArchiveError> errors, TestMeter meter)
     {
         (EncryptedZipReadResult result, Stream? stream) = EncryptedZipEntryReader.TryOpen(rawArchiveStream, located, password.Text, password.Encoding);
         switch (result)
@@ -1517,7 +1577,7 @@ public sealed class ZipArchiveService : IArchiveService
         try
         {
             using (stream)
-                DrainForTest(stream!, cancellationToken);
+                DrainForTest(stream!, meter);
         }
         catch (InvalidDataException ex)
         {

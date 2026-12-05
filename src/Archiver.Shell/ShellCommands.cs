@@ -136,7 +136,8 @@ internal sealed class ShellCommands(IOperationUi ui, ShellServices services)
 
         await RunArchiveOperationAsync(OperationTextLocalizer.Get("TitleArchiving", archiveName), async session =>
         {
-            ArchiveResult result = await router.ArchiveAsync(options, session.Progress, session.Cancellation).ConfigureAwait(false);
+            // T-F578: the window's Pause stops the run where it moves bytes.
+            ArchiveResult result = await router.ArchiveAsync(options with { Pause = session.Pause }, session.Progress, session.Cancellation).ConfigureAwait(false);
             // T-F342: the creation has run the 7z writer probe; the Explorer menu, which cannot,
             // hides "Add to name.7z" from the verdict left here.
             if (format == ArchiveContainerFormat.SevenZip)
@@ -174,7 +175,7 @@ internal sealed class ShellCommands(IOperationUi ui, ShellServices services)
         {
             result = await service.TestAsync(archivePaths, session.Progress,
                 info => session.AskPasswordAsync(info, canApplyToRemaining: archivePaths.Count > 1),
-                verifyRecoveryData, cancellationToken: session.Cancellation).ConfigureAwait(false);
+                verifyRecoveryData, pause: session.Pause, cancellationToken: session.Cancellation).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -314,7 +315,7 @@ internal sealed class ShellCommands(IOperationUi ui, ShellServices services)
             {
                 string archivePath = archivePaths[i];
                 session.BeginItem(Path.GetFileName(archivePath), i + 1, archivePaths.Count);
-                ExtractOptions options = buildOptions(archivePath, prompts);
+                ExtractOptions options = buildOptions(archivePath, prompts) with { Pause = session.Pause };
                 results.Add(await router.ExtractAsync(options, session.Progress, session.Cancellation).ConfigureAwait(false));
             }
         }

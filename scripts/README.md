@@ -515,7 +515,7 @@ gh release download <tag> -D $env:TEMP\new
   (`Assert-Smoke`), calls `Skip-Smoke '<reason>'` when it cannot run here, and may return a note.
   Rows without a step are printed as `manual` with their action and expectation.
 - Fixtures go into a new folder under `%TEMP%` and are removed at the end; the folder is kept when
-  a row fails. The result table is printed and written to `%TEMP%\pakko-smoke-report.md`; paste
+  a row fails, and the next run removes a kept folder once it is a day old. The result table is printed and written to `%TEMP%\pakko-smoke-report.md`; paste
   it into the release record.
 - Windows open and close on the desktop during a run, and the speed rows compare times: leave the
   machine alone meanwhile. The PAR2 rows need `Get-Par2Oracles.ps1` to have been run once, and

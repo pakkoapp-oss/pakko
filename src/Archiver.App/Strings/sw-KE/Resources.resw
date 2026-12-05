@@ -35,10 +35,10 @@
   <data name="AboutButton.Content" xml:space="preserve">
     <value>Kuhusu</value>
   </data>
-  <data name="ExtractSelectedButton.Content" xml:space="preserve">
+  <data name="ExtractSelectedButtonLabel" xml:space="preserve">
     <value>Toa Zilizochaguliwa</value>
   </data>
-  <data name="ExtractAllButton.Content" xml:space="preserve">
+  <data name="ExtractAllButtonLabel" xml:space="preserve">
     <value>Toa Zote</value>
   </data>
 
@@ -533,7 +533,7 @@
   <data name="DeleteAfterEitherLabel" xml:space="preserve">
     <value>Baada ya operesheni kufanikiwa, hamishia kwenye Pipa la Kuchakata kile ilichotumia: faili chanzo baada ya kubana, kumbukumbu baada ya kutoa</value>
   </data>
-  <data name="TestArchiveButton.Content" xml:space="preserve">
+  <data name="TestArchiveButtonLabel" xml:space="preserve">
     <value>Jaribu kumbukumbu</value>
   </data>
   <data name="CloseArchiveButton.Content" xml:space="preserve">

@@ -102,12 +102,12 @@ public sealed class OperationWindowModel
     public string? CurrentFile { get; private set; }
 
     /// <summary>
-    /// T-F432: the taskbar button. Yellow while a prompt waits, red on a result with errors (the
+    /// T-F432: the taskbar button. Yellow while a prompt waits or the run is paused (T-F578), red on a result with errors (the
     /// App's rule: warnings are not red), nothing before the start, after a clean result or once closed.
     /// </summary>
     public TaskbarProgressState IndicatorState => Phase switch
     {
-        WindowPhase.Running => Prompt is null ? TaskbarProgressState.Normal : TaskbarProgressState.Paused,
+        WindowPhase.Running => Prompt is null && !IsPaused ? TaskbarProgressState.Normal : TaskbarProgressState.Paused,
         WindowPhase.Result => Result?.Severity == ResultSeverity.Error ? TaskbarProgressState.Error : TaskbarProgressState.None,
         WindowPhase.Starting or WindowPhase.Closed => TaskbarProgressState.None,
         _ => throw new InvalidOperationException($"No taskbar state for {Phase}."),
@@ -139,7 +139,23 @@ public sealed class OperationWindowModel
         }
     }
 
-    public string? Status { get; private set; }
+    /// <summary>Shell's status line; while paused, with the paused word after it (as the App's status line).</summary>
+    public string? Status
+    {
+        get => IsPaused ? (field is null ? Text(WindowStrings.Paused) : field + "  ·  " + Text(WindowStrings.Paused)) : field;
+        private set;
+    }
+
+    /// <summary>T-F578: the last <see cref="PauseState"/> from Shell, which owns the run's gate.</summary>
+    public bool IsPaused { get; private set; }
+
+    /// <summary>The last <see cref="PauseState"/>'s <see cref="PauseState.Available"/>.</summary>
+    public bool PauseAvailable { get; private set; }
+
+    /// <summary>The Pause/Resume button shows: the run can pause, or is paused.</summary>
+    public bool CanTogglePause => Phase == WindowPhase.Running && (PauseAvailable || IsPaused);
+
+    public string PauseLabel => Text(IsPaused ? WindowStrings.Resume : WindowStrings.Pause);
 
     public ResultText? Result { get; private set; }
 
@@ -212,6 +228,11 @@ public sealed class OperationWindowModel
                 Status = progress.Status;
                 return Rendered();
 
+            case PauseState state when Phase == WindowPhase.Running:
+                PauseAvailable = state.Available;
+                IsPaused = state.Paused;
+                return Rendered();
+
             case AskConflict or AskPassword or AskConfirm when Phase == WindowPhase.Running:
                 _prompts.Enqueue(message);
                 return _prompts.Count > 1 ? WindowUpdate.Nothing : Prompted();
@@ -221,6 +242,8 @@ public sealed class OperationWindowModel
 
             case Complete complete:
                 _prompts.Clear();
+                PauseAvailable = false;
+                IsPaused = false;
                 Result = complete.Result;
                 Phase = WindowPhase.Result;
                 return ShowOrRefresh();
@@ -229,6 +252,13 @@ public sealed class OperationWindowModel
                 return WindowUpdate.Nothing;
         }
     }
+
+    /// <summary>
+    /// T-F578: Pause or Resume pressed. Asks Shell for the other state and changes nothing here: the
+    /// button changes when Shell's <see cref="PauseState"/> says the gate did.
+    /// </summary>
+    public WindowUpdate TogglePause() =>
+        CanTogglePause ? new WindowUpdate(WindowCommand.None, [new PauseRequested(!IsPaused)]) : WindowUpdate.Nothing;
 
     /// <summary>The conflict prompt's buttons.</summary>
     public WindowUpdate AnswerConflict(ConflictChoice choice, bool applyToAll) =>

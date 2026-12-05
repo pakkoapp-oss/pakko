@@ -35,10 +35,10 @@
   <data name="AboutButton.Content" xml:space="preserve">
     <value>Σχετικά</value>
   </data>
-  <data name="ExtractSelectedButton.Content" xml:space="preserve">
+  <data name="ExtractSelectedButtonLabel" xml:space="preserve">
     <value>Εξαγωγή επιλεγμένων</value>
   </data>
-  <data name="ExtractAllButton.Content" xml:space="preserve">
+  <data name="ExtractAllButtonLabel" xml:space="preserve">
     <value>Εξαγωγή όλων</value>
   </data>
 
@@ -533,7 +533,7 @@
   <data name="DeleteAfterEitherLabel" xml:space="preserve">
     <value>Μετά από επιτυχή λειτουργία, μετακίνηση στον Κάδο Ανακύκλωσης όσων χρησιμοποίησε: των αρχικών αρχείων μετά τη συμπίεση, των αρχείων συμπίεσης μετά την εξαγωγή</value>
   </data>
-  <data name="TestArchiveButton.Content" xml:space="preserve">
+  <data name="TestArchiveButtonLabel" xml:space="preserve">
     <value>Δοκιμή αρχείου συμπίεσης</value>
   </data>
   <data name="CloseArchiveButton.Content" xml:space="preserve">

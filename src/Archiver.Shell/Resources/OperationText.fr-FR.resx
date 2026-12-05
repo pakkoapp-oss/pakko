@@ -102,4 +102,13 @@
   <data name="RemainingMinutes" xml:space="preserve">
     <value>~{0} restantes</value>
   </data>
+  <data name="WindowPause" xml:space="preserve">
+    <value>Suspendre</value>
+  </data>
+  <data name="WindowResume" xml:space="preserve">
+    <value>Reprendre</value>
+  </data>
+  <data name="WindowPaused" xml:space="preserve">
+    <value>Suspendu</value>
+  </data>
 </root>

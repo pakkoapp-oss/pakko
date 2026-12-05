@@ -1,7 +1,7 @@
 using Archiver.Core.Models;
 using FluentAssertions;
 
-namespace Archiver.App.Core.Tests;
+namespace Archiver.Core.Tests.Models;
 
 // T-F578: the busy button's Pause/Resume, driven by what the run reports.
 public sealed class OperationPauseTests
@@ -72,6 +72,48 @@ public sealed class OperationPauseTests
 
         pause.IsPaused.Should().BeTrue();
         pause.IsAvailable.Should().BeTrue();
+    }
+
+    // Explorer's window asks for the state it shows, not a flip: a second click before the answer
+    // must not undo the first.
+    [Fact]
+    public void Request_SetsTheAskedState_AndRepeatsChangeNothing()
+    {
+        var pause = new OperationPause();
+        pause.Report(Pausable);
+
+        pause.Request(true).Should().BeTrue();
+        pause.Request(true).Should().BeFalse();
+        pause.Gate.IsPaused.Should().BeTrue();
+        pause.Request(false).Should().BeTrue();
+        pause.Request(false).Should().BeFalse();
+        pause.Gate.IsPaused.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Request_ToPause_WhileThePartCannotPause_DoesNothing()
+    {
+        var pause = new OperationPause();
+        pause.Report(NotPausable);
+
+        pause.Request(true).Should().BeFalse();
+
+        pause.Gate.IsPaused.Should().BeFalse();
+    }
+
+    // The window that could resume the run is gone (Explorer's window lost, the App's run over).
+    [Fact]
+    public void Release_ResumesAndTurnsPauseOff()
+    {
+        var pause = new OperationPause();
+        pause.Report(Pausable);
+        pause.Request(true);
+
+        pause.Release();
+
+        pause.Gate.IsPaused.Should().BeFalse();
+        pause.IsAvailable.Should().BeFalse();
+        pause.Request(true).Should().BeFalse();
     }
 
     [Fact]

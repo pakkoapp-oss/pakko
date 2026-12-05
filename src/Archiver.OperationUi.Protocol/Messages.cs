@@ -22,6 +22,8 @@ namespace Archiver.OperationUi.Protocol;
 [JsonDerivedType(typeof(PasswordAnswer), "passwordAnswer")]
 [JsonDerivedType(typeof(ConfirmAnswer), "confirmAnswer")]
 [JsonDerivedType(typeof(WindowClosed), "closed")]
+[JsonDerivedType(typeof(PauseState), "pauseState")]
+[JsonDerivedType(typeof(PauseRequested), "pause")]
 public abstract record ProtocolMessage;
 
 /// <summary>How the progress line is read: bytes and speed, or a percentage only (the scan).</summary>
@@ -101,6 +103,13 @@ public sealed record ResultText(ResultSeverity Severity, string Title, string Te
 
 public sealed record Complete(ResultText? Result) : ProtocolMessage;
 
+/// <summary>
+/// T-F578: whether the Pause button shows and what it reads. Shell owns the state and sends it after
+/// every change and after every <see cref="PauseRequested"/>; a paused run sends no progress, so the
+/// window learns the state only from this.
+/// </summary>
+public sealed record PauseState(bool Available, bool Paused) : ProtocolMessage;
+
 // --- helper -> Shell ---
 
 /// <summary>The window exists (hidden until it has something to show).</summary>
@@ -108,6 +117,12 @@ public sealed record HelperReady(int ProtocolVersion) : ProtocolMessage;
 
 /// <summary>Cancel or the window's close button while the operation runs.</summary>
 public sealed record CancelRequested : ProtocolMessage;
+
+/// <summary>
+/// T-F578: Pause or Resume pressed. <paramref name="Pause"/> is the state asked for, not a flip, so a
+/// second click before Shell's answer does not undo the first. Shell answers with <see cref="PauseState"/>.
+/// </summary>
+public sealed record PauseRequested(bool Pause) : ProtocolMessage;
 
 public sealed record ConflictAnswer(int RequestId, ConflictChoice Choice, bool ApplyToAll) : ProtocolMessage;
 

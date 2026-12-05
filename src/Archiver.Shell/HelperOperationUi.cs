@@ -48,10 +48,10 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
 
     public IOperationSession Begin(string title, ProgressStyle style, bool endsWithResult = false) =>
         endsWithResult || StartDelay <= TimeSpan.Zero
-            ? StartWindow(title, style, TimeSpan.Zero)
-            : new DeferredOperationSession(elapsed => StartWindow(title, style, elapsed), StartDelay);
+            ? StartWindow(title, style, TimeSpan.Zero, new PauseGate())
+            : new DeferredOperationSession((elapsed, pause) => StartWindow(title, style, elapsed, pause), StartDelay);
 
-    private IOperationSession StartWindow(string title, ProgressStyle style, TimeSpan elapsed)
+    private IOperationSession StartWindow(string title, ProgressStyle style, TimeSpan elapsed, PauseGate pause)
     {
         HelperConnection connection;
         try
@@ -63,7 +63,7 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
         {
             return _fallbackUi.Begin(title, style);
         }
-        return new Session(this, connection, title, style, elapsed);
+        return new Session(this, connection, title, style, elapsed, pause);
     }
 
     public void ShowMessage(OperationMessage message) => _fallbackUi.ShowMessage(message);
@@ -103,8 +103,12 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
         private bool _completing;
         private bool _disposed;
 
-        public Session(HelperOperationUi owner, HelperConnection connection, string title, ProgressStyle style, TimeSpan elapsed)
+        // T-F578: the run's pause; Shell owns it, the window asks (PauseRequested) and is told (PauseState).
+        private readonly OperationPause _pause;
+
+        public Session(HelperOperationUi owner, HelperConnection connection, string title, ProgressStyle style, TimeSpan elapsed, PauseGate pause)
         {
+            _pause = new OperationPause(pause);
             _owner = owner;
             _connection = connection;
             _writer = new MessageWriter(connection.ToHelper);
@@ -127,6 +131,8 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
         public IProgress<ProgressReport>? Progress { get; }
 
         public CancellationToken Cancellation => _cts.Token;
+
+        public PauseGate? Pause => _pause.Gate;
 
         public void BeginItem(string name, int index, int count)
         {
@@ -265,6 +271,7 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
                 // T-F351: before HelperReady there is no window to close; the helper is ended below.
                 closeWindow = !_completing && !_failed && !_windowClosed && _ready;
                 _completing = true;
+                _pause.Release();
             }
             AnswerSafely(open);
 
@@ -393,6 +400,32 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
             CancelOperation();
         }
 
+        // The window asks for a state; it is told the state the run is in, taken or not.
+        private void OnPauseRequested(PauseRequested request)
+        {
+            lock (_lock)
+            {
+                if (_failed || _completing || _windowClosed || _disposed)
+                    return;
+                bool wasPaused = _pause.IsPaused;
+                _pause.Request(request.Pause);
+                QueuePauseStateLocked(wasPaused);
+            }
+            _signal.Release();
+        }
+
+        // Must hold _lock. The paused time counts neither toward the speed nor the time left: both
+        // start again on resume, as in the App.
+        private void QueuePauseStateLocked(bool wasPaused)
+        {
+            if (wasPaused && !_pause.IsPaused)
+            {
+                _speed = new ProgressSpeedSampler();
+                _timeLeft = new ProgressTimeEstimate();
+            }
+            _queue.Enqueue(new PauseState(_pause.IsAvailable, _pause.IsPaused));
+        }
+
         private void Enqueue(ProtocolMessage message)
         {
             lock (_lock)
@@ -425,6 +458,12 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
                         : ProgressText.FormatStatus(report, _speed, _timeLeft);
                     signal = _pendingProgress is null;
                     _pendingProgress = new ProgressMessage(report.Percent, report.CurrentFile, status);
+                    bool wasPaused = _pause.IsPaused;
+                    if (_pause.Report(report))
+                    {
+                        QueuePauseStateLocked(wasPaused);
+                        signal = true;
+                    }
                     if (!signal)
                         return;
                 }
@@ -493,6 +532,10 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
                             OnCancelRequested();
                             break;
 
+                        case PauseRequested request:
+                            OnPauseRequested(request);
+                            break;
+
                         case ConflictAnswer answer:
                             OnConflictAnswer(answer);
                             break;
@@ -510,6 +553,7 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
                             lock (_lock)
                             {
                                 _windowClosed = true;
+                                _pause.Release();
                                 open = TakePromptsLocked();
                             }
                             AnswerSafely(open);
@@ -545,6 +589,8 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
                 if (_failed || _windowClosed || _disposed)
                     return;
                 _failed = true;
+                // The fallback's dialog has no Resume: a paused run would wait for ever.
+                _pause.Release();
                 open = TakePromptsLocked();
                 _queue.Clear();
                 _pendingProgress = null;

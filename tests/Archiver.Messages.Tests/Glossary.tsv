@@ -147,43 +147,43 @@ password	OperationText/WindowPasswordLabel	uk-UA	Пароль
 password	OperationText/WindowPasswordLabel	ur-PK	پاس ورڈ		
 password	OperationText/WindowPasswordLabel	vi-VN	Mật khẩu		
 password	OperationText/WindowPasswordLabel	zh-Hans	密码		
-test	App/TestArchiveButton.Content	en-US	Test archive		
-test	App/TestArchiveButton.Content	ar-SA	اختبار الأرشيف		
-test	App/TestArchiveButton.Content	bg-BG	Тестване на архива		
-test	App/TestArchiveButton.Content	cs-CZ	Otestovat archiv		
-test	App/TestArchiveButton.Content	da-DK	Test arkiv		
-test	App/TestArchiveButton.Content	de-DE	Archiv testen		
-test	App/TestArchiveButton.Content	el-GR	Δοκιμή αρχείου συμπίεσης		
-test	App/TestArchiveButton.Content	es-ES	Probar archivo comprimido		
-test	App/TestArchiveButton.Content	et-EE	Testi arhiivi		
-test	App/TestArchiveButton.Content	fi-FI	Testaa arkisto		
-test	App/TestArchiveButton.Content	fr-FR	Tester l'archive		
-test	App/TestArchiveButton.Content	he-IL	בדיקת ארכיון		
-test	App/TestArchiveButton.Content	hi-IN	संग्रह का परीक्षण करें		
-test	App/TestArchiveButton.Content	hr-HR	Testiraj arhivu		
-test	App/TestArchiveButton.Content	hu-HU	Archívum tesztelése		
-test	App/TestArchiveButton.Content	id-ID	Uji arsip		
-test	App/TestArchiveButton.Content	it-IT	Testa archivio		
-test	App/TestArchiveButton.Content	ja-JP	アーカイブをテスト		
-test	App/TestArchiveButton.Content	ko-KR	압축 파일 테스트		
-test	App/TestArchiveButton.Content	lt-LT	Testuoti archyvą		
-test	App/TestArchiveButton.Content	lv-LV	Testēt arhīvu		
-test	App/TestArchiveButton.Content	nb-NO	Test arkiv		
-test	App/TestArchiveButton.Content	nl-NL	Archief testen		
-test	App/TestArchiveButton.Content	pl-PL	Testuj archiwum		
-test	App/TestArchiveButton.Content	pt-PT	Testar arquivo		
-test	App/TestArchiveButton.Content	ro-RO	Testează arhiva		
-test	App/TestArchiveButton.Content	sk-SK	Otestovať archív		
-test	App/TestArchiveButton.Content	sl-SI	Preizkusi arhiv		
-test	App/TestArchiveButton.Content	sr-Latn-RS	Testiraj arhivu		
-test	App/TestArchiveButton.Content	sv-SE	Testa arkiv		
-test	App/TestArchiveButton.Content	sw-KE	Jaribu kumbukumbu		
-test	App/TestArchiveButton.Content	th-TH	ทดสอบไฟล์บีบอัด		
-test	App/TestArchiveButton.Content	tr-TR	Arşivi test et		
-test	App/TestArchiveButton.Content	uk-UA	Тестувати архів		
-test	App/TestArchiveButton.Content	ur-PK	آرکائیو کی جانچ کریں		
-test	App/TestArchiveButton.Content	vi-VN	Kiểm tra tệp nén		
-test	App/TestArchiveButton.Content	zh-Hans	测试压缩包		
+test	App/TestArchiveButtonLabel	en-US	Test archive		
+test	App/TestArchiveButtonLabel	ar-SA	اختبار الأرشيف		
+test	App/TestArchiveButtonLabel	bg-BG	Тестване на архива		
+test	App/TestArchiveButtonLabel	cs-CZ	Otestovat archiv		
+test	App/TestArchiveButtonLabel	da-DK	Test arkiv		
+test	App/TestArchiveButtonLabel	de-DE	Archiv testen		
+test	App/TestArchiveButtonLabel	el-GR	Δοκιμή αρχείου συμπίεσης		
+test	App/TestArchiveButtonLabel	es-ES	Probar archivo comprimido		
+test	App/TestArchiveButtonLabel	et-EE	Testi arhiivi		
+test	App/TestArchiveButtonLabel	fi-FI	Testaa arkisto		
+test	App/TestArchiveButtonLabel	fr-FR	Tester l'archive		
+test	App/TestArchiveButtonLabel	he-IL	בדיקת ארכיון		
+test	App/TestArchiveButtonLabel	hi-IN	संग्रह का परीक्षण करें		
+test	App/TestArchiveButtonLabel	hr-HR	Testiraj arhivu		
+test	App/TestArchiveButtonLabel	hu-HU	Archívum tesztelése		
+test	App/TestArchiveButtonLabel	id-ID	Uji arsip		
+test	App/TestArchiveButtonLabel	it-IT	Testa archivio		
+test	App/TestArchiveButtonLabel	ja-JP	アーカイブをテスト		
+test	App/TestArchiveButtonLabel	ko-KR	압축 파일 테스트		
+test	App/TestArchiveButtonLabel	lt-LT	Testuoti archyvą		
+test	App/TestArchiveButtonLabel	lv-LV	Testēt arhīvu		
+test	App/TestArchiveButtonLabel	nb-NO	Test arkiv		
+test	App/TestArchiveButtonLabel	nl-NL	Archief testen		
+test	App/TestArchiveButtonLabel	pl-PL	Testuj archiwum		
+test	App/TestArchiveButtonLabel	pt-PT	Testar arquivo		
+test	App/TestArchiveButtonLabel	ro-RO	Testează arhiva		
+test	App/TestArchiveButtonLabel	sk-SK	Otestovať archív		
+test	App/TestArchiveButtonLabel	sl-SI	Preizkusi arhiv		
+test	App/TestArchiveButtonLabel	sr-Latn-RS	Testiraj arhivu		
+test	App/TestArchiveButtonLabel	sv-SE	Testa arkiv		
+test	App/TestArchiveButtonLabel	sw-KE	Jaribu kumbukumbu		
+test	App/TestArchiveButtonLabel	th-TH	ทดสอบไฟล์บีบอัด		
+test	App/TestArchiveButtonLabel	tr-TR	Arşivi test et		
+test	App/TestArchiveButtonLabel	uk-UA	Тестувати архів		
+test	App/TestArchiveButtonLabel	ur-PK	آرکائیو کی جانچ کریں		
+test	App/TestArchiveButtonLabel	vi-VN	Kiểm tra tệp nén		
+test	App/TestArchiveButtonLabel	zh-Hans	测试压缩包		
 scan	App/ScanButton.Content	en-US	Scan for threats		
 scan	App/ScanButton.Content	ar-SA	فحص التهديدات		
 scan	App/ScanButton.Content	bg-BG	Сканиране за заплахи		

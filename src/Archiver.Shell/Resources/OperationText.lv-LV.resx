@@ -102,4 +102,13 @@
   <data name="RemainingMinutes" xml:space="preserve">
     <value>Atlicis ~{0}</value>
   </data>
+  <data name="WindowPause" xml:space="preserve">
+    <value>Pauzēt</value>
+  </data>
+  <data name="WindowResume" xml:space="preserve">
+    <value>Turpināt</value>
+  </data>
+  <data name="WindowPaused" xml:space="preserve">
+    <value>Pauzēts</value>
+  </data>
 </root>

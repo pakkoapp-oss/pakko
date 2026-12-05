@@ -48,4 +48,13 @@ public static class WindowStrings
 
     /// <summary>Declines the password: this archive is not opened, the others go on.</summary>
     public const string SkipArchive = "SkipArchive";
+
+    /// <summary>T-F578: the button while the run can pause.</summary>
+    public const string Pause = "Pause";
+
+    /// <summary>T-F578: the button while the run is paused.</summary>
+    public const string Resume = "Resume";
+
+    /// <summary>T-F578: the status line while the run is paused.</summary>
+    public const string Paused = "Paused";
 }

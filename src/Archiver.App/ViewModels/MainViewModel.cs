@@ -113,6 +113,12 @@ public sealed partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ExtractButtonText))]
     [NotifyPropertyChangedFor(nameof(ArchivePrimaryCommand))]
     [NotifyPropertyChangedFor(nameof(ExtractPrimaryCommand))]
+    [NotifyPropertyChangedFor(nameof(ExtractSelectedButtonText))]
+    [NotifyPropertyChangedFor(nameof(ExtractAllButtonText))]
+    [NotifyPropertyChangedFor(nameof(TestArchiveButtonText))]
+    [NotifyPropertyChangedFor(nameof(ExtractSelectedPrimaryCommand))]
+    [NotifyPropertyChangedFor(nameof(ExtractAllPrimaryCommand))]
+    [NotifyPropertyChangedFor(nameof(TestArchivePrimaryCommand))]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
     [NotifyPropertyChangedFor(nameof(IsArchiveNameAndNotBusy))]
     [NotifyPropertyChangedFor(nameof(IsCompressionLevelEnabled))]
@@ -160,6 +166,31 @@ public sealed partial class MainViewModel : ObservableObject
     // T-F578: the busy button pauses and resumes the run while its work can pause.
     public IRelayCommand ArchivePrimaryCommand => IsBusy && _lastOperation == "archive" ? TogglePauseCommand : ArchiveCommand;
     public IRelayCommand ExtractPrimaryCommand => IsBusy && _lastOperation == "extract" ? TogglePauseCommand : ExtractCommand;
+
+    // T-F578: in the archive browser the button that started the run pauses it; the main buttons are
+    // hidden there. None for a run no browser button started (a double-clicked file, Scan, Repair).
+    private enum BrowserButton
+    {
+        None,
+        ExtractSelected,
+        ExtractAll,
+        Test,
+    }
+
+    private BrowserButton _browserRun;
+
+    public string ExtractSelectedButtonText => BrowserButtonText(BrowserButton.ExtractSelected, "ExtractSelectedButtonLabel");
+    public string ExtractAllButtonText => BrowserButtonText(BrowserButton.ExtractAll, "ExtractAllButtonLabel");
+    public string TestArchiveButtonText => BrowserButtonText(BrowserButton.Test, "TestArchiveButtonLabel");
+
+    public IRelayCommand ExtractSelectedPrimaryCommand => RunsFrom(BrowserButton.ExtractSelected) ? TogglePauseCommand : ExtractSelectedFromBrowserCommand;
+    public IRelayCommand ExtractAllPrimaryCommand => RunsFrom(BrowserButton.ExtractAll) ? TogglePauseCommand : ExtractAllFromBrowserCommand;
+    public IRelayCommand TestArchivePrimaryCommand => RunsFrom(BrowserButton.Test) ? TogglePauseCommand : TestBrowsedArchiveCommand;
+
+    private bool RunsFrom(BrowserButton button) => IsBusy && _browserRun == button;
+
+    private string BrowserButtonText(BrowserButton button, string labelKey) =>
+        (RunsFrom(button) ? PauseLabel() : null) ?? _res.GetString(labelKey);
 
     private string? PauseLabel() => _pause is { IsAvailable: true } pause
         ? _res.GetString(pause.IsPaused ? "ResumeButtonLabel" : "PauseButtonLabel")
@@ -1169,9 +1200,11 @@ public sealed partial class MainViewModel : ObservableObject
     // stopwatch/bomb-confirm-callback/summary-dialog/cleanup sequence stays identical for both;
     // only which archive(s) and which entry subset (if any) get passed to ExtractOptions differ.
     // allowDeleteAfter: false for a nested archive in the browser — a temp copy (T-F199 step 6).
-    private async Task RunExtractAsync(IReadOnlyList<string> archivePaths, IReadOnlyList<string>? selectedEntryPaths, string? destinationOverride = null, bool fromBrowser = false, bool allowDeleteAfter = true)
+    private async Task RunExtractAsync(IReadOnlyList<string> archivePaths, IReadOnlyList<string>? selectedEntryPaths, string? destinationOverride = null, bool fromBrowser = false, bool allowDeleteAfter = true,
+        BrowserButton browserButton = BrowserButton.None)
     {
         _cts = new CancellationTokenSource();
+        _browserRun = browserButton;
         bool closeBrowser = false;
         _lastOperation = "extract";
         IsBusy = true;
@@ -1322,8 +1355,19 @@ public sealed partial class MainViewModel : ObservableObject
             }
             _indicator.SetPaused(paused);
         }
+        NotifyPauseButtons();
+    }
+
+    private void NotifyPauseButtons()
+    {
         OnPropertyChanged(nameof(ArchiveButtonText));
         OnPropertyChanged(nameof(ExtractButtonText));
+        OnPropertyChanged(nameof(ExtractSelectedButtonText));
+        OnPropertyChanged(nameof(ExtractAllButtonText));
+        OnPropertyChanged(nameof(TestArchiveButtonText));
+        OnPropertyChanged(nameof(ExtractSelectedPrimaryCommand));
+        OnPropertyChanged(nameof(ExtractAllPrimaryCommand));
+        OnPropertyChanged(nameof(TestArchivePrimaryCommand));
         TogglePauseCommand.NotifyCanExecuteChanged();
     }
 
@@ -1338,10 +1382,9 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _pause = null;
         _pauseShown = false;
+        _browserRun = BrowserButton.None;
         _indicator.SetPaused(false);
-        OnPropertyChanged(nameof(ArchiveButtonText));
-        OnPropertyChanged(nameof(ExtractButtonText));
-        TogglePauseCommand.NotifyCanExecuteChanged();
+        NotifyPauseButtons();
     }
 
     [RelayCommand(CanExecute = nameof(IsOperationRunning))]
@@ -1868,14 +1911,14 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanExtractSelectedFromBrowser))]
     private Task ExtractSelectedFromBrowserAsync() =>
         RunExtractAsync((string[])[BrowsedArchivePath!], (string[])[.. SelectedBrowserEntries.Select(e => e.FullPath)], fromBrowser: true,
-            allowDeleteAfter: Location.OffersDeleteAfter);
+            allowDeleteAfter: Location.OffersDeleteAfter, browserButton: BrowserButton.ExtractSelected);
 
     private bool CanExtractAllFromBrowser() => !IsBusy && BrowsedArchivePath is not null;
 
     [RelayCommand(CanExecute = nameof(CanExtractAllFromBrowser))]
     private Task ExtractAllFromBrowserAsync() =>
         RunExtractAsync((string[])[BrowsedArchivePath!], selectedEntryPaths: null, fromBrowser: true,
-            allowDeleteAfter: Location.OffersDeleteAfter);
+            allowDeleteAfter: Location.OffersDeleteAfter, browserButton: BrowserButton.ExtractAll);
 
     // T-F210: back to create mode (the button and Esc). Off while a listing, drill-in or preview
     // is still running, so that work never lands in a closed browser.
@@ -1915,18 +1958,28 @@ public sealed partial class MainViewModel : ObservableObject
     {
         string archivePath = BrowsedArchivePath!;
         _cts = new CancellationTokenSource();
+        _browserRun = BrowserButton.Test;
         IsBusy = true;
         CancelCommand.NotifyCanExecuteChanged();
         Progress = 0;
         bool wasCancelled = false;
         try
         {
-            StatusMessage = _res.GetString("StatusTesting");
-            var progress = new Progress<ProgressReport>(r => Progress = r.Percent);
+            _operationStatusPrefix = _res.GetString("StatusTesting");
+            StatusMessage = _operationStatusPrefix;
+            // T-F578: the Test button pauses the run while ZIP's Test reads.
+            OperationPause pause = StartPause();
+            var progress = new Progress<ProgressReport>(r =>
+            {
+                Progress = r.Percent;
+                TakePauseReport(pause, r);
+            });
             // T-F275 step 3c: the archive opened from disk is also checked against a PAR2 set next
             // to it. A nested one is a temporary copy; no set is its set.
             bool verifyRecoveryData = _browseStack.Count == 0;
-            ArchiveResult result = await _extractionRouter.TestAsync((string[])[archivePath], progress, BrowsePasswordResolver(archivePath), verifyRecoveryData, cancellationToken: _cts.Token);
+            ArchiveResult result = await _extractionRouter.TestAsync((string[])[archivePath], progress, BrowsePasswordResolver(archivePath), verifyRecoveryData,
+                pause: pause.Gate, cancellationToken: _cts.Token);
+            EndPause(); // the result dialogs await no gate
             _browsePasswords.Complete(archivePath, result);
             // Only a finished test changes the line: a cancelled one throws above and leaves it.
             if (verifyRecoveryData && BrowsedArchivePath == archivePath)
@@ -1960,6 +2013,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             _cts?.Dispose();
             _cts = null;
+            EndPause();
         }
         // T-F70: busy until the cancelled line has been seen.
         if (wasCancelled)
