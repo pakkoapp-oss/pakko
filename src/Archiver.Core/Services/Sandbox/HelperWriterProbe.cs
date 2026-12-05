@@ -16,8 +16,7 @@ internal static class HelperWriterProbe
     internal static string ProbeName { get; } =
         string.Concat((char)0x00DC, (char)0x0397, (char)0x10E6, "e", (char)0x0301, char.ConvertFromUtf32(0x1F600), ".txt");
 
-    /// <summary>True when the name and the size came back as written. libarchive composes a name it reads
-    /// from UTF-8 into NFC, as tar.exe does (T-F466), so the name comes back composed.</summary>
+    /// <summary>True when the name and the size came back as written (<see cref="NameCameBack"/>).</summary>
     public static async Task<bool> RoundTripAsync(HelperSetup helper, CancellationToken cancellationToken)
     {
         ArchiveintGate.SweepStaleProbes(Path.GetTempPath());
@@ -35,7 +34,7 @@ internal static class HelperWriterProbe
             return reader is HelperReader
                 && listed.Success
                 && entries is [{ } entry]
-                && entry.Path == ProbeName.Normalize(NormalizationForm.FormC)
+                && NameCameBack(entry.Path)
                 && entry.Size == Content.Length;
         }
         finally
@@ -50,6 +49,13 @@ internal static class HelperWriterProbe
             }
         }
     }
+
+    /// <summary>
+    /// The listed name is the probe's, as written or composed: libarchive composes a name it reads from
+    /// UTF-8 into NFC (T-F466, measured on 3.5.2 and 3.8.9), and a build that does not still kept it.
+    /// </summary>
+    internal static bool NameCameBack(string listed) =>
+        listed == ProbeName || listed == ProbeName.Normalize(NormalizationForm.FormC);
 
     private static async Task FeedAsync(Stream pipe, CancellationToken cancellationToken)
     {

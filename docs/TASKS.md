@@ -916,6 +916,36 @@ re-measured with T-F346's script before and after.
   built with the gate from the start.
 - **Reported by:** the user, 2026-12-04.
 
+### T-F579 - tar, gzip and Zstandard through .NET 11, as ZIP is (P2, user, 2026-12-05)
+
+- [ ] **Status:** open; research first (this wave, after T-F576 batch 4b).
+- **The user (2026-12-05):** move tar and the other formats .NET 11 supports to .NET, written as ZIP
+  is: in chunks, on several threads, with everything built for ZIP (pause, progress, bounded memory).
+  Why: .NET always carries what it needs, while `archiveint.dll` depends on the Windows build. Order
+  of backends: .NET where it has the format, the archive helper over `archiveint.dll` for the rest,
+  tar.exe only as the last resort (the user knows of no case where the other two fail and it works).
+- **What .NET 11 has** (read from the SDK's reference assemblies, 11.0.100, 2026-12-05):
+  `System.Formats.Tar` (`TarReader`, `TarWriter`, `TarFile`, `TarWriterOptions`, `TarExtractOptions`),
+  `GZipStream`/`GZipEncoder`, `ZLibStream`, `DeflateStream`, `ZstandardStream`/`ZstandardEncoder`/
+  `ZstandardDecoder` and Brotli. Not there: xz, bzip2, lzma, lzip, .Z, 7z, RAR, CAB, ISO, cpio, ar -
+  those stay on the helper.
+- **So the .NET side covers:** tar, tar.gz, tar.zst, and a single `.gz` (and `.zst`) file, both
+  creating and reading.
+- **Open questions for the research (decide and record in `docs/DECISIONS.md` before code):**
+  - Reading in-process. `CLAUDE.md`'s "Do Not" says tar is never read in-process, only in a sandboxed
+    subprocess; that rule was written for libarchive's C code. A managed `TarReader` is memory-safe,
+    as the ZIP reader is, but the rule and `SECURITY.md` change only on the user's explicit OK.
+    Creating in-process is as ZIP does it (the sources are the user's own files).
+  - What `TarWriter` writes: pax for names outside ASCII, long names, times, a folder entry, a
+    hard-link pair; byte comparison with the helper's pax_restricted, read back by tar.exe 3.5.2 and
+    3.8.9, the helper and 7-Zip.
+  - Threads: gzip has no parallel encoder in .NET; independent gzip members per chunk (as pigz) or
+    one stream. Zstandard: whether `ZstandardCompressionOptions` takes workers, else chunked frames.
+    Measured against the helper at equal size (T-F565's data), never at equal level only.
+  - Reading checks the helper path applies now (names, links, sizes, the quarantine, T-F457/T-F561's
+    limits): which move to Core's own owners, which `TarReader` already gives.
+- **Reported by:** the user, 2026-12-05.
+
 ### T-F447 — More AMSI providers on the PakkoW10 VM, through winget, no Russian products (P2, user-requested, stream B)
 
 - [ ] **Status:** measured 2026-11-03, no code change (`docs/DECISIONS.md`, "T-F447"): AVG replaces

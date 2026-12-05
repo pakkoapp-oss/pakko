@@ -22,7 +22,7 @@ public sealed partial class TarSandboxedService
         if (format == ArchiveContainerFormat.SevenZip && (!OperatingSystem.IsWindows() || !QuarantineLocation.HelperMayWriteNear(options.DestinationFolder, new Win32RegistryReader())))
             return null;
         HelperSetup? writer = Writer ?? (_gate is null ? null : await _gate.WriterAsync(cancellationToken).ConfigureAwait(false));
-        return writer is not null && HelperWriter.Writes(writer.Capabilities, format) ? writer : null;
+        return writer is not null && HelperWriter.Writes(writer.Capabilities, format, options.SevenZipMethod, options.CompressionLevel) ? writer : null;
     }
 
     // One source as the helper gets it: Root is walked, its entries named under EntryName ("" for a
