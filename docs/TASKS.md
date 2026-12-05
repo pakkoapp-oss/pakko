@@ -792,10 +792,10 @@ re-measured with T-F346's script before and after.
 - [ ] **Status:** batch 4 in code 2026-12-05 (the user's OK the same day): where the gate trusts the
   helper's writer (Windows 11 x64, libarchive 3.8), the helper creates all ten non-ZIP formats; what was
   built and measured is in `docs/DECISIONS.md`, "T-F576 ... what batch 4 built and measured". Open: the
-  device check (CLI-078, tar.zst and 7z on NTFS and ReFS from the App, pause and cancel), the run on
-  PakkoW10 (helper tests skip, tar.exe's refusal stays), `scripts/Measure-Comparison.ps1` against
+  device check (CLI-078, tar.zst and 7z on NTFS and ReFS from the App, pause and cancel), `scripts/Measure-Comparison.ps1` against
   tar.exe, the opus review of the sandbox boundary on the user's OK, `SECURITY.md` on the user's OK;
-  Windows 10's and ARM64's writer stay open. Before: research done 2026-12-05 (the wave's batch 3):
+  ARM64's writer stays open (PakkoW10 checked 2026-12-05: Windows 10 keeps tar.exe, every refusal as
+  before). Before: research done 2026-12-05 (the wave's batch 3):
   findings and the plan in `docs/DECISIONS.md`, "T-F576 - creating tar and 7z through the archive
   helper"; tar.exe itself imports `archiveint.dll`, so the codecs and the 7z writer are the same code. The user (2026-12-04): tar and the other formats should be supported as ZIP
   is; tar.exe's refusal of names outside the ANSI code page limits what Pakko can do. This is the
