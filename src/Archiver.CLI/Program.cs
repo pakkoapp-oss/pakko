@@ -593,15 +593,7 @@ static async Task<int> RunInfoAsync(PakkoServices services)
     await PrintFormatLineAsync("tar.Z", CliInfoText.ExtractList, ArchiveFormat.Compress).ConfigureAwait(false);
     await PrintFormatLineAsync("tar.lz", CliInfoText.ExtractList, ArchiveFormat.Lzip).ConfigureAwait(false);
     await Console.Out.WriteLineAsync().ConfigureAwait(false);
-    string tarVersion = policy.DisableTarExtraction ? "disabled by Group Policy" : $"version {capabilities.Version}";
-    await Console.Out.WriteLineAsync($"tar.exe: C:\\Windows\\System32\\tar.exe ({tarVersion})").ConfigureAwait(false);
-    // T-F470: which backend reads tar-family archives in this process - the device's proof.
-    if (services.GetTarReaderAsync() is { } reader)
-        await Console.Out.WriteLineAsync((await reader.ConfigureAwait(false)).Describe()).ConfigureAwait(false);
-    // T-F576: and which creates them - the helper wherever its writer's round trip passed, else tar.exe.
-    if (services.GetTarWriterIsHelperAsync() is { } writer)
-        await Console.Out.WriteLineAsync($"tar-family writer: {(await writer.ConfigureAwait(false) ? "archive helper" : "tar.exe")}").ConfigureAwait(false);
-
+    await PrintBackendsAsync(services, capabilities).ConfigureAwait(false);
     return 0;
 
     Task PrintFormatLineAsync(string format, string capabilitiesText, ArchiveFormat archiveFormat)
@@ -615,6 +607,20 @@ static async Task<int> RunInfoAsync(PakkoServices services)
             status = "not supported";
         return Console.Out.WriteLineAsync($"  {format,-9} {capabilitiesText,-27}  ({status})");
     }
+}
+
+// The last lines of `i`: tar.exe's version, and which backend reads and which creates tar-family
+// archives in this process - the device's proof.
+static async Task PrintBackendsAsync(PakkoServices services, TarCapabilities capabilities)
+{
+    string tarVersion = services.Policy.DisableTarExtraction ? "disabled by Group Policy" : $"version {capabilities.Version}";
+    await Console.Out.WriteLineAsync($"tar.exe: C:\\Windows\\System32\\tar.exe ({tarVersion})").ConfigureAwait(false);
+    // T-F470: the reader.
+    if (services.GetTarReaderAsync() is { } reader)
+        await Console.Out.WriteLineAsync((await reader.ConfigureAwait(false)).Describe()).ConfigureAwait(false);
+    // T-F576: the writer - the helper wherever its writer's round trip passed, else tar.exe.
+    if (services.GetTarWriterIsHelperAsync() is { } writer)
+        await Console.Out.WriteLineAsync($"tar-family writer: {(await writer.ConfigureAwait(false) ? "archive helper" : "tar.exe")}").ConfigureAwait(false);
 }
 
 // -------------------------------------------------------------------------

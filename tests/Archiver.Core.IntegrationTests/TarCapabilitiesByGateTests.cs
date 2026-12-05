@@ -51,7 +51,7 @@ public sealed class TarCapabilitiesByGateTests
     {
         int probes = 0;
         var gate = new ArchiveintGate(new GroupPolicyOptions { DisableTarExtraction = true }, typeof(TarCapabilitiesByGateTests).Assembly.Location,
-            () => Amd64, _ => true, (_, _) => { probes++; return Task.FromResult(Probe("libarchive 3.8.9")); }, helperMachine: _ => Amd64);
+            NativeAmd64, (_, _) => { probes++; return Task.FromResult(Probe("libarchive 3.8.9")); });
         var service = new TarSandboxedService(new GroupPolicyOptions { DisableTarExtraction = true }, gate);
 
         (await service.DetectCapabilitiesAsync()).Should().BeEquivalentTo(new TarCapabilities());
@@ -76,8 +76,8 @@ public sealed class TarCapabilitiesByGateTests
     [Fact]
     public async Task AGateStillProbing_AfterTheFirstWindowsPatience_LeavesTheAnswerToTarExe()
     {
-        var gate = new ArchiveintGate(new GroupPolicyOptions(), typeof(TarCapabilitiesByGateTests).Assembly.Location, () => Amd64, _ => true,
-            async (_, ct) => { await Task.Delay(Timeout.Infinite, ct); return Probe("libarchive 3.8.9"); }, TimeSpan.FromSeconds(60), _ => Amd64);
+        var gate = new ArchiveintGate(new GroupPolicyOptions(), typeof(TarCapabilitiesByGateTests).Assembly.Location, NativeAmd64,
+            async (_, ct) => { await Task.Delay(Timeout.Infinite, ct); return Probe("libarchive 3.8.9"); }, TimeSpan.FromSeconds(60));
         var service = new TarSandboxedService(new GroupPolicyOptions(), gate);
 
         TarCapabilities caps = await service.DetectCapabilitiesAsync().WaitAsync(TimeSpan.FromSeconds(30));
@@ -87,10 +87,12 @@ public sealed class TarCapabilitiesByGateTests
 
     // --- Harness ---
 
+    private static readonly ArchiveintGate.HostChecks NativeAmd64 = new(() => Amd64, _ => Amd64, _ => true);
+
     private static TarSandboxedService Service(ArchiveHelperOutput probe, bool writerTrusted)
     {
-        var gate = new ArchiveintGate(new GroupPolicyOptions(), typeof(TarCapabilitiesByGateTests).Assembly.Location, () => Amd64, _ => true,
-            (_, _) => Task.FromResult(probe), helperMachine: _ => Amd64, writerProbe: (_, _) => Task.FromResult(writerTrusted));
+        var gate = new ArchiveintGate(new GroupPolicyOptions(), typeof(TarCapabilitiesByGateTests).Assembly.Location, NativeAmd64,
+            (_, _) => Task.FromResult(probe), writerProbe: (_, _) => Task.FromResult(writerTrusted));
         return new TarSandboxedService(new GroupPolicyOptions(), gate);
     }
 

@@ -751,44 +751,34 @@ static int valid_options(const char *s)
 }
 
 /* One frame after its kind byte: the entry's header goes to the writer, then a file's bytes. */
-static int write_frame(void *ar, void *e, unsigned char kind)
+/* Reads a frame's name into g_name, its time and, for a file, its size; EXIT_DONE, or the failure reported. */
+static int read_frame_head(unsigned char kind, __int64 *seconds, unsigned int *nanoseconds, unsigned __int64 *size)
 {
     unsigned int units = 0;
-    __int64 seconds = 0;
-    unsigned int nanoseconds = 0;
-    unsigned __int64 size = 0;
-    int r;
     if (!read_exact(&units, sizeof units))
         return report_own_failure(FAIL_SHORT_INPUT);
     if (units == 0 || units > MAX_NAME_UNITS)
         return report_own_failure(FAIL_FRAME);
-    if (!read_exact(g_name, units * (DWORD)sizeof(wchar_t)) || !read_exact(&seconds, sizeof seconds)
-        || !read_exact(&nanoseconds, sizeof nanoseconds))
+    if (!read_exact(g_name, units * (DWORD)sizeof(wchar_t)) || !read_exact(seconds, sizeof *seconds)
+        || !read_exact(nanoseconds, sizeof *nanoseconds))
         return report_own_failure(FAIL_SHORT_INPUT);
     g_name[units] = 0;
     for (unsigned int i = 0; i < units; i++) {
         if (g_name[i] == 0)
             return report_own_failure(FAIL_FRAME);
     }
-    if (nanoseconds >= 1000000000u)
+    if (*nanoseconds >= 1000000000u)
         return report_own_failure(FAIL_FRAME);
-    if (kind == FRAME_FILE) {
-        if (!read_exact(&size, sizeof size))
-            return report_own_failure(FAIL_SHORT_INPUT);
-        if (size > 0x7FFFFFFFFFFFFFFFull)
-            return report_own_failure(FAIL_FRAME);
-    }
+    if (kind != FRAME_FILE)
+        return EXIT_DONE;
+    if (!read_exact(size, sizeof *size))
+        return report_own_failure(FAIL_SHORT_INPUT);
+    return *size > 0x7FFFFFFFFFFFFFFFULL ? report_own_failure(FAIL_FRAME) : EXIT_DONE;
+}
 
-    w.entry_clear(e);
-    w.copy_pathname_w(e, g_name);
-    w.set_mtime(e, seconds, (long)nanoseconds);
-    /* As tar.exe stores a Windows file: 0666 for a file, 0777 for a folder, owner 0 (measured). */
-    w.set_filetype(e, kind == FRAME_FILE ? AE_IFREG : AE_IFDIR);
-    w.set_perm(e, (unsigned short)(kind == FRAME_FILE ? 0666 : 0777));
-    w.set_size(e, (la_int64_t)size);
-    r = w.write_header(ar, e);
-    if (r != ARCHIVE_OK)
-        return report_failure(ar, r);
+/* Copies exactly size bytes of stdin into the entry whose header was just written. */
+static int copy_entry_data(void *ar, unsigned __int64 size)
+{
     while (size > 0) {
         const DWORD chunk = size < sizeof g_inBuf ? (DWORD)size : (DWORD)sizeof g_inBuf;
         la_ssize_t n;
@@ -801,6 +791,31 @@ static int write_frame(void *ar, void *e, unsigned char kind)
             return report_own_failure(FAIL_SHORT_WRITE);
         size -= chunk;
     }
+    return EXIT_DONE;
+}
+
+static int write_frame(void *ar, void *e, unsigned char kind)
+{
+    __int64 seconds = 0;
+    unsigned int nanoseconds = 0;
+    unsigned __int64 size = 0;
+    int r = read_frame_head(kind, &seconds, &nanoseconds, &size);
+    if (r != EXIT_DONE)
+        return r;
+
+    w.entry_clear(e);
+    w.copy_pathname_w(e, g_name);
+    w.set_mtime(e, seconds, (long)nanoseconds);
+    /* As tar.exe stores a Windows file: 0666 for a file, 0777 for a folder, owner 0 (measured). */
+    w.set_filetype(e, kind == FRAME_FILE ? AE_IFREG : AE_IFDIR);
+    w.set_perm(e, (unsigned short)(kind == FRAME_FILE ? 0666 : 0777));
+    w.set_size(e, (la_int64_t)size);
+    r = w.write_header(ar, e);
+    if (r != ARCHIVE_OK)
+        return report_failure(ar, r);
+    r = copy_entry_data(ar, size);
+    if (r != EXIT_DONE)
+        return r;
     r = w.finish_entry(ar);
     return r == ARCHIVE_OK ? EXIT_DONE : report_failure(ar, r);
 }
@@ -820,6 +835,25 @@ static void use_utf8_names(void)
     const setlocale_fn set = crt != NULL ? (setlocale_fn)(void *)GetProcAddress(crt, "_o_setlocale") : NULL;
     if (set != NULL)
         (void)set(LC_CTYPE, ".UTF8"); /* checked by the round trip, not here: see above */
+}
+
+/* Writes every frame up to the end frame; EXIT_DONE only when nothing follows it. */
+static int write_entries(void *ar, void *e)
+{
+    for (;;) {
+        unsigned char kind = 0;
+        int r;
+        if (!read_exact(&kind, 1))
+            return report_own_failure(FAIL_SHORT_INPUT);
+        if (kind == FRAME_END)
+            /* Nothing may follow the end: a feed Pakko cut short is never taken as whole. */
+            return read_exact(&kind, 1) ? report_own_failure(FAIL_FRAME) : EXIT_DONE;
+        if (kind != FRAME_FILE && kind != FRAME_DIR)
+            return report_own_failure(FAIL_FRAME);
+        r = write_frame(ar, e, kind);
+        if (r != EXIT_DONE)
+            return r;
+    }
 }
 
 static int create(void *ar, int format, int filter, const char *options)
@@ -842,25 +876,7 @@ static int create(void *ar, int format, int filter, const char *options)
     e = w.entry_new();
     if (e == NULL)
         return report_own_failure(FAIL_NO_WRITER);
-    for (;;) {
-        unsigned char kind = 0;
-        if (!read_exact(&kind, 1)) {
-            r = report_own_failure(FAIL_SHORT_INPUT);
-            break;
-        }
-        if (kind == FRAME_END) {
-            /* Nothing may follow the end: a feed Pakko cut short is never taken as whole. */
-            r = read_exact(&kind, 1) ? report_own_failure(FAIL_FRAME) : EXIT_DONE;
-            break;
-        }
-        if (kind != FRAME_FILE && kind != FRAME_DIR) {
-            r = report_own_failure(FAIL_FRAME);
-            break;
-        }
-        r = write_frame(ar, e, kind);
-        if (r != EXIT_DONE)
-            break;
-    }
+    r = write_entries(ar, e);
     w.entry_free(e);
     if (r != EXIT_DONE)
         return r;
@@ -936,43 +952,38 @@ static int take(const char **slot, const char *value)
     return 1;
 }
 
-/* Fills a from argv; 0 when the command line is not one docs/ARCHITECTURE.md allows. */
-static int parse_args(int argc, char **argv, struct args *a)
+/* Where a switch's value goes; NULL for a switch the helper does not take. */
+static const char **slot_for(struct args *a, const char *name)
 {
-    if (argc < 2 || (argc - 2) % 2 != 0)
-        return 0;
-    a->mode = argv[1];
-    for (int i = 2; i < argc; i += 2) {
-        const char *name = argv[i];
-        const char *value = argv[i + 1];
-        const char **slot = NULL;
-        if (lstrcmpA(name, "--hdrcharset") == 0)
-            slot = &a->charset;
-        else if (lstrcmpA(name, "--select") == 0)
-            slot = &a->selectPath;
-        else if (lstrcmpA(name, "--format") == 0)
-            slot = &a->formats;
-        else if (lstrcmpA(name, "--filter") == 0)
-            slot = &a->filters;
-        else if (lstrcmpA(name, "--max-total") == 0)
-            slot = &a->maxTotal;
-        else if (lstrcmpA(name, "--options") == 0)
-            slot = &a->options;
-        if (slot == NULL || !take(slot, value))
-            return 0;
-    }
-    a->probe = lstrcmpA(a->mode, "probe") == 0;
-    if (a->probe)
-        return argc == 2;
-    a->create = lstrcmpA(a->mode, "create") == 0;
-    if (a->create) {
-        /* T-F576: one writer format, at most one filter; no reader switch. */
-        a->writeFormat = a->formats != NULL ? find_writer(a->formats, KIND_FORMAT) : -1;
-        a->writeFilter = a->filters != NULL ? find_writer(a->filters, KIND_FILTER) : -1;
-        return a->writeFormat >= 0 && (a->filters == NULL || a->writeFilter >= 0)
-            && (a->options == NULL || valid_options(a->options))
-            && a->charset == NULL && a->selectPath == NULL && a->maxTotal == NULL;
-    }
+    if (lstrcmpA(name, "--hdrcharset") == 0)
+        return &a->charset;
+    if (lstrcmpA(name, "--select") == 0)
+        return &a->selectPath;
+    if (lstrcmpA(name, "--format") == 0)
+        return &a->formats;
+    if (lstrcmpA(name, "--filter") == 0)
+        return &a->filters;
+    if (lstrcmpA(name, "--max-total") == 0)
+        return &a->maxTotal;
+    if (lstrcmpA(name, "--options") == 0)
+        return &a->options;
+    return NULL;
+}
+
+/* T-F576: create takes one writer format, at most one filter, and no reader switch. */
+static int create_args_ok(struct args *a)
+{
+    a->writeFormat = a->formats != NULL ? find_writer(a->formats, KIND_FORMAT) : -1;
+    a->writeFilter = a->filters != NULL ? find_writer(a->filters, KIND_FILTER) : -1;
+    return a->writeFormat >= 0 && (a->filters == NULL || a->writeFilter >= 0)
+        && (a->options == NULL || valid_options(a->options))
+        && a->charset == NULL && a->selectPath == NULL && a->maxTotal == NULL;
+}
+
+/* list, extract and test: the reader's formats and filters, a selection exactly when entries are read,
+   a size cap exactly when they are written out, and no writer options. */
+static int reader_args_ok(struct args *a)
+{
     if (a->options != NULL)
         return 0;
     a->extract = lstrcmpA(a->mode, "extract") == 0;
@@ -988,6 +999,24 @@ static int parse_args(int argc, char **argv, struct args *a)
     if ((extract || test) != (a->selectPath != NULL) || extract != (a->maxTotal != NULL))
         return 0;
     return a->charset == NULL || valid_charset(a->charset);
+}
+
+/* Fills a from argv; 0 when the command line is not one docs/ARCHITECTURE.md allows. */
+static int parse_args(int argc, char **argv, struct args *a)
+{
+    if (argc < 2 || (argc - 2) % 2 != 0)
+        return 0;
+    a->mode = argv[1];
+    for (int i = 2; i + 1 < argc; i += 2) {
+        const char **slot = slot_for(a, argv[i]);
+        if (slot == NULL || !take(slot, argv[i + 1]))
+            return 0;
+    }
+    a->probe = lstrcmpA(a->mode, "probe") == 0;
+    if (a->probe)
+        return argc == 2;
+    a->create = lstrcmpA(a->mode, "create") == 0;
+    return a->create ? create_args_ok(a) : reader_args_ok(a);
 }
 
 /* Enables the requested formats and filters and the header charset on ar. */
@@ -1027,6 +1056,55 @@ static void put_version(void)
     }
 }
 
+static int run_probe(void)
+{
+    const int result = probe();
+    if (result == EXIT_DONE)
+        put_str("D\n");
+    return result;
+}
+
+/* *ar is the writer, freed by main. */
+static int run_create(const struct args *a, void **ar)
+{
+    int result;
+    *ar = g_writerBound ? w.write_new() : NULL;
+    if (*ar == NULL)
+        return report_own_failure(FAIL_NO_WRITER);
+    result = create(*ar, a->writeFormat, a->writeFilter, a->options);
+    if (result == EXIT_DONE)
+        put_str("D\n");
+    return result;
+}
+
+/* list, extract or test; *ar is the reader and *selected the selection, both freed by main. */
+static int run_read(const struct args *a, unsigned __int64 maxTotal, void **ar, unsigned __int64 **selected, DWORD *selectedCount)
+{
+    int result;
+    if (a->selectPath != NULL) {
+        result = read_selection(a->selectPath, selected, selectedCount);
+        if (result != EXIT_DONE)
+            return result;
+    }
+    *ar = la.read_new();
+    if (*ar == NULL)
+        return report_own_failure(FAIL_NO_READER);
+    result = prepare_reader(*ar, a);
+    if (result != EXIT_DONE)
+        return result;
+    result = run(*ar, a->extract, a->test, *selected, *selectedCount, maxTotal);
+    if (result == EXIT_DONE)
+        put_str("D\n");
+    return result;
+}
+
+/* The archive's file, opened by Pakko as create's stderr; anything else (a console, a pipe) is no place for it. */
+static int take_archive_handle(void)
+{
+    g_archive = GetStdHandle(STD_ERROR_HANDLE);
+    return g_archive != NULL && g_archive != INVALID_HANDLE_VALUE && GetFileType(g_archive) == FILE_TYPE_DISK;
+}
+
 int __cdecl main(int argc, char **argv)
 {
     struct args a = { 0 };
@@ -1040,55 +1118,21 @@ int __cdecl main(int argc, char **argv)
     g_out = GetStdHandle(STD_OUTPUT_HANDLE);
     if (!parse_args(argc, argv, &a) || (a.maxTotal != NULL && !parse_u64(a.maxTotal, &maxTotal)))
         return EXIT_USAGE;
-    if (a.create) {
-        /* The archive's file, opened by Pakko; anything else (a console, a pipe) is no place for it. */
-        g_archive = GetStdHandle(STD_ERROR_HANDLE);
-        if (g_archive == NULL || g_archive == INVALID_HANDLE_VALUE || GetFileType(g_archive) != FILE_TYPE_DISK)
-            return EXIT_USAGE;
-    }
+    if (a.create && !take_archive_handle())
+        return EXIT_USAGE;
 
     result = load();
-    if (result == EXIT_LOAD)
-        goto done;
-    put_version();
-    if (result != EXIT_DONE)
-        goto done;
-    if (a.probe) {
-        result = probe();
-        if (result == EXIT_DONE)
-            put_str("D\n");
-        goto done;
-    }
-    if (a.create) {
-        ar = g_writerBound ? w.write_new() : NULL;
-        if (ar == NULL) {
-            result = report_own_failure(FAIL_NO_WRITER);
-            goto done;
-        }
-        result = create(ar, a.writeFormat, a.writeFilter, a.options);
-        if (result == EXIT_DONE)
-            put_str("D\n");
-        goto done;
-    }
-    if (a.selectPath != NULL) {
-        result = read_selection(a.selectPath, &selected, &selectedCount);
-        if (result != EXIT_DONE)
-            goto done;
+    if (result != EXIT_LOAD)
+        put_version();
+    if (result == EXIT_DONE) {
+        if (a.probe)
+            result = run_probe();
+        else if (a.create)
+            result = run_create(&a, &ar);
+        else
+            result = run_read(&a, maxTotal, &ar, &selected, &selectedCount);
     }
 
-    ar = la.read_new();
-    if (ar == NULL) {
-        result = report_own_failure(FAIL_NO_READER);
-        goto done;
-    }
-    result = prepare_reader(ar, &a);
-    if (result != EXIT_DONE)
-        goto done;
-    result = run(ar, a.extract, a.test, selected, selectedCount, maxTotal);
-    if (result == EXIT_DONE)
-        put_str("D\n");
-
-done:
     if (ar != NULL && a.create)
         w.write_free(ar);
     else if (ar != NULL)

@@ -68,6 +68,13 @@ push; a speed change measured before and after with `scripts/Measure-Comparison.
 | 4 | Creation through the helper (code in, 2026-12-05; the device check, Windows 10 and the review open) | T-F576, as batch 3's plan says, with batch 5's gate | Names outside the code page in every format, read back by Pakko and 7-Zip; both tar builds for the fallback; an opus reviewer of the sandbox boundary with the user's OK |
 
 Order: 1, 2, 3, 5, then 4 after the user's OK.
+After batch 4b (the user's OK, 2026-12-05):
+1. The rest of T-F578: Explorer's operation window, Test, and the archive browser's extract buttons.
+2. T-F580.
+3. T-F579's research and plan.
+4. T-F576's stage C, as a batch of its own.
+
+The device checks wait for the release, in one run.
 
 ---
 

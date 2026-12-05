@@ -410,8 +410,9 @@ public sealed class ArchiveintGateTests
         GroupPolicyOptions? policy = null, string? helperPath = null, Func<ushort?>? machine = null, Func<string, bool>? verify = null,
         Func<string, CancellationToken, Task<ArchiveHelperOutput>>? probe = null, TimeSpan? timeout = null, Func<string, ushort?>? helperMachine = null,
         Func<HelperSetup, CancellationToken, Task<bool>>? writerProbe = null) =>
-        new(policy ?? new GroupPolicyOptions(), helperPath ?? typeof(ArchiveintGateTests).Assembly.Location, machine ?? (() => Amd64), verify ?? (_ => true),
-            probe ?? ((_, _) => throw new InvalidOperationException("this test gives no probe")), timeout, helperMachine ?? (_ => Amd64),
+        new(policy ?? new GroupPolicyOptions(), helperPath ?? typeof(ArchiveintGateTests).Assembly.Location,
+            new ArchiveintGate.HostChecks(machine ?? (() => Amd64), helperMachine ?? (_ => Amd64), verify ?? (_ => true)),
+            probe ?? ((_, _) => throw new InvalidOperationException("this test gives no probe")), timeout,
             writerProbe ?? ((_, _) => throw new InvalidOperationException("this test gives no writer probe")));
 
     private static ArchiveHelperOutput Probe(string version, string? missing = null)
