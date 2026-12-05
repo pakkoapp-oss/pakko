@@ -15068,6 +15068,15 @@ a 7z goes where the sandbox cannot write its spool beside the destination (`Help
 Where tar.exe cannot either, the refusal stays. The refusal texts still say "this system's tar.exe
 (version X)": tar.exe and the helper use one DLL of one version, so they stay true.
 
+**Two things found after the device run, named, not changed:**
+- **The Explorer menu's snapshot on an upgraded Windows 10.** Its staleness key is tar.exe's size and
+  time, which a Pakko update does not change. An old snapshot (no `sevenzip`, no `rar`, 7z verdict `0`)
+  therefore stays until the App runs: the App rewrites it unconditionally at startup
+  (`App.xaml.cs`). Before then, the menu offers no "Add to name.7z" and no RAR Extract.
+- **A name with an unpaired surrogate** becomes U+FFFD in the archive without an error, on 3.8.9 and
+  on 3.5.2 alike (measured: pax `path=` holds EF BF BD). The batch 4 path already did this on
+  Windows 11. .NET's UTF-8 encoder does the same, so ZIP probably does too; that was not checked.
+
 **Still open:**
 - Stage C: ISO, ar, raw single files and zip/LHA inside gzip through the helper, research first.
 - The public site's format note, at release.
