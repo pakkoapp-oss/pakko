@@ -209,6 +209,15 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>Cancelled</value>
   </data>
+  <data name="PauseButtonLabel" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="ResumeButtonLabel" xml:space="preserve">
+    <value>Resume</value>
+  </data>
+  <data name="StatusPaused" xml:space="preserve">
+    <value>Paused</value>
+  </data>
   <data name="StatusCleaningUp" xml:space="preserve">
     <value>Cleaning up...</value>
   </data>

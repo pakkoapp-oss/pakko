@@ -196,6 +196,15 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>Dibatalkan</value>
   </data>
+  <data name="PauseButtonLabel" xml:space="preserve">
+    <value>Jeda</value>
+  </data>
+  <data name="ResumeButtonLabel" xml:space="preserve">
+    <value>Lanjutkan</value>
+  </data>
+  <data name="StatusPaused" xml:space="preserve">
+    <value>Dijeda</value>
+  </data>
   <data name="StatusCleaningUp" xml:space="preserve">
     <value>Membersihkan...</value>
   </data>

@@ -1,0 +1,130 @@
+using Archiver.Core.Models;
+using FluentAssertions;
+
+namespace Archiver.Core.Tests.Models;
+
+// T-F578: the gate a run's byte loops await. No test here waits on a clock: a waiter is seen by
+// the gate's own count, and a resumed one by its task.
+public sealed class PauseGateTests
+{
+    [Fact]
+    public void WaitAsync_NotPaused_CompletesAtOnce()
+    {
+        var gate = new PauseGate();
+
+        gate.WaitAsync(CancellationToken.None).AsTask().IsCompletedSuccessfully.Should().BeTrue();
+        gate.IsPaused.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task WaitAsync_Paused_WaitsUntilResumed()
+    {
+        var gate = new PauseGate();
+        gate.Pause();
+
+        Task waiting = gate.WaitAsync(CancellationToken.None).AsTask();
+
+        gate.IsPaused.Should().BeTrue();
+        waiting.IsCompleted.Should().BeFalse();
+        gate.WaitingCount.Should().Be(1);
+        gate.Resume();
+        await waiting;
+        gate.WaitingCount.Should().Be(0);
+        gate.IsPaused.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task WaitAsync_CancelledWhilePaused_Throws()
+    {
+        var gate = new PauseGate();
+        gate.Pause();
+        using var cts = new CancellationTokenSource();
+
+        Task waiting = gate.WaitAsync(cts.Token).AsTask();
+        await cts.CancelAsync();
+
+        await waiting.Invoking(t => t).Should().ThrowAsync<OperationCanceledException>();
+        gate.WaitingCount.Should().Be(0);
+        gate.IsPaused.Should().BeTrue("a cancel ends the run, it does not resume the gate");
+    }
+
+    [Fact]
+    public async Task WaitAsync_TokenAlreadyCancelled_ThrowsEvenWhenNotPaused()
+    {
+        var gate = new PauseGate();
+
+        await gate.Invoking(g => g.WaitAsync(new CancellationToken(canceled: true)).AsTask())
+            .Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    // Resume is pressed on the App's UI thread: the waiters must not continue inline on it, or the
+    // whole run's next chunk would run there.
+    [Fact]
+    public async Task Resume_DoesNotRunTheWaitersOnTheResumingThread()
+    {
+        var gate = new PauseGate();
+        gate.Pause();
+        int resumingThread = 0;
+        int continuedOn = 0;
+        var waiter = Task.Run(async () =>
+        {
+            await gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+            continuedOn = Environment.CurrentManagedThreadId;
+        });
+        await WaitForWaitersAsync(gate, 1);
+
+        var resumer = new Thread(() =>
+        {
+            resumingThread = Environment.CurrentManagedThreadId;
+            gate.Resume();
+            Thread.SpinWait(1); // the waiter, were it inline, would have run before Resume returned
+        });
+        resumer.Start();
+        resumer.Join();
+        await waiter;
+
+        continuedOn.Should().NotBe(resumingThread);
+    }
+
+    [Fact]
+    public void PauseAndResume_Repeated_AreIdempotent()
+    {
+        var gate = new PauseGate();
+
+        gate.Resume();
+        gate.Pause();
+        gate.Pause();
+        gate.IsPaused.Should().BeTrue();
+        gate.Resume();
+        gate.Resume();
+
+        gate.IsPaused.Should().BeFalse();
+        gate.WaitAsync(CancellationToken.None).AsTask().IsCompletedSuccessfully.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Pause_AfterResume_ParksNewWaitersAgain()
+    {
+        var gate = new PauseGate();
+        gate.Pause();
+        gate.Resume();
+        gate.Pause();
+
+        Task waiting = gate.WaitAsync(CancellationToken.None).AsTask();
+
+        waiting.IsCompleted.Should().BeFalse();
+        gate.Resume();
+        await waiting;
+    }
+
+    // The run's loops park on their own threads; a deadline only stops a broken gate hanging the suite.
+    internal static async Task WaitForWaitersAsync(PauseGate gate, int count)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        while (gate.WaitingCount < count)
+        {
+            deadline.Token.ThrowIfCancellationRequested();
+            await Task.Yield();
+        }
+    }
+}

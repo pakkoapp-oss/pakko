@@ -196,6 +196,15 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>Avbruten</value>
   </data>
+  <data name="PauseButtonLabel" xml:space="preserve">
+    <value>Pausa</value>
+  </data>
+  <data name="ResumeButtonLabel" xml:space="preserve">
+    <value>Återuppta</value>
+  </data>
+  <data name="StatusPaused" xml:space="preserve">
+    <value>Pausad</value>
+  </data>
   <data name="StatusCleaningUp" xml:space="preserve">
     <value>Rensar...</value>
   </data>

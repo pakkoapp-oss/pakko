@@ -196,6 +196,15 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>Отменено</value>
   </data>
+  <data name="PauseButtonLabel" xml:space="preserve">
+    <value>Пауза</value>
+  </data>
+  <data name="ResumeButtonLabel" xml:space="preserve">
+    <value>Продължаване</value>
+  </data>
+  <data name="StatusPaused" xml:space="preserve">
+    <value>На пауза</value>
+  </data>
   <data name="StatusCleaningUp" xml:space="preserve">
     <value>Изчистване...</value>
   </data>

@@ -89,6 +89,9 @@ public sealed partial class MainViewModel : ObservableObject
     // listing passes, which take time at a standing bar.
     private TimeSpan _estimateStart;
     private double _estimateStartPercent;
+    // T-F578: the running create or extract's Pause/Resume; null between runs.
+    private OperationPause? _pause;
+    private bool _pauseShown;
     private bool _checkingArchive;
 
     [ObservableProperty]
@@ -108,6 +111,8 @@ public sealed partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsOperationRunningVisibility))]
     [NotifyPropertyChangedFor(nameof(ArchiveButtonText))]
     [NotifyPropertyChangedFor(nameof(ExtractButtonText))]
+    [NotifyPropertyChangedFor(nameof(ArchivePrimaryCommand))]
+    [NotifyPropertyChangedFor(nameof(ExtractPrimaryCommand))]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
     [NotifyPropertyChangedFor(nameof(IsArchiveNameAndNotBusy))]
     [NotifyPropertyChangedFor(nameof(IsCompressionLevelEnabled))]
@@ -145,12 +150,20 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsNotBusy => !IsBusy;
 
     public string ArchiveButtonText => IsBusy && _lastOperation == "archive"
-        ? _res.GetString("StatusArchiving")
+        ? PauseLabel() ?? _res.GetString("StatusArchiving")
         : string.Format(System.Globalization.CultureInfo.CurrentCulture, _res.GetString("ArchiveButtonLabel"),
             CreateModeText.FormatName(SelectedContainerFormat));
     public string ExtractButtonText => IsBusy && _lastOperation == "extract"
-        ? _res.GetString("StatusExtracting")
+        ? PauseLabel() ?? _res.GetString("StatusExtracting")
         : _res.GetString("ExtractButtonLabel");
+
+    // T-F578: the busy button pauses and resumes the run while its work can pause.
+    public IRelayCommand ArchivePrimaryCommand => IsBusy && _lastOperation == "archive" ? TogglePauseCommand : ArchiveCommand;
+    public IRelayCommand ExtractPrimaryCommand => IsBusy && _lastOperation == "extract" ? TogglePauseCommand : ExtractCommand;
+
+    private string? PauseLabel() => _pause is { IsAvailable: true } pause
+        ? _res.GetString(pause.IsPaused ? "ResumeButtonLabel" : "PauseButtonLabel")
+        : null;
 
     public Visibility IsOperationRunningVisibility =>
         IsBusy ? Visibility.Visible : Visibility.Collapsed;
@@ -1046,6 +1059,7 @@ public sealed partial class MainViewModel : ObservableObject
                 SevenZipMethod = SelectedSevenZipMethod,
                 RecoveryPercent = RecoveryPercent,
                 ResolveConflictAsync = conflict => _dialogService.ShowConflictDialogAsync(conflict, Cancel),
+                Pause = StartPause().Gate,
             };
 
             // T-F236: the rows measured themselves when they were added; this used to walk every
@@ -1063,9 +1077,13 @@ public sealed partial class MainViewModel : ObservableObject
             _speedSampler = new ProgressSpeedSampler();
             (_estimateStart, _estimateStartPercent, _checkingArchive) = (TimeSpan.Zero, 0, false);
 
+            OperationPause pause = _pause!;
             var progress = new Progress<ProgressReport>(r =>
             {
                 Progress = r.Percent;
+                TakePauseReport(pause, r);
+                if (pause.IsPaused)
+                    return;
                 if (r.Percent >= 100)
                 {
                     IsProgressIndeterminate = true;
@@ -1120,6 +1138,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             _cts?.Dispose();
             _cts = null;
+            EndPause();
             IsProgressIndeterminate = false;
             ClearEncryptionPassword();
         }
@@ -1180,6 +1199,7 @@ public sealed partial class MainViewModel : ObservableObject
                 // T-F360: the single file the unsafe-type warning extracts is about to be opened.
                 ApplyDownloadMark = destinationOverride is not null || MarkView.ApplyMark,
                 KeepDamagedFiles = KeepDamagedOption.Requested(KeepDamagedOffered, KeepDamagedFiles, openingOneFile: destinationOverride is not null),
+                Pause = StartPause().Gate,
             };
             KeepDamagedFiles = false;
 
@@ -1189,10 +1209,13 @@ public sealed partial class MainViewModel : ObservableObject
             _speedSampler = new ProgressSpeedSampler();
             (_estimateStart, _estimateStartPercent, _checkingArchive) = (TimeSpan.Zero, 0, false);
 
+            OperationPause pause = _pause!;
             var progress = new Progress<ProgressReport>(r =>
             {
                 Progress = r.Percent;
-                UpdateOperationStatus(r);
+                TakePauseReport(pause, r);
+                if (!pause.IsPaused)
+                    UpdateOperationStatus(r);
             });
 
             // T-F419: as ArchiveAsync - the archives as they were when the extraction started.
@@ -1241,6 +1264,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             _cts?.Dispose();
             _cts = null;
+            EndPause();
         }
         // T-F70: see the matching comment in ArchiveAsync — IsBusy stays true until whatever
         // transient thing is on screen (dialog or this delay) is gone, for all four outcomes.
@@ -1255,6 +1279,65 @@ public sealed partial class MainViewModel : ObservableObject
         // Last: closing the browser above must not take the result line with it.
         if (outcomeText is not null)
             SetOutcome(outcomeText, outcomeLine, outcomeResult, "Extract");
+    }
+
+    private bool CanTogglePause() => IsBusy && _pause is { IsAvailable: true };
+
+    [RelayCommand(CanExecute = nameof(CanTogglePause))]
+    private void TogglePause()
+    {
+        if (_pause is not null && _pause.Toggle())
+            ShowPauseState();
+    }
+
+    // T-F578: a report from the run can turn Pause on or off, or resume a gate its work does not await.
+    private void TakePauseReport(OperationPause pause, ProgressReport report)
+    {
+        if (ReferenceEquals(pause, _pause) && pause.Report(report))
+            ShowPauseState();
+    }
+
+    // The paused time counts neither toward the time left nor the speed: the clock stops, and the
+    // speed is sampled afresh after a resume.
+    private void ShowPauseState()
+    {
+        bool paused = _pause?.IsPaused ?? false;
+        if (paused != _pauseShown)
+        {
+            _pauseShown = paused;
+            if (paused)
+            {
+                _operationStopwatch?.Stop();
+                StatusMessage = $"{_operationStatusPrefix}  ·  {_res.GetString("StatusPaused")}";
+            }
+            else
+            {
+                _operationStopwatch?.Start();
+                _speedSampler = new ProgressSpeedSampler();
+                StatusMessage = _operationStatusPrefix;
+            }
+            _indicator.SetPaused(paused);
+        }
+        OnPropertyChanged(nameof(ArchiveButtonText));
+        OnPropertyChanged(nameof(ExtractButtonText));
+        TogglePauseCommand.NotifyCanExecuteChanged();
+    }
+
+    private OperationPause StartPause()
+    {
+        _pause = new OperationPause();
+        _pauseShown = false;
+        return _pause;
+    }
+
+    private void EndPause()
+    {
+        _pause = null;
+        _pauseShown = false;
+        _indicator.SetPaused(false);
+        OnPropertyChanged(nameof(ArchiveButtonText));
+        OnPropertyChanged(nameof(ExtractButtonText));
+        TogglePauseCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand(CanExecute = nameof(IsOperationRunning))]

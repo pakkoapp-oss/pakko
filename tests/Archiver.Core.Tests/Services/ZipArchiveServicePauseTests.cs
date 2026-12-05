@@ -1,0 +1,205 @@
+using System.IO.Compression;
+using Archiver.Core.Models;
+using Archiver.Core.Services;
+using Archiver.Core.Tests.Helpers;
+using Archiver.Core.Tests.Models;
+using FluentAssertions;
+
+namespace Archiver.Core.Tests.Services;
+
+// T-F578: every ZIP path the App's buttons start stops on a paused gate, finishes on resume, and
+// ends on Cancel while paused. A run is seen parked by the gate's own count, never by a clock.
+public sealed class ZipArchiveServicePauseTests : IDisposable
+{
+    private const int SourceBytes = 3 * 1024 * 1024; // several copy chunks, above the in-memory threshold
+    private readonly TempDirectory _temp = new();
+    private readonly ZipArchiveService _sut = new(new GroupPolicyOptions());
+
+    public void Dispose() => _temp.Dispose();
+
+    private sealed class SynchronousProgress(Action<ProgressReport> onReport) : IProgress<ProgressReport>
+    {
+        public void Report(ProgressReport value) => onReport(value);
+    }
+
+    private (string Folder, byte[] Content) WriteSource()
+    {
+        string folder = Path.Combine(_temp.Path, "src");
+        Directory.CreateDirectory(folder);
+        byte[] content = new byte[SourceBytes];
+        new Random(578).NextBytes(content);
+        File.WriteAllBytes(Path.Combine(folder, "a.bin"), content);
+        File.WriteAllBytes(Path.Combine(folder, "b.bin"), content);
+        return (folder, content);
+    }
+
+    public static TheoryData<CompressionLevel, ArchiveMode> CreatePaths => new()
+    {
+        { CompressionLevel.Fastest, ArchiveMode.SingleArchive },       // the parallel writer
+        { CompressionLevel.Optimal, ArchiveMode.SingleArchive },       // ZipArchive, few files
+        { CompressionLevel.NoCompression, ArchiveMode.SingleArchive }, // ZipArchive, stored
+        { CompressionLevel.Optimal, ArchiveMode.SeparateArchives },
+        { CompressionLevel.Fastest, ArchiveMode.SeparateArchives },
+    };
+
+    [Theory]
+    [MemberData(nameof(CreatePaths))]
+    public async Task ArchiveAsync_Paused_StopsUntilResumedThenWritesTheArchive(CompressionLevel level, ArchiveMode mode)
+    {
+        (string folder, byte[] content) = WriteSource();
+        string destination = Path.Combine(_temp.Path, "out");
+        var gate = new PauseGate();
+        gate.Pause();
+        var reports = new List<ProgressReport>();
+        var options = new ArchiveOptions
+        {
+            SourcePaths = [Path.Combine(folder, "a.bin"), Path.Combine(folder, "b.bin")],
+            DestinationFolder = destination, ArchiveName = "paused", CompressionLevel = level, Mode = mode, Pause = gate,
+        };
+
+        Task<ArchiveResult> run = _sut.ArchiveAsync(options, new SynchronousProgress(r => { lock (reports) reports.Add(r); }));
+        await PauseGateTests.WaitForWaitersAsync(gate, 1);
+
+        run.IsCompleted.Should().BeFalse();
+        Directory.Exists(destination).Should().BeTrue();
+        Directory.GetFiles(destination, "*.zip").Should().BeEmpty("nothing is committed while paused");
+        gate.Resume();
+        ArchiveResult result = await run;
+
+        result.Success.Should().BeTrue();
+        result.CreatedFiles.Should().NotBeEmpty();
+        foreach (string archive in result.CreatedFiles)
+        {
+            using ZipArchive zip = ZipFile.OpenRead(archive);
+            foreach (ZipArchiveEntry entry in zip.Entries)
+            {
+                using var read = new MemoryStream();
+                using (Stream data = entry.Open())
+                    await data.CopyToAsync(read);
+                read.ToArray().Should().Equal(content);
+            }
+        }
+        lock (reports)
+            reports.Should().Contain(r => r.CanPause);
+    }
+
+    [Theory]
+    [MemberData(nameof(CreatePaths))]
+    public async Task ArchiveAsync_CancelledWhilePaused_EndsReleasingTheSourcesAndWritesNothing(CompressionLevel level, ArchiveMode mode)
+    {
+        (string folder, _) = WriteSource();
+        string destination = Path.Combine(_temp.Path, "out");
+        var gate = new PauseGate();
+        gate.Pause();
+        using var cts = new CancellationTokenSource();
+        var options = new ArchiveOptions
+        {
+            SourcePaths = [Path.Combine(folder, "a.bin"), Path.Combine(folder, "b.bin")],
+            DestinationFolder = destination, ArchiveName = "paused", CompressionLevel = level, Mode = mode, Pause = gate,
+        };
+
+        Task<ArchiveResult> run = _sut.ArchiveAsync(options, progress: null, cts.Token);
+        await PauseGateTests.WaitForWaitersAsync(gate, 1);
+        await cts.CancelAsync();
+
+        await run.Invoking(r => r).Should().ThrowAsync<OperationCanceledException>();
+        File.Delete(Path.Combine(folder, "a.bin")); // throws if a source were still held
+        File.Delete(Path.Combine(folder, "b.bin"));
+        Directory.GetFiles(destination, "*", SearchOption.AllDirectories).Should().BeEmpty();
+    }
+
+    // Files below the in-memory threshold are compressed without a copy loop; the writer's drain
+    // stops between them, and the full window then stops their workers.
+    [Fact]
+    public async Task ArchiveAsync_PausedOnSmallFilesOnly_StopsAtTheDrain()
+    {
+        string folder = Path.Combine(_temp.Path, "small");
+        Directory.CreateDirectory(folder);
+        for (int i = 0; i < 40; i++)
+            File.WriteAllText(Path.Combine(folder, $"f{i}.txt"), $"file {i}");
+        string destination = Path.Combine(_temp.Path, "out");
+        var gate = new PauseGate();
+        gate.Pause();
+
+        Task<ArchiveResult> run = _sut.ArchiveAsync(new ArchiveOptions
+        {
+            SourcePaths = [folder], DestinationFolder = destination, CompressionLevel = CompressionLevel.Fastest, Pause = gate,
+        });
+        await PauseGateTests.WaitForWaitersAsync(gate, 1);
+
+        run.IsCompleted.Should().BeFalse();
+        gate.Resume();
+        ArchiveResult result = await run;
+
+        result.Success.Should().BeTrue();
+        using ZipArchive zip = ZipFile.OpenRead(result.CreatedFiles.Should().ContainSingle().Subject);
+        zip.Entries.Count(e => e.Length > 0).Should().Be(40);
+    }
+
+    [Fact]
+    public async Task ExtractAsync_Paused_StopsUntilResumedThenWritesTheFiles()
+    {
+        (string folder, byte[] content) = WriteSource();
+        string archive = Path.Combine(_temp.Path, "in.zip");
+        ZipFile.CreateFromDirectory(folder, archive);
+        string destination = Path.Combine(_temp.Path, "out");
+        var gate = new PauseGate();
+        gate.Pause();
+        var reports = new List<ProgressReport>();
+
+        Task<ArchiveResult> run = _sut.ExtractAsync(
+            new ExtractOptions { ArchivePaths = [archive], DestinationFolder = destination, Pause = gate },
+            new SynchronousProgress(r => { lock (reports) reports.Add(r); }));
+        await PauseGateTests.WaitForWaitersAsync(gate, 1);
+
+        run.IsCompleted.Should().BeFalse();
+        gate.Resume();
+        ArchiveResult result = await run;
+
+        result.Success.Should().BeTrue();
+        string[] written = Directory.GetFiles(destination, "*.bin", SearchOption.AllDirectories);
+        written.Should().HaveCount(2);
+        foreach (string file in written)
+            File.ReadAllBytes(file).Should().Equal(content);
+        lock (reports)
+            reports.Should().Contain(r => r.CanPause);
+    }
+
+    [Fact]
+    public async Task ExtractAsync_CancelledWhilePaused_EndsAndCommitsNothing()
+    {
+        (string folder, _) = WriteSource();
+        string archive = Path.Combine(_temp.Path, "in.zip");
+        ZipFile.CreateFromDirectory(folder, archive);
+        string destination = Path.Combine(_temp.Path, "out");
+        var gate = new PauseGate();
+        gate.Pause();
+        using var cts = new CancellationTokenSource();
+
+        Task<ArchiveResult> run = _sut.ExtractAsync(
+            new ExtractOptions { ArchivePaths = [archive], DestinationFolder = destination, Pause = gate }, progress: null, cts.Token);
+        await PauseGateTests.WaitForWaitersAsync(gate, 1);
+        await cts.CancelAsync();
+
+        await run.Invoking(r => r).Should().ThrowAsync<OperationCanceledException>();
+        File.Delete(archive); // throws if the archive were still held
+        (Directory.Exists(destination) ? Directory.GetFiles(destination, "*.bin", SearchOption.AllDirectories) : []).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ArchiveAsync_NoGate_ReportsNothingPausable()
+    {
+        (string folder, _) = WriteSource();
+        var reports = new List<ProgressReport>();
+
+        await _sut.ArchiveAsync(
+            new ArchiveOptions { SourcePaths = [folder], DestinationFolder = Path.Combine(_temp.Path, "out") },
+            new SynchronousProgress(r => { lock (reports) reports.Add(r); }));
+
+        lock (reports)
+        {
+            reports.Should().NotBeEmpty();
+            reports.Should().NotContain(r => r.CanPause);
+        }
+    }
+}

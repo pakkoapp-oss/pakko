@@ -343,6 +343,7 @@ public sealed class ExtractionRouter : IExtractionRouter
                 TotalBytes = hasBytes ? bytesBefore + value.TotalBytes : 0,
                 CurrentFile = value.CurrentFile,
                 Phase = value.Phase,
+                CanPause = value.CanPause,
             });
         }
     }
