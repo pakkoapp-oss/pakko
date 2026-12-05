@@ -13,6 +13,44 @@ public sealed class OperationIndicatorTests
         return indicator;
     }
 
+    // --- T-F578: a paused run ---
+
+    [Fact]
+    public void Paused_IsYellowUntilResumed()
+    {
+        OperationIndicator indicator = Running(40);
+
+        indicator.SetPaused(true);
+        indicator.State.Should().Be(TaskbarProgressState.Paused);
+        indicator.SetPaused(false);
+
+        indicator.State.Should().Be(TaskbarProgressState.Normal);
+    }
+
+    // The pause and a prompt are two reasons for yellow: closing one leaves the other.
+    [Fact]
+    public void Paused_APromptClosing_StaysYellow()
+    {
+        OperationIndicator indicator = Running(40);
+        indicator.SetPaused(true);
+        indicator.PromptOpened();
+
+        indicator.PromptClosed();
+
+        indicator.State.Should().Be(TaskbarProgressState.Paused);
+    }
+
+    [Fact]
+    public void Paused_ANewOperation_StartsNotPaused()
+    {
+        OperationIndicator indicator = Running(40);
+        indicator.SetPaused(true);
+
+        indicator.Start();
+
+        indicator.State.Should().Be(TaskbarProgressState.Normal);
+    }
+
     // --- Happy path ---
 
     [Fact]

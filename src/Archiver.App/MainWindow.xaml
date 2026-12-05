@@ -872,7 +872,7 @@
                         TabIndex="{x:Bind ViewModel.ExtractButtonColumn, Mode=OneWay}"
                         AutomationProperties.HelpText="{x:Bind ViewModel.ExtractUnavailableHint, Mode=OneWay}"
                         Content="{x:Bind ViewModel.ExtractButtonText, Mode=OneWay}"
-                        Command="{x:Bind ViewModel.ExtractCommand, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.ExtractPrimaryCommand, Mode=OneWay}"
                         Style="{x:Bind ViewModel.ExtractButtonStyle, Mode=OneWay}"/>
                 </Border>
                 <Button
@@ -881,7 +881,7 @@
                     MinWidth="120"
                     VerticalAlignment="Center"
                     Content="{x:Bind ViewModel.ArchiveButtonText, Mode=OneWay}"
-                    Command="{x:Bind ViewModel.ArchiveCommand, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.ArchivePrimaryCommand, Mode=OneWay}"
                     Style="{x:Bind ViewModel.ArchiveButtonStyle, Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.IsPendingListVisibility, Mode=OneWay}"/>
 

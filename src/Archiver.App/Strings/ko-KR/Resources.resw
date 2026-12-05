@@ -196,6 +196,15 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>취소됨</value>
   </data>
+  <data name="PauseButtonLabel" xml:space="preserve">
+    <value>일시 중지</value>
+  </data>
+  <data name="ResumeButtonLabel" xml:space="preserve">
+    <value>다시 시작</value>
+  </data>
+  <data name="StatusPaused" xml:space="preserve">
+    <value>일시 중지됨</value>
+  </data>
   <data name="StatusCleaningUp" xml:space="preserve">
     <value>정리하는 중...</value>
   </data>

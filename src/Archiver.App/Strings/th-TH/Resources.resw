@@ -196,6 +196,15 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>ยกเลิกแล้ว</value>
   </data>
+  <data name="PauseButtonLabel" xml:space="preserve">
+    <value>หยุดชั่วคราว</value>
+  </data>
+  <data name="ResumeButtonLabel" xml:space="preserve">
+    <value>ทำต่อ</value>
+  </data>
+  <data name="StatusPaused" xml:space="preserve">
+    <value>หยุดชั่วคราวแล้ว</value>
+  </data>
   <data name="StatusCleaningUp" xml:space="preserve">
     <value>กำลังล้างข้อมูล...</value>
   </data>

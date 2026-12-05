@@ -83,6 +83,9 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     // T-F500: tests hand in a stream whose flush fails.
     internal ZipEntryWriter(Stream output) => _output = output;
 
+    /// <summary>T-F578: awaited between the chunks this writer copies into the archive.</summary>
+    internal PauseGate? Pause { get; init; }
+
     public int EntryCount => _records.Count;
 
     /// <summary>Writes an entry whose compressed bytes are already fully known (small-file parallel path).</summary>
@@ -129,7 +132,7 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
         long localHeaderOffset = _output.Position;
 
         WriteLocalFileHeader(entryName, lastWriteTime, crc32, compressedLength, uncompressedLength, method, needsZip64);
-        await compressedSource.CopyToAsync(_output, CopyBufferSize, ct).ConfigureAwait(false);
+        await PausableCopy.CopyAsync(compressedSource, _output, CopyBufferSize, Pause, ct).ConfigureAwait(false);
 
         RecordEntry(entryName, lastWriteTime, crc32, method, compressedLength, uncompressedLength,
             localHeaderOffset, isDirectory: false);
@@ -162,6 +165,8 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
             left -= read;
             if (read > 0)
                 onBytesWritten?.Invoke(read);
+            if (Pause is not null)
+                await Pause.WaitAsync(ct).ConfigureAwait(false);
         }
         if (left != 0 || source.ReadByte() != -1 || acc.Finish() != crc32)
             throw new IOException($"'{entryName}' changed while it was being archived.");
@@ -189,13 +194,15 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     internal static async Task<(long Total, uint Crc32)> CopyWithCrcAsync( // NOSONAR: S107 — same reasoning as WriteCompressedEntryFromStreamAsync above (independent fields, not a clustering S107 fix would help)
         FileStream source, Stream destination, byte[] buffer,
         IProgress<ProgressReport>? progress, long totalBytes, long startOffset, string entryName,
-        CancellationToken ct, Action<long>? onBytesRead = null)
+        CancellationToken ct, Action<long>? onBytesRead = null, PauseGate? pause = null)
     {
         var acc = new Crc32.Accumulator();
         long total = 0;
         int read;
         while ((read = await source.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
         {
+            if (pause is not null)
+                await pause.WaitAsync(ct).ConfigureAwait(false);
             acc.Update(buffer.AsSpan(0, read));
             await destination.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
             total += read;

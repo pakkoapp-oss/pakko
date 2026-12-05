@@ -64,6 +64,7 @@ internal sealed class RecoveryProgressSplit
                 TotalBytes = value.TotalBytes,
                 CurrentFile = value.CurrentFile,
                 Phase = value.Phase,
+                CanPause = value.CanPause,
             });
     }
 }

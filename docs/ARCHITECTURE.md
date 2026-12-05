@@ -87,6 +87,7 @@ bypasses" is code that does an owner's job itself; it is listed in T-F511 and go
 |---|---|---|---|---|
 | Walk a user's folder tree | `IO/DirectoryWalker` | `DirectoryInfo.EnumerateFileSystemInfos`, one level at a time. Adds a deterministic order, an explicit stack, an unreadable folder as an entry (`EnumerationOptions` only throws or silently skips), links never entered, a drive root's OS entries left out, the filter's `LeftOut`, `TrimmedName` (T-F509), and `DeviceName` (T-F559: a plain path Windows opens as a device, never opened, in a spelled walk too; `InputPaths.EntryNamesADevice`). Every consumer handles every `WalkEntryKind`, in a switch with no default (T-F572). Public since T-F511 PR 3, for the CLI; a root `InputPaths.Problem` refuses walks nothing. T-F547: the internal `WalkAsSpelled` walks a `\\?\` root by literal paths and enters names Windows trims; only `TempOwner`'s removal of Pakko's own folders takes it (`DirectoryWalkerOwnerTests`). T-F531: `Walk(..., spelledBelow: true)` enters such a name by its `\\?\` path (ZIP, `SourceTree`, `-stl`, folder totals, the CLI's mask search); `RelativePath` names a walk's entry (`Path.GetRelativePath` would trim it). | `DirectoryWalkerOwnerTests` (every folder listing outside it, and every other `GetRelativePath`, is listed with why); `WalkKindOwnerTests` (T-F572: a switch over the kinds names each, a kind named elsewhere is listed) | none (PR 3: the CLI's wildcard search and archive-name search walk through it; the archive being written is judged by `PathIdentity`) |
 | A path given to a public Core operation | `Services/InputPaths` (`Problem`, `ArchiveProblem`, `NameTrimmed`, `OwnNameTrimmed`; `NameTrimmed` public, asked by the CLI before it makes a source's full path, T-F512; `Literal`, the `\\?\` form of a full path, the only place Core builds it, T-F547, `DirectoryWalkerOwnerTests`; T-F531: `SpelledProblem`, where a trimmed name written as `\\?\` is no problem, asked by ZIP's entry and the walks it reads; `SamePlainPath`, which drops `\\?\` only where the plain path names the same file - the CLI's `-sdel` and mask search call it, no copy of the strip outside it but `DirectoryJunction`'s UNC form, T-F557; `AnyPartTrimmedAsLast`, any part as extracting trims it, for `SourceTree`; T-F558: `NamesADevice`, a path Windows opens as a device, which `Problem` refuses as not found and `DestinationFolder.IsDevice` asks; T-F556: `Listed`, a path from a listing (Explorer's selection, a drop, a picker) as spelled, asked by the Shell's archive command and the App's `PendingPaths`, never by the CLI; `PlainParent`, the folder it lies in, plain where that names it) | `Path.GetFullPath` as the oracle: whether a path parses, and whether Windows changes a part of it (T-F406, T-F509). | `CoreNeverThrowsContractTests` (completeness, and the `Hostile` kind "a trimmed name" with its twin oracle); the path matrix (T-F512); `InputPathsOwnerTests` (a `TrimEnd` of dots or spaces outside it and `EntryDiskName` is listed with why; T-F557: every `\\?\` strip outside it) | none (T-F511's trace: `ArchiveFormatDetector.Detect` asks it; the App's delete asks `NameTrimmed` of a source's final path, T-F519) |
+| Say whether Pause stops the work a report describes (T-F578) | `IO/PausableProgress` (`ProgressReport.CanPause`, set only while transferring, only by `ZipArchiveService` for a run whose options carry a `PauseGate`; the relays that rebuild a report, `ExtractionRouter`'s slice and `RecoveryProgressSplit`, copy it) | `IProgress<T>`. Adds the one place a report may say Pause works, so tar.exe, the archive helper and the PAR2 step never offer a Pause that stops nothing; a copy that pauses is `IO/PausableCopy` (`Stream.CopyToAsync` when there is no gate). | `ZipArchiveServicePauseTests`, `ExtractionRouterTests.ExtractAsync_MixedSelection_KeepsEachEnginesCanPause`, `RecoveryProgressSplitTests` | none |
 | Create the destination folder | `Services/DestinationFolder` (`TryCreate`, `ReservedArchiveName`, `IsDevice`) | `Directory.CreateDirectory`. Adds the refusal of a device (T-F475) or a trimmed name (T-F509), and Core's own error text. | `DestinationFolderOwnerTests` (every other `CreateDirectory` in `src`, with why); `CoreNeverThrowsContractTests`; the path matrix on disk (T-F512) | - |
 | The sources of a creation | `Services/SourcePathNormalizer` (the form), `TrimmedSourceNames` (refusals), `SourceEntryNames` (entry names), `SourceKey` (public: the key App and CLI match a source by against Core's report and their snapshot; none for a name Windows trims, T-F511, unless written as `\\?\`, T-F531) | `Path.GetFullPath`, `Path.TrimEndingDirectorySeparator` | `SourcePathNormalizerTests`; the path matrix's `SourceKey_OfTheSpellingGiven_IsTheKeyOfWhatCoreReports` | - |
 | What "delete the sources afterwards" works from | `IO/SourceTree` (T-F531: walks as ZIP does; `SourceListing.TrimmedNames` names the source and each name below it Windows trims, by `\\?\`, and a frontend never deletes such a source: the App's `HoldsTrimmedName`, the CLI's `CliDeleteOutcome.TrimmedNames`) | `DirectoryWalker` | `SourceTreeTrimmedNameTests` | - |
@@ -248,7 +249,7 @@ src/
 │   │   └── HashDigestAccumulator.cs    ← T-F128: NanaZip-compatible folder DataSum/NamesSum combine
 │   └── Models/
 │       ├── ArchiveOptions.cs / ExtractOptions.cs / ArchiveResult.cs
-│       ├── ArchiveError.cs / SkippedFile.cs / ProgressReport.cs / ProgressPhase.cs
+│       ├── ArchiveError.cs / SkippedFile.cs / ProgressReport.cs / ProgressPhase.cs / PauseGate.cs (T-F578)
 │       ├── MessageCode.cs / CoreText.cs   ← T-F209: every user-visible Core message as a code + arguments
 │       ├── OperationOutcome.cs             ← T-F260: what a whole operation achieved
 │       ├── ArchiveFormat.cs / ArchiveContainerFormat.cs   ← detection vs. creation enums
@@ -439,6 +440,10 @@ public sealed record ArchiveOptions
     // does not call the new archive damaged, also when writing the new set is cut short.
     public int RecoveryPercent { get; init; }
 
+    // T-F578: ZIP creation's byte loops await it (the parallel writer's reads, copies and drain;
+    // ZipArchive's file copy through PausableCopy); null: no pause. Not tar.exe, not the PAR2 step.
+    public PauseGate? Pause { get; init; }
+
     // T-F411 wave E, 7-Zip's -mmt/-stl/-ssw/-sse. MaxThreads: at most N files compressed at once by
     // the ZIP writer (window min(N, 16); 0 or less = the core count); tar.exe is not reached.
     // SetArchiveTimeFromNewestEntry: ArchiveCreationRouter sets the archive's time to the newest of
@@ -503,6 +508,9 @@ public sealed record ExtractOptions
     // name.damaged. Off by default; ignored under DisableKeepDamagedFiles and for the tar.exe and
     // helper formats (the router warns KeepDamagedZipOnly once per such archive).
     public bool KeepDamagedFiles { get; init; }
+
+    // T-F578: ZIP extraction's entry copy awaits it (PausableCopy); null: no pause.
+    public PauseGate? Pause { get; init; }
 
     // T-F94: invoked when an archive looks like a decompression bomb (declared uncompressed
     // size vs. compressed size exceeds the ratio threshold) AND the destination has enough free
@@ -1124,7 +1132,8 @@ internal static class ParallelSingleArchiveWriter
         Func<FileWorkItem, CancellationToken, Task<WorkResult>> compressToTempFile,
         int windowCapacity, long totalBytes, IProgress<ProgressReport>? progress,
         Action<ArchiveError> reportError, CancellationToken cancellationToken,
-        Action<long, string>? onCopied = null); // T-F577: a stored entry's bytes count as the drain copies them
+        Action<long, string>? onCopied = null, // T-F577: a stored entry's bytes count as the drain copies them
+        PauseGate? pause = null); // T-F578: awaited by the drain between entries and by ZipEntryWriter's copies
 }
 
 // ZipEntryWriter.cs — hand-rolled ZIP container writer (local file header/central directory/

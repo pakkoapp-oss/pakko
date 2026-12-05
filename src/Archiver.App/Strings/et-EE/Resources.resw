@@ -196,6 +196,15 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>Tühistatud</value>
   </data>
+  <data name="PauseButtonLabel" xml:space="preserve">
+    <value>Peata</value>
+  </data>
+  <data name="ResumeButtonLabel" xml:space="preserve">
+    <value>Jätka</value>
+  </data>
+  <data name="StatusPaused" xml:space="preserve">
+    <value>Peatatud</value>
+  </data>
   <data name="StatusCleaningUp" xml:space="preserve">
     <value>Puhastamine...</value>
   </data>

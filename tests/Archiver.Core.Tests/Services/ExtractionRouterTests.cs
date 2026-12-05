@@ -366,6 +366,25 @@ public sealed class ExtractionRouterTests : IDisposable
         reports.Select(r => r.CurrentFile).Should().Equal("z.txt", null, null, "t.txt", null);
     }
 
+    // T-F578: Pause works while the ZIP engine reports it can; the slice keeps that, so the tar part
+    // (tar.exe or the archive helper, which no gate stops) turns the button off again.
+    [Fact]
+    public async Task ExtractAsync_MixedSelection_KeepsEachEnginesCanPause()
+    {
+        string zip = WriteZip("a.zip");
+        string tar = WriteTar("b.tar");
+        var zipService = new FakeArchiveService { ExtractProgressScript = [new ProgressReport { Percent = 100, CanPause = true }] };
+        var tarService = new FakeTarService { ExtractProgressScript = [new ProgressReport { Percent = 100 }] };
+        var router = new ExtractionRouter(zipService, tarService, AllSupported, new GroupPolicyOptions());
+        var reports = new List<ProgressReport>();
+
+        await router.ExtractAsync(
+            new ExtractOptions { ArchivePaths = [zip, tar], DestinationFolder = _temp.Path },
+            new SynchronousProgress(reports.Add));
+
+        reports.Select(r => r.CanPause).Should().Equal(true, false);
+    }
+
     // Several archives of one kind report percent only (no byte total): the slice maps the percent
     // and keeps the report byte-less.
     [Fact]

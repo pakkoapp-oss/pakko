@@ -196,6 +196,15 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>Imeghairiwa</value>
   </data>
+  <data name="PauseButtonLabel" xml:space="preserve">
+    <value>Sitisha</value>
+  </data>
+  <data name="ResumeButtonLabel" xml:space="preserve">
+    <value>Endelea</value>
+  </data>
+  <data name="StatusPaused" xml:space="preserve">
+    <value>Imesitishwa</value>
+  </data>
   <data name="StatusCleaningUp" xml:space="preserve">
     <value>Inasafisha...</value>
   </data>
