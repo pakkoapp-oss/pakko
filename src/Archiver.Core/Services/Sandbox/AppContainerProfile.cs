@@ -87,7 +87,7 @@ internal sealed partial class AppContainerProfile
     /// <summary>
     /// T-F576: points the profile's own temporary folder at <paramref name="folder"/>. Inside an
     /// AppContainer GetTempPathW names the profile's AC\Temp whatever TMP says (measured with
-    /// libarchive 3.8.9's 7z writer, docs/DECISIONS.md), which is on the system drive, and the 7z writer
+    /// libarchive 3.8.9's 7z writer, docs/DECISIONS.md), on the system drive, and the 7z writer
     /// spools a copy of the archive there. A junction to a folder beside the destination keeps that copy
     /// there (T-F342). The junction is removed before the profile is deleted, here and by
     /// <see cref="SweepStale"/>; a profile whose junction cannot be removed is kept.
@@ -99,14 +99,38 @@ internal sealed partial class AppContainerProfile
         DirectoryJunction.Create(temp, Path.GetFullPath(folder));
     }
 
-    internal static string TempFolderOf(string profileName) =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages", profileName, "AC", "Temp");
+    // The profile's own temporary folder, where Windows keeps it: for a packaged process's child
+    // AppContainer that is not under the child's name (measured, T-F576), so it is asked of Windows.
+    internal static string TempFolderOf(string profileName)
+    {
+        using SafeSidHandle sid = new AppContainerProfile(profileName).GetSid();
+        if (!NativeMethods.ConvertSidToStringSidW(sid, out IntPtr text))
+            throw new InvalidOperationException($"ConvertSidToStringSidW failed ({Marshal.GetLastPInvokeError()}).");
+        string sidText;
+        try { sidText = Marshal.PtrToStringUni(text) ?? throw new InvalidOperationException("ConvertSidToStringSidW returned no text."); }
+        finally { NativeMethods.LocalFree(text); }
+        int hr = NativeMethods.GetAppContainerFolderPath(sidText, out IntPtr path);
+        if (hr < 0)
+            throw new InvalidOperationException($"GetAppContainerFolderPath failed (HRESULT 0x{hr:X8}).");
+        try { return Path.Combine(Marshal.PtrToStringUni(path) ?? throw new InvalidOperationException("GetAppContainerFolderPath returned no path."), "Temp"); }
+        finally { Marshal.FreeCoTaskMem(path); }
+    }
 
     // True when the profile's temporary folder is no link (any more). Only the link itself goes, by a
     // non-recursive delete of the reparse point, so Windows' deletion of the profile never meets it.
     private static bool NoTempRedirect(string profileName)
     {
-        var temp = new DirectoryInfo(TempFolderOf(profileName));
+        DirectoryInfo temp;
+        try
+        {
+            temp = new DirectoryInfo(TempFolderOf(profileName));
+        }
+        catch (InvalidOperationException)
+        {
+            // Windows names no folder for it, so there is no link to find; deleting a profile with
+            // the link in place left the target's files alone anyway (measured, T-F576).
+            return true;
+        }
         try
         {
             if (temp.Exists && temp.Attributes.HasFlag(FileAttributes.ReparsePoint))
@@ -259,5 +283,8 @@ internal sealed partial class AppContainerProfile
 
         [LibraryImport("kernel32.dll", SetLastError = true)]
         public static partial IntPtr LocalFree(IntPtr hMem);
+
+        [LibraryImport("userenv.dll", StringMarshalling = StringMarshalling.Utf16, SetLastError = false)]
+        public static partial int GetAppContainerFolderPath(string pszAppContainerSid, out IntPtr ppszPath);
     }
 }

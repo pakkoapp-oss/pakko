@@ -14983,6 +14983,71 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F576 - creating tar and 7z through the archive helper: what batch 4 built and measured (2026-12-05)
+
+The user approved the plan below on 2026-12-05 ("all ten formats but ZIP through this DLL": yes).
+
+**The route.** `TarSandboxedService.WriterForAsync` decides once per operation. The helper creates
+when `ArchiveintGate.WriterAsync` trusts its writer and the probe's writer lines (`C w-pax_restricted`,
+`w-7zip`, `w-raw`, `w-gzip`, ...) name the format and its filter; otherwise tar.exe creates as before,
+with its code-page refusal. The gate trusts the writer once per process, only where it reads through
+the helper, the DLL says `libarchive 3.8.`, the machine is AMD64, and a round trip passes
+(`HelperWriterProbe`: a pax tar named with U+00DC, U+0397, U+10E6, e + U+0301 and U+1F600, written and
+listed back by the helper). libarchive composes a name into NFC when it reads it (T-F466), so the probe
+compares with the NFC form; the archive itself stores the bytes Pakko gave. Windows 10 (3.5.2) and
+ARM64 keep tar.exe until measured there.
+
+**The protocol.** `create --format pax_restricted|7zip|raw [--filter ...] [--options ...]`; the archive
+goes to the child's stderr handle, a file Pakko opened with `CreateNew` in the work root and commits
+as it commits tar.exe's output. stdin carries frames: `F` or `D`, a u32 name length in UTF-16 units,
+the name, i64 mtime seconds, u32 nanoseconds, and for `F` a u64 size and exactly that many bytes; `Z`
+ends. Pakko walks the sources with its own owners (`SourceEntryNames`, `WalkRefusal`, the drive-root
+listing now shared with tar.exe's path as `DriveRootEntries`), opens each file before its header
+(T-F21), and fails a file whose length changed (libarchive would pad it with zeros, see below). The
+helper runs in its own AppContainer under a Job Object with the memory limit and no processor-time
+limit: compressing takes as long as the data, and a pause (T-F578) can hold it for hours.
+
+**The 7z spool: TMP is not honoured in an AppContainer (corrects the research below).** Measured
+2026-12-05 with libarchive 3.8.9: with TMP set to a folder in the work root, the 7z writer still
+spooled `libarchive_*` into `%LOCALAPPDATA%\Packages\<profile>\AC\Temp` on C:, because
+`GetTempPathW` names the profile's own folder inside an AppContainer. A copy of the whole archive on
+the system drive breaks T-F342 (never the system drive for a large spool). The fix:
+`TarSandboxScope.SpoolIn` grants the sandbox the work root's `7z` folder and replaces the new
+profile's empty `AC\Temp` with a junction to it (`AppContainerProfile.RedirectTemp`). Measured on D:
+(ReFS): the spool lands in the destination's work root. The folder is asked of Windows (`GetAppContainerFolderPath`),
+never built from the profile's name: in the installed package (1.12.0.8) a child AppContainer's
+folder is `%LOCALAPPDATA%\Packages\<Pakko's family name>\AC\#!<profile>`, and the path built from the
+name did not exist, so every 7z through the helper failed with "Sandbox setup failed" (smoke CLI-026,
+CLI-078, SHL-012 red; `dotnet test` runs unpackaged and could not see it). With the API (1.12.0.10)
+the packaged spool landed in the destination's work root on D: and nothing was left. The junction is removed, as a reparse point
+and never recursively, before `DeleteAppContainerProfile`, both in `TryDelete` and in the stale sweep;
+a profile whose junction cannot be removed is kept for the next sweep. Measured: deleting a profile
+with the junction still present did not delete the target's contents either, so removing it first is
+belt and braces. A 7z goes through the helper only where `QuarantineLocation.HelperMayWriteNear`
+holds (no Controlled Folder Access block, a fixed local volume with persistent ACLs, a plain path);
+elsewhere tar.exe creates the 7z. A test watches a cancelled 48 MB 7z: the spool appears beside the
+destination, never in a profile's `AC\Temp`, and nothing is left in either place.
+
+**Threads inside the job.** The helper compresses inside a Job Object limited to `MemoryBudget`
+(4 GiB here). tar.exe creates outside any job, so `CompressionThreads` gave xz 9 the whole budget at
+1 GiB a thread: in the helper, four threads hit the 4 GiB job at once ("needs more memory than
+Pakko's sandbox allows"). `CompressionThreads.Limit.InSandbox` gives the threads three quarters of the
+job's limit: xz 9 on three threads created a 1 GiB tar.xz in 95 s. zstd 19 and 7z at the highest level
+passed as they were (24 s and 252 s on the same 1 GiB).
+
+**Where the helper's archive differs from tar.exe's, on purpose.** A forced run of the whole suite
+through the helper (a temporary switch, removed) left these, each the helper's behaviour:
+- A hard-link pair is two files, as in ZIP, not a refusal (tar.exe's T-F559 refusal stays on its path).
+- A name outside the code page, or one Windows best-fits (a fullwidth quote), is archived as it is.
+- A source file another process holds is one error for that file and the archive is still written
+  (T-F21), where tar.exe failed the run.
+- A source gone between the walk and the start is named and nothing is written, as on tar.exe's path,
+  but no progress was reported because nothing started.
+Everything else matched: names, order, empty folders, the filter options and the archive size (a
+parity test checks tar.exe reads the helper's tar and both are the same size).
+
+**Not measured yet:** Windows 10 (3.5.2) and ARM64 fall back to tar.exe; their writers are open, as below.
+
 ## T-F576 - creating tar and 7z through the archive helper: research and plan (2026-12-05)
 
 The wave after v1.12.0, batch 3. Read-only research; batch 4 implements it after the user's OK.
@@ -15037,6 +15102,8 @@ combining marks in Ukrainian names) and cannot go to tar or 7z.
 
   `__archive_mktemp(NULL)` uses TMP, so the helper's TMP must be a folder in the work root (as
   `WriterEnvironment` does for tar.exe now), never the user's temp folder.
+  (Corrected 2026-12-05, entry above: inside an AppContainer TMP is ignored; the profile's own
+  temporary folder is redirected instead.)
 
 **Plan for batch 4 (needs the user's OK).**
 1. Helper mode `create` (`main.c`): framed records on stdin (UTF-16 name, type, size, mtime, data),

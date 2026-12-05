@@ -65,7 +65,7 @@ push; a speed change measured before and after with `scripts/Measure-Comparison.
 | 2 | One read per stored file (measured 2026-12-05, no win, not kept) | T-F577 part 2: the CRC computed while the writer copies, written back into the local header (measure first, E: to E: and on NTFS; keep it only if it wins) | Measured before and after; every archive read by 7-Zip and .NET; T-F357's "changed while archived" cases kept or replaced by a test of the same promise |
 | 3 | Research: creation through the helper | T-F576 research: what `archiveint.dll` writes on Win11 x64 and ARM64 and whether PakkoW10 has it; every Win11 read path of tar and 7z (list, extract, Test, scan) through the helper, none through tar.exe; the `create` protocol; the helper in the AppContainer or not; the same archive size and time as tar.exe | A `docs/DECISIONS.md` entry quoting libarchive's source; a plan the user approves before batch 4 |
 | 5 | Pause and resume | T-F578: the gate in Core, the App's busy button as Pause/Resume, the time left without paused time; Explorer's window and child processes as its research decides | Pause, resume and Cancel while paused on ZIP create and extract at every test level; a paused run's handles and work root on the device; the taskbar's paused state |
-| 4 | Creation through the helper | T-F576, as batch 3's plan says, with batch 5's gate | Names outside the code page in every format, read back by Pakko and 7-Zip; both tar builds for the fallback; an opus reviewer of the sandbox boundary with the user's OK |
+| 4 | Creation through the helper (code in, 2026-12-05; the device check, Windows 10 and the review open) | T-F576, as batch 3's plan says, with batch 5's gate | Names outside the code page in every format, read back by Pakko and 7-Zip; both tar builds for the fallback; an opus reviewer of the sandbox boundary with the user's OK |
 
 Order: 1, 2, 3, 5, then 4 after the user's OK.
 
@@ -789,10 +789,15 @@ re-measured with T-F346's script before and after.
 
 ### T-F576 - Creating tar and the other tar.exe formats through the archive helper, names as ZIP takes them (P2, user, 2026-12-04)
 
-- [ ] **Status:** research done 2026-12-05 (the wave's batch 3): findings and the plan for batch 4 in
-  `docs/DECISIONS.md`, "T-F576 - creating tar and 7z through the archive helper"; tar.exe itself
-  imports `archiveint.dll`, so the codecs and the 7z writer are the same code. Batch 4 waits for the
-  user's OK; open: Windows 10's and ARM64's writer. Before: open. The user (2026-12-04): tar and the other formats should be supported as ZIP
+- [ ] **Status:** batch 4 in code 2026-12-05 (the user's OK the same day): where the gate trusts the
+  helper's writer (Windows 11 x64, libarchive 3.8), the helper creates all ten non-ZIP formats; what was
+  built and measured is in `docs/DECISIONS.md`, "T-F576 ... what batch 4 built and measured". Open: the
+  device check (CLI-078, tar.zst and 7z on NTFS and ReFS from the App, pause and cancel), the run on
+  PakkoW10 (helper tests skip, tar.exe's refusal stays), `scripts/Measure-Comparison.ps1` against
+  tar.exe, the opus review of the sandbox boundary on the user's OK, `SECURITY.md` on the user's OK;
+  Windows 10's and ARM64's writer stay open. Before: research done 2026-12-05 (the wave's batch 3):
+  findings and the plan in `docs/DECISIONS.md`, "T-F576 - creating tar and 7z through the archive
+  helper"; tar.exe itself imports `archiveint.dll`, so the codecs and the 7z writer are the same code. The user (2026-12-04): tar and the other formats should be supported as ZIP
   is; tar.exe's refusal of names outside the ANSI code page limits what Pakko can do. This is the
   condition T-F514 was closed with ("names outside the code page become a reported need").
   The user's case: a 409 GB home folder (88,647 items, ANSI code page 1251) cannot go to tar or 7z

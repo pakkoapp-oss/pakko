@@ -482,14 +482,22 @@ Add-SmokeStep 'CLI-019' {
         Assert-Smoke ($file.Count -eq 1 -and [System.IO.File]::ReadAllText($file[0].FullName) -eq $name) "the file named $name, given by name, did not come back as a file"
     }
 
-    # A name outside the ANSI code page is refused before tar.exe sees it.
+    # A name Windows best-fits to a quote: the archive helper stores it as it is (T-F576); tar.exe's
+    # path refuses it before tar.exe sees it.
     $quoted = Join-Path $folder 'quoted'
     $null = [System.IO.Directory]::CreateDirectory($quoted)
     $fullwidth = [string][char]0xFF02
-    [System.IO.File]::WriteAllText((Join-Path $quoted "q${fullwidth}uoted${fullwidth}.txt"), 'q')
+    $quotedName = "q${fullwidth}uoted${fullwidth}.txt"
+    [System.IO.File]::WriteAllText((Join-Path $quoted $quotedName), 'q')
     $quotedTar = Join-Path $folder 'quoted.tar'
     $run = Invoke-Pakko @('a', '-ttar', $quotedTar, $quoted)
-    Assert-Smoke ($run.ExitCode -eq 2 -and -not (Test-Path -LiteralPath $quotedTar)) "a -ttar on a name with fullwidth quotes: exit $($run.ExitCode) $($run.Text)"
+    Assert-Smoke ($run.ExitCode -eq 0) "a -ttar on a name with fullwidth quotes, through the helper: exit $($run.ExitCode) $($run.Text)"
+    $out = Join-Path $folder 'quoted.out'
+    $run = Invoke-Pakko @('x', $quotedTar, "-o$out")
+    Assert-Smoke ($run.ExitCode -eq 0 -and [System.IO.File]::ReadAllText((Join-Path $out "quoted\$quotedName")) -eq 'q') "the fullwidth-quoted name did not come back: exit $($run.ExitCode) $($run.Text)"
+    $tarExeQuoted = Join-Path $folder 'quoted-tarexe.tar'
+    $run = Invoke-Pakko @('a', '-ttar', $tarExeQuoted, $quoted) -Exe (Get-TarExePakko -Folder $folder)
+    Assert-Smoke ($run.ExitCode -eq 2 -and -not (Test-Path -LiteralPath $tarExeQuoted)) "a -ttar on a name with fullwidth quotes, through tar.exe: exit $($run.ExitCode) $($run.Text)"
 
     # Two entries of one name.
     $twice = Join-Path $folder 'twice.tar'
@@ -596,22 +604,23 @@ Add-SmokeStep 'CLI-030' {
     $left = @(Get-SevenZipLeftover -Folder $folder -Since $began)
     Assert-Smoke ($left.Count -eq 0) "pakko a -t7z after Ctrl+C left: $($left -join ', ')"
 
-    # tar.exe killed under pakko: an error, and the same nothing.
+    # The writer killed under pakko (the archive helper where the gate trusts it, T-F576, else tar.exe):
+    # an error, and the same nothing.
     $process = Start-PakkoInConsole (@('a', '-t7z', '-mx=9', (Join-Path $folder 'killed.7z')) + $sources)
     try {
         Wait-Smoke { @(Get-ChildItem -LiteralPath $folder -Force).Count -gt 0 } 'the first file of the second pakko a -t7z'
-        $tar = @(Get-CimInstance Win32_Process -Filter "Name = 'tar.exe' AND ParentProcessId = $($process.Id)")
-        Assert-Smoke ($tar.Count -eq 1) "pakko has $($tar.Count) tar.exe children"
-        Stop-Process -Id $tar[0].ProcessId -Force
-        Assert-Smoke ($process.WaitForExit(30000)) 'pakko a -t7z did not end within 30 s of its tar.exe being killed'
-        Assert-Smoke ($process.ExitCode -eq 2) "pakko a -t7z with tar.exe killed: exit $($process.ExitCode), expected 2"
+        $writer = @(Get-CimInstance Win32_Process -Filter "(Name = 'tar.exe' OR Name = 'Archiver.ArchiveHelper.exe') AND ParentProcessId = $($process.Id)")
+        Assert-Smoke ($writer.Count -eq 1) "pakko has $($writer.Count) writer children"
+        Stop-Process -Id $writer[0].ProcessId -Force
+        Assert-Smoke ($process.WaitForExit(30000)) "pakko a -t7z did not end within 30 s of its $($writer[0].Name) being killed"
+        Assert-Smoke ($process.ExitCode -eq 2) "pakko a -t7z with $($writer[0].Name) killed: exit $($process.ExitCode), expected 2"
     }
     finally {
         if (-not $process.HasExited) { $process.Kill() }
         $process.Dispose()
     }
     $left = @(Get-SevenZipLeftover -Folder $folder -Since $began)
-    Assert-Smoke ($left.Count -eq 0) "pakko a -t7z with tar.exe killed left: $($left -join ', ')"
+    Assert-Smoke ($left.Count -eq 0) "pakko a -t7z with its writer killed left: $($left -join ', ')"
 }
 
 Add-SmokeStep 'CLI-031' {

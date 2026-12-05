@@ -105,6 +105,7 @@ bypasses" is code that does an owner's job itself; it is listed in T-F511 and go
 | Where an extracted file, folder or kept damaged file goes, for every engine (T-F570) | `Services/ExtractionNameRegistry` (`PlaceAsync`, `PlaceKept`, `ClaimFolder`, `ClaimParents`, `IsTaken`) | `ArchiveNaming.GetUniqueName`, and `ConflictResolver` for the user's answer. Adds what the run and the archive wrote, the names kept apart (T-F419, T-F420), -aot's rule (T-F411), and the kept file named after the archive's last entry. Every engine claims its folder entries before it places a file; tar's readers only name them (`IQuarantinedEntries.FolderEntryPaths`, T-F575) | `ExtractionNameOwnerTests` (no other file picks a free name or claims a path; archive outputs and -aot's commit name listed with why; the sandbox readers create no folder) | none |
 | A ZIP entry's encryption, and whether its two headers agree (T-F571) | `Zip/ZipCatalog` (`NamedZipEntry.Encrypted`, `IsPlain`, `HeadersDisagree`) over `Zip/Decryption/RawZipEntryLocator` | `ZipArchiveEntry.IsEncrypted` reads the central record only. Adds the local header's bits 0 and 6 and its method, compared as 7-Zip's `AreItemsEqual` does; an entry whose headers disagree is refused | `ZipEncryptionOwnerTests`; `ZipHeadersDisagreeTests` | none |
 | Reading tar.exe's formats (list, extract, test, scan) | `Sandbox/ISandboxedArchiveReader` (`TarExeReader`, `HelperReader`) over `TarSandboxScope` | `SandboxedProcessLauncher` (AppContainer, Job Object). T-F541/T-F542: each reader keeps one copy of each name (`TarCatalog`: names and sizes by index; the helper's `Entry[]`), every step as indices, the quarantine walked, never listed | `SandboxedReaderOwnerTests`, `CatalogMemoryBudgetTests` | - |
+| Creating tar.exe's formats through the archive helper (T-F576) | `Sandbox/HelperWriter` (`Choice`, `Writes`, `Arguments`, `CreateAsync`, the frame `Feed`) over `TarSandboxScope.CreateForWriter`/`RunWriterAsync`/`SpoolIn`; `TarSandboxedService.WriterForAsync` decides the route, `ArchiveintGate.WriterAsync` trusts the writer once per process (`HelperWriterProbe`'s round trip) | `SandboxedProcessLauncher` (AppContainer, Job Object without a CPU limit, stdin streamed by `StdInWriter`, the archive as `StdErrFile`). Adds Pakko's own walk fed as frames (a drive root through `DriveRootEntries`, shared with tar.exe's path), each file opened before its header (T-F21) and failed when its length changed, the 7z spool redirected beside the destination | `SandboxedReaderOwnerTests` (only `HelperWriter` runs `RunWriterAsync`), `QuarantineFilesOwnerTests`, `TarHelperCreationTests` | - |
 | Handing a listing to its caller (T-F540) | `Services/ListingCallback` (`RunAsync`, `CollectAsync`) | - | `CoreNeverThrowsContractTests` (the streamed rows), `CatalogMemoryBudgetTests` | - |
 | Names tar.exe wrote in the quarantine, and the move out (T-F474: one handle checks and moves each file) | `Sandbox/QuarantineFiles` | literal `\\?\` paths | `QuarantineFilesOwnerTests` | - |
 | How many entries an archive may have (T-F513), and how many characters its names together (T-F529) | `ArchiveLimits`; a ZIP is read only through `Zip/ZipCatalog` (T-F529), which counts each name it decodes | `ZipArchive` builds every entry it expects; adds a refusal before that, by the declared count and the records there, and the same limits on tar.exe's listing (`StdOutLimit`: lines, then bytes) and the helper's | `ZipReadOwnerTests`, `ArchiveLimitsTests`, `EntryLimitTests` | - |
@@ -189,6 +190,7 @@ src/
 │   │   │   ├── ISandboxedArchiveReader.cs / TarExeReader.cs ← T-F470: the one reader handler, tar.exe backend
 │   │   │   ├── HelperReader.cs / ArchiveHelperOutput.cs ← T-F470: the archive helper's backend, its output parser
 │   │   │   ├── ArchiveintGate.cs / ArchiveintDecision.cs ← T-F470: the helper or tar.exe, decided once per process
+│   │   │   ├── HelperWriter.cs / HelperWriterProbe.cs ← T-F576: creation by the helper, the gate's write round trip
 │   │   │   └── TarSandboxScope.cs / TarSignatureVerifier.cs
 │   │   └── Zip/                        ← T-F35: parallel SingleArchive compression pipeline
 │   │       ├── WorkItemEnumerator.cs / FileWorkItem.cs / WorkResult.cs
@@ -2351,6 +2353,7 @@ held open (read-share only) from its hash until the helper ends.
 | `list` | `--format <names>` (required), `--filter <names>`, `--hdrcharset <CHARSET>` |
 | `test` | as `list`, plus `--select list\<file>` |
 | `extract` | as `test`, plus `--max-total <bytes>` |
+| `create` | `--format pax_restricted\|7zip\|raw` (required), `--filter gzip\|bzip2\|xz\|zstd\|lzma`, `--options <string>` (1-255 of `[0-9A-Za-z:=,!_-]`); no reader switch (T-F576) |
 
 `--format` takes a comma list from `tar, cpio, 7zip, rar, rar5, cab`, `--filter` one from `gzip, bzip2,
 compress, xz, lzma, lzip, zstd` (a name of the other kind, or an empty list, is exit 2); only these are enabled, never `support_*_all` (that
@@ -2359,6 +2362,17 @@ return `ARCHIVE_OK` stops the run with exit 7. `<CHARSET>` is 1-16 of `[0-9A-Z-]
 becomes `hdrcharset=<CHARSET>`. The selection file holds ASCII decimal indices, one per line ending
 in `\n`, strictly increasing, no leading zeros, at most 4,000,000; anything else is exit 5.
 
+**`create` (T-F576).** The archive goes to the handle Pakko gives as the child's stderr: a file Pakko
+opened `CreateNew` in the work root, committed as tar.exe's output is; the helper opens no path. stdin
+carries frames, little-endian: a kind byte, `F` (file) or `D` (folder), then a u32 name length in
+UTF-16 units (1-32767), the name (no NUL), i64 mtime seconds, u32 nanoseconds (below 10^9), and for
+`F` a u64 size (at most `long.MaxValue`) and exactly that many bytes; `Z` ends the stream. A name goes
+to `archive_entry_copy_pathname_w`, so pax stores it as UTF-8 and the code page never enters. Entries
+are stored as tar.exe stores a Windows file (0666 or 0777, owner 0) and the last block is not padded
+to 10240 bytes. A short stream or a bad frame is an `F` with the helper's own code. A 7z spools in
+the profile's temporary folder, which `TarSandboxScope.SpoolIn` makes a junction to the work root's
+`7z` folder (`docs/DECISIONS.md`, T-F576 batch 4).
+
 **Output** — ASCII only, one record per line, numbers in decimal, text as hex (`-` = NULL,
 `.` = empty):
 
@@ -2366,7 +2380,7 @@ in `\n`, strictly increasing, no leading zeros, at most 4,000,000; anything else
 |---|---|
 | `V <hex8>` | `archive_version_details()` (`-` when that export is missing); first line of every run that loaded the DLL |
 | `X <export>` | after `V`: a missing core export (then exit 4); a missing `support_*` export is not one |
-| `C <name> <rc\|->` | `probe`: the return of each `support_*` call, `-` when the DLL lacks that export |
+| `C <name> <rc\|->` | `probe`: the return of each `support_*` call, `-` when the DLL lacks that export; then `C w-<name>` for each writer format and filter (`pax_restricted`, `7zip`, `raw`, `gzip`, `bzip2`, `xz`, `lzma`, `zstd`), set on a fresh writer (T-F576) |
 | `W <index> <errno> <hex8>` | `archive_read_next_header` returned `ARCHIVE_WARN` for this entry; any status but `ARCHIVE_OK`, `ARCHIVE_WARN` and `ARCHIVE_EOF` (`ARCHIVE_RETRY` included) is an `F`. On an entry's data (`archive_read_data_block`) a warning is an `F` too: it is how libarchive reports a 7z or RAR CRC mismatch |
 | `E <index> <filetype> <size\|-> <mtime\|-> <nsec> <encrypted\|-> <sparse> <name hex16> <link hex16>` | one entry; the link is the symlink target, else the hard-link target. A size is at most `long.MaxValue / 4,000,000` (about 2 TiB), so a sum over every entry fits a long; a name with an unpaired surrogate refuses the archive at the scan |
 | `P <index> <bytes>` | `test` only (T-F479): the selected entry under way has been read to this logical end, written each time it grew by 1 MiB; growing, and the same entry's `K` follows, no shorter. Each `P` and `K` of a `test` is written through at once |
