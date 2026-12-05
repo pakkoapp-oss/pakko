@@ -17621,7 +17621,9 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
 
 - [x] **Status:** done 2026-12-05 (c4a60115): every `SandboxedProcessLauncher` launch, the helper and
   every tar.exe run (the user's choice), gets `BLOCK_NON_MICROSOFT_BINARIES_ALWAYS_ON` at creation;
-  measured on both tar builds (`docs/DECISIONS.md`, "T-F580"); smoke CLI-050 and CLI-078 OK on 1.12.0.13.
+  measured on both tar builds (`docs/DECISIONS.md`, "T-F580"); smoke CLI-050 and CLI-078 OK on 1.12.0.13,
+  and CLI-050's PakkoW10 half (plus a tar and a tar.gz created) through the real launcher with the
+  published CLI. Open: ARM64 is unmeasured; the nightly canary's ARM64 job is its first run.
   Before: code in (2026-12-05): every `SandboxedProcessLauncher` launch, the helper and every
   tar.exe run (the user's choice), gets the creation attribute; `SECURITY.md` updated with the user's OK;
   measured on both tar builds (`docs/DECISIONS.md`, "T-F580"). Left: smoke CLI-050 and CLI-078 on the
@@ -17655,7 +17657,10 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
     never checks the main image, so it does not cover the helper's own exe.
 - **Tests:**
   - the probe still passes on both systems;
-  - a non-Microsoft-signed DLL that the helper is made to load in a test build is refused;
+  - a non-Microsoft-signed DLL that the helper is made to load in a test build is refused. Not built:
+    a switch that loads a DLL would be a gadget in a security-boundary binary. Instead the test reads the
+    suspended child's `ProcessSignaturePolicy` (`SandboxedProcessLauncherSignaturePolicyTests`), and the
+    refusal itself (577) was measured with a scratch launcher on both builds;
   - smoke CLI-050 and CLI-078.
 - **Docs:** `SECURITY.md` (on the user's OK), `docs/ARCHITECTURE.md` (the helper's startup),
   `docs/DECISIONS.md`.

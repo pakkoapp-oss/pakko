@@ -940,6 +940,17 @@ re-measured with T-F346's script before and after.
   built with the gate from the start.
 - **Reported by:** the user, 2026-12-04.
 
+### T-F581 - An unsandboxed tar.exe outlives a parent that died (P3, agent, 2026-12-05)
+
+- [ ] **Status:** open, not investigated.
+- **Seen:** two `tar.exe --format=7zip -cf - -T NUL` (the 7z writer probe, `ProbeSevenZipWriterAsync`)
+  started 17:53 were still running at 20:50 with no parent, long past the probe's timeout. The
+  launcher ends a child on a timeout or a cancel (`TerminateAndWait`), but only while Pakko's process
+  lives. The unsandboxed launches (the 7z probe, `--version`, the creation) have no Job, so nothing ends
+  the child when the parent dies. Why the probe itself did not finish is unknown.
+- **Direction:** a kill-on-close Job for every launch, measured first; then why the probe waits.
+- **Reported by:** the agent, 2026-12-05, during T-F580's test runs.
+
 ### T-F579 - tar, gzip and Zstandard through .NET 11, as ZIP is (P2, user, 2026-12-05)
 
 - [ ] **Status:** open; research first (this wave, after T-F576 batch 4b).

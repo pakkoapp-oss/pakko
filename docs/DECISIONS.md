@@ -15015,6 +15015,9 @@ under the policy. So the helper's own integrity still rests on the package signa
 | The helper starts; `probe` | every reader and writer, `D` | the same lines as without the policy |
 | tar.exe `--version`, the 7z writer probe | exit 0 | exit 0 |
 | tar.exe create and extract | 7z, zst, xz, bz2 created, read back | gz created and read back; bzip2 and xz fail exactly as without the policy (3.5.2 has zlib only) |
+| Through `SandboxedProcessLauncher` (AppContainer, Job, the attribute): CLI-050's steps, a tar and a tar.gz created by the helper | smoke CLI-050, CLI-078 on 1.12.0.13 | the published CLI: probe passed, four names outside the ANSI page created, listed and extracted exactly |
+
+ARM64 is unmeasured; the nightly canary's ARM64 job runs the new tests and the helper tests there first.
 
 **Tests.** `SandboxedProcessLauncherSignaturePolicyTests` reads the child's `ProcessSignaturePolicy`
 while it is still suspended, plain and inside an AppContainer; both failed before the change. The
