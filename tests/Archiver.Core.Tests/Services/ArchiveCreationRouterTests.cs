@@ -13,9 +13,11 @@ file sealed class FakeArchiveService : IArchiveService
     public ArchiveOptions? LastArchiveOptions;
     public int ArchiveCallCount;
     public ArchiveResult ArchiveResult = new();
+    public SynchronizationContext? ContextSeen;
 
     public Task<ArchiveResult> ArchiveAsync(ArchiveOptions options, IProgress<ProgressReport>? progress = null, CancellationToken cancellationToken = default)
     {
+        ContextSeen = SynchronizationContext.Current;
         ArchiveCallCount++;
         LastArchiveOptions = options;
         return Task.FromResult(ArchiveResult);
@@ -57,8 +59,11 @@ file sealed class FakeTarService : ITarService
     public Task<ArchiveListResult> ListEntriesAsync(string archivePath, CancellationToken cancellationToken = default)
         => throw new NotImplementedException();
 
+    public SynchronizationContext? ContextSeen;
+
     public Task<ArchiveResult> CompressAsync(ArchiveOptions options, IProgress<ProgressReport>? progress = null, CancellationToken cancellationToken = default)
     {
+        ContextSeen = SynchronizationContext.Current;
         CompressCallCount++;
         LastCompressOptions = options;
         return Task.FromResult(CompressResult);
@@ -67,6 +72,34 @@ file sealed class FakeTarService : ITarService
 
 public sealed class ArchiveCreationRouterTests
 {
+    // An engine runs synchronously up to its first real await - for ZIP, the walk that totals every
+    // source. Started on the App's UI thread, 88,647 files on a USB disk froze the window for 10-15 s
+    // and Windows marked it "not responding" (on-device, 2026-12-04).
+    [Theory]
+    [InlineData(ArchiveContainerFormat.Zip)]
+    [InlineData(ArchiveContainerFormat.TarGz)]
+    public async Task ArchiveAsync_CalledOnAUiContext_RunsTheEngineOffIt(ArchiveContainerFormat format)
+    {
+        var zipService = new FakeArchiveService();
+        var tarService = new FakeTarService();
+        var router = new ArchiveCreationRouter(zipService, tarService, new GroupPolicyOptions { DisableRecoveryData = true });
+        var uiContext = new SynchronizationContext();
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        Task<ArchiveResult> run;
+        SynchronizationContext.SetSynchronizationContext(uiContext);
+        try
+        {
+            run = router.ArchiveAsync(new ArchiveOptions { SourcePaths = ["a.txt"], Format = format });
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+        await run;
+
+        (format == ArchiveContainerFormat.Zip ? zipService.ContextSeen : tarService.ContextSeen).Should().NotBeSameAs(uiContext);
+    }
+
     [Fact]
     public async Task ArchiveAsync_ZipFormat_RoutesToArchiveService()
     {

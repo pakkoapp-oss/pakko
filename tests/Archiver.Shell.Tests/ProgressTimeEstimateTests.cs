@@ -45,6 +45,15 @@ public sealed class ProgressTimeEstimateTests
         estimate.SecondsLeft(percent, Start.AddSeconds(elapsedSeconds)).Should().BeNull();
     }
 
+    // On a 409 GB source one percent is 4 GB: the estimate starts within the first percent.
+    [Fact]
+    public void SecondsLeft_WithinTheFirstPercent_EstimatesFromTheFraction()
+    {
+        ProgressTimeEstimate estimate = StartedAt(0);
+
+        estimate.SecondsLeft(0.25, Start.AddSeconds(10)).Should().BeApproximately(3990.0, 1e-6);
+    }
+
     [Fact]
     public void SecondsLeft_PercentBelowTheStart_IsNull()
     {

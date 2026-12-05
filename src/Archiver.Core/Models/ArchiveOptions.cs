@@ -100,6 +100,13 @@ public sealed record ArchiveOptions
     /// encrypted ZIP is protected as ciphertext. Refused under the DisableRecoveryData policy.
     /// </summary>
     public int RecoveryPercent { get; init; }
+
+    /// <summary>
+    /// T-F578: pauses the run where ZIP moves bytes (reading sources, compressing, writing the
+    /// archive); null: no pause. Other formats and the PAR2 step do not await it, and their progress
+    /// reports <see cref="ProgressReport.CanPause"/> false.
+    /// </summary>
+    public PauseGate? Pause { get; init; }
 }
 
 /// <summary>Whether multiple source items produce one archive or one archive each.</summary>

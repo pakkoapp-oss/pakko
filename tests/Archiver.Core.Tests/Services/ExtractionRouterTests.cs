@@ -20,12 +20,14 @@ file sealed class FakeArchiveService : IArchiveService
     // assert the mixed-selection real-byte-progress suppression without needing an actual
     // IProgress<T> implementation.
     public bool LastExtractReceivedNonNullProgress;
+    public SynchronizationContext? ContextSeen;
 
     public Task<ArchiveResult> ArchiveAsync(ArchiveOptions options, IProgress<ProgressReport>? progress = null, CancellationToken cancellationToken = default)
         => throw new NotImplementedException();
 
     public Task<ArchiveResult> ExtractAsync(ExtractOptions options, IProgress<ProgressReport>? progress = null, CancellationToken cancellationToken = default)
     {
+        ContextSeen = SynchronizationContext.Current;
         ExtractCallCount++;
         LastExtractOptions = options;
         LastExtractReceivedNonNullProgress = progress != null;
@@ -42,6 +44,7 @@ file sealed class FakeArchiveService : IArchiveService
 
     public Task<ArchiveResult> TestAsync(IReadOnlyList<string> archivePaths, IProgress<ProgressReport>? progress = null, Func<PasswordPromptInfo, Task<PasswordDecision>>? resolvePasswordAsync = null, Func<string, bool, bool>? entryFilter = null, CancellationToken cancellationToken = default)
     {
+        ContextSeen = SynchronizationContext.Current;
         TestCallCount++;
         LastTestedPaths = archivePaths;
         LastTestResolver = resolvePasswordAsync;
@@ -141,6 +144,35 @@ public sealed class ExtractionRouterTests : IDisposable
         SupportsBz2 = true,
         Version = "bsdtar 3.8.4",
     };
+
+    // As ArchiveCreationRouter: an engine started on the App's UI thread runs its synchronous part
+    // there (opening a large ZIP's directory) and the window stops responding (2026-12-04).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExtractOrTest_CalledOnAUiContext_RunsTheEngineOffIt(bool test)
+    {
+        string zip = WriteZip("ui.zip");
+        var zipService = new FakeArchiveService();
+        var router = new ExtractionRouter(zipService, new FakeTarService(), AllSupported, new GroupPolicyOptions());
+        var uiContext = new SynchronizationContext();
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        Task<ArchiveResult> run;
+        SynchronizationContext.SetSynchronizationContext(uiContext);
+        try
+        {
+            run = test
+                ? router.TestAsync([zip])
+                : router.ExtractAsync(new ExtractOptions { ArchivePaths = [zip], DestinationFolder = _temp.Path });
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+        await run;
+
+        zipService.ContextSeen.Should().NotBeSameAs(uiContext);
+    }
 
     [Fact]
     public async Task ExtractAsync_PureZipSelection_OnlyCallsZipService()
@@ -332,6 +364,25 @@ public sealed class ExtractionRouterTests : IDisposable
         reports.Select(r => (r.Percent, r.BytesTransferred, r.TotalBytes)).Should().Equal(
             (37, 150L, 300L), (75, 300L, 300L), (75, 300L, 380L), (87, 340L, 380L), (100, 380L, 380L));
         reports.Select(r => r.CurrentFile).Should().Equal("z.txt", null, null, "t.txt", null);
+    }
+
+    // T-F578: Pause works while the ZIP engine reports it can; the slice keeps that, so the tar part
+    // (tar.exe or the archive helper, which no gate stops) turns the button off again.
+    [Fact]
+    public async Task ExtractAsync_MixedSelection_KeepsEachEnginesCanPause()
+    {
+        string zip = WriteZip("a.zip");
+        string tar = WriteTar("b.tar");
+        var zipService = new FakeArchiveService { ExtractProgressScript = [new ProgressReport { Percent = 100, CanPause = true }] };
+        var tarService = new FakeTarService { ExtractProgressScript = [new ProgressReport { Percent = 100 }] };
+        var router = new ExtractionRouter(zipService, tarService, AllSupported, new GroupPolicyOptions());
+        var reports = new List<ProgressReport>();
+
+        await router.ExtractAsync(
+            new ExtractOptions { ArchivePaths = [zip, tar], DestinationFolder = _temp.Path },
+            new SynchronousProgress(reports.Add));
+
+        reports.Select(r => r.CanPause).Should().Equal(true, false);
     }
 
     // Several archives of one kind report percent only (no byte total): the slice maps the percent

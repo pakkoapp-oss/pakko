@@ -22,6 +22,84 @@ public sealed class SandboxedProcessLauncherTests
         stdErr.Should().BeEmpty();
     }
 
+    // --- T-F576: stdin fed as the child reads it, stderr into a file Pakko opened ---
+
+    [Fact]
+    public async Task RunAsync_StdInWriter_ReachesTheChildPieceByPiece()
+    {
+        (int exitCode, string stdOut, _) = await SandboxedProcessLauncher.RunAsync(
+            @"C:\Windows\System32\findstr.exe", ["x"],
+            new ProcessLaunchOptions(StdInWriter: async (stream, token) =>
+            {
+                await stream.WriteAsync("xa\nyb\n"u8.ToArray(), token);
+                await stream.WriteAsync("xc\n"u8.ToArray(), token);
+            }),
+            CancellationToken.None);
+
+        exitCode.Should().Be(0);
+        stdOut.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries).Should().Equal("xa", "xc");
+    }
+
+    // A writer that fails closes the child's stdin, so the child ends, and its exception reaches the caller.
+    [Fact]
+    public async Task RunAsync_StdInWriterThrows_TheChildEndsAndTheExceptionPropagates()
+    {
+        System.Diagnostics.Process? child = null;
+        try
+        {
+            Task<(int, string, string)> run = SandboxedProcessLauncher.RunAsync(
+                @"C:\Windows\System32\findstr.exe", ["x"],
+                new ProcessLaunchOptions(
+                    OnProcessStarted: pid => child = System.Diagnostics.Process.GetProcessById(pid),
+                    StdInWriter: async (stream, token) =>
+                    {
+                        await stream.WriteAsync("xa\n"u8.ToArray(), token);
+                        throw new InvalidDataException("the source changed");
+                    }),
+                CancellationToken.None);
+
+            await run.Invoking(r => r).Should().ThrowAsync<InvalidDataException>();
+            child!.WaitForExit(TimeSpan.FromSeconds(5)).Should().BeTrue();
+        }
+        finally
+        {
+            child?.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_StdErrFile_TakesTheChildsStdErr()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "Pakko launcher stderr " + Guid.NewGuid() + ".txt");
+        try
+        {
+            using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                (int exitCode, _, string stdErr) = await SandboxedProcessLauncher.RunAsync(
+                    @"C:\Windows\System32\cmd.exe", ["/c", "echo to-the-file 1>&2"],
+                    new ProcessLaunchOptions(StdErrFile: file.SafeFileHandle), CancellationToken.None);
+
+                exitCode.Should().Be(0);
+                stdErr.Should().BeEmpty();
+            }
+            File.ReadAllText(path).Should().Contain("to-the-file");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_StdInWriterWithStdInData_IsRefused()
+    {
+        Func<Task> act = () => SandboxedProcessLauncher.RunAsync(
+            @"C:\Windows\System32\findstr.exe", ["x"],
+            new ProcessLaunchOptions(StdInData: [1], StdInWriter: (_, _) => Task.CompletedTask), CancellationToken.None);
+
+        await act.Should().ThrowAsync<ArgumentException>();
+    }
+
     [Fact]
     public async Task RunAsync_NonZeroExitCommand_ReturnsExitCode()
     {

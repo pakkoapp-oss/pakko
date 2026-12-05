@@ -441,6 +441,34 @@ public sealed class AntivirusScanServiceTests : IDisposable
         scanner.Calls.Should().BeEmpty();
     }
 
+    // As ArchiveCreationRouter: a scan started on the App's UI thread ran its synchronous part there (2026-12-04).
+    [Fact]
+    public async Task ScanAsync_CalledOnAUiContext_RunsOffIt()
+    {
+        string zip = CreateZip("ui.zip", ("a.txt", "hello"));
+        var scanner = new FakeAmsiScanner();
+        SynchronizationContext? seen = null;
+        var service = new AntivirusScanService(
+            LazyTarProbeTests.EverythingSupported, new GroupPolicyOptions(),
+            () => scanner, () => { seen ??= SynchronizationContext.Current; return AmsiProviderState.Usable; });
+        var uiContext = new SynchronizationContext();
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        Task<ThreatScanResult> run;
+        SynchronizationContext.SetSynchronizationContext(uiContext);
+        try
+        {
+            run = service.ScanAsync(new AntivirusScanOptions { ArchivePaths = [zip] });
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+        await run;
+
+        scanner.Calls.Should().NotBeEmpty();
+        seen.Should().NotBeSameAs(uiContext);
+    }
+
     [Fact]
     public async Task ScanAsync_UsableProviderState_ScansAsBefore()
     {

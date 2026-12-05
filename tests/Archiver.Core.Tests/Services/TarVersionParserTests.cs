@@ -55,9 +55,10 @@ public sealed class TarVersionParserTests
     // T-F402: Windows Server 2022 with the 2026-09 update (build 20348.5622) has libarchive 3.8.4
     // built with zlib only. It reads RAR, but cannot compress or read LZMA/LZMA2 (the method of
     // nearly every 7z, and the writer's default) and has no zstd: `--zstd` looks for an external
-    // zstd program. Measured on a VM, the exact output below.
+    // zstd program. Measured on a VM, the exact output below. T-F576 (the user, 2026-12-05): it reads
+    // a 7z's container, so a Deflate or Copy 7z opens; an LZMA one is refused when it is read.
     [Fact]
-    public void Parse_ModernVersionWithoutLzmaOrZstd_SupportsRarButNot7zOrZstd()
+    public void Parse_ModernVersionWithoutLzmaOrZstd_SupportsRarAnd7zButNotZstd()
     {
         const string output = "bsdtar 3.8.4 - libarchive 3.8.4 zlib/1.2.5.f-ipp cng/2.0 libb2/bundled";
 
@@ -65,7 +66,7 @@ public sealed class TarVersionParserTests
 
         result.Version.Should().Be("3.8.4");
         result.SupportsRar.Should().BeTrue();
-        result.Supports7z.Should().BeFalse();
+        result.Supports7z.Should().BeTrue();
         result.SupportsZstd.Should().BeFalse();
         result.SupportsXz.Should().BeFalse();
         result.SupportsLzma.Should().BeFalse();
@@ -88,7 +89,7 @@ public sealed class TarVersionParserTests
         result.SupportsXz.Should().BeFalse();
         result.SupportsLzma.Should().BeFalse();
         result.SupportsZstd.Should().BeFalse();
-        result.Supports7z.Should().BeFalse();
+        result.Supports7z.Should().Be(TarVersionParser.MeetsModernVersion(result.Version), "T-F576: the container, from 3.7.0");
     }
 
     [Fact]

@@ -24,6 +24,18 @@ public sealed class ShellCommandsSevenZipVerdictTests
         router.Formats.Should().Equal(ArchiveContainerFormat.SevenZip);
     }
 
+    // T-F576 batch 4b: on Windows 10 the helper writes 7z with Deflate, never LZMA2.
+    [Fact]
+    public async Task Archive_SevenZip_TakesTheMethodThisSystemWrites()
+    {
+        var router = new RecordingRouter();
+        ShellCommands commands = Create(router, () => { }, () => Task.FromResult(SevenZipMethod.Deflate));
+
+        await commands.ArchiveAsync([Source], ArchiveContainerFormat.SevenZip);
+
+        router.Methods.Should().Equal(SevenZipMethod.Deflate);
+    }
+
     [Theory]
     [InlineData(ArchiveContainerFormat.Zip)]
     [InlineData(ArchiveContainerFormat.Tar)]
@@ -61,7 +73,7 @@ public sealed class ShellCommandsSevenZipVerdictTests
         recorded.Should().Be(1);
     }
 
-    private static ShellCommands Create(IArchiveCreationRouter router, Action record) => new(
+    private static ShellCommands Create(IArchiveCreationRouter router, Action record, Func<Task<SevenZipMethod>>? sevenZipMethod = null) => new(
         new FakeOperationUi(),
         new ShellServices
         {
@@ -75,6 +87,7 @@ public sealed class ShellCommandsSevenZipVerdictTests
                 record();
                 return Task.CompletedTask;
             },
+            SevenZipMethodAsync = sevenZipMethod ?? (() => Task.FromResult(SevenZipMethod.Lzma2)),
         });
 
     private sealed class RecordingRouter : IArchiveCreationRouter
@@ -83,12 +96,15 @@ public sealed class ShellCommandsSevenZipVerdictTests
 
         public List<ArchiveContainerFormat> Formats { get; } = [];
 
+        public List<SevenZipMethod> Methods { get; } = [];
+
         public ArchiveResult Result { get; init; } = new();
 
         public Task<ArchiveResult> ArchiveAsync(
             ArchiveOptions options, IProgress<ProgressReport>? progress = null, CancellationToken cancellationToken = default)
         {
             Formats.Add(options.Format);
+            Methods.Add(options.SevenZipMethod);
             Called?.Invoke();
             return Task.FromResult(Result);
         }

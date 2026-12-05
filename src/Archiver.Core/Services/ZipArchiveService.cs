@@ -74,12 +74,13 @@ public sealed class ZipArchiveService : IArchiveService
     {
         // T-F509: a source whose name Windows trims is refused before anything reads it; T-F531: unless
         // written as \\?\, which names the file itself.
+        IProgress<ProgressReport>? reported = PausableProgress.For(options.Pause, progress);
         (ArchiveOptions kept, ArchiveResult? refused) = TrimmedSourceNames.Split(options, spelledAllowed: true);
         if (refused is null)
-            return await ArchiveKeptSourcesAsync(options, progress, cancellationToken).ConfigureAwait(false);
+            return await ArchiveKeptSourcesAsync(options, reported, cancellationToken).ConfigureAwait(false);
         if (kept.SourcePaths.Count == 0)
             return refused;
-        return TrimmedSourceNames.Merge(refused, await ArchiveKeptSourcesAsync(kept, progress, cancellationToken).ConfigureAwait(false));
+        return TrimmedSourceNames.Merge(refused, await ArchiveKeptSourcesAsync(kept, reported, cancellationToken).ConfigureAwait(false));
     }
 
     private async Task<ArchiveResult> ArchiveKeptSourcesAsync(
@@ -259,6 +260,7 @@ public sealed class ZipArchiveService : IArchiveService
             EntryNames = run.Names,
             MaxThreads = options.MaxThreads,
             ReadFilesOpenForWriting = options.ReadFilesOpenForWriting,
+            Pause = options.Pause,
         };
         bool useParallelPipeline = UsesParallelWriter(settings, totalFileCount, totalSourceBytes, largestFileBytes,
             ArchiveEntrySecurity.GetAvailableFreeSpace(options.DestinationFolder),
@@ -358,7 +360,7 @@ public sealed class ZipArchiveService : IArchiveService
 
                 byteOffset += await AddOneSourcePathToArchiveAsync(
                     archive, sortedSourcePaths[i], settings,
-                    new EntryWriteProgress(totalSourceBytes, byteOffset, progress),
+                    new EntryWriteProgress(totalSourceBytes, byteOffset, progress, settings.Pause),
                     usedEntryNames, sink, cancellationToken).ConfigureAwait(false);
             }
         }, cancellationToken).ConfigureAwait(false);
@@ -394,6 +396,7 @@ public sealed class ZipArchiveService : IArchiveService
                 {
                     Names = settings.Names,
                     SourceShare = settings.SourceShare,
+                    Pause = settings.Pause,
                 };
                 await AddDirectoryToArchiveAsync(archive, sourcePath, context, progressInfo.StartOffset, cancellationToken).ConfigureAwait(false);
             }
@@ -478,6 +481,7 @@ public sealed class ZipArchiveService : IArchiveService
             MaxThreads = options.MaxThreads,
             ReadFilesOpenForWriting = options.ReadFilesOpenForWriting,
             StopOnUnreadableSource = options.StopOnUnreadableSource,
+            Pause = options.Pause,
         };
         // T-F503: Optimal and SmallestSize too - ZipArchive builds a DeflateStream per archive, which
         // with many small archives side by side is T-F318's page-fault storm; the hand-rolled writer
@@ -704,6 +708,7 @@ public sealed class ZipArchiveService : IArchiveService
                 {
                     Names = settings.Names,
                     SourceShare = settings.SourceShare,
+                    Pause = settings.Pause,
                 };
                 await AddDirectoryToArchiveAsync(archive, sourcePath, context, baseOffset, cancellationToken)
                     .ConfigureAwait(false);
@@ -713,7 +718,7 @@ public sealed class ZipArchiveService : IArchiveService
             {
                 using ZipArchive archive = ZipFile.Open(separateTempPath, ZipArchiveMode.Create); // NOSONAR: S6966 — on a pool thread already; synchronous I/O on purpose (docs/CONVENTIONS.md)
                 await AddEntryFromFileAsync(archive, sourcePath, settings.NameOf(sourcePath),
-                    compressionLevel, new EntryWriteProgress(totalSourceBytes, baseOffset, progress), settings.SourceShare, cancellationToken)
+                    compressionLevel, new EntryWriteProgress(totalSourceBytes, baseOffset, progress, settings.Pause), settings.SourceShare, cancellationToken)
                     .ConfigureAwait(false);
                 hasEntries = true; // any failure of the one entry throws before the commit
             }
@@ -814,6 +819,7 @@ public sealed class ZipArchiveService : IArchiveService
         // T-F189: 3 attempts — wrong-password retries make sense for reading (unlike ArchiveAsync's
         // Encrypt direction, which passes 1; see PasswordResolver's own doc comment).
         var passwordResolver = new PasswordResolver(options.ResolvePasswordAsync, maxAttempts: 3);
+        IProgress<ProgressReport>? reported = PausableProgress.For(options.Pause, progress);
 
         bool destinationExisted = Directory.Exists(options.DestinationFolder);
         if (DestinationFolder.TryCreate(options.DestinationFolder) is { } folderFailure)
@@ -821,7 +827,7 @@ public sealed class ZipArchiveService : IArchiveService
         ArchiveResult? result = null;
         try
         {
-            result = await ExtractArchivesAsync(options, conflictResolver, passwordResolver, progress, cancellationToken)
+            result = await ExtractArchivesAsync(options, conflictResolver, passwordResolver, reported, cancellationToken)
                 .ConfigureAwait(false);
             return result;
         }
@@ -1150,6 +1156,7 @@ public sealed class ZipArchiveService : IArchiveService
                 options.DuplicateRootName, sink.Names)
             {
                 KeepDamaged = options.KeepDamagedFiles && !_policy.DisableKeepDamagedFiles,
+                Pause = options.Pause,
             };
             (string? actualDest, bool anyExtracted) = await Task.Run(async () =>
                 await ExtractWithSmartFolderingAsync(archivePath, destDir, alreadyIsolated,
@@ -1833,6 +1840,9 @@ public sealed class ZipArchiveService : IArchiveService
     {
         // T-F496: ExtractOptions.KeepDamagedFiles, unless a policy forbids it.
         public bool KeepDamaged { get; init; }
+
+        /// <summary>T-F578: <see cref="ExtractOptions.Pause"/>.</summary>
+        public PauseGate? Pause { get; init; }
     }
 
     // The per-call setup ExtractWithSmartFolderingAsync computes once and every entry of its loop
@@ -2181,7 +2191,7 @@ public sealed class ZipArchiveService : IArchiveService
                 FileShare.None,
                 bufferSize: 0, // T-F505: CopyToAsync writes in its own 80 KiB chunks; a FileStream buffer was 80 KiB more per file
                 useAsync: false); // T-F505: MarkAndSetTime's Flush is synchronous; on an async handle it waits per write
-            InvalidDataException? damage = await CopyKeepingDamageAsync(ps, fileStream, keepFrom, cancellationToken).ConfigureAwait(false);
+            InvalidDataException? damage = await CopyKeepingDamageAsync(ps, fileStream, keepFrom, context.Pause, cancellationToken).ConfigureAwait(false);
             MarkAndSetTime(fileStream, destFilePath, named.ModifiedUtc, plan.Motw, context.MotwMode);
             return damage;
         }
@@ -2196,7 +2206,7 @@ public sealed class ZipArchiveService : IArchiveService
                     FileShare.None,
                     bufferSize: 0,
                     useAsync: false);
-                InvalidDataException? damage = await CopyKeepingDamageAsync(entryStream, fileStream, keepFrom, cancellationToken).ConfigureAwait(false);
+                InvalidDataException? damage = await CopyKeepingDamageAsync(entryStream, fileStream, keepFrom, context.Pause, cancellationToken).ConfigureAwait(false);
                 MarkAndSetTime(fileStream, destFilePath, named.ModifiedUtc, plan.Motw, context.MotwMode);
                 return damage;
             }
@@ -2206,11 +2216,11 @@ public sealed class ZipArchiveService : IArchiveService
     // T-F496: only damage to the entry's content keeps what was written (a cancel, a full disk or a
     // denied write still fail it), and only when something was decoded.
     private static async Task<InvalidDataException?> CopyKeepingDamageAsync(
-        Stream source, FileStream file, VerifyingReadStream? keepFrom, CancellationToken cancellationToken)
+        Stream source, FileStream file, VerifyingReadStream? keepFrom, PauseGate? pause, CancellationToken cancellationToken)
     {
         try
         {
-            await source.CopyToAsync(file, CopyBufferSize, cancellationToken).ConfigureAwait(false);
+            await PausableCopy.CopyAsync(source, file, CopyBufferSize, pause, cancellationToken).ConfigureAwait(false);
             return null;
         }
         catch (InvalidDataException ex) when (keepFrom is not null && CoreMessages.IsContentDamage(ex)
@@ -2235,9 +2245,9 @@ public sealed class ZipArchiveService : IArchiveService
         FileTimes.TrySetFile(fileStream.SafeFileHandle, modifiedUtc);
     }
 
-    // The progress-tracking trio AddEntryFromFileAsync's 3 call sites all pass explicitly —
+    // The progress-tracking values and the pause gate AddEntryFromFileAsync's 3 call sites all pass —
     // bundled to cut S107's parameter count.
-    private sealed record EntryWriteProgress(long TotalBytes, long StartOffset, IProgress<ProgressReport>? Progress);
+    private sealed record EntryWriteProgress(long TotalBytes, long StartOffset, IProgress<ProgressReport>? Progress, PauseGate? Pause);
 
     private static async Task AddEntryFromFileAsync(
         ZipArchive archive,
@@ -2270,12 +2280,12 @@ public sealed class ZipArchiveService : IArchiveService
         {
             Stream entryStream = entry.Open(); // NOSONAR: S6966 — on a pool thread already; synchronous I/O on purpose (docs/CONVENTIONS.md)
             await using var ps = new ProgressStream(entryStream, progressInfo.TotalBytes, progressInfo.StartOffset, progressInfo.Progress, entryName);
-            await fileStream.CopyToAsync(ps, CopyBufferSize, cancellationToken).ConfigureAwait(false);
+            await PausableCopy.CopyAsync(fileStream, ps, CopyBufferSize, progressInfo.Pause, cancellationToken).ConfigureAwait(false);
         }
         else
         {
             using Stream entryStream = entry.Open(); // NOSONAR: S6966 — on a pool thread already; synchronous I/O on purpose (docs/CONVENTIONS.md)
-            await fileStream.CopyToAsync(entryStream, CopyBufferSize, cancellationToken).ConfigureAwait(false);
+            await PausableCopy.CopyAsync(fileStream, entryStream, CopyBufferSize, progressInfo.Pause, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -2295,6 +2305,9 @@ public sealed class ZipArchiveService : IArchiveService
 
         /// <summary>T-F411: how each file below <see cref="RootDir"/> is opened (-ssw).</summary>
         public FileShare SourceShare { get; init; } = FileShare.Read;
+
+        /// <summary>T-F578: <see cref="ArchiveOptions.Pause"/>.</summary>
+        public PauseGate? Pause { get; init; }
     }
 
     // T-F21: errors list receives per-file ArchiveErrors so that a single inaccessible file
@@ -2386,7 +2399,7 @@ public sealed class ZipArchiveService : IArchiveService
         try
         {
             await AddEntryFromFileAsync(archive, filePath, entryName, context.CompressionLevel,
-                new EntryWriteProgress(context.TotalBytes, startOffset, context.Progress), context.SourceShare, cancellationToken);
+                new EntryWriteProgress(context.TotalBytes, startOffset, context.Progress, context.Pause), context.SourceShare, cancellationToken);
         }
         catch (IOException ex)
         {

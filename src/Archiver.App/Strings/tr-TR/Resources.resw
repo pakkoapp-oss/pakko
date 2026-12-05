@@ -196,6 +196,15 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>İptal edildi</value>
   </data>
+  <data name="PauseButtonLabel" xml:space="preserve">
+    <value>Duraklat</value>
+  </data>
+  <data name="ResumeButtonLabel" xml:space="preserve">
+    <value>Sürdür</value>
+  </data>
+  <data name="StatusPaused" xml:space="preserve">
+    <value>Duraklatıldı</value>
+  </data>
   <data name="StatusCleaningUp" xml:space="preserve">
     <value>Temizleniyor...</value>
   </data>

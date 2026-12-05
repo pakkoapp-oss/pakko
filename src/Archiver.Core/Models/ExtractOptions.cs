@@ -113,6 +113,12 @@ public sealed record ExtractOptions
     /// tar.exe or the archive helper reads (a warning says so).
     /// </summary>
     public bool KeepDamagedFiles { get; init; }
+
+    /// <summary>
+    /// T-F578: pauses the run where a ZIP's entries are copied out; null: no pause. tar.exe and the
+    /// archive helper do not await it, and their progress reports <see cref="ProgressReport.CanPause"/> false.
+    /// </summary>
+    public PauseGate? Pause { get; init; }
 }
 
 /// <summary>How multiple archives being extracted at once land relative to each other.</summary>

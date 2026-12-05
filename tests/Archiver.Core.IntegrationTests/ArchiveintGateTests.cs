@@ -336,15 +336,84 @@ public sealed class ArchiveintGateTests
         (await decision).UsesHelper.Should().BeTrue();
     }
 
+    // --- T-F576: the writer ---
+
+    [Fact]
+    public async Task Writer_OnTheMeasuredVersion_AfterItsRoundTrip_IsTheHelper()
+    {
+        int roundTrips = 0;
+        ArchiveintGate gate = Gate(probe: (_, _) => Task.FromResult(Probe("libarchive 3.8.9 zlib/1.3.1")),
+            writerProbe: (_, _) => { Interlocked.Increment(ref roundTrips); return Task.FromResult(true); });
+
+        (await gate.WriterAsync(CancellationToken.None)).Should().NotBeNull();
+        (await gate.WriterAsync(CancellationToken.None)).Should().NotBeNull();
+        roundTrips.Should().Be(1, "decided once per process");
+    }
+
+    // T-F576 batch 4b (the user, 2026-12-05): the helper writes wherever it reads and its round trip
+    // passes; which formats it writes there is the probe's writer lines' (HelperWriter.Writes).
+    [Theory]
+    [InlineData("libarchive 3.5.2 zlib/1.2.11")]
+    [InlineData("libarchive 3.7.4")]
+    public async Task Writer_OnEveryVersionTheHelperReads_AfterItsRoundTrip_IsTheHelper(string version)
+    {
+        ArchiveintGate gate = Gate(probe: (_, _) => Task.FromResult(Probe(version)), writerProbe: (_, _) => Task.FromResult(true));
+
+        (await gate.WriterAsync(CancellationToken.None)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Writer_OnNativeArm64_AfterItsRoundTrip_IsTheHelper()
+    {
+        ArchiveintGate gate = Gate(machine: () => Arm64, helperMachine: _ => Arm64,
+            probe: (_, _) => Task.FromResult(Probe("libarchive 3.8.9")), writerProbe: (_, _) => Task.FromResult(true));
+
+        (await gate.WriterAsync(CancellationToken.None)).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Writer_OnAnEmulatedProcess_IsTarExe_WithoutARoundTrip() =>
+        (await Gate(machine: () => null, probe: (_, _) => Task.FromResult(Probe("libarchive 3.8.9")))
+            .WriterAsync(CancellationToken.None)).Should().BeNull();
+
+    [Fact]
+    public async Task Writer_OnAVersionTheHelperDoesNotRead_IsTarExe_WithoutARoundTrip() =>
+        (await Gate(probe: (_, _) => Task.FromResult(Probe("libarchive 3.9.0")))
+            .WriterAsync(CancellationToken.None)).Should().BeNull();
+
+    [Fact]
+    public async Task Writer_WhoseRoundTripLosesTheName_IsTarExe() =>
+        (await Gate(probe: (_, _) => Task.FromResult(Probe("libarchive 3.8.9")), writerProbe: (_, _) => Task.FromResult(false))
+            .WriterAsync(CancellationToken.None)).Should().BeNull();
+
+    [Fact]
+    public async Task Writer_WhoseRoundTripFails_IsTarExe() =>
+        (await Gate(probe: (_, _) => Task.FromResult(Probe("libarchive 3.8.9")), writerProbe: (_, _) => throw new IOException("no"))
+            .WriterAsync(CancellationToken.None)).Should().BeNull();
+
+    [Fact]
+    public async Task Writer_WhoseRoundTripHangs_IsTarExe_OnTheGatesTimeout() =>
+        (await Gate(probe: (_, _) => Task.FromResult(Probe("libarchive 3.8.9")), timeout: TimeSpan.FromMilliseconds(200),
+                writerProbe: async (_, ct) => { await Task.Delay(Timeout.Infinite, ct); return true; })
+            .WriterAsync(CancellationToken.None)).Should().BeNull();
+
+    [Fact]
+    public async Task Writer_WhereTheReaderIsTarExe_IsTarExe_WithoutARoundTrip() =>
+        (await Gate(probe: (_, _) => Task.FromResult(Probe("libarchive 3.8.9", missing: "archive_read_support_format_rar5")))
+            .WriterAsync(CancellationToken.None)).Should().BeNull();
+
     // --- Harness ---
 
     // Every condition but the one a test changes: a helper file that exists, native x64, a helper
     // built for it, a signed DLL, and a probe that must be given.
     private static ArchiveintGate Gate(
         GroupPolicyOptions? policy = null, string? helperPath = null, Func<ushort?>? machine = null, Func<string, bool>? verify = null,
-        Func<string, CancellationToken, Task<ArchiveHelperOutput>>? probe = null, TimeSpan? timeout = null, Func<string, ushort?>? helperMachine = null) =>
-        new(policy ?? new GroupPolicyOptions(), helperPath ?? typeof(ArchiveintGateTests).Assembly.Location, machine ?? (() => Amd64), verify ?? (_ => true),
-            probe ?? ((_, _) => throw new InvalidOperationException("this test gives no probe")), timeout, helperMachine ?? (_ => Amd64));
+        Func<string, CancellationToken, Task<ArchiveHelperOutput>>? probe = null, TimeSpan? timeout = null, Func<string, ushort?>? helperMachine = null,
+        Func<HelperSetup, CancellationToken, Task<bool>>? writerProbe = null) =>
+        new(policy ?? new GroupPolicyOptions(), helperPath ?? typeof(ArchiveintGateTests).Assembly.Location,
+            new ArchiveintGate.HostChecks(machine ?? (() => Amd64), helperMachine ?? (_ => Amd64), verify ?? (_ => true)),
+            probe ?? ((_, _) => throw new InvalidOperationException("this test gives no probe")), timeout,
+            writerProbe ?? ((_, _) => throw new InvalidOperationException("this test gives no writer probe")));
 
     private static ArchiveHelperOutput Probe(string version, string? missing = null)
     {
@@ -352,7 +421,8 @@ public sealed class ArchiveintGateTests
         output.Feed(Encoding.ASCII.GetBytes("V " + Hex(version)));
         if (missing is not null)
             output.Feed(Encoding.ASCII.GetBytes("X " + missing));
-        foreach (string name in (string[])["tar", "cpio", "7zip", "rar", "rar5", "cab", "gzip", "bzip2", "compress", "xz", "lzma", "lzip", "zstd"])
+        foreach (string name in (string[])["tar", "cpio", "7zip", "rar", "rar5", "cab", "gzip", "bzip2", "compress", "xz", "lzma", "lzip", "zstd",
+            "w-pax_restricted", "w-7zip", "w-raw", "w-gzip", "w-bzip2", "w-xz", "w-lzma", "w-zstd"])
             output.Feed(Encoding.ASCII.GetBytes("C " + name + " 0"));
         output.Feed("D"u8);
         output.Finish(0);

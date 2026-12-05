@@ -16,7 +16,7 @@ namespace Archiver.Core.Services;
 /// design and DECISIONS.md for the empirical trail. Never throws to callers — all errors are
 /// captured in ArchiveResult.Errors. Replaces the deleted TarProcessService.
 /// </summary>
-public sealed class TarSandboxedService : ITarService
+public sealed partial class TarSandboxedService : ITarService
 {
     internal const string TarExecutablePath = @"C:\Windows\System32\tar.exe"; // NOSONAR: S1075 — CLAUDE.md's Hard Constraints mandate this exact absolute path, never PATH-resolved (PATH-hijack resistance); moving it to config would reopen that risk
 
@@ -58,13 +58,48 @@ public sealed class TarSandboxedService : ITarService
         _sevenZipReaderProbe = () => DetectCapabilitiesAsync(TarExecutablePath, SevenZipWriterProbeTimeout);
     }
 
-    /// <summary>Creates the service reading through the process's <paramref name="gate"/> (T-F470).</summary>
+    /// <summary>
+    /// Creates the service reading through the process's <paramref name="gate"/> (T-F470). T-F576 batch 4b:
+    /// where the gate reads with the archive helper, what this system reads and writes comes from the
+    /// helper's probe of archiveint.dll, and whether it writes 7z from the helper's writer where that is
+    /// trusted; tar.exe answers only where the helper does not.
+    /// </summary>
     public TarSandboxedService(GroupPolicyOptions policy, Sandbox.ArchiveintGate gate)
         : this(policy)
     {
         ArgumentNullException.ThrowIfNull(gate);
         _gate = gate;
+        _probe = () => CapabilitiesByGateAsync(gate, DetectionTimeout, () => DetectCapabilitiesAsync(TarExecutablePath));
+        _sevenZipReaderProbe = () => CapabilitiesByGateAsync(gate, SevenZipWriterProbeTimeout,
+            () => DetectCapabilitiesAsync(TarExecutablePath, SevenZipWriterProbeTimeout));
+        _sevenZipWriterProbe = () => SevenZipWriterByGateAsync(gate);
     }
+
+    // The App's first window waits for the capabilities (DetectionTimeout): a gate still probing by then
+    // leaves this answer to tar.exe's version line, as before batch 4b.
+    private static async Task<TarCapabilities> CapabilitiesByGateAsync(
+        Sandbox.ArchiveintGate gate, TimeSpan patience, Func<Task<TarCapabilities>> byTarExe)
+    {
+        Sandbox.ArchiveintDecision decision;
+        try
+        {
+            decision = await gate.DecideAsync().WaitAsync(patience).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            return await byTarExe().ConfigureAwait(false);
+        }
+        return decision is { Helper: { } helper, DllVersion: { } version }
+            ? Sandbox.HelperCapabilities.From(helper.Capabilities, version)
+            : await byTarExe().ConfigureAwait(false);
+    }
+
+    // A trusted helper writer answers by its probe: a 7z writer at all, as tar.exe's empty archive asks;
+    // which methods it writes is ArchiveFormatPolicy.CreatableSevenZipMethods'. Else tar.exe's run.
+    private static async Task<bool?> SevenZipWriterByGateAsync(Sandbox.ArchiveintGate gate) =>
+        await gate.WriterAsync(CancellationToken.None).ConfigureAwait(false) is { } writer
+            ? Sandbox.HelperWriter.Writes(writer.Capabilities, ArchiveContainerFormat.SevenZip, SevenZipMethod.Copy, System.IO.Compression.CompressionLevel.Optimal)
+            : await ProbeSevenZipWriterAsync(TarExecutablePath, SevenZipWriterProbeTimeout).ConfigureAwait(false);
 
     // T-F261: test seam for the unsandboxed tar.exe --version probe, so a unit test can prove it
     // never runs under DisableTarExtraction without starting tar.exe.
@@ -159,7 +194,8 @@ public sealed class TarSandboxedService : ITarService
     private async Task<bool?> AskSevenZipWriterOnceAsync()
     {
         TarCapabilities capabilities = await _sevenZipReaderProbe().ConfigureAwait(false);
-        // A 7z Pakko could not open again is not offered: reading needs what Supports7z reports.
+        // A 7z Pakko could not open again is not offered: reading needs what Supports7z reports (the
+        // container; the methods offered are those this library also reads, CreatableSevenZipMethods).
         if (capabilities.Supports7z)
             return await _sevenZipWriterProbe().ConfigureAwait(false);
         // All-false with no version is what DetectCapabilitiesAsync returns when tar.exe gave no
@@ -1207,11 +1243,14 @@ public sealed class TarSandboxedService : ITarService
     }
 
     // TestOneArchiveAsync's counter of the bytes tar.exe writes to stdout, as percents of the
-    // entries' declared sizes; reports only a changed percent.
+    // entries' declared sizes; reports a changed percent, or new bytes once ~100 ms passed (on a
+    // 409 GB archive a percent is 4 GB).
     internal static Action<int> ContentProgress(IProgress<ProgressReport>? progress, long declaredSize)
     {
+        long throttleTicks = Stopwatch.Frequency / 10;
         long read = 0;
         int lastPercent = -1;
+        long lastTimestamp = 0;
         return count =>
         {
             // T-F479 review: never past the declared size, and the percent in double, so a helper's
@@ -1219,9 +1258,11 @@ public sealed class TarSandboxedService : ITarService
             read += Math.Min(Math.Max(count, 0), Math.Max(declaredSize - read, 0));
             // 99 at most: 100 is said once tar.exe has exited with no error.
             int percent = declaredSize > 0 ? (int)Math.Min(99, read * 100.0 / declaredSize) : 0;
-            if (percent == lastPercent)
+            long now = Stopwatch.GetTimestamp();
+            if (percent == lastPercent && now - lastTimestamp < throttleTicks)
                 return;
             lastPercent = percent;
+            lastTimestamp = now;
             progress?.Report(new ProgressReport { Percent = percent, BytesTransferred = Math.Min(read, declaredSize), TotalBytes = declaredSize });
         };
     }
@@ -1232,7 +1273,9 @@ public sealed class TarSandboxedService : ITarService
 
     // Why tar.exe cannot write this archive here, or null.
     // What refuses an archive before any prompt or write.
-    private async Task<CoreText?> CreationRefusalAsync(ArchiveOptions options, CancellationToken cancellationToken)
+    // T-F576: the archive helper's path skips tar.exe's own checks (its signature, its codecs, its 7z
+    // writer); the helper's writer passed the gate's.
+    private async Task<CoreText?> CreationRefusalAsync(ArchiveOptions options, bool byHelper, CancellationToken cancellationToken)
     {
         if (SingleFileRefusal(options) is { } singleFile)
             return singleFile;
@@ -1242,6 +1285,8 @@ public sealed class TarSandboxedService : ITarService
         if (options.ResolvePasswordAsync is not null)
             return CoreMessages.Text(options.Format == ArchiveContainerFormat.SevenZip
                 ? MessageCode.SevenZipEncryptionNotSupported : MessageCode.PasswordOnlyForZip);
+        if (byHelper)
+            return null;
         if (!TarSignatureVerifier.Verify(TarExecutablePath))
             return CoreMessages.Text(MessageCode.TarSignatureInvalid);
         return await WriterRefusalAsync(options, cancellationToken).ConfigureAwait(false);
@@ -1335,7 +1380,9 @@ public sealed class TarSandboxedService : ITarService
         var skippedFiles = new List<SkippedFile>();
         var conflictResolver = new ConflictResolver(options.OnConflict, options.ResolveConflictAsync);
 
-        if (await CreationRefusalAsync(options, cancellationToken).ConfigureAwait(false) is { } refusal)
+        // T-F576: decided once, so the refusals and every archive of the run see the same writer.
+        HelperSetup? writer = await WriterForAsync(options, cancellationToken).ConfigureAwait(false);
+        if (await CreationRefusalAsync(options, byHelper: writer is not null, cancellationToken).ConfigureAwait(false) is { } refusal)
         {
             errors.Add(CoreMessages.Error(ArchiveNaming.RefusedArchivePath(options), refusal));
             return new ArchiveResult { CreatedFiles = createdFiles, Errors = errors, SkippedFiles = skippedFiles };
@@ -1345,7 +1392,6 @@ public sealed class TarSandboxedService : ITarService
             return reserved;
         if (DestinationFolder.TryCreate(options.DestinationFolder) is { } folderFailure)
             return DestinationFolder.CreationRefused(options, folderFailure);
-        string extension = ArchiveNaming.GetExtension(options.Format);
         IEnumerable<SourceResult> sources;
 
         if (options.Mode == ArchiveMode.SingleArchive)
@@ -1370,7 +1416,7 @@ public sealed class TarSandboxedService : ITarService
                 };
             }
 
-            await CompressToArchiveAsync(options, names, (resolvedDestPath, outcome == DestinationConflictOutcome.ProceedReplacingExisting), new ArchiveResultSink(errors, createdFiles, skippedFiles), progress, cancellationToken)
+            await CompressToArchiveAsync(options, names, (resolvedDestPath, outcome == DestinationConflictOutcome.ProceedReplacingExisting), new ArchiveResultSink(errors, createdFiles, skippedFiles), progress, (writer, cancellationToken))
                 .ConfigureAwait(false);
 
             // T-F260/T-F434: one archive for every source - see ZipArchiveService.ArchiveAsync's same rule.
@@ -1379,7 +1425,7 @@ public sealed class TarSandboxedService : ITarService
         else // ArchiveMode.SeparateArchives — one archive per top-level source path
         {
             var sink = new ArchiveResultSink(errors, createdFiles, skippedFiles);
-            sources = await ProcessSeparateArchivesAsync(options, names, extension, conflictResolver, sink, progress, cancellationToken)
+            sources = await ProcessSeparateArchivesAsync(options, names, conflictResolver, sink, progress, writer, cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -1402,9 +1448,10 @@ public sealed class TarSandboxedService : ITarService
     // Returns one SourceResult per source that reached CompressToArchiveAsync; a missing or
     // conflict-skipped source records none, so it stays not deletable (T-F260).
     private async Task<List<SourceResult>> ProcessSeparateArchivesAsync(
-        ArchiveOptions options, SourceEntryNames names, string extension, ConflictResolver conflictResolver,
-        ArchiveResultSink sink, IProgress<ProgressReport>? progress, CancellationToken cancellationToken)
+        ArchiveOptions options, SourceEntryNames names, ConflictResolver conflictResolver,
+        ArchiveResultSink sink, IProgress<ProgressReport>? progress, HelperSetup? writer, CancellationToken cancellationToken)
     {
+        string extension = ArchiveNaming.GetExtension(options.Format);
         var sortedSourcePaths = options.SourcePaths.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
         // T-F410: as the ZIP engine, a source the filter leaves out gets no archive and no conflict prompt.
         sortedSourcePaths.RemoveAll(path => names.For(path) is { Length: > 0 } name && !names.Keeps(name, Directory.Exists(path)));
@@ -1447,7 +1494,7 @@ public sealed class TarSandboxedService : ITarService
             claimedDestPaths.Add(resolvedDestPath);
             ArchiveOptions singleOptions = options with { SourcePaths = [sourcePath] };
             int errorsBefore = sink.Errors.Count, skippedBefore = sink.SkippedFiles.Count, createdBefore = sink.CreatedFiles.Count;
-            await CompressToArchiveAsync(singleOptions, names, (resolvedDestPath, outcome == DestinationConflictOutcome.ProceedReplacingExisting), sink, progress, cancellationToken)
+            await CompressToArchiveAsync(singleOptions, names, (resolvedDestPath, outcome == DestinationConflictOutcome.ProceedReplacingExisting), sink, progress, (writer, cancellationToken))
                 .ConfigureAwait(false);
             sources.Add(SourceOutcomeRules.Classify(sourcePath,
                 produced: sink.CreatedFiles.Count > createdBefore,
@@ -1462,7 +1509,19 @@ public sealed class TarSandboxedService : ITarService
     // temp-then-commit pattern (no partial files on cancel or failure, CLAUDE.md hard
     // constraint). Reparse-point sources are skipped (T-F23 precedent); missing sources are
     // reported as ArchiveError, matching ZipArchiveService.ArchiveAsync's per-item handling.
-    private async Task CompressToArchiveAsync(
+    private Task CompressToArchiveAsync(
+        ArchiveOptions options,
+        SourceEntryNames names,
+        (string Path, bool ReplacesExisting) destination,
+        ArchiveResultSink sink,
+        IProgress<ProgressReport>? progress,
+        (HelperSetup? Writer, CancellationToken Token) run) =>
+        // T-F576: the run's writer, decided before the refusals.
+        run.Writer is { } writer
+            ? CompressWithHelperAsync(options, names, destination, sink, progress, (writer, run.Token))
+            : CompressWithTarExeAsync(options, names, destination, sink, progress, run.Token);
+
+    private async Task CompressWithTarExeAsync(
         ArchiveOptions options,
         SourceEntryNames names,
         (string Path, bool ReplacesExisting) destination,
@@ -1636,6 +1695,42 @@ public sealed class TarSandboxedService : ITarService
 
     // T-F342: both names, because libarchive asks GetTempPathW, which takes TMP and falls back to
     // TEMP only when TMP is not set (measured: a TMP that names no folder fails).
+    // T-F344: what of a drive root is archived - each entry a source of its own, the OS's hidden
+    // system entries and this run's own paths left out, a link skipped. Null when nothing is, with the
+    // skip or the error saying why. Both creation paths (tar.exe's and the helper's, T-F576) ask here.
+    private static List<FileSystemInfo>? DriveRootEntries(string sourcePath, string root, string[] ownPaths, ArchiveResultLists result)
+    {
+        const FileAttributes OsOwned = FileAttributes.Hidden | FileAttributes.System;
+        FileSystemInfo[] children;
+        try
+        {
+            children = new DirectoryInfo(root).GetFileSystemInfos();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            result.Errors.Add(CoreMessages.Error(sourcePath, CoreMessages.Wrap(MessageCode.CannotCreateArchive, ex), ex));
+            return null;
+        }
+
+        HashSet<string> own = new(ownPaths.Select(path => SubstDrive.Resolve(Path.GetFullPath(path))), StringComparer.OrdinalIgnoreCase);
+        children = [.. children.Where(child => (child.Attributes & OsOwned) != OsOwned && !own.Contains(child.FullName))];
+        if (children.Length == 0)
+        {
+            result.SkippedFiles.Add(CoreMessages.Skip(sourcePath, MessageCode.NothingToArchive, sourcePath));
+            return null;
+        }
+
+        var entries = new List<FileSystemInfo>();
+        foreach (FileSystemInfo child in children)
+        {
+            if (child.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                result.SkippedFiles.Add(CoreMessages.Skip(child.FullName, MessageCode.LinkNotArchived));
+            else
+                entries.Add(child);
+        }
+        return entries;
+    }
+
     private static Dictionary<string, string> WriterEnvironment(string writerTempDir) =>
         new() { ["TMP"] = writerTempDir, ["TEMP"] = writerTempDir };
 
@@ -1892,34 +1987,12 @@ public sealed class TarSandboxedService : ITarService
         // the destination is the root itself, and links, as for any selected source.
         public bool TryAppendDriveRootLines(List<ListedSource> nameList, string sourcePath, string root, string[] ownPaths, ArchiveResultLists result)
         {
-            const FileAttributes OsOwned = FileAttributes.Hidden | FileAttributes.System;
-            FileSystemInfo[] children;
-            try
-            {
-                children = new DirectoryInfo(root).GetFileSystemInfos();
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                result.Errors.Add(CoreMessages.Error(sourcePath, CoreMessages.Wrap(MessageCode.CannotCreateArchive, ex), ex));
+            if (DriveRootEntries(sourcePath, root, ownPaths, result) is not { } children)
                 return false;
-            }
-
-            HashSet<string> own = new(ownPaths.Select(path => SubstDrive.Resolve(Path.GetFullPath(path))), StringComparer.OrdinalIgnoreCase);
-            children = [.. children.Where(child => (child.Attributes & OsOwned) != OsOwned && !own.Contains(child.FullName))];
-            if (children.Length == 0)
-            {
-                result.SkippedFiles.Add(CoreMessages.Skip(sourcePath, MessageCode.NothingToArchive, sourcePath));
-                return false;
-            }
 
             bool any = false;
             foreach (FileSystemInfo child in children)
             {
-                if (child.Attributes.HasFlag(FileAttributes.ReparsePoint))
-                {
-                    result.SkippedFiles.Add(CoreMessages.Skip(child.FullName, MessageCode.LinkNotArchived));
-                    continue;
-                }
                 if (Claim(sourcePath, child.FullName, root, child.Name, result.Errors) is not { } claimed)
                     continue;
                 nameList.Add(new ListedSource(child.FullName, claimed.Parent, claimed.Name, child.FullName));
@@ -2078,6 +2151,14 @@ public sealed class TarSandboxedService : ITarService
     // Copy method. Every method was measured with levels 1, 6 and 9 (docs/DECISIONS.md).
     internal static void AppendSevenZipArgs(List<string> tarArgs, SevenZipMethod method, System.IO.Compression.CompressionLevel level)
     {
+        tarArgs.Add("--format=7zip");
+        tarArgs.Add("--options");
+        tarArgs.Add(SevenZipOptions(method, level));
+    }
+
+    // T-F576: the one place the 7z writer's options are spelled, for tar.exe and the archive helper alike.
+    internal static string SevenZipOptions(SevenZipMethod method, System.IO.Compression.CompressionLevel level)
+    {
         string? compression = level == System.IO.Compression.CompressionLevel.NoCompression ? null : method switch
         {
             SevenZipMethod.Lzma2 => "lzma2",
@@ -2094,13 +2175,31 @@ public sealed class TarSandboxedService : ITarService
             _ => 6,
         };
 
-        tarArgs.Add("--format=7zip");
-        tarArgs.Add("--options");
-        tarArgs.Add(compression is null ? "7zip:compression=copy" : $"7zip:compression={compression},compression-level={numericLevel}");
+        return compression is null ? "7zip:compression=copy" : $"7zip:compression={compression},compression-level={numericLevel}";
     }
 
     internal static void AppendCompressionFilterArgs(
         List<string> tarArgs, ArchiveContainerFormat format, System.IO.Compression.CompressionLevel level, CompressionThreads.Limit threadLimit)
+    {
+        if (CompressionFilter(format, level, threadLimit) is not { } filter)
+            return;
+        tarArgs.Add(filter.Flag);
+        tarArgs.Add("--options");
+        tarArgs.Add(filter.Options);
+        // T-F413: the file's bytes alone, through the codec - no tar header, no name stored.
+        if (ArchiveFormatPolicy.IsSingleFileFormat(format))
+        {
+            tarArgs.Add("--format");
+            tarArgs.Add("raw");
+        }
+    }
+
+    /// <summary>T-F576: a format's codec - tar.exe's switch, libarchive's filter name and its options -
+    /// spelled once for tar.exe and the archive helper alike; null for plain tar.</summary>
+    internal sealed record FilterChoice(string Flag, string Module, string Options);
+
+    internal static FilterChoice? CompressionFilter(
+        ArchiveContainerFormat format, System.IO.Compression.CompressionLevel level, CompressionThreads.Limit threadLimit)
     {
         (string? filterFlag, string? moduleName, int max) = format switch
         {
@@ -2117,9 +2216,7 @@ public sealed class TarSandboxedService : ITarService
         };
 
         if (filterFlag is null || moduleName is null)
-            return;
-
-        tarArgs.Add(filterFlag);
+            return null;
 
         int numericLevel = level switch
         {
@@ -2130,7 +2227,6 @@ public sealed class TarSandboxedService : ITarService
                                         // conventional mid-range default (gzip's default is 6 of 9)
         };
 
-        tarArgs.Add("--options");
         // T-F413: raw gzip would store the time of compression, not the file's (measured on
         // 3.8.9); no time is better than a wrong one for the reader that sets it on the file.
         // T-F565: xz and zstd on threads; one thread keeps the option out.
@@ -2140,13 +2236,7 @@ public sealed class TarSandboxedService : ITarService
             options += $",{moduleName}:!timestamp";
         else if (threads > 1)
             options += "," + CompressionThreads.Option(moduleName, threads);
-        tarArgs.Add(options);
-        // T-F413: the file's bytes alone, through the codec - no tar header, no name stored.
-        if (ArchiveFormatPolicy.IsSingleFileFormat(format))
-        {
-            tarArgs.Add("--format");
-            tarArgs.Add("raw");
-        }
+        return new FilterChoice(filterFlag, moduleName, options);
     }
 
     // Unsandboxed tar.exe launch for archive CREATION only (see CompressAsync's own comment for

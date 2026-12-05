@@ -9,7 +9,7 @@ namespace Archiver.Shell;
 internal sealed class ProgressTimeEstimate
 {
     private DateTime? _startUtc;
-    private int _startPercent;
+    private double _startPercent;
 
     /// <summary>The next report starts the estimate again: a checking pass moves no bytes, so its
     /// time would make the rest look slower (T-F307).</summary>
@@ -19,7 +19,7 @@ internal sealed class ProgressTimeEstimate
     /// Seconds left, or null: on the first report (it is the start), before a second has passed,
     /// before the percent has moved past the start, and when under four seconds are left.
     /// </summary>
-    public double? SecondsLeft(int percent, DateTime nowUtc)
+    public double? SecondsLeft(double percent, DateTime nowUtc)
     {
         if (_startUtc is not { } start)
         {

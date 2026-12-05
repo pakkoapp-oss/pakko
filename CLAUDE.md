@@ -133,8 +133,8 @@ this file or in one of these (grep `.claude/rules/`).
 - **Any `Process.Start` of a system-provided executable uses an absolute path** (PATH-hijack
   resistance, S4036); helper: `Archiver.Core/Services/ExplorerLauncher.cs` (T-F136).
 - **tar.exe format support:** creates tar/gz/bz2/xz/zst/lzma, and on a new enough Windows also
-  real 7z, but only with `--format=7zip` or `-a` (measured on build 26300, libarchive 3.8.8;
-  T-F342). A plain `tar -cf out.7z` silently writes ustar under that name. RAR is read-only.
+  real 7z, but only with `--format=7zip` or `-a` (T-F342); a plain `tar -cf out.7z` writes ustar.
+  RAR is read-only. Where `ArchiveintGate.WriterAsync` trusts it, the helper creates them (T-F576).
 - **MOTW:** propagate `Zone.Identifier` by default (v1.2+); off only per user choice or policy (T-F360)
 - **Shell extension:** `IExplorerCommand` only — no legacy `IContextMenu` COM shell extensions
 - **Low IL sandbox:** P/Invoke is acceptable for security-critical process isolation code (v1.4)

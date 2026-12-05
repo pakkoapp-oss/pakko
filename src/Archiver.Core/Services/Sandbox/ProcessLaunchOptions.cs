@@ -18,6 +18,8 @@ namespace Archiver.Core.Services.Sandbox;
 /// <param name="DiscardStdErr">True: stderr is read and thrown away, never kept; the returned stderr is then empty (T-F470: a child Pakko does not trust).</param>
 /// <param name="StdOutLimit">Non-null: stdout is counted as it arrives; past its lines or bytes the child is killed and the run fails with the limit's exception (T-F513: one tar.exe listing line per entry).</param>
 /// <param name="StdErrBytesRead">Non-null: counts the bytes read from stderr as they arrive (T-F561: a job's write count holds them too).</param>
+/// <param name="StdInWriter">Writes the child's stdin through a pipe while the child runs, then the pipe closes, also when it throws, whose exception the call then rethrows once the child has ended (T-F576: the archive helper's entries). Not combined with <paramref name="StdIn"/> or <paramref name="StdInData"/>.</param>
+/// <param name="StdErrFile">A file the child gets as its stderr, which is then neither read nor returned (T-F576: the archive the helper writes, opened by Pakko).</param>
 /// <param name="EnvironmentOverrides">Variables the child gets with these values, on top of this process's whole environment (T-F342: TMP/TEMP for libarchive's 7z writer); null hands the environment over unchanged.</param>
 internal sealed record ProcessLaunchOptions(
     SafeSidHandle? AppContainerSid = null,
@@ -34,7 +36,9 @@ internal sealed record ProcessLaunchOptions(
     StdOutLines? StdOutLines = null,
     bool DiscardStdErr = false,
     StdOutLimit? StdOutLimit = null,
-    ByteCounter? StdErrBytesRead = null);
+    ByteCounter? StdErrBytesRead = null,
+    Func<Stream, CancellationToken, Task>? StdInWriter = null,
+    Microsoft.Win32.SafeHandles.SafeFileHandle? StdErrFile = null);
 
 /// <summary>T-F561: a byte count one thread adds to while another reads it.</summary>
 internal sealed class ByteCounter

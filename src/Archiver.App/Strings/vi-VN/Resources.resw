@@ -196,6 +196,15 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>Đã hủy</value>
   </data>
+  <data name="PauseButtonLabel" xml:space="preserve">
+    <value>Tạm dừng</value>
+  </data>
+  <data name="ResumeButtonLabel" xml:space="preserve">
+    <value>Tiếp tục</value>
+  </data>
+  <data name="StatusPaused" xml:space="preserve">
+    <value>Đã tạm dừng</value>
+  </data>
   <data name="StatusCleaningUp" xml:space="preserve">
     <value>Đang dọn dẹp...</value>
   </data>

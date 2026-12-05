@@ -1038,6 +1038,20 @@ public sealed class CliSubprocessTests
             stdOut.Should().MatchRegex(@"(?m)^tar-family reader: archive helper; archiveint\.dll: libarchive 3\.[5-8]\.\d+.*; the probe passed\r?$");
     }
 
+    // T-F576 batch 4b: the helper creates wherever it reads (its round trip passed); tar.exe is the last resort.
+    [Fact]
+    public void Info_NamesTheTarFamilyWriter()
+    {
+        (int exitCode, string stdOut, _) = CliProcessRunner.Run("i");
+
+        exitCode.Should().Be(0);
+        string exeDirectory = Path.GetDirectoryName(Path.GetFullPath(CliProcessRunner.ExePath))!;
+        bool packagedAlias = exeDirectory.EndsWith(@"\Microsoft\WindowsApps", StringComparison.OrdinalIgnoreCase);
+        bool helperReads = (packagedAlias || File.Exists(Path.Combine(exeDirectory, "Archiver.ArchiveHelper.exe")))
+            && RunsNatively(packagedAlias ? null : CliProcessRunner.ExePath);
+        stdOut.Should().MatchRegex(helperReads ? @"(?m)^tar-family writer: archive helper\r?$" : @"(?m)^tar-family writer: tar\.exe\r?$");
+    }
+
     // T-F562: the gate reads with the helper only in a pakko built for the machine it runs on, x64 or
     // ARM64 (an x64 pakko on ARM64 is emulated). The packaged alias is no PE image; the bundle
     // installs the machine's own architecture, so it counts as native.

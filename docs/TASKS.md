@@ -1,6 +1,6 @@
 # TASKS.md — Active and Future Tasks
 
-> Open work only: the v1.12.0 wave first, then the future tasks. Finished tasks live in
+> Open work only: the wave after v1.12.0 first, then the v1.12.0 wave's open rest, then the future tasks. Finished tasks live in
 > [`TASKS_DONE.md`](TASKS_DONE.md); each graduation below names its section there.
 >
 > **Graduated 2026-11-20 (after v1.11.0):** section "Graduated 2026-11-20 (after v1.11.0)" of
@@ -49,6 +49,32 @@ These rules apply to ALL tasks. Violating them = task is NOT complete.
 - Archive-only options (Name, Mode, Compression, DeleteSourceFiles) → `ArchiveOptions` only
 - Extract-only options (DeleteArchiveAfterExtraction) → `ExtractOptions` only
 - Shared options (Destination, OnConflict, OpenDestinationFolder) → both
+
+---
+
+## Wave after v1.12.0 - progress that follows the work, and creation through `archiveint.dll` (planned 2026-12-04)
+
+The user, 2026-12-04, from a 409 GB folder zipped from E: to E:: the bar must follow the work
+(T-F577), and tar/7z must take every name ZIP takes (T-F576: research first, then a plan for the
+user's OK), and a running operation can pause (T-F578). One branch and one PR for the wave, one commit per batch; Sonar's rules checked before the
+push; a speed change measured before and after with `scripts/Measure-Comparison.ps1` on the same data.
+
+| # | Batch | Tasks | Checked once per batch |
+|---|---|---|---|
+| 1 | Progress that moves | T-F577 part 1 (done 2026-12-04: bytes reported every ~100 ms, not per whole percent, in the ZIP writer, the folder hash, `ProgressStream` and tar.exe's Test; the time left from the bytes' fraction in the App and the operation window; a stored file counted as the writer copies it; create, extract, Test, list and scan started on the thread pool, not the App's UI thread, which a 88,647-file walk froze for 10-15 s) | `Category=Slow`; on the device: the bar, bytes, file name and time left move on a 400 GB ZIP, "No compression" and "Optimal" |
+| 2 | One read per stored file (measured 2026-12-05, no win, not kept) | T-F577 part 2: the CRC computed while the writer copies, written back into the local header (measure first, E: to E: and on NTFS; keep it only if it wins) | Measured before and after; every archive read by 7-Zip and .NET; T-F357's "changed while archived" cases kept or replaced by a test of the same promise |
+| 3 | Research: creation through the helper | T-F576 research: what `archiveint.dll` writes on Win11 x64 and ARM64 and whether PakkoW10 has it; every Win11 read path of tar and 7z (list, extract, Test, scan) through the helper, none through tar.exe; the `create` protocol; the helper in the AppContainer or not; the same archive size and time as tar.exe | A `docs/DECISIONS.md` entry quoting libarchive's source; a plan the user approves before batch 4 |
+| 5 | Pause and resume | T-F578: the gate in Core, the App's busy button as Pause/Resume, the time left without paused time; Explorer's window and child processes as its research decides | Pause, resume and Cancel while paused on ZIP create and extract at every test level; a paused run's handles and work root on the device; the taskbar's paused state |
+| 4 | Creation through the helper (code in, 2026-12-05; the device check, Windows 10 and the review open) | T-F576, as batch 3's plan says, with batch 5's gate | Names outside the code page in every format, read back by Pakko and 7-Zip; both tar builds for the fallback; an opus reviewer of the sandbox boundary with the user's OK |
+
+Order: 1, 2, 3, 5, then 4 after the user's OK.
+After batch 4b (the user's OK, 2026-12-05):
+1. The rest of T-F578: Explorer's operation window, Test, and the archive browser's extract buttons.
+2. T-F580.
+3. T-F579's research and plan.
+4. T-F576's stage C, as a batch of its own.
+
+The device checks wait for the release, in one run.
 
 ---
 
@@ -767,6 +793,216 @@ re-measured with T-F346's script before and after.
   native ARM64, the MSIX carries the ARM64 helper, the helper tests run native on `canary-arm64`
   (`NativeFact`), and one run in an AppContainer on a real ARM64 machine.
 - **Reported by:** the agent (batch 8), 2026-11-20.
+
+### T-F576 - Creating tar and the other tar.exe formats through the archive helper, names as ZIP takes them (P2, user, 2026-12-04)
+
+- [ ] **Status:** batch 4 in code 2026-12-05 (the user's OK the same day): where the gate trusts the
+  helper's writer (Windows 11 x64, libarchive 3.8), the helper creates all ten non-ZIP formats; what was
+  built and measured is in `docs/DECISIONS.md`, "T-F576 ... what batch 4 built and measured". Open: the
+  device check (CLI-078, tar.zst and 7z on NTFS and ReFS from the App, pause and cancel), `scripts/Measure-Comparison.ps1` against
+  tar.exe, the opus review of the sandbox boundary on the user's OK, `SECURITY.md` on the user's OK;
+  ARM64's writer stays open (PakkoW10 checked 2026-12-05: Windows 10 keeps tar.exe, every refusal as
+  before). **Batch 4b, 2026-12-05 (the user: "everything through the helper, tar.exe only as the very last resort"):**
+  - The helper creates wherever it reads and its round trip passes. On Windows 10 (3.5.2) that needed
+    the CRT's `_o_setlocale`.
+  - What `pakko i`, the App and the menu offer comes from the helper's probe.
+  - A 7z opens wherever its container reads.
+  - Recorded in `docs/DECISIONS.md`, "T-F576 batch 4b".
+  - Open: stage C (ISO, ar, raw and zip in gzip through the helper, research first), and the site's
+    format note at release.
+  - ARM64: creation through the helper is now enabled (the AMD64 condition is gone) but unmeasured.
+    Measure the 7z spool junction, the job's memory split and `_o_setlocale` on ARM64's ucrtbase.
+    This replaces the "ARM64's writer stays open" above.
+  - The App's default 7z method (`MainViewModel` uses `DefaultSevenZipMethod`) has no automated test.
+    It is checked on the device by CLI-032 on Windows 10 at release.
+
+  Before: research done 2026-12-05 (the wave's batch 3):
+  findings and the plan in `docs/DECISIONS.md`, "T-F576 - creating tar and 7z through the archive
+  helper"; tar.exe itself imports `archiveint.dll`, so the codecs and the 7z writer are the same code. The user (2026-12-04): tar and the other formats should be supported as ZIP
+  is; tar.exe's refusal of names outside the ANSI code page limits what Pakko can do. This is the
+  condition T-F514 was closed with ("names outside the code page become a reported need").
+  The user's case: a 409 GB home folder (88,647 items, ANSI code page 1251) cannot go to tar or 7z
+  because of 60 names: German umlauts and eszett (U+00DC x41, U+00E4, U+00F6, U+00FC, U+00DF),
+  U+00E9, Greek letters, a Georgian letter, and combining stress and breve marks (U+0301, U+0306,
+  U+0308) in Ukrainian names - ordinary names, not crafted ones.
+- **Direction (the agent's, to check before a plan):** not `TarWriter` (T-F514's findings stand:
+  tar.zst loses libarchive's threads, no 7z), but the writer of the libarchive Pakko already loads in
+  `Archiver.ArchiveHelper.exe`: `C:\Windows\System32\archiveint.dll` exports `archive_write_*`
+  (`new`, `set_format_*`, `add_filter_gzip/bzip2/xz/zstd/lzma`, `set_options`, `header`, `data`,
+  `open_filename_w`) and `archive_entry_copy_pathname_w` (read from its export table 2026-12-04).
+  A name goes in as UTF-16 and is stored as UTF-8 (pax), so the command line's code page is out of
+  the path; the codecs, threads and 7z writer are tar.exe's own. Pakko opens and walks the sources
+  (its own walk, hard-link and reparse rules), the helper only writes. tar.exe stays where
+  `ArchiveintGate` refuses the helper (Windows 10, tar.exe 3.5.2: probe its writer on PakkoW10 first).
+- **To settle first:** which formats `archiveint.dll` writes on 3.8.x (7z, zstd in tar); how data
+  crosses into the helper's AppContainer (a pipe, the output handle given to it); the same archive
+  size and time as tar.exe (`scripts/Measure-Comparison.ps1`); every archive read by 7-Zip and both
+  tar builds; `SECURITY.md` and the hard constraints only with the user's OK.
+- **Research so far (2026-12-04):** a probe through ctypes wrote pax tar (none, gzip, bzip2, xz and
+  zstd with `threads=0`, lzma) and 7z with names U+00DC, U+0397, U+10E6, U+0301, U+2713 and U+1F600;
+  7za lists and tests every one. tar.exe reads none of them back ("Archive entry has empty or
+  unreadable filename"), so every read of such an archive must go through the helper (check list,
+  extract, Test, scan). libarchive v3.8.1: `archive_write_pax_finish_entry` pads the bytes an entry
+  did not get with zeros, so Pakko counts the bytes it sends against the declared size and fails a
+  short or grown file itself; the 7z writer spools to `__archive_mktemp(NULL)` (TMP), so TMP stays a
+  folder in the work root, as `WriterEnvironment` does now. Creation runs tar.exe outside the
+  AppContainer today (`RunUnsandboxedTarAsync`); `ProcessLaunchOptions` has no streamed stdin yet.
+  Draft: helper mode `create`, framed records on stdin (UTF-16 name, type, size, mtime, data), the
+  output a file in the work root, `hdrcharset=UTF-8`; open: the helper in the AppContainer or not.
+- **Order:** after T-F577 (the user, 2026-12-04).
+- **Reported by:** the user, 2026-12-04.
+
+### T-F577 - ZIP's bar stands still while the writer copies a file, then jumps (P2, user, 2026-12-04)
+
+- [~] **Status:** part 1 done 2026-12-04 (the wave's batch 1; deployed 1.12.0.4, the device check
+  open); part 2, one read per stored file, measured 2026-12-05 and not kept: built and tested (the
+  CRC computed by the copy, written back into the local header; 7za and .NET read it, Zip64
+  included), then timed against batch 1's build on 5 x 4 GiB stored files (the CLI, `a -tzip -mx0`):
+  E: to E: (USB) 1,887.6 s before and 1,903.2 s after; C: (NTFS SSD) 121.5/129.3 s and 90.1/81.7 s.
+  No win: the second read comes from the file cache (each file far below the 30 GB of RAM) and the
+  write bounds the run. Revisit only for a file larger than the free RAM, unmeasured. Before: open. The user (App, ZIP, "No compression", 409 GB from E: to E:): the bar moves
+  only when a file is done, with stretches where nothing moves; disk or code? Code: with Stored and
+  no password the worker reads each file only for its CRC (`CopyWithCrcAsync` into `Stream.Null`,
+  `src/Archiver.Core/Services/Zip/ParallelSingleArchiveWriter.cs:640`), and that read is all the
+  progress there is; the copy into the archive (`ZipEntryWriter.WriteStoredEntryFromSourceAsync`,
+  `src/Archiver.Core/Services/Zip/ZipEntryWriter.cs:145`) reports nothing, nor does the copy of a
+  chunk file (`WriteCompressedEntryFromStreamAsync`, :124). The CRC reads run a window ahead, then
+  wait for the writer; the bar stands while it copies a large file. Each Stored file is also read twice.
+- **Direction (part 2):** progress from the bytes the writer has written (or the two passes as two halves of
+  the bar), never ahead of it; measure one pass for Stored (the CRC while copying, written back into
+  the local header by a seek: the archive is a file).
+- **Reported by:** the user, 2026-12-04.
+
+### T-F578 - Pause and resume a running operation in the App (P2, user, 2026-12-04)
+
+- [ ] **Status:** partial. Steps 1-5 done in 5c773400 and its follow-up commit (Pause turns off at
+  100 %, and the App drops it once the engine returns, before the summary and the cleanup); deployed as
+  1.12.0.6, device check APP-041 open. Left: Explorer's operation window (OperationUi, a pipe message),
+  Test, the archive browser's extract buttons, and T-F576's `create` with the gate.
+  The user (409 GB ZIP in the App): there is no pause, only Cancel. While an
+  operation runs, the busy main button ("Compress..." / "Extract...") could become "Pause", then
+  "Resume", by the operation and its state.
+- **Preliminary research (2026-12-04, code read only):**
+  - **App.** The busy buttons' text comes from `IsBusy` and `_lastOperation`
+    (`MainViewModel.ArchiveButtonText`/`ExtractButtonText`, `src/Archiver.App/ViewModels/MainViewModel.cs:147`);
+    Cancel is its own button and command (`MainWindow.xaml:851`). Pause takes the busy button's place:
+    a command that toggles, its text "Pause"/"Resume", Cancel stays enabled while paused.
+  - **Explorer's operations** run in `Archiver.Shell`, their window in `Archiver.OperationUi`
+    (`OperationWindow.cs`), joined by `ShellPipe.cs`: pause there is a new message on that pipe and
+    a button in that window, or Explorer's operations stay without pause in this task.
+  - **Core: one gate per run, beside the cancellation token.** 55 cancellation checks in 24 files;
+    the pause gate goes only into the loops that move bytes, not every check: the ZIP pipeline's
+    producer, its workers' chunk loop (`ZipEntryWriter.CopyWithCrcAsync`) and the writer's copies
+    (`WriteStoredEntryFromSourceAsync`, `WriteCompressedEntryFromStreamAsync`); ZIP extraction's entry
+    loop; the move out of the quarantine; the hash and PAR2 loops. A paused run holds its file handles
+    and the work root: Cancel while paused ends it as Cancel does now (the gate also wakes on the token).
+  - **Child processes.** tar.exe and the archive helper are separate processes; a gate in Pakko does
+    not stop them. Sandboxed runs sit in a job (`SandboxJobObject`) whose limits do not suffer from a
+    pause: the CPU-time cap counts CPU used (`TarSandboxScope.CpuTimeLimitFor`), `JobWriteLimit`
+    counts bytes written, and the launcher waits with no wall-clock timeout
+    (`SandboxedProcessLauncher.WaitForExitAsync`, `Timeout.InfiniteTimeSpan`); only the helper's
+    probe has one (30 s, `ArchiveintGate`), before any operation. tar.exe's creation runs in no job.
+    Windows has no documented call that suspends a process or a job: `SuspendThread` on every thread
+    (Toolhelp32; a thread made meanwhile escapes) or the undocumented `NtSuspendProcess` / job freeze
+    (`JobObjectFreezeInformation`). Decide: suspend children that way, or offer pause only where Pakko
+    moves the bytes itself (ZIP; T-F576's `create`, whose data Pakko feeds through a pipe: stopping
+    the feed pauses the helper by backpressure, no suspend needed).
+  - **Display.** The time left (`ProgressText.Remaining`, `ProgressTimeEstimate`) and the speed
+    (`ProgressSpeedSampler`) take elapsed time: the paused time must be left out, and the speed
+    sampler restarted on resume. The taskbar and tray progress show the paused state (the paused
+    colour of `ITaskbarList3`, T-F432 where it applies).
+  - **Not in scope:** `pakko` (a console has Ctrl+C only); sleep and sign-out while paused are
+    checked, not designed for.
+- **Plan (2026-12-05, the wave's batch 5):**
+  1. Core: a public `PauseGate` (`Pause`, `Resume`, `IsPaused`; an internal `WaitAsync` that
+     returns at once when not paused, wakes on resume or on the token, and resumes its waiters off
+     the caller's thread: `RunContinuationsAsynchronously`). It reaches the engine as
+     `ArchiveOptions.Pause` / `ExtractOptions.Pause` (null: no pause).
+  2. One owner says when Pause works: `ProgressReport.CanPause`, set only by `ZipArchiveService`
+     around the progress it hands its own loops when the options carry a gate. tar.exe's formats,
+     a mixed selection's tar part and the PAR2 tail report it false, so the button is unavailable there.
+  3. The gate is awaited where ZIP moves bytes: the parallel writer's worker reads, its writer's
+     copies and its drain between entries (small in-memory entries stop by backpressure, at most 16),
+     the sequential writer's file copy, and extraction's entry copy. It is not added to the other
+     cancellation checks. Cancel while paused ends the run as Cancel does now.
+  4. App: while a run reports `CanPause`, the busy button reads "Pause"/"Resume" and toggles the gate.
+     `OperationIndicator` gets a paused input apart from prompts (yellow). The elapsed time behind the
+     time left stops while paused, and the speed sampler restarts on resume.
+  5. Tests without timing: the gate's waiter count; Cancel while paused releases every source;
+     each create/extract path either stops or reports `CanPause` false. Then `docs/SMOKE.md` (the new
+     App command), `docs/DIAGRAMS.md` (operation lifecycle, a paused state), `docs/ARCHITECTURE.md`,
+     37 locales for the two strings, and a device check on the deployed package.
+  6. Explorer's operation window (OperationUi, a pipe message) and Test: follow-ups, not this batch.
+- **Order:** the wave's batch 5, after T-F577 and before T-F576's implementation, so `create` is
+  built with the gate from the start.
+- **Reported by:** the user, 2026-12-04.
+
+### T-F579 - tar, gzip and Zstandard through .NET 11, as ZIP is (P2, user, 2026-12-05)
+
+- [ ] **Status:** open; research first (this wave, after T-F576 batch 4b).
+- **The user (2026-12-05):** move tar and the other formats .NET 11 supports to .NET, written as ZIP
+  is: in chunks, on several threads, with everything built for ZIP (pause, progress, bounded memory).
+  Why: .NET always carries what it needs, while `archiveint.dll` depends on the Windows build. Order
+  of backends: .NET where it has the format, the archive helper over `archiveint.dll` for the rest,
+  tar.exe only as the last resort (the user knows of no case where the other two fail and it works).
+- **What .NET 11 has** (read from the SDK's reference assemblies, 11.0.100, 2026-12-05):
+  `System.Formats.Tar` (`TarReader`, `TarWriter`, `TarFile`, `TarWriterOptions`, `TarExtractOptions`),
+  `GZipStream`/`GZipEncoder`, `ZLibStream`, `DeflateStream`, `ZstandardStream`/`ZstandardEncoder`/
+  `ZstandardDecoder` and Brotli. Not there: xz, bzip2, lzma, lzip, .Z, 7z, RAR, CAB, ISO, cpio, ar -
+  those stay on the helper.
+- **So the .NET side covers:** tar, tar.gz, tar.zst, and a single `.gz` (and `.zst`) file, both
+  creating and reading.
+- **Open questions for the research (decide and record in `docs/DECISIONS.md` before code):**
+  - Reading in-process. `CLAUDE.md`'s "Do Not" says tar is never read in-process, only in a sandboxed
+    subprocess; that rule was written for libarchive's C code. A managed `TarReader` is memory-safe,
+    as the ZIP reader is, but the rule and `SECURITY.md` change only on the user's explicit OK.
+    Creating in-process is as ZIP does it (the sources are the user's own files).
+  - What `TarWriter` writes: pax for names outside ASCII, long names, times, a folder entry, a
+    hard-link pair; byte comparison with the helper's pax_restricted, read back by tar.exe 3.5.2 and
+    3.8.9, the helper and 7-Zip.
+  - Threads: gzip has no parallel encoder in .NET; independent gzip members per chunk (as pigz) or
+    one stream. Zstandard: whether `ZstandardCompressionOptions` takes workers, else chunked frames.
+    Measured against the helper at equal size (T-F565's data), never at equal level only.
+  - Reading checks the helper path applies now (names, links, sizes, the quarantine, T-F457/T-F561's
+    limits): which move to Core's own owners, which `TarReader` already gives.
+- **Reported by:** the user, 2026-12-05.
+
+### T-F580 - The archive helper loads only Microsoft-signed images (P2, user, 2026-12-05)
+
+- [ ] **Status:** open, after T-F576 batch 4b. Needs the user's OK for `SECURITY.md`.
+- **The user (2026-12-05):** asked whether a replaced libarchive or one of its DLLs can reach the
+  helper, then said "file it and continue".
+- **What holds now.** The helper loads `archiveint.dll` by absolute path with
+  `LOAD_LIBRARY_SEARCH_SYSTEM32`, which also confines its dependencies to System32. The helper's own
+  only import is `KERNEL32.dll`, a KnownDLL. `ArchiveintGate` checks the DLL's signature with
+  `WinVerifyTrust` and `O=Microsoft Corporation` (`TarSignatureVerifier`). Reading and writing run in
+  an AppContainer under a Job Object.
+- **The gap.**
+  - The signature is checked once, by Pakko's process, and the DLL is loaded later by the helper
+    (TOCTOU).
+  - The check matches the signer's Organization, not a Microsoft root, so a root an administrator
+    installs passes it.
+  - Both gaps need administrator rights (System32 or the machine root store). T-F52 calls this check
+    cheap, not load-bearing.
+- **The change.** The helper sets `ProcessSignaturePolicy` with `MicrosoftSignedOnly` through
+  `SetProcessMitigationPolicy` before its first `LoadLibraryExW`. The kernel then refuses any image
+  without Microsoft's signature at the moment it is mapped. That covers `archiveint.dll` and every
+  dependency, closes the TOCTOU and checks a real Microsoft chain.
+- **Verify first:**
+  - that the helper still loads on Windows 11 (3.8.x, x64 and ARM64) and on PakkoW10 (3.5.2): ucrtbase,
+    the api-set hosts, bcrypt and XmlLite are all Microsoft-signed, but measure it;
+  - that a policy the call cannot set fails the probe, so the gate keeps tar.exe;
+  - whether the AppContainer launch can set the same policy from outside
+    (`PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY` with
+    `PROCESS_CREATION_MITIGATION_POLICY_BLOCK_NON_MICROSOFT_BINARIES_ALWAYS_ON`), which also covers
+    the helper's own start.
+- **Tests:**
+  - the probe still passes on both systems;
+  - a non-Microsoft-signed DLL that the helper is made to load in a test build is refused;
+  - smoke CLI-050 and CLI-078.
+- **Docs:** `SECURITY.md` (on the user's OK), `docs/ARCHITECTURE.md` (the helper's startup),
+  `docs/DECISIONS.md`.
+- **Reported by:** the user, 2026-12-05.
 
 ### T-F447 — More AMSI providers on the PakkoW10 VM, through winget, no Russian products (P2, user-requested, stream B)
 

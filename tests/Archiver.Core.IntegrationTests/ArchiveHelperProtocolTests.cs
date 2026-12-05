@@ -35,7 +35,8 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
         run.Lines[0].Should().StartWith("V ");
         Encoding.ASCII.GetString(Convert.FromHexString(run.Lines[0][2..])).Should().StartWith("libarchive 3.");
         run.Lines.Where(l => l.StartsWith("C ", StringComparison.Ordinal)).Select(l => l.Split(' ')[1])
-            .Should().Equal("tar", "cpio", "7zip", "rar", "rar5", "cab", "gzip", "bzip2", "compress", "xz", "lzma", "lzip", "zstd");
+            .Should().Equal("tar", "cpio", "7zip", "rar", "rar5", "cab", "gzip", "bzip2", "compress", "xz", "lzma", "lzip", "zstd",
+                "w-pax_restricted", "w-7zip", "w-raw", "w-gzip", "w-bzip2", "w-xz", "w-lzma", "w-zstd");
         run.Lines[^1].Should().Be("D");
     }
 

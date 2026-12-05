@@ -196,6 +196,15 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>منسوخ کر دیا گیا</value>
   </data>
+  <data name="PauseButtonLabel" xml:space="preserve">
+    <value>روکیں</value>
+  </data>
+  <data name="ResumeButtonLabel" xml:space="preserve">
+    <value>دوبارہ شروع کریں</value>
+  </data>
+  <data name="StatusPaused" xml:space="preserve">
+    <value>روکا گیا</value>
+  </data>
   <data name="StatusCleaningUp" xml:space="preserve">
     <value>صفائی ہو رہی ہے...</value>
   </data>

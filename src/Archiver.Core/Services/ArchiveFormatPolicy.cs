@@ -187,6 +187,13 @@ public static class ArchiveFormatPolicy
         return [.. Enum.GetValues<SevenZipMethod>().Where(method => IsSevenZipMethodSupported(method, caps))];
     }
 
+    /// <summary>
+    /// T-F576 batch 4b: the method of a 7z made without a chosen one (the App's first row, the Explorer
+    /// menu): the first this system writes. Copy needs no codec, so the list is never empty. The CLI
+    /// keeps 7-Zip's LZMA2 for <c>-t7z</c> without <c>-m0</c>.
+    /// </summary>
+    public static SevenZipMethod DefaultSevenZipMethod(TarCapabilities caps) => CreatableSevenZipMethods(caps)[0];
+
     /// <summary>T-F413: one file compressed on its own, no tar inside (gzip, bzip2, xz).</summary>
     public static bool IsSingleFileFormat(ArchiveContainerFormat format) =>
         format is ArchiveContainerFormat.GZip or ArchiveContainerFormat.BZip2 or ArchiveContainerFormat.Xz;
@@ -209,7 +216,8 @@ public static class ArchiveFormatPolicy
     // LZMA and LZMA2 need liblzma, which reading 7z already requires (T-F402).
     private static bool IsSevenZipMethodSupported(SevenZipMethod method, TarCapabilities caps) => method switch
     {
-        SevenZipMethod.Lzma2 or SevenZipMethod.Lzma => caps.Supports7z,
+        // T-F576: Supports7z is the container; LZMA needs liblzma, the library .tar.xz writes with.
+        SevenZipMethod.Lzma2 or SevenZipMethod.Lzma => caps.Supports7z && caps.SupportsXz,
         SevenZipMethod.BZip2 => caps.SupportsBz2,
         SevenZipMethod.Deflate => caps.SupportsGzip,
         _ => true,

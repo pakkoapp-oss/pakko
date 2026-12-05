@@ -97,6 +97,9 @@ internal static class ParallelSingleArchiveWriter
         /// <summary>T-F411: <see cref="ArchiveOptions.ReadFilesOpenForWriting"/>.</summary>
         public bool ReadFilesOpenForWriting { get; init; }
 
+        /// <summary>T-F578: <see cref="ArchiveOptions.Pause"/>; awaited where this writer moves bytes.</summary>
+        public PauseGate? Pause { get; init; }
+
         /// <summary>How every source file is opened: 7-Zip's OpenShared - writers allowed only with -ssw.</summary>
         public FileShare SourceShare => ReadFilesOpenForWriting ? FileShare.ReadWrite : FileShare.Read;
 
@@ -127,7 +130,7 @@ internal static class ParallelSingleArchiveWriter
         private readonly IProgress<ProgressReport>? _progress;
         private readonly long _totalBytes;
         private long _processedBytes;
-        private int _lastReportedPercent = -1;
+        private long _lastReportedBytes;
 
         // Backdated by a full throttle window so the very first ReportBytes call is never
         // swallowed just because it happens quickly after the tracker was constructed — an
@@ -160,22 +163,22 @@ internal static class ParallelSingleArchiveWriter
             if (now - lastReport < ThrottleTicks) return;
             if (Interlocked.CompareExchange(ref _lastReportTimestamp, now, lastReport) != lastReport) return;
 
-            int percent = (int)Math.Min(99, processed * 100L / _totalBytes);
-            int previousPercent = Volatile.Read(ref _lastReportedPercent);
-            while (percent > previousPercent)
+            // Gated on new bytes, not a new percent: on a 409 GB source one percent is 4 GB of work.
+            long previousBytes = Volatile.Read(ref _lastReportedBytes);
+            while (processed > previousBytes)
             {
-                if (Interlocked.CompareExchange(ref _lastReportedPercent, percent, previousPercent) == previousPercent)
+                if (Interlocked.CompareExchange(ref _lastReportedBytes, processed, previousBytes) == previousBytes)
                 {
                     _progress.Report(new ProgressReport
                     {
-                        Percent = percent,
+                        Percent = (int)Math.Min(99, processed * 100L / _totalBytes),
                         BytesTransferred = Math.Min(processed, _totalBytes),
                         TotalBytes = _totalBytes,
                         CurrentFile = _currentFile,
                     });
                     break;
                 }
-                previousPercent = Volatile.Read(ref _lastReportedPercent);
+                previousBytes = Volatile.Read(ref _lastReportedBytes);
             }
         }
     }
@@ -243,7 +246,8 @@ internal static class ParallelSingleArchiveWriter
                     tempPath, items,
                     (item, ct) => CompressEligibleFileAsync(item, settings, deflaters, tracker, ct),
                     compressToTempFile,
-                    settings.WindowCapacity, totalBytes, progress, callbacks.ReportError, cancellationToken)
+                    settings.WindowCapacity, totalBytes, progress, callbacks.ReportError, cancellationToken,
+                    onCopied: tracker.ReportBytes, pause: settings.Pause)
                 .ConfigureAwait(false);
         }
         finally
@@ -317,7 +321,9 @@ internal static class ParallelSingleArchiveWriter
         long totalBytes,
         IProgress<ProgressReport>? progress,
         Action<ArchiveError> reportError,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<long, string>? onCopied = null,
+        PauseGate? pause = null)
     {
         var pipeline = Channel.CreateBounded<Task<WorkResult>>(
             new BoundedChannelOptions(windowCapacity) { SingleReader = true, SingleWriter = true });
@@ -385,10 +391,14 @@ internal static class ParallelSingleArchiveWriter
         int entries;
         try
         {
-            await using var writer = new ZipEntryWriter(tempPath);
+            await using var writer = new ZipEntryWriter(tempPath) { Pause = pause };
 
             await foreach (Task<WorkResult>? task in pipeline.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
+                // T-F578: between entries too, so a run of small in-memory entries stops; their
+                // workers then stop once the window is full.
+                if (pause is not null)
+                    await pause.WaitAsync(cancellationToken).ConfigureAwait(false);
                 WorkResult result = await task.ConfigureAwait(false);
 
                 switch (result.Kind)
@@ -403,7 +413,7 @@ internal static class ParallelSingleArchiveWriter
                         break;
 
                     case WorkResultKind.SourceStored:
-                        await WriteSourceStoredResultAsync(writer, result, cancellationToken).ConfigureAwait(false);
+                        await WriteSourceStoredResultAsync(writer, result, onCopied, cancellationToken).ConfigureAwait(false);
                         break;
 
                     case WorkResultKind.DirectoryPlaceholder:
@@ -483,12 +493,16 @@ internal static class ParallelSingleArchiveWriter
         TryDeleteTempFile(result.TempFilePath, pendingTempFiles);
     }
 
-    private static async Task WriteSourceStoredResultAsync(ZipEntryWriter writer, WorkResult result, CancellationToken cancellationToken)
+    private static async Task WriteSourceStoredResultAsync(
+        ZipEntryWriter writer, WorkResult result, Action<long, string>? onCopied, CancellationToken cancellationToken)
     {
         using FileStream source = result.Source!;
         source.Seek(0, SeekOrigin.Begin);
+        Action<long>? onBytesWritten = result.ProgressOnCopy && onCopied is not null
+            ? bytes => onCopied(bytes, result.EntryName)
+            : null;
         await writer.WriteStoredEntryFromSourceAsync(
-                result.EntryName, source, result.UncompressedSize, result.Crc32, result.LastWriteTime, cancellationToken)
+                result.EntryName, source, result.UncompressedSize, result.Crc32, result.LastWriteTime, cancellationToken, onBytesWritten)
             .ConfigureAwait(false);
     }
 
@@ -641,8 +655,8 @@ internal static class ParallelSingleArchiveWriter
         {
             (long size, uint storedCrc) = await ZipEntryWriter.CopyWithCrcAsync(
                 source, Stream.Null, buffer, progress: null, totalBytes: 0, startOffset: 0,
-                item.EntryName, cancellationToken, OnChunkRead).ConfigureAwait(false);
-            return WorkResult.ForSourceStored(item.EntryName, source, storedCrc, size, item.LastWriteTime);
+                item.EntryName, cancellationToken, pause: settings.Pause).ConfigureAwait(false);
+            return WorkResult.ForSourceStored(item.EntryName, source, storedCrc, size, item.LastWriteTime) with { ProgressOnCopy = true };
         }
 
         long uncompressedTotal, compressedSize;
@@ -702,7 +716,7 @@ internal static class ParallelSingleArchiveWriter
             {
                 return await ZipEntryWriter.CopyWithCrcAsync(
                     source, target, buffer, progress: null, totalBytes: 0, startOffset: 0,
-                    entryName, cancellationToken, onBytesRead).ConfigureAwait(false);
+                    entryName, cancellationToken, onBytesRead, settings.Pause).ConfigureAwait(false);
             }
 
             var deflate = new DeflateStream(target, settings.Level, leaveOpen: true);
@@ -710,7 +724,7 @@ internal static class ParallelSingleArchiveWriter
             {
                 return await ZipEntryWriter.CopyWithCrcAsync(
                     source, deflate, buffer, progress: null, totalBytes: 0, startOffset: 0,
-                    entryName, cancellationToken, onBytesRead).ConfigureAwait(false);
+                    entryName, cancellationToken, onBytesRead, settings.Pause).ConfigureAwait(false);
             }
         }
     }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Archiver.Core.Models;
 
 namespace Archiver.Core.IO;
@@ -14,7 +15,10 @@ internal sealed class AggregateProgressTracker
     private readonly IProgress<ProgressReport> _progress;
     private readonly Lock _sync = new();
     private long _bytesTransferred;
+    private static readonly long ThrottleTicks = Stopwatch.Frequency / 10;
+
     private int _lastReportedPercent = -1;
+    private long _lastReportTimestamp;
 
     public AggregateProgressTracker(long totalBytes, IProgress<ProgressReport> progress)
     {
@@ -30,8 +34,11 @@ internal sealed class AggregateProgressTracker
         {
             _bytesTransferred += bytesRead;
             int pct = (int)Math.Min(100, _bytesTransferred * 100L / _totalBytes);
-            if (pct == _lastReportedPercent) return;
+            // A new percent, or new bytes once the window passed: on a 409 GB folder a percent is 4 GB.
+            long now = Stopwatch.GetTimestamp();
+            if (pct == _lastReportedPercent && now - _lastReportTimestamp < ThrottleTicks) return;
             _lastReportedPercent = pct;
+            _lastReportTimestamp = now;
             _progress.Report(new ProgressReport
             {
                 Percent          = pct,

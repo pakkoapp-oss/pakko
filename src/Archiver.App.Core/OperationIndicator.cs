@@ -13,6 +13,7 @@ public sealed class OperationIndicator
     private bool _finished;
     private bool _failed;
     private bool _indeterminate;
+    private bool _paused;
     private int _prompts;
     private int _percent;
 
@@ -61,7 +62,7 @@ public sealed class OperationIndicator
     public void Start() => Update(() =>
     {
         _running = true;
-        (_finished, _failed, _indeterminate, _prompts, _percent) = (false, false, false, 0, 0);
+        (_finished, _failed, _indeterminate, _paused, _prompts, _percent) = (false, false, false, false, 0, 0);
     });
 
     /// <summary>The run's progress; clamped to 0 to 100.</summary>
@@ -69,6 +70,9 @@ public sealed class OperationIndicator
 
     /// <summary>The bar has nothing left to measure (finishing an archive).</summary>
     public void SetIndeterminate(bool indeterminate) => Update(() => _indeterminate = indeterminate);
+
+    /// <summary>T-F578: the user paused the run; yellow, like a prompt, until resumed.</summary>
+    public void SetPaused(bool paused) => Update(() => _paused = paused);
 
     /// <summary>A prompt (conflict, password, a confirmation) waits for the user.</summary>
     public void PromptOpened() => Update(() => _prompts++);
@@ -92,7 +96,7 @@ public sealed class OperationIndicator
             return TaskbarProgressState.None;
         if (_finished)
             return _failed ? TaskbarProgressState.Error : TaskbarProgressState.None;
-        if (_prompts > 0)
+        if (_prompts > 0 || _paused)
             return TaskbarProgressState.Paused;
         return _indeterminate ? TaskbarProgressState.Indeterminate : TaskbarProgressState.Normal;
     }

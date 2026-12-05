@@ -59,7 +59,21 @@ public sealed partial class QuarantineFilesOwnerTests
         ("AntivirusScanService.cs", "File.OpenRead(archivePath)", 1, "the archive itself"),
         ("Sandbox/SandboxedProcessLauncher.cs", "new FileStream(stdOutRead, FileAccess.Read)", 1, "a handle, not a path"),
         ("Sandbox/SandboxedProcessLauncher.cs", "new FileStream(stdErrRead, FileAccess.Read)", 1, "a handle, not a path"),
-        ("Sandbox/SandboxedProcessLauncher.cs", "new FileStream(stdInWrite, FileAccess.Write, bufferSize: 0)", 1, "a handle, not a path"),
+        ("Sandbox/SandboxedProcessLauncher.cs", "new(stdInWrite, FileAccess.Write, bufferSize: 0)", 1, "a handle, not a path"),
+        ("TarSandboxedService.HelperCreation.cs", "Path.GetFullPath(sourcePath)", 1, "a source the user chose (creation, T-F576)"),
+        ("TarSandboxedService.HelperCreation.cs", "Path.GetFullPath(path)", 1, "this run's own paths: the work root and the destination (T-F576)"),
+        ("TarSandboxedService.HelperCreation.cs", "Directory.Exists(Root)", 1, "a source the user chose, gone since the walk (creation, T-F390, T-F576)"),
+        ("TarSandboxedService.HelperCreation.cs", "File.Exists(Root)", 1, "a source the user chose, gone since the walk (creation, T-F390, T-F576)"),
+        ("Sandbox/AppContainerProfile.cs", "Directory.Delete(temp)", 1, "a new sandbox profile's empty temporary folder, replaced by the 7z spool's link (T-F576)"),
+        ("Sandbox/AppContainerProfile.cs", "Path.GetFullPath(folder)", 1, "the 7z spool in the work root, a Pakko-named folder (T-F576)"),
+        ("Sandbox/AppContainerProfile.cs", "new DirectoryInfo(TempFolderOf(profileName))", 1, "a sandbox profile's temporary folder; only its link is removed (T-F576)"),
+        ("Sandbox/TarSandboxScope.cs", "QuarantineAcl.GrantModify(folder, _sid)", 1, "the 7z writer's spool, a Pakko-named folder in the work root (T-F576)"),
+        ("TarSandboxedService.HelperCreation.cs", "Directory.Exists(fullSource)", 1, "a source the user chose (creation, T-F576)"),
+        ("TarSandboxedService.HelperCreation.cs", "File.GetLastWriteTimeUtc(source.Root)", 1, "a source file the user chose, its time in the archive (T-F576)"),
+        ("Sandbox/HelperWriter.cs", "new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None)", 1, "the archive being created, in its temp name in the work root (T-F576)"),
+        ("Sandbox/HelperWriter.cs", "new FileStream(item.FilePath, FileMode.Open, FileAccess.Read, sourceShare, 1, FileOptions.SequentialScan)", 1, "a source file the user chose, fed to the helper (T-F576)"),
+        ("Sandbox/HelperWriter.cs", "new($\"'{item.FilePath}' changed while it was being archived.\")", 1, "an exception, not the disk"),
+        ("Sandbox/HelperWriterProbe.cs", "File.Delete(archive)", 1, "the writer probe's tar, a Pakko-named file in the temp folder (T-F576)"),
         ("Sandbox/TarSandboxScope.cs", "Directory.CreateDirectory(SandboxParentDirectory)", 1, "the sandbox parent folder, Pakko's name"),
         ("Sandbox/QuarantineLocation.cs", "Path.GetFullPath(destination)", 1, "the destination, a path Pakko chose (T-F524)"),
         ("Sandbox/QuarantineLocation.cs", "Directory.Exists(folder)", 1, "the destination's folders, a path Pakko chose (T-F524)"),
@@ -86,11 +100,12 @@ public sealed partial class QuarantineFilesOwnerTests
         ("Sandbox/TarSandboxScope.cs", "File.WriteAllBytes(Path.Combine(QuarantineRoot, relativePath), TarCommandLineEncoding.EncodeLines(lines, CommandLinePage))", 1, "a Pakko-named folder or file at the quarantine root"),
         ("Sandbox/TarSandboxScope.cs", "new FileStream(ReopenArchive(), FileAccess.Read)", 2, "a handle, not a path (the archive)"),
         ("Sandbox/TarSandboxScope.cs", "File.WriteAllBytesAsync(Path.Combine(QuarantineRoot, relative), SelectionBytes(selection), cancellationToken)", 1, "a Pakko-named folder or file at the quarantine root"),
-        ("Sandbox/TarSandboxScope.cs", "new(helper, FileMode.Open, FileAccess.Read, FileShare.Read)", 1, "the archive helper's copy in bin, a Pakko-named file, held from its hash to the helper's end"),
+        ("Sandbox/TarSandboxScope.cs", "new FileStream(helper, FileMode.Open, FileAccess.Read, FileShare.Read)", 1, "the archive helper's copy in bin, a Pakko-named file, held from its hash to the helper's end"),
         ("Sandbox/TarSandboxScope.cs", "File.WriteAllBytes(copy, bytes)", 1, "the archive helper's copy in bin, a Pakko-named file"),
         ("Sandbox/TarSandboxScope.cs", "File.ReadAllBytes(helperSource)", 1, "the archive helper beside Pakko's own binaries, not the quarantine"),
         ("Sandbox/ArchiveintGate.cs", "File.Exists(_helperPath)", 1, "the archive helper beside Pakko's own binaries, not the quarantine"),
         ("Sandbox/ArchiveintGate.cs", "File.Exists(ArchiveintPath)", 1, "a system DLL, not the quarantine"),
+        ("Sandbox/ArchiveintGate.cs", "new(NativeMachineOfThisProcess, PeMachineOf, TarSignatureVerifier.Verify)", 1, "the gate's host checks, a record of three delegates; nothing is opened here"),
         ("Sandbox/ArchiveintGate.cs", "new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)", 1, "the archive helper beside Pakko's own binaries, its PE header (T-F562), not the quarantine"),
         ("Sandbox/ArchiveintGate.cs", "File.WriteAllBytesAsync(archive, new byte[1024], cancellationToken)", 1, "the probe's empty tar, a Pakko-named file in the temp folder"),
         ("Sandbox/ArchiveintGate.cs", "File.Delete(archive)", 1, "the probe's empty tar, a Pakko-named file in the temp folder"),
@@ -143,7 +158,7 @@ public sealed partial class QuarantineFilesOwnerTests
         Calls(Code(Owner)).Should().Contain(call => call.StartsWith("Directory.", StringComparison.Ordinal));
         Calls(Code(Owner)).Should().Contain(call => call.StartsWith("File.", StringComparison.Ordinal));
         Code(Owner).Should().Contain(@"@""\\?\");
-        TopLevelFiles().Should().BeEquivalentTo(["TarSandboxedService.cs", "AntivirusScanService.cs"]);
+        TopLevelFiles().Should().BeEquivalentTo(["TarSandboxedService.cs", "TarSandboxedService.HelperCreation.cs", "AntivirusScanService.cs"]);
     }
 
     [Fact]

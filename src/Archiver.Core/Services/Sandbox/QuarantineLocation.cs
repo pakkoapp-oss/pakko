@@ -25,17 +25,31 @@ internal static partial class QuarantineLocation
     /// Controlled Folder Access does not block it (<see cref="ControlledFolderAccessBlocks"/>).</summary>
     public static string? NearDestination(string destination, bool byHelper, IRegistryReader registry, IReadOnlyList<string> keptInTemp)
     {
-        if ((byHelper && ControlledFolderAccessBlocks(registry)) || NearestExisting(destination) is not { } existing || PathIdentity.Resolve(existing) is not { } resolved)
+        if ((byHelper && ControlledFolderAccessBlocks(registry)) || LocalFolderNear(destination) is not { } local || !RootFits(local.Folder))
+            return null;
+        return !keptInTemp.Contains(local.VolumeRoot, StringComparer.OrdinalIgnoreCase) ? local.Folder : null;
+    }
+
+    /// <summary>T-F576: whether the archive helper's sandbox may write in a folder of its own next to
+    /// <paramref name="destination"/> - the 7z writer's spool, a copy of the archive as large as it: by the
+    /// same rule as a quarantine there (a fixed local volume that keeps permissions, a plain path, and no
+    /// Controlled Folder Access block), whatever volume %TEMP% is on.</summary>
+    public static bool HelperMayWriteNear(string destination, IRegistryReader registry) =>
+        !ControlledFolderAccessBlocks(registry) && LocalFolderNear(destination) is not null;
+
+    // The nearest existing folder of the destination, by its final plain path, when its volume is a fixed
+    // local one that keeps permissions; null otherwise.
+    private static (string Folder, string VolumeRoot)? LocalFolderNear(string destination)
+    {
+        if (NearestExisting(destination) is not { } existing || PathIdentity.Resolve(existing) is not { } resolved)
             return null;
         // The plain path is what every sandboxed run gets as its working folder: a \\?\ or \\.\
         // spelling reaches tar.exe mangled, and a name Windows trims would lead elsewhere (T-F509).
         string folder = resolved.FinalPath;
-        if (folder.StartsWith(@"\\", StringComparison.Ordinal) || InputPaths.NameTrimmed(folder) || !RootFits(folder))
+        if (folder.StartsWith(@"\\", StringComparison.Ordinal) || InputPaths.NameTrimmed(folder))
             return null;
-        return PathIdentity.VolumeOf(folder) is { } volume
-            && !keptInTemp.Contains(volume.VolumeRoot, StringComparer.OrdinalIgnoreCase)
-            && Accepts(volume.VolumeRoot, volume.FileSystemFlags, GetDriveType)
-            ? folder
+        return PathIdentity.VolumeOf(folder) is { } volume && Accepts(volume.VolumeRoot, volume.FileSystemFlags, GetDriveType)
+            ? (folder, volume.VolumeRoot)
             : null;
     }
 

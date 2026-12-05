@@ -64,9 +64,12 @@ public sealed class ArchiveCreationRouter(
 
     private async Task<ArchiveResult> Engine(ArchiveOptions options, IProgress<ProgressReport>? progress, CancellationToken cancellationToken)
     {
-        ArchiveResult result = await (options.Format == ArchiveContainerFormat.Zip
+        // On the thread pool: an engine runs synchronously up to its first real await (ZIP walks every
+        // source for its totals first), which froze the App's window for seconds on a large folder.
+        // CancellationToken.None: a cancelled run is the engine's to end, as before (T-F12).
+        ArchiveResult result = await Task.Run(() => options.Format == ArchiveContainerFormat.Zip
             ? archiveService.ArchiveAsync(options, progress, cancellationToken)
-            : tarService.CompressAsync(options, progress, cancellationToken)).ConfigureAwait(false);
+            : tarService.CompressAsync(options, progress, cancellationToken), CancellationToken.None).ConfigureAwait(false);
         // Not cancellable: the archive is committed, and its time is metadata (best-effort).
         if (options.SetArchiveTimeFromNewestEntry && options.Mode == ArchiveMode.SingleArchive && result.CreatedFiles is [string archive])
             await Task.Run(() => SetTimeFromNewestSource(archive, options), CancellationToken.None).ConfigureAwait(false);

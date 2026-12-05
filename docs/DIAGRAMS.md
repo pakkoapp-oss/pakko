@@ -316,6 +316,9 @@ stateDiagram-v2
     Idle --> Busy: ArchiveCommand (CanArchive — !IsBusy, FileItems.Count>0, inline password usable)<br/>or ExtractCommand (CanExtract — !IsBusy, _listActions.CanExtract)<br/>or a browser Extract Selected/All (same RunExtractAsync)<br/>new CancellationTokenSource — IsBusy=true
     Busy --> Busy: before the Core call - Archive awaits every row's totals (T-F236),<br/>and with Delete after ticked, SourceSnapshot.Take of the sources or archives on the<br/>thread pool (T-F419) - both with the token, so a cancel here throws as below
     Busy --> Busy: CancelCommand invoked, or Cancel in a conflict dialog (the same Cancel, since T-F432)<br/>(CanExecute: IsOperationRunning == IsBusy)<br/>→ the taskbar indicator cleared (T-F432), then cts.Cancel() — IsBusy is NOT changed here —<br/>there is no dedicated Cancelling state in code
+    Busy --> Paused: TogglePauseCommand on the busy button (T-F578; CanExecute: IsBusy and the last report's CanPause, set by<br/>ZipArchiveService only, below 100 %, EndPause once the router returns, before the summary) - PauseGate.Pause - the ZIP byte loops park at their next chunk - the stopwatch stops,<br/>StatusMessage=StatusPaused, the taskbar indicator yellow
+    Paused --> Busy: TogglePauseCommand again, or a report with CanPause false (work no gate stops) - PauseGate.Resume -<br/>the stopwatch runs again, a fresh speed sampler
+    Paused --> CancelledNoDialog: CancelCommand - the parked loops wake on the token and throw OperationCanceledException<br/>(finally: EndPause)
     Busy --> AwaitingSummaryDialog: _archiveCreationRouter.ArchiveAsync / _extractionRouter.ExtractAsync<br/>returns without throwing — StatusMessage = rendered OutcomeLine
     AwaitingSummaryDialog --> AwaitingSummaryDialog: await ShowOperationSummaryAsync (no dialog when Outcome==Completed),<br/>then, only if DeleteAfterOperation (and allowDeleteAfter for Extract):<br/>RunCleanupAsync(result.FullyProcessedSources) — nothing deleted when an output is no longer<br/>on disk (T-F420), else only what the snapshot finds unchanged (T-F419) — Recycle Bin, a confirm before<br/>a permanent delete, a dialog listing what was not deleted, each item under its reason (T-F207/T-F229/T-F242/T-F435)<br/>IsBusy is STILL TRUE — finally has not run yet
     AwaitingSummaryDialog --> Idle: finally (dispose cts, Archive also clears the password) —<br/>wasCancelled==false so no delay — THEN IsBusy=false — THEN StatusMessage=StatusReady —<br/>Extract from the browser: CloseArchiveCore if the archive is gone — THEN SetOutcome
@@ -1228,6 +1231,8 @@ and `Archiver.CLI`'s `Program.cs` (`RunArchiveAsync`, `DeleteArchivedSourcesAsyn
 
 Per-arrow ritual 2026-10-29 (T-F226) from `ArchiveCreationRouter.cs`, `ZipArchiveService.ArchiveAsync`, `DestinationFolder.ReservedArchiveName`, `ArchiveTempFile.RemoveOldArchiveInsideSources`, `RunSourceFiles`, `TarSandboxedService.cs` (`CompressAsync`, `CreationRefusalAsync`, `SingleFileRefusal`, `WriterRefusalAsync`, `ProcessSeparateArchivesAsync`, `CompressToArchiveAsync`, `BuildCreationArgs`, `AppendCompressionFilterArgs`, `ReportCreationFailure`, `ReportVanished`): drawn now are the device-name refusal (ZR/TR, T-F419 D), the one-file formats (TSF, T-F413), a source never replaced by its own archive (T-F421), the old archive deleted first when it lies inside a source folder, and T-F396/T-F429's failure and progress reading.
 
+Updated 2026-12-05 for T-F576 from `TarSandboxedService.cs` (`CompressAsync`, `CreationRefusalAsync`, `CompressToArchiveAsync`), `TarSandboxedService.HelperCreation.cs` (`WriterForAsync`, `CompressWithHelperAsync`, `PlanHelperSources`, `FeedItems`), `Sandbox/HelperWriter.cs` (`CreateAsync`, `Feed`), `Sandbox/ArchiveintGate.cs` (`WriterAsync`) and `Sandbox/QuarantineLocation.cs` (`HelperMayWriteNear`): the route through the archive helper.
+
 ```mermaid
 flowchart TD
     F1["App: Format combobox, SelectedArchiveMode,<br/>inline password when Encrypt applies (ZIP only),<br/>recovery data 5/10/20 % unless DisableRecoveryData"] --> R
@@ -1280,14 +1285,16 @@ flowchart TD
     P3 -- "neither exists" --> P7["Errors += SourceNotFound"]
     P4 & P5 & P6 -.- P8["commit as S6/S7; with StopOnUnreadableSource an error in this source's<br/>archive means it is not committed (T-F411)"]
 
-    R3 -- no --> T0["TarSandboxedService.CompressAsync — UNSANDBOXED (T-F105)"]
+    R3 -- no --> T0["TarSandboxedService.CompressAsync — tar.exe UNSANDBOXED (T-F105),<br/>the archive helper in its AppContainer (T-F576)"]
     T0 --> TN{"SourceEntryNames.Create fails? (T-F414, as ZN)"}
     TN -- yes --> TNE["return: Errors += SourceNamePartsInvalid / SourceNamesOverlap"]
     TN -- no --> TSF{"gzip / bzip2 / xz of one file (T-F413): a folder, or several<br/>sources in one archive? (SingleFileRefusal)"}
     TSF -- yes --> TSFE["Errors += SingleFileFormatNeedsOneFile"]
     TSF -- no --> T1{"ResolvePasswordAsync set?"}
     T1 -- yes --> TE1["Errors += PasswordOnlyForZip, or SevenZipEncryptionNotSupported for 7z (T-F342) — before any prompt"]
-    T1 -- no --> T2{"tar.exe Authenticode signature valid?"}
+    T1 -- no --> TW{"T-F576 WriterForAsync, once per call: ArchiveintGate.WriterAsync trusts the helper's writer<br/>(the helper reads, a round trip of a name outside every code page passes, batch 4b),<br/>its probe's w- lines name the format, the filter and a 7z method's codec, and for 7z HelperMayWriteNear(destination)?"}
+    TW -- "yes: the helper, tar.exe's own checks skipped" --> TR
+    TW -- "no: tar.exe" --> T2{"tar.exe Authenticode signature valid?"}
     T2 -- no --> TE2["Errors += TarSignatureInvalid"]
     T2 -- yes --> T2C{"GetTarCreationRefusalReason: this tar.exe lacks the codec,<br/>or the 7z method? (T-F403 — it would run a program of that name from PATH)"}
     T2C -- yes --> TE2C["Errors += FormatNotSupportedByTar, tar.exe never starts"]
@@ -1300,9 +1307,19 @@ flowchart TD
     TD -- no --> TM{"Mode"}
     TM -- SingleArchive --> T3["DestinationConflictResolver on name.ext, a source by that name as in S1 (T-F421),<br/>Skip returns every source skipped"]
     TM -- SeparateArchives --> T4["SEQUENTIAL loop, sorted: missing → SourceNotFound,<br/>conflict per source (claimed names and a source by that name, T-F421),<br/>then one tar.exe per source"]
-    T3 --> T3T["temp = ArchiveTempFile.Create (T-F312)"]
+    T3 --> TH{"the call's writer set? (CompressToArchiveAsync, per archive)"}
+    T4 --> TH
+    TH -- "no, SingleArchive" --> T3T["temp = ArchiveTempFile.Create (T-F312)"]
     T3T --> T5
-    T4 --> T5["temp = ArchiveTempFile.Create per source (T-F312).<br/>T-F286: first sweep the staging folders a killed creation left (owner process gone, links removed first).<br/>AppendSourcesToNameList, per source: reparse point skipped, missing → error,<br/>a name the ANSI code page cannot hold anywhere in the tree → error (T-F266/T-F204),<br/>a clashing name: file staged as a renamed copy, folder as a junction (T-F168, T-F171),<br/>a clashing folder on a network share → error, a link inside a source folder is reported as skipped and gets an anchored exclude pattern (T-F391),<br/>a source EntryFilter leaves out is not listed, what it leaves out inside gets an anchored exclude pattern, unreported (T-F410),<br/>then one record per source: -C, parent, name (exact -C → ./-C, T-F283) — with SourceNameParts the parent is the folder above the kept parts, the name dir/sub (T-F414)"]
+    TH -- "no, SeparateArchives" --> T5
+    TH -- yes --> H1["CompressWithHelperAsync: temp = ArchiveTempFile.NewPath(work).<br/>PlanHelperSources, per source: Pakko's own walk - a drive root by DriveRootEntries, the run's own paths left out,<br/>a link skipped as LinkNotArchived, EntryFilter's LeftOut, a name Windows trims or a device name refused (WalkRefusal),<br/>a clashing entry name numbered (GetUniqueEntryName). Any name, any code page. A hard-link pair is two files"]
+    H1 --> H2{"no source planned, or one gone right before the launch?<br/>(T-F390, as T6)"}
+    H2 -- yes --> H2E["Errors += SourceNotFound for each gone, nothing written"]
+    H2 -- no --> H3["HelperWriter.CreateAsync: helper create in its own AppContainer, Job Object with the memory limit<br/>and no CPU limit, the archive as its stderr handle, frames on stdin. Each file opened before its header:<br/>not opened → one error, the rest goes on (T-F21). A length that changed fails the run.<br/>The pause gate between chunks, progress as the bytes sent. xz and zstd threads in three quarters of the job's memory.<br/>The old archive inside a source folder is deleted first, as in S2.<br/>7z: SpoolIn - the profile's AC Temp a junction to the work root's 7z folder, removed before the profile"]
+    H3 --> H4{"the helper failed, or no item was opened?"}
+    H4 -- yes --> H4E["delete .tmp, Errors += CannotCreateArchive with the helper's reason (none when nothing opened)"]
+    H4 -- no --> T10
+    T5["temp = ArchiveTempFile.Create per source (T-F312).<br/>T-F286: first sweep the staging folders a killed creation left (owner process gone, links removed first).<br/>AppendSourcesToNameList, per source: reparse point skipped, missing → error,<br/>a name the ANSI code page cannot hold anywhere in the tree → error (T-F266/T-F204),<br/>a clashing name: file staged as a renamed copy, folder as a junction (T-F168, T-F171),<br/>a clashing folder on a network share → error, a link inside a source folder is reported as skipped and gets an anchored exclude pattern (T-F391),<br/>a source EntryFilter leaves out is not listed, what it leaves out inside gets an anchored exclude pattern, unreported (T-F410),<br/>then one record per source: -C, parent, name (exact -C → ./-C, T-F283) — with SourceNameParts the parent is the folder above the kept parts, the name dir/sub (T-F414)"]
     T5 --> T6{"no source left, also after the re-check right before the launch?<br/>(ReportVanished: a source gone since it was listed is SourceNotFound, T-F390)"}
     T6 -- yes --> T7["no tar.exe run"]
     T6 -- no --> THL{"two names of one file among the files this tar.exe run packs?<br/>(T-F392: PathIdentity.FilesIn per folder, confirmed by Resolve; not for 7z<br/>or the one-file formats; links and filtered names are not packed)"}
@@ -1332,7 +1349,9 @@ flowchart TD
 be wrong. ZIP resolves the password before any destination is touched; tar refuses a password
 outright. ZIP's separate archives run in parallel after a sequential planning pass; tar's run one
 after another. ZIP writes entries itself; tar hands every source path to tar.exe as a name list on
-its stdin (never as arguments, T-F283/T-F273), which is why the ANSI-name gate exists only on this side.
+its stdin (never as arguments, T-F283/T-F273), which is why the ANSI-name gate exists only on tar.exe's
+path. Where the gate trusts the archive helper's writer (T-F576), the tar side feeds the helper itself and
+takes any name, as ZIP does.
 Encryption forces the hand-rolled writer at any file count — `ZipArchive` has no encrypting API.
 Recovery data (T-F275) is the router's step, not an engine's: it runs over each finished archive's
 bytes (ciphertext for an encrypted ZIP), and the folder opens only after it, so nobody moves an

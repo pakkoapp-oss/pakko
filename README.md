@@ -64,19 +64,23 @@ fixed upstream.
 |--------|--------|---------|
 | ZIP | ✅ read and create | `System.IO.Compression` (.NET) |
 | Password-protected ZIP | ✅ read (ZipCrypto, WinZip AES) and create (AES-256 only; file names inside stay visible) | `System.IO.Compression` + .NET cryptography |
-| tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lzma | ✅ read and create; single `.gz`/`.bz2`/`.xz` files too (v1.9.0) | `archiveint.dll` (read), `tar.exe` (create) |
-| 7z | ✅ read; create without a password, where `tar.exe` has the 7z writer | `archiveint.dll` (read), `tar.exe` (create) |
+| tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lzma | ✅ read and create; single `.gz`/`.bz2`/`.xz` files too (v1.9.0) | `archiveint.dll` (read; create where the helper may, next release), `tar.exe` (create elsewhere) |
+| 7z | ✅ read; create without a password, through the helper or where `tar.exe` has the 7z writer | `archiveint.dll` (read; create where the helper may, next release), `tar.exe` (create elsewhere) |
 | RAR | ✅ read only — libarchive has no RAR writer | `archiveint.dll` |
 | Encrypted 7z/RAR | ❌ recognized and refused with a clear message | — |
 | ISO 9660, CAB, cpio, ar (`.deb`), `.Z`, lzip | Since v1.10.0: read only, where this Windows reads each; a UDF image (most Windows install ISOs) refused with the reason | `archiveint.dll` |
 
 `tar.exe` and `archiveint.dll`, the libarchive build behind it, are part of Windows, and which
 formats they handle depends on the Windows build. A current Windows 11 reads all of the above;
-Windows 10's build has zlib only and reads tar, tar.gz and the read-only formats except lzip.
+Windows 10's build has zlib only. It reads tar, tar.gz and the read-only formats except lzip.
+From the next release it also reads RAR and a 7z without LZMA, and creates tar, tar.gz and a 7z
+with Deflate or no compression.
 Since v1.10.0 Pakko reads through a small helper over `archiveint.dll` (checked for Microsoft's
 signature, as `tar.exe` is), so file names arrive exactly as stored; where the helper cannot run
-(an x64 Pakko emulated on ARM64, or when its startup check fails) it reads with `tar.exe` as before. Archives
-are created with `tar.exe`. Pakko asks the installed `tar.exe` and offers only what it can do
+(an x64 Pakko emulated on ARM64, or when its startup check fails) it reads with `tar.exe` as before. From the
+next release the same helper also creates tar, its compressed forms and 7z wherever it reads, Windows 10 too,
+so a name in any language goes into the archive as it is; elsewhere archives are created with
+`tar.exe`, which takes only names the system's code page can write. Pakko asks the installed `tar.exe` and offers only what it can do
 (`pakko i` lists it and names the reader). Reading runs inside an AppContainer sandbox with no
 network access.
 
