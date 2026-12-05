@@ -15046,7 +15046,15 @@ through the helper (a temporary switch, removed) left these, each the helper's b
 Everything else matched: names, order, empty folders, the filter options and the archive size (a
 parity test checks tar.exe reads the helper's tar and both are the same size).
 
-**Not measured yet:** Windows 10 (3.5.2) and ARM64 fall back to tar.exe; their writers are open, as below.
+**Windows 10 keeps tar.exe (PakkoW10, 2026-12-05).** Windows 10 Pro 19045, tar.exe and
+`archiveint.dll` 3.5.2, ACP 1252; the published Native AOT `pakko` (x64, with the helper beside it)
+through PowerShell Direct. `pakko i` names the helper as the reader (its probe passed); creation stays
+tar.exe's, since the gate trusts only a 3.8 writer. Names outside 1252 (U+10E6, Greek, an emoji) and a
+fullwidth quote: exit 2 with the code-page refusal, no archive. A folder with `caf` + U+00E9 + `.txt` and an
+empty folder: tar and tar.gz exit 0, `x` gives the same bytes and the empty folder. 7z and tar.zst: refused
+with "requires tar.exe with libarchive >= 3.7.0", tar.xz "not supported", nothing written. A hard-link pair:
+exit 2 naming both; a device name inside a source (CLI-074): exit 2, all kept. No `Pakko.Tar.*` profile or
+`libarchive_*` file left. ARM64's writer stays open, as below.
 
 ## T-F576 - creating tar and 7z through the archive helper: research and plan (2026-12-05)
 
