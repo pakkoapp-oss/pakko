@@ -94,10 +94,11 @@ public sealed partial class TarSandboxedService : ITarService
             : await byTarExe().ConfigureAwait(false);
     }
 
-    // A trusted helper writer answers by its probe (the default LZMA2 7z, HelperWriter.Writes); else tar.exe's run.
+    // A trusted helper writer answers by its probe: a 7z writer at all, as tar.exe's empty archive asks;
+    // which methods it writes is ArchiveFormatPolicy.CreatableSevenZipMethods'. Else tar.exe's run.
     private static async Task<bool?> SevenZipWriterByGateAsync(Sandbox.ArchiveintGate gate) =>
         await gate.WriterAsync(CancellationToken.None).ConfigureAwait(false) is { } writer
-            ? Sandbox.HelperWriter.Writes(writer.Capabilities, ArchiveContainerFormat.SevenZip, SevenZipMethod.Lzma2, System.IO.Compression.CompressionLevel.Optimal)
+            ? Sandbox.HelperWriter.Writes(writer.Capabilities, ArchiveContainerFormat.SevenZip, SevenZipMethod.Copy, System.IO.Compression.CompressionLevel.Optimal)
             : await ProbeSevenZipWriterAsync(TarExecutablePath, SevenZipWriterProbeTimeout).ConfigureAwait(false);
 
     // T-F261: test seam for the unsandboxed tar.exe --version probe, so a unit test can prove it
@@ -193,7 +194,8 @@ public sealed partial class TarSandboxedService : ITarService
     private async Task<bool?> AskSevenZipWriterOnceAsync()
     {
         TarCapabilities capabilities = await _sevenZipReaderProbe().ConfigureAwait(false);
-        // A 7z Pakko could not open again is not offered: reading needs what Supports7z reports.
+        // A 7z Pakko could not open again is not offered: reading needs what Supports7z reports (the
+        // container; the methods offered are those this library also reads, CreatableSevenZipMethods).
         if (capabilities.Supports7z)
             return await _sevenZipWriterProbe().ConfigureAwait(false);
         // All-false with no version is what DetectCapabilitiesAsync returns when tar.exe gave no

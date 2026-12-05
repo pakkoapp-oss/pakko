@@ -5,8 +5,8 @@ namespace Archiver.Core.Services.Sandbox;
 /// <summary>
 /// T-F576 batch 4b: what this system reads and writes where the gate reads with the archive helper,
 /// from its probe of archiveint.dll (the library tar.exe runs too) rather than tar.exe's version line,
-/// which names libraries the DLL may not use (Windows 10's 3.5.2 lists liblzma and runs an external
-/// program for it). A codec counts when it both reads and writes; RAR needs both its readers, 7z LZMA.
+/// and its 3.7.0 threshold. A codec counts when it both reads and writes; RAR needs both its readers;
+/// 7z its container reader (an archive whose method the DLL lacks is refused when it is read).
 /// </summary>
 internal static class HelperCapabilities
 {
@@ -26,7 +26,7 @@ internal static class HelperCapabilities
             SupportsLzip = Ok("lzip"),
             SupportsCab = Ok("cab"),
             SupportsRar = Ok("rar") && Ok("rar5"),
-            Supports7z = Ok("7zip") && Ok("xz"),
+            Supports7z = Ok("7zip"),
             SupportsBuiltInReaders = Ok("cpio") && Ok("compress"),
         };
     }

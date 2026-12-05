@@ -32,7 +32,7 @@ public sealed class ArchiveFormatPolicyCreationTests
     [InlineData(ArchiveContainerFormat.TarXz, "XZ")]
     [InlineData(ArchiveContainerFormat.TarZst, "Zstandard")]
     [InlineData(ArchiveContainerFormat.TarLzma, "LZMA")]
-    [InlineData(ArchiveContainerFormat.SevenZip, "7-Zip")]
+    [InlineData(ArchiveContainerFormat.SevenZip, "7-Zip LZMA2")]
     public void ZlibOnly_OtherFormats_AreRefusedNamingTheCodecAndVersion(ArchiveContainerFormat format, string name)
     {
         CoreText? reason = ArchiveFormatPolicy.GetTarCreationRefusalReason(format, SevenZipMethod.Lzma2, Server2022);
@@ -84,6 +84,16 @@ public sealed class ArchiveFormatPolicyCreationTests
         }
     }
 
+    // T-F576 (the user, 2026-12-05): a zlib-only libarchive reads a 7z's container and writes Deflate and Copy.
+    [Fact]
+    public void ZlibOnly_SevenZip_OffersDeflateAndCopy()
+    {
+        ArchiveFormatPolicy.CreatableSevenZipMethods(Server2022).Should().Equal(SevenZipMethod.Deflate, SevenZipMethod.Copy);
+        ArchiveFormatPolicy.GetTarCreationRefusalReason(ArchiveContainerFormat.SevenZip, SevenZipMethod.Deflate, Server2022).Should().BeNull();
+        ArchiveFormatPolicy.GetTarCreationRefusalReason(ArchiveContainerFormat.SevenZip, SevenZipMethod.Lzma, Server2022)!
+            .English.Should().Be("7-Zip LZMA is not supported by this system's tar.exe (version 3.8.4).");
+    }
+
     [Fact]
     public void SevenZipWithoutBzip2_RefusesOnlyTheBZip2Method()
     {
@@ -103,11 +113,15 @@ public sealed class ArchiveFormatPolicyCreationTests
     [Theory]
     [InlineData(ArchiveFormat.Zstd, "Zstandard")]
     [InlineData(ArchiveFormat.Bz2, "bzip2")]
-    [InlineData(ArchiveFormat.SevenZip, "7-Zip")]
     public void Reading_ModernVersionWithoutTheCodec_NamesTheCodec(ArchiveFormat format, string name)
     {
         CoreText? reason = ArchiveFormatPolicy.GetRefusalReason(format, Server2022, new GroupPolicyOptions());
 
         reason!.English.Should().Be($"{name} is not supported by this system's tar.exe (version 3.8.4).");
     }
+
+    // T-F576 (the user, 2026-12-05): a 7z opens wherever its container reads; an LZMA one is refused when read.
+    [Fact]
+    public void Reading_SevenZip_WithoutLzma_IsNotRefusedBeforehand() =>
+        ArchiveFormatPolicy.GetRefusalReason(ArchiveFormat.SevenZip, Server2022, new GroupPolicyOptions()).Should().BeNull();
 }

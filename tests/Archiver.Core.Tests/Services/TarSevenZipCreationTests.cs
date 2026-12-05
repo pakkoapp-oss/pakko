@@ -79,7 +79,7 @@ file sealed class TarMustNotCreateService : ITarService
 /// </summary>
 public sealed class TarSevenZipCreationTests : IDisposable
 {
-    private static readonly TarCapabilities Reads7z = new() { Supports7z = true };
+    private static readonly TarCapabilities Reads7z = new() { Supports7z = true, SupportsXz = true };
     private readonly TempDirectory _temp = new();
     private int _versionProbes;
     private int _writerProbes;

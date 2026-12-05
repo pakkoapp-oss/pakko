@@ -11,7 +11,10 @@ public sealed record TarCapabilities
     /// <summary>Can read RAR archives (read-only — no RAR writer exists in libarchive).</summary>
     public bool SupportsRar { get; init; }
 
-    /// <summary>Can read 7z archives.</summary>
+    /// <summary>
+    /// Can read a 7z archive's container. T-F576: an archive whose method this library lacks (LZMA without
+    /// liblzma, <see cref="SupportsXz"/>) is refused when it is read, not before.
+    /// </summary>
     public bool Supports7z { get; init; }
 
     /// <summary>Can read and write .tar.zst.</summary>

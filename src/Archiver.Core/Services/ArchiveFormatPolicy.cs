@@ -209,7 +209,8 @@ public static class ArchiveFormatPolicy
     // LZMA and LZMA2 need liblzma, which reading 7z already requires (T-F402).
     private static bool IsSevenZipMethodSupported(SevenZipMethod method, TarCapabilities caps) => method switch
     {
-        SevenZipMethod.Lzma2 or SevenZipMethod.Lzma => caps.Supports7z,
+        // T-F576: Supports7z is the container; LZMA needs liblzma, the library .tar.xz writes with.
+        SevenZipMethod.Lzma2 or SevenZipMethod.Lzma => caps.Supports7z && caps.SupportsXz,
         SevenZipMethod.BZip2 => caps.SupportsBz2,
         SevenZipMethod.Deflate => caps.SupportsGzip,
         _ => true,
