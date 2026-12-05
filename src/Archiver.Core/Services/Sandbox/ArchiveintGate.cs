@@ -33,6 +33,8 @@ public sealed partial class ArchiveintGate
     private readonly Func<string, CancellationToken, Task<ArchiveHelperOutput>> _probe;
     private readonly TimeSpan _probeTimeout;
     private readonly Lazy<Task<ArchiveintDecision>> _decision;
+    private readonly Func<HelperSetup, CancellationToken, Task<bool>> _writerProbe;
+    private readonly Lazy<Task<HelperSetup?>> _writer;
 
     /// <summary>The gate for this process: the helper beside Pakko's own binaries.</summary>
     public ArchiveintGate(GroupPolicyOptions policy)
@@ -45,7 +47,7 @@ public sealed partial class ArchiveintGate
     internal ArchiveintGate(
         GroupPolicyOptions policy, string helperPath, Func<ushort?>? nativeMachine = null, Func<string, bool>? verifyArchiveint = null,
         Func<string, CancellationToken, Task<ArchiveHelperOutput>>? probe = null, TimeSpan? probeTimeout = null,
-        Func<string, ushort?>? helperMachine = null)
+        Func<string, ushort?>? helperMachine = null, Func<HelperSetup, CancellationToken, Task<bool>>? writerProbe = null)
     {
         ArgumentNullException.ThrowIfNull(policy);
         _policy = policy;
@@ -58,6 +60,34 @@ public sealed partial class ArchiveintGate
         // T-F490: on the thread pool from the start; the checks before the probe's first await (the
         // signature check of archiveint.dll) would otherwise hold the first caller's thread, a UI thread.
         _decision = new Lazy<Task<ArchiveintDecision>>(() => Task.Run(DecideOnceAsync), LazyThreadSafetyMode.ExecutionAndPublication);
+        _writerProbe = writerProbe ?? HelperWriterProbe.RoundTripAsync;
+        _writer = new Lazy<Task<HelperSetup?>>(() => Task.Run(DecideWriterOnceAsync), LazyThreadSafetyMode.ExecutionAndPublication);
+    }
+
+    /// <summary>
+    /// T-F576: the helper creates archives only where it reads them, on a libarchive version whose
+    /// writer was measured (3.8 on Windows 11; Windows 10's 3.5.2 and ARM64 are not yet), and after one
+    /// archive with a name outside every ANSI code page came back whole through its own reader. Null:
+    /// tar.exe creates, as before. Decided once per process, on its own timeout, like the reader.
+    /// </summary>
+    internal async Task<HelperSetup?> WriterAsync(CancellationToken cancellationToken) =>
+        await _writer.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+    private async Task<HelperSetup?> DecideWriterOnceAsync()
+    {
+        try
+        {
+            ArchiveintDecision decision = await _decision.Value.ConfigureAwait(false);
+            if (decision.Helper is not { } helper || decision.DllVersion is not { } version || !MeasuredWriterVersion().IsMatch(version)
+                || _nativeMachine() != MachineAmd64)
+                return null;
+            using var timeout = new CancellationTokenSource(_probeTimeout);
+            return await _writerProbe(helper, timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false) ? helper : null;
+        }
+        catch (Exception) // Any failure of the round trip, its timeout included, leaves creation to tar.exe, as before T-F576.
+        {
+            return null;
+        }
     }
 
     /// <summary>The decision, made on the first call; never faults.</summary>
@@ -207,4 +237,8 @@ public sealed partial class ArchiveintGate
 
     [GeneratedRegex(@"^libarchive 3\.[5-8]\.[0-9]+( |$)", RegexOptions.CultureInvariant)]
     private static partial Regex MeasuredVersion();
+
+    // T-F576: the writer measured so far, libarchive 3.8.9 on Windows 11 x64.
+    [GeneratedRegex(@"^libarchive 3\.8\.[0-9]+( |$)", RegexOptions.CultureInvariant)]
+    private static partial Regex MeasuredWriterVersion();
 }

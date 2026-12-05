@@ -12,6 +12,7 @@ internal enum ArchiveHelperMode
     List,
     Test,
     Extract,
+    Create,
 }
 
 /// <summary>The helper's exit codes (docs/ARCHITECTURE.md, "Archive helper").</summary>
@@ -71,8 +72,12 @@ internal sealed class ArchiveHelperOutput
     private const int MaxExportNameLength = 64;
     private const int MaxVersionBytes = 1024;
 
+    // T-F576: the reader's support calls, then the writer's formats and filters ("w-").
     private static readonly string[] SupportNames =
-        ["tar", "cpio", "7zip", "rar", "rar5", "cab", "gzip", "bzip2", "compress", "xz", "lzma", "lzip", "zstd"];
+    [
+        "tar", "cpio", "7zip", "rar", "rar5", "cab", "gzip", "bzip2", "compress", "xz", "lzma", "lzip", "zstd",
+        "w-pax_restricted", "w-7zip", "w-raw", "w-gzip", "w-bzip2", "w-xz", "w-lzma", "w-zstd",
+    ];
 
     private readonly ArchiveHelperMode _mode;
     private readonly int _entryLimit;
@@ -202,10 +207,10 @@ internal sealed class ArchiveHelperOutput
             case "C" when _mode == ArchiveHelperMode.Probe && fields.Length == 3:
                 TakeCapability(fields[1], fields[2]);
                 break;
-            case "W" when _mode != ArchiveHelperMode.Probe && fields.Length == 4:
+            case "W" when _mode is not (ArchiveHelperMode.Probe or ArchiveHelperMode.Create) && fields.Length == 4:
                 TakeWarning(fields);
                 break;
-            case "E" when _mode != ArchiveHelperMode.Probe && fields.Length == 10:
+            case "E" when _mode is not (ArchiveHelperMode.Probe or ArchiveHelperMode.Create) && fields.Length == 10:
                 TakeEntry(fields);
                 break;
             case "K" when _mode is ArchiveHelperMode.Test or ArchiveHelperMode.Extract && fields.Length == 3:

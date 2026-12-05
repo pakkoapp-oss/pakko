@@ -53,7 +53,9 @@ internal sealed partial class SandboxJobObject : IDisposable
         CpuTime,
     }
 
-    public static SandboxJobObject Create(long ramLimitBytes, TimeSpan cpuTimeLimit)
+    /// <param name="ramLimitBytes">The most memory the process may commit.</param>
+    /// <param name="cpuTimeLimit">Null: no processor-time limit (T-F576: a creation, whose time follows the user's data).</param>
+    public static SandboxJobObject Create(long ramLimitBytes, TimeSpan? cpuTimeLimit)
     {
         IntPtr rawHandle = NativeMethods.CreateJobObjectW(IntPtr.Zero, null);
         if (rawHandle == IntPtr.Zero)
@@ -153,7 +155,7 @@ internal sealed partial class SandboxJobObject : IDisposable
     /// <summary>T-F561: stops every process in the job; false if Windows refused.</summary>
     public bool Terminate() => NativeMethods.TerminateJobObject(Handle, 1);
 
-    private static void ApplyExtendedLimits(SafeJobObjectHandle handle, long ramLimitBytes, TimeSpan cpuTimeLimit)
+    private static void ApplyExtendedLimits(SafeJobObjectHandle handle, long ramLimitBytes, TimeSpan? cpuTimeLimit)
     {
         var info = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION
         {
@@ -161,12 +163,12 @@ internal sealed partial class SandboxJobObject : IDisposable
             {
                 LimitFlags = JOB_OBJECT_LIMIT_ACTIVE_PROCESS
                              | JOB_OBJECT_LIMIT_PROCESS_MEMORY
-                             | JOB_OBJECT_LIMIT_PROCESS_TIME
+                             | (cpuTimeLimit is null ? 0 : JOB_OBJECT_LIMIT_PROCESS_TIME)
                              | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
                 ActiveProcessLimit = 1,
                 // TimeSpan.Ticks are already 100ns units — the same unit LARGE_INTEGER time
                 // limits use, so no conversion is needed.
-                PerProcessUserTimeLimit = cpuTimeLimit.Ticks,
+                PerProcessUserTimeLimit = cpuTimeLimit?.Ticks ?? 0,
             },
             ProcessMemoryLimit = (UIntPtr)ramLimitBytes,
         };

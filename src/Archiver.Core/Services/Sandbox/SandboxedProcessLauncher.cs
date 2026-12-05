@@ -45,10 +45,11 @@ internal static partial class SandboxedProcessLauncher
         // T-F244 item 1: each pipe end is owned by a SafeHandle from the moment it exists, so a
         // failure anywhere below releases every handle created so far.
         SafeFileHandle? stdInRead = null, stdInWrite = null;
-        if (options.StdInData is not null)
+        int stdInSources = (options.StdIn is null ? 0 : 1) + (options.StdInData is null ? 0 : 1) + (options.StdInWriter is null ? 0 : 1);
+        if (stdInSources > 1)
+            throw new ArgumentException("StdIn, StdInData and StdInWriter are exclusive.", nameof(options));
+        if (options.StdInData is not null || options.StdInWriter is not null)
         {
-            if (options.StdIn is not null)
-                throw new ArgumentException("StdIn and StdInData are exclusive.", nameof(options));
             CreateInheritablePipe(out stdInRead, out stdInWrite, "stdin", childReads: true);
             options = options with { StdIn = stdInRead };
         }
@@ -59,7 +60,13 @@ internal static partial class SandboxedProcessLauncher
             using (stdOutRead)
             using (stdOutWrite)
             {
-                CreateInheritablePipe(out SafeFileHandle stdErrRead, out SafeFileHandle stdErrWrite, "stderr");
+                // T-F576: a file given as stderr goes to the child as it is, and nothing reads it.
+                SafeFileHandle? stdErrRead = null;
+                SafeFileHandle stdErrWrite;
+                if (options.StdErrFile is { } stdErrFile)
+                    stdErrWrite = DuplicateInheritable(stdErrFile);
+                else
+                    CreateInheritablePipe(out stdErrRead, out stdErrWrite, "stderr");
                 using (stdErrRead)
                 using (stdErrWrite)
                 {
@@ -191,7 +198,7 @@ internal static partial class SandboxedProcessLauncher
     // SafeHandle-typed P/Invoke parameters — the CLR marshaller pins/releases each one itself.
     private static async Task<(int ExitCode, string StdOut, string StdErr)> RunCreatedProcessAsync(
         SafeProcessOrThreadHandle processHandle, SafeProcessOrThreadHandle threadHandle, ProcessLaunchOptions options,
-        SafeFileHandle? stdInWrite, SafeFileHandle stdOutRead, SafeFileHandle stdErrRead, CancellationToken cancellationToken)
+        SafeFileHandle? stdInWrite, SafeFileHandle stdOutRead, SafeFileHandle? stdErrRead, CancellationToken cancellationToken)
     {
         if (options.Job is not null && !NativeMethods.AssignProcessToJobObject(options.Job, processHandle))
             throw new IOException($"AssignProcessToJobObject failed (Win32 error {Marshal.GetLastWin32Error()}).");
@@ -208,13 +215,19 @@ internal static partial class SandboxedProcessLauncher
         using CancellationTokenRegistration killOnCancel = cancellationToken.Register(
             () => _ = NativeMethods.TerminateProcess(processHandle, 1));
 
-        Task stdInTask = stdInWrite is null ? Task.CompletedTask : WriteStdIn(stdInWrite, options.StdInData!);
+        Task stdInTask;
+        if (stdInWrite is null)
+            stdInTask = Task.CompletedTask;
+        else if (options.StdInWriter is { } writer)
+            stdInTask = FeedStdIn(stdInWrite, writer, cancellationToken);
+        else
+            stdInTask = WriteStdIn(stdInWrite, options.StdInData!);
 
         using var stdOutFile = new FileStream(stdOutRead, FileAccess.Read);
         using Stream stdOutStream = options.StdOutLimit is { } limit
             ? new LimitedStdOut(stdOutFile, limit, () => _ = NativeMethods.TerminateProcess(processHandle, 1))
             : stdOutFile;
-        using var stdErrFile = new FileStream(stdErrRead, FileAccess.Read);
+        using Stream stdErrFile = stdErrRead is null ? Stream.Null : new FileStream(stdErrRead, FileAccess.Read);
         using Stream stdErrStream = options.StdErrBytesRead is { } stdErrCounter ? new CountedRead(stdErrFile, stdErrCounter) : stdErrFile;
         Encoding outputEncoding = options.OutputEncoding ?? Encoding.UTF8;
         using var stdOutReader = new StreamReader(stdOutStream, outputEncoding);
@@ -230,7 +243,9 @@ internal static partial class SandboxedProcessLauncher
         else
             stdOutTask = stdOutReader.ReadToEndAsync(cancellationToken);
         Task<string> stdErrTask;
-        if (options.DiscardStdErr)
+        if (stdErrRead is null)
+            stdErrTask = Task.FromResult(string.Empty);
+        else if (options.DiscardStdErr)
             stdErrTask = DiscardAsync(stdErrStream, static _ => { }, cancellationToken);
         else if (options.OnStdErrLine is { } onLine)
             stdErrTask = ReadLinesAsync(stdErrReader, onLine, cancellationToken);
@@ -239,7 +254,14 @@ internal static partial class SandboxedProcessLauncher
         await Task.WhenAll(stdOutTask, stdErrTask).ConfigureAwait(false);
 
         await WaitForExitAsync(processHandle, cancellationToken).ConfigureAwait(false);
-        await stdInTask.ConfigureAwait(false);
+        try
+        {
+            await stdInTask.ConfigureAwait(false);
+        }
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
+        {
+            // The cancel killed the child mid-feed; the cancel is what the caller hears, below.
+        }
 
         // A child the cancel killed can signal its exit before the wait sees the cancel; its exit
         // code 1 must not reach the caller as tar.exe's own.
@@ -255,7 +277,7 @@ internal static partial class SandboxedProcessLauncher
     // not keep a cancel waiting. Terminating the child breaks the pipe, which ends the write.
     private static Task WriteStdIn(SafeFileHandle stdInWrite, byte[] data)
     {
-        var stream = new FileStream(stdInWrite, FileAccess.Write, bufferSize: 0);
+        FileStream stream = StdInStream(stdInWrite);
         return Task.Run(() =>
         {
             using (stream)
@@ -264,6 +286,21 @@ internal static partial class SandboxedProcessLauncher
                 catch (IOException) { /* the child exited without reading all of its stdin */ }
             }
         });
+    }
+
+    private static FileStream StdInStream(SafeFileHandle stdInWrite) => new(stdInWrite, FileAccess.Write, bufferSize: 0);
+
+    // T-F576: the caller's writer feeds the pipe on its own task. The pipe closes when it ends, a
+    // throw included, so the child sees the end of its input and exits; its exception is rethrown
+    // by the caller's await after the child has ended.
+    private static Task FeedStdIn(SafeFileHandle stdInWrite, Func<Stream, CancellationToken, Task> writer, CancellationToken cancellationToken)
+    {
+        FileStream stream = StdInStream(stdInWrite);
+        return Task.Run(async () =>
+        {
+            await using (stream)
+                await writer(stream, cancellationToken).ConfigureAwait(false);
+        }, CancellationToken.None);
     }
 
     // T-F397: "tar -x -O" writes every file's content to stdout. Read, so tar.exe never waits on a

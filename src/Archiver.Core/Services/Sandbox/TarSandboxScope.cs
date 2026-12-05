@@ -77,7 +77,10 @@ internal sealed partial class TarSandboxScope : IDisposable
     private const string UnreadableNameMessage = "empty or unreadable filename";
 
     private readonly SafeSidHandle _sid;
-    private readonly FileStream _archive;
+    // Null in a scope that writes an archive (T-F576): it reads none.
+    private readonly FileStream? _archive;
+
+    private FileStream Archive => _archive ?? throw new InvalidOperationException("This scope writes an archive; it reads none.");
 
     // Null until the first listing decides it (see ListAsync).
     private bool? _utf8Headers;
@@ -163,7 +166,7 @@ internal sealed partial class TarSandboxScope : IDisposable
     private uint CommandLinePage => (uint)TextBoundaries.TarExeCommandLine(_machine).CodePage;
 
     private TarSandboxScope( // NOSONAR: S107 — private, called once from CreateAsync with what it built; a parameter object would only rename the list
-        SafeSidHandle sid, AppContainerProfile profile, string quarantineRoot, FileStream archive, string? outputDirectory,
+        SafeSidHandle sid, AppContainerProfile profile, string quarantineRoot, FileStream? archive, string? outputDirectory,
         System.Text.Encoding? outputEncoding, string? helperSource, bool nearDestination)
     {
         NearDestination = nearDestination;
@@ -231,6 +234,24 @@ internal sealed partial class TarSandboxScope : IDisposable
                 "the disc image ends before the end of the volume it declares (the file is incomplete)"));
         }
 
+        return Task.FromResult(Build(archive, needsOutputDir, outputEncoding, helperSource, nearFolder));
+    }
+
+    /// <summary>
+    /// T-F576: a scope for one creation by the archive helper: a new quarantine root under %TEMP% (the
+    /// helper's working folder; nothing of the user's is written there), this scope's own AppContainer,
+    /// and no archive to read. The helper gets the archive it writes as a handle Pakko opened
+    /// (<see cref="RunWriterAsync"/>), so no folder of the user's gets an entry for the sandbox, but the
+    /// 7z writer's spool folder (<see cref="SpoolIn"/>).
+    /// </summary>
+    public static TarSandboxScope CreateForWriter(string helperSource) =>
+        Build(archive: null, needsOutputDir: false, outputEncoding: null, helperSource, nearFolder: null);
+
+    // The quarantine root, its own AppContainer, and the output folder. Owns archive: a failure here
+    // disposes it, since no Dispose() of the scope will ever run.
+    private static TarSandboxScope Build(
+        FileStream? archive, bool needsOutputDir, System.Text.Encoding? outputEncoding, string? helperSource, string? nearFolder)
+    {
         // Owned by this method until the scope object exists (the very last statement) — any
         // failure before that must release them itself, since no Dispose() will ever run.
         SafeSidHandle? sid = null;
@@ -267,12 +288,12 @@ internal sealed partial class TarSandboxScope : IDisposable
                 QuarantineAcl.GrantModify(outDir, sid);
             }
 
-            return Task.FromResult(new TarSandboxScope(sid, profile, quarantineRoot, archive, outDir, outputEncoding, helperSource, nearFolder is not null));
+            return new TarSandboxScope(sid, profile, quarantineRoot, archive, outDir, outputEncoding, helperSource, nearFolder is not null);
         }
         catch (Exception ex)
         {
             // Found 2026-09-24: a setup failure used to leave a half-built quarantine behind.
-            archive.Dispose();
+            archive?.Dispose();
             sid?.Dispose();
             if (quarantineRoot is not null)
                 try { Directory.Delete(quarantineRoot, recursive: true); } catch { /* best-effort cleanup */ }
@@ -284,6 +305,22 @@ internal sealed partial class TarSandboxScope : IDisposable
             if (ex is InvalidOperationException)
                 throw new SandboxSetupException(CoreMessages.Text(MessageCode.SandboxSetupFailed, CoreMessages.Detail(ex)), ex);
             throw;
+        }
+    }
+
+    /// <summary>T-F576: makes <paramref name="folder"/> the sandbox's temporary folder, where the 7z
+    /// writer spools the compressed stream until the end (T-F342): the sandbox may change it, and the
+    /// profile's own temporary folder leads there (<see cref="AppContainerProfile.RedirectTemp"/>).</summary>
+    internal void SpoolIn(string folder)
+    {
+        GrantOrFailSetup(() => QuarantineAcl.GrantModify(folder, _sid));
+        try
+        {
+            _profile.RedirectTemp(folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new SandboxSetupException(CoreMessages.Text(MessageCode.SandboxSetupFailed, CoreMessages.Detail(ex)), ex);
         }
     }
 
@@ -665,7 +702,7 @@ internal sealed partial class TarSandboxScope : IDisposable
         SandboxJobObject job;
         try
         {
-            job = SandboxJobObject.Create(RamLimitBytes, CpuTimeLimitFor(_archive.Length));
+            job = SandboxJobObject.Create(RamLimitBytes, CpuTimeLimitFor(Archive.Length));
         }
         catch (InvalidOperationException ex)
         {
@@ -692,7 +729,7 @@ internal sealed partial class TarSandboxScope : IDisposable
             // T-F239: say which sandbox limit stopped tar.exe — its own words ("Cannot allocate
             // memory", or nothing at all for a CPU-time kill) blame the machine, not the sandbox.
             if (exitCode != 0)
-                stdErr = DescribeLimitHit(job.ReadLimitHit(), CpuTimeLimitFor(_archive.Length)) + stdErr;
+                stdErr = DescribeLimitHit(job.ReadLimitHit(), CpuTimeLimitFor(Archive.Length)) + stdErr;
             return (exitCode, stdOut, stdErr);
         }
     }
@@ -745,18 +782,12 @@ internal sealed partial class TarSandboxScope : IDisposable
             selectArguments = ["--select", relative];
         }
 
-        // The copy is read again right before each launch, through a handle held until the helper
-        // ends and shared for reading only: it cannot be written, renamed or deleted between the
-        // hash and the launch. bin\ itself is the sandbox's; a process of the same user can still
-        // swap it, which is outside the threat model (SECURITY.md).
-        await using FileStream heldCopy = new(helper, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (!(await SHA256.HashDataAsync(heldCopy, cancellationToken).ConfigureAwait(false)).AsSpan().SequenceEqual(_helperHash))
-            throw new CoreTextIOException(CoreMessages.Text(MessageCode.CannotReadArchive, "the archive helper's copy changed before it ran"));
+        await using FileStream heldCopy = await HoldHelperCopyAsync(helper, cancellationToken).ConfigureAwait(false);
 
         SandboxJobObject job;
         try
         {
-            job = SandboxJobObject.Create(RamLimitBytes, CpuTimeLimitFor(_archive.Length));
+            job = SandboxJobObject.Create(RamLimitBytes, CpuTimeLimitFor(Archive.Length));
         }
         catch (InvalidOperationException ex)
         {
@@ -777,10 +808,71 @@ internal sealed partial class TarSandboxScope : IDisposable
                     .ConfigureAwait(false);
                 return exitCode;
             }
-            (ArchiveHelperExit Exit, string LimitHit) settled = await SettleHelperRunAsync(LaunchAsync(), output, job.ReadLimitHit, CpuTimeLimitFor(_archive.Length)).ConfigureAwait(false);
+            (ArchiveHelperExit Exit, string LimitHit) settled = await SettleHelperRunAsync(LaunchAsync(), output, job.ReadLimitHit, CpuTimeLimitFor(Archive.Length)).ConfigureAwait(false);
             if (mode == ArchiveHelperMode.Extract)
                 Seal(OutputDirectory!);
             return settled;
+        }
+    }
+
+    // The copy is read again right before each launch, through a handle held until the helper
+    // ends and shared for reading only: it cannot be written, renamed or deleted between the
+    // hash and the launch. bin\ itself is the sandbox's; a process of the same user can still
+    // swap it, which is outside the threat model (SECURITY.md).
+    private async Task<FileStream> HoldHelperCopyAsync(string helper, CancellationToken cancellationToken)
+    {
+        var heldCopy = new FileStream(helper, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            if (!(await SHA256.HashDataAsync(heldCopy, cancellationToken).ConfigureAwait(false)).AsSpan().SequenceEqual(_helperHash))
+                throw new CoreTextIOException(CoreMessages.Text(MessageCode.CannotReadArchive, "the archive helper's copy changed before it ran"));
+            return heldCopy;
+        }
+        catch
+        {
+            await heldCopy.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// T-F576: one archive helper "create" run in this scope's AppContainer, under a fresh Job Object
+    /// with the memory limit and no processor-time limit: compressing takes the time the user's data
+    /// takes, and a pause may hold the run for hours. <paramref name="archive"/> is the file the
+    /// archive is written to, given to the helper as its stderr; <paramref name="feed"/> writes the
+    /// entries to its stdin. Returns the exit code, checked against the output, and which sandbox
+    /// limit stopped the helper, if one did.
+    /// </summary>
+    public async Task<(ArchiveHelperExit Exit, string LimitHit)> RunWriterAsync(
+        IReadOnlyList<string> arguments, SafeFileHandle archive, Func<Stream, CancellationToken, Task> feed, ArchiveHelperOutput output,
+        CancellationToken cancellationToken)
+    {
+        string helper = EnsureHelperCopy();
+        await using FileStream heldCopy = await HoldHelperCopyAsync(helper, cancellationToken).ConfigureAwait(false);
+
+        SandboxJobObject job;
+        try
+        {
+            job = SandboxJobObject.Create(RamLimitBytes, cpuTimeLimit: null);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new SandboxSetupException(CoreMessages.Text(MessageCode.SandboxSetupFailed, CoreMessages.Detail(ex)), ex);
+        }
+        using (job)
+        {
+            async Task<int> LaunchAsync()
+            {
+                (int exitCode, _, _) = await SandboxedProcessLauncher.RunAsync(
+                    helper,
+                    [ArchiveHelperMode.Create.ToString().ToLowerInvariant(), .. arguments],
+                    new ProcessLaunchOptions(AppContainerSid: _sid, Job: job.Handle, WorkingDirectory: QuarantineRoot,
+                        StdOutLines: HelperLines(output.Feed), StdInWriter: feed, StdErrFile: archive),
+                    cancellationToken)
+                    .ConfigureAwait(false);
+                return exitCode;
+            }
+            return await SettleHelperRunAsync(LaunchAsync(), output, job.ReadLimitHit, CpuTimeLimitFor(0)).ConfigureAwait(false);
         }
     }
 
@@ -875,12 +967,12 @@ internal sealed partial class TarSandboxScope : IDisposable
     private bool? AreHeaderNamesUtf8(CancellationToken cancellationToken)
     {
         Span<byte> magic = stackalloc byte[2];
-        bool isGzip = RandomAccess.Read(_archive.SafeFileHandle, magic, 0) == magic.Length && magic[0] == 0x1F && magic[1] == 0x8B;
+        bool isGzip = RandomAccess.Read(Archive.SafeFileHandle, magic, 0) == magic.Length && magic[0] == 0x1F && magic[1] == 0x8B;
         if (!isGzip)
-            return TarHeaderNames.AreAllUtf8(_archive.SafeFileHandle, cancellationToken);
+            return TarHeaderNames.AreAllUtf8(Archive.SafeFileHandle, cancellationToken);
 
         using var compressed = new FileStream(ReopenArchive(), FileAccess.Read);
-        long maxDecompressedBytes = Math.Min(long.MaxValue / ArchiveEntrySecurity.MaxCompressionRatio, _archive.Length) * ArchiveEntrySecurity.MaxCompressionRatio;
+        long maxDecompressedBytes = Math.Min(long.MaxValue / ArchiveEntrySecurity.MaxCompressionRatio, Archive.Length) * ArchiveEntrySecurity.MaxCompressionRatio;
         return TarHeaderNames.AreAllUtf8InGzip(compressed, maxDecompressedBytes, cancellationToken);
     }
 
@@ -899,12 +991,12 @@ internal sealed partial class TarSandboxScope : IDisposable
     {
         System.Text.Encoding legacy = TextBoundaries.TarRawHeaderNames(_machine).Lenient;
         Span<byte> magic = stackalloc byte[2];
-        bool isGzip = RandomAccess.Read(_archive.SafeFileHandle, magic, 0) == magic.Length && magic[0] == 0x1F && magic[1] == 0x8B;
+        bool isGzip = RandomAccess.Read(Archive.SafeFileHandle, magic, 0) == magic.Length && magic[0] == 0x1F && magic[1] == 0x8B;
         if (!isGzip)
-            return TarHeaderNames.ReadNames(_archive.SafeFileHandle, utf8Names, legacy, cancellationToken);
+            return TarHeaderNames.ReadNames(Archive.SafeFileHandle, utf8Names, legacy, cancellationToken);
 
         using var compressed = new FileStream(ReopenArchive(), FileAccess.Read);
-        long maxDecompressedBytes = Math.Min(long.MaxValue / ArchiveEntrySecurity.MaxCompressionRatio, _archive.Length) * ArchiveEntrySecurity.MaxCompressionRatio;
+        long maxDecompressedBytes = Math.Min(long.MaxValue / ArchiveEntrySecurity.MaxCompressionRatio, Archive.Length) * ArchiveEntrySecurity.MaxCompressionRatio;
         return TarHeaderNames.ReadNamesInGzip(compressed, maxDecompressedBytes, utf8Names, legacy, cancellationToken);
     }
 
@@ -912,7 +1004,7 @@ internal sealed partial class TarSandboxScope : IDisposable
     // synchronous — the C runtime's stdin reads in tar.exe expect a non-overlapped handle.
     private SafeFileHandle ReopenArchive()
     {
-        SafeFileHandle handle = NativeMethods.ReOpenFile(_archive.SafeFileHandle, GenericRead, FileShareRead, 0);
+        SafeFileHandle handle = NativeMethods.ReOpenFile(Archive.SafeFileHandle, GenericRead, FileShareRead, 0);
         if (handle.IsInvalid)
         {
             int error = Marshal.GetLastWin32Error();
@@ -924,7 +1016,7 @@ internal sealed partial class TarSandboxScope : IDisposable
 
     public void Dispose()
     {
-        _archive.Dispose();
+        _archive?.Dispose();
         _sid.Dispose();
         // T-F511's owner: links on their own; T-F527: what a run took from the user is taken back first.
         _ = TempOwner.TryRemoveQuarantine(QuarantineRoot); // false: held, swept by the next scope there

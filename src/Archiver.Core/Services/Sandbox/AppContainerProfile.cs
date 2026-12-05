@@ -82,7 +82,42 @@ internal sealed partial class AppContainerProfile
     }
 
     /// <summary>T-F523: removes this profile; false when Windows refused (a sweep removes it later).</summary>
-    public bool TryDelete() => NativeMethods.DeleteAppContainerProfile(Name) >= 0;
+    public bool TryDelete() => NoTempRedirect(Name) && NativeMethods.DeleteAppContainerProfile(Name) >= 0;
+
+    /// <summary>
+    /// T-F576: points the profile's own temporary folder at <paramref name="folder"/>. Inside an
+    /// AppContainer GetTempPathW names the profile's AC\Temp whatever TMP says (measured with
+    /// libarchive 3.8.9's 7z writer, docs/DECISIONS.md), which is on the system drive, and the 7z writer
+    /// spools a copy of the archive there. A junction to a folder beside the destination keeps that copy
+    /// there (T-F342). The junction is removed before the profile is deleted, here and by
+    /// <see cref="SweepStale"/>; a profile whose junction cannot be removed is kept.
+    /// </summary>
+    internal void RedirectTemp(string folder)
+    {
+        string temp = TempFolderOf(Name);
+        Directory.Delete(temp); // a new profile's empty folder; anything else throws and fails the setup
+        DirectoryJunction.Create(temp, Path.GetFullPath(folder));
+    }
+
+    internal static string TempFolderOf(string profileName) =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages", profileName, "AC", "Temp");
+
+    // True when the profile's temporary folder is no link (any more). Only the link itself goes, by a
+    // non-recursive delete of the reparse point, so Windows' deletion of the profile never meets it.
+    private static bool NoTempRedirect(string profileName)
+    {
+        var temp = new DirectoryInfo(TempFolderOf(profileName));
+        try
+        {
+            if (temp.Exists && temp.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                temp.Delete(recursive: false);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false; // kept with its link; the next sweep tries again
+        }
+    }
 
     /// <summary>
     /// T-F523: removes the profiles named <paramref name="prefix"/> + 24 hex whose display name is an
@@ -135,7 +170,8 @@ internal sealed partial class AppContainerProfile
     {
         if (key.GetValue("Moniker") is string moniker && moniker.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
             && UniquePart().IsMatch(moniker[prefix.Length..])
-            && key.GetValue("DisplayName") is string owner && OwnerTag().IsMatch(owner) && !isOwnerRunning(owner))
+            && key.GetValue("DisplayName") is string owner && OwnerTag().IsMatch(owner) && !isOwnerRunning(owner)
+            && NoTempRedirect(moniker))
             _ = NativeMethods.DeleteAppContainerProfile(moniker);
     }
 
