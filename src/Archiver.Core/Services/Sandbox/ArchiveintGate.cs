@@ -27,9 +27,7 @@ public sealed partial class ArchiveintGate
 
     private readonly GroupPolicyOptions _policy;
     private readonly string _helperPath;
-    private readonly Func<ushort?> _nativeMachine;
-    private readonly Func<string, ushort?> _helperMachine;
-    private readonly Func<string, bool> _verifyArchiveint;
+    private readonly HostChecks _host;
     private readonly Func<string, CancellationToken, Task<ArchiveHelperOutput>> _probe;
     private readonly TimeSpan _probeTimeout;
     private readonly Lazy<Task<ArchiveintDecision>> _decision;
@@ -42,19 +40,23 @@ public sealed partial class ArchiveintGate
     {
     }
 
-    // Test seams: the helper's path, the machine, the DLL's signature check, the probe and its patience,
-    // the machine the helper is built for.
+    /// <summary>What the gate asks of this machine before the probe: the process's native machine, the
+    /// machine a PE is built for, and whether archiveint.dll carries Microsoft's signature.</summary>
+    internal sealed record HostChecks(Func<ushort?> NativeMachine, Func<string, ushort?> HelperMachine, Func<string, bool> VerifyArchiveint)
+    {
+        public static HostChecks OfThisProcess { get; } = new(NativeMachineOfThisProcess, PeMachineOf, TarSignatureVerifier.Verify);
+    }
+
+    // Test seams: the helper's path, the host checks, the probe and its patience, the writer's round trip.
     internal ArchiveintGate(
-        GroupPolicyOptions policy, string helperPath, Func<ushort?>? nativeMachine = null, Func<string, bool>? verifyArchiveint = null,
+        GroupPolicyOptions policy, string helperPath, HostChecks? host = null,
         Func<string, CancellationToken, Task<ArchiveHelperOutput>>? probe = null, TimeSpan? probeTimeout = null,
-        Func<string, ushort?>? helperMachine = null, Func<HelperSetup, CancellationToken, Task<bool>>? writerProbe = null)
+        Func<HelperSetup, CancellationToken, Task<bool>>? writerProbe = null)
     {
         ArgumentNullException.ThrowIfNull(policy);
         _policy = policy;
         _helperPath = helperPath;
-        _nativeMachine = nativeMachine ?? NativeMachineOfThisProcess;
-        _helperMachine = helperMachine ?? PeMachineOf;
-        _verifyArchiveint = verifyArchiveint ?? TarSignatureVerifier.Verify;
+        _host = host ?? HostChecks.OfThisProcess;
         _probe = probe ?? ProbeAsync;
         _probeTimeout = probeTimeout ?? ProbeTimeout;
         // T-F490: on the thread pool from the start; the checks before the probe's first await (the
@@ -108,12 +110,12 @@ public sealed partial class ArchiveintGate
                 return ArchiveintDecision.ForTarExe(null, "no archive helper beside Pakko");
             // T-F562: x64 and ARM64 ship archiveint.dll (measured); an x64 process under emulation on
             // ARM64 is neither, and its helper's image stays locked after it exits (T-F546).
-            ushort? machine = _nativeMachine();
+            ushort? machine = _host.NativeMachine();
             if (machine is not (MachineAmd64 or MachineArm64))
                 return ArchiveintDecision.ForTarExe(null, "not a native x64 or ARM64 process");
-            if (_helperMachine(_helperPath) != machine)
+            if (_host.HelperMachine(_helperPath) != machine)
                 return ArchiveintDecision.ForTarExe(null, "the archive helper is not built for this machine");
-            if (!File.Exists(ArchiveintPath) || !_verifyArchiveint(ArchiveintPath))
+            if (!File.Exists(ArchiveintPath) || !_host.VerifyArchiveint(ArchiveintPath))
                 return ArchiveintDecision.ForTarExe(null, "archiveint.dll is missing or not signed by Microsoft");
             using var timeout = new CancellationTokenSource(_probeTimeout);
             ArchiveHelperOutput output = await _probe(_helperPath, timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false);

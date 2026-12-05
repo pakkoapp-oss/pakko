@@ -1509,21 +1509,26 @@ public sealed partial class TarSandboxedService : ITarService
     // temp-then-commit pattern (no partial files on cancel or failure, CLAUDE.md hard
     // constraint). Reparse-point sources are skipped (T-F23 precedent); missing sources are
     // reported as ArchiveError, matching ZipArchiveService.ArchiveAsync's per-item handling.
-    private async Task CompressToArchiveAsync(
+    private Task CompressToArchiveAsync(
         ArchiveOptions options,
         SourceEntryNames names,
         (string Path, bool ReplacesExisting) destination,
         ArchiveResultSink sink,
         IProgress<ProgressReport>? progress,
-        (HelperSetup? Writer, CancellationToken Token) run)
-    {
-        (HelperSetup? writer, CancellationToken cancellationToken) = run;
+        (HelperSetup? Writer, CancellationToken Token) run) =>
         // T-F576: the run's writer, decided before the refusals.
-        if (writer is not null)
-        {
-            await CompressWithHelperAsync(options, names, destination, sink, progress, (writer, cancellationToken)).ConfigureAwait(false);
-            return;
-        }
+        run.Writer is { } writer
+            ? CompressWithHelperAsync(options, names, destination, sink, progress, (writer, run.Token))
+            : CompressWithTarExeAsync(options, names, destination, sink, progress, run.Token);
+
+    private async Task CompressWithTarExeAsync(
+        ArchiveOptions options,
+        SourceEntryNames names,
+        (string Path, bool ReplacesExisting) destination,
+        ArchiveResultSink sink,
+        IProgress<ProgressReport>? progress,
+        CancellationToken cancellationToken)
+    {
         (List<ArchiveError> errors, List<string> createdFiles, List<SkippedFile> skippedFiles) = sink;
         // T-F321: from the conflict decision, not a second look at the disk - an archive that
         // appeared since then is another run's, and the commit must not replace it.

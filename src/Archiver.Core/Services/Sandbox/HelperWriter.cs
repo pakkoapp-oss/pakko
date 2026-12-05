@@ -19,6 +19,10 @@ internal static class HelperWriter
     private const byte DirectoryFrame = (byte)'D';
     private const byte EndFrame = (byte)'Z';
 
+    /// <summary>libarchive's name of the tar writer every tar format uses: pax, its extended headers
+    /// only where ustar cannot hold an entry.</summary>
+    internal const string TarWriterName = "pax_restricted";
+
     /// <summary>One entry to feed.</summary>
     /// <param name="EntryName">Its name in the archive, parts joined by '/'.</param>
     /// <param name="FilePath">The file it is read from; null for a folder.</param>
@@ -29,12 +33,12 @@ internal static class HelperWriter
     /// <summary>libarchive's writer format and filter for <paramref name="format"/>; null when the helper does not write it.</summary>
     internal static (string Format, string? Filter)? Choice(ArchiveContainerFormat format) => format switch
     {
-        ArchiveContainerFormat.Tar => ("pax_restricted", null),
-        ArchiveContainerFormat.TarGz => ("pax_restricted", "gzip"),
-        ArchiveContainerFormat.TarBz2 => ("pax_restricted", "bzip2"),
-        ArchiveContainerFormat.TarXz => ("pax_restricted", "xz"),
-        ArchiveContainerFormat.TarZst => ("pax_restricted", "zstd"),
-        ArchiveContainerFormat.TarLzma => ("pax_restricted", "lzma"),
+        ArchiveContainerFormat.Tar => (TarWriterName, null),
+        ArchiveContainerFormat.TarGz => (TarWriterName, "gzip"),
+        ArchiveContainerFormat.TarBz2 => (TarWriterName, "bzip2"),
+        ArchiveContainerFormat.TarXz => (TarWriterName, "xz"),
+        ArchiveContainerFormat.TarZst => (TarWriterName, "zstd"),
+        ArchiveContainerFormat.TarLzma => (TarWriterName, "lzma"),
         ArchiveContainerFormat.SevenZip => ("7zip", null),
         ArchiveContainerFormat.GZip => ("raw", "gzip"),
         ArchiveContainerFormat.BZip2 => ("raw", "bzip2"),

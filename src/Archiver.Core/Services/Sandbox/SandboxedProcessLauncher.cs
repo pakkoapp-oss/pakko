@@ -215,13 +215,7 @@ internal static partial class SandboxedProcessLauncher
         using CancellationTokenRegistration killOnCancel = cancellationToken.Register(
             () => _ = NativeMethods.TerminateProcess(processHandle, 1));
 
-        Task stdInTask;
-        if (stdInWrite is null)
-            stdInTask = Task.CompletedTask;
-        else if (options.StdInWriter is { } writer)
-            stdInTask = FeedStdIn(stdInWrite, writer, cancellationToken);
-        else
-            stdInTask = WriteStdIn(stdInWrite, options.StdInData!);
+        Task stdInTask = StartStdIn(stdInWrite, options, cancellationToken);
 
         using var stdOutFile = new FileStream(stdOutRead, FileAccess.Read);
         using Stream stdOutStream = options.StdOutLimit is { } limit
@@ -242,15 +236,9 @@ internal static partial class SandboxedProcessLauncher
             stdOutTask = ReadBytesAsync(stdOutStream, outputEncoding, onBytes, cancellationToken);
         else
             stdOutTask = stdOutReader.ReadToEndAsync(cancellationToken);
-        Task<string> stdErrTask;
-        if (stdErrRead is null)
-            stdErrTask = Task.FromResult(string.Empty);
-        else if (options.DiscardStdErr)
-            stdErrTask = DiscardAsync(stdErrStream, static _ => { }, cancellationToken);
-        else if (options.OnStdErrLine is { } onLine)
-            stdErrTask = ReadLinesAsync(stdErrReader, onLine, cancellationToken);
-        else
-            stdErrTask = stdErrReader.ReadToEndAsync(cancellationToken);
+        Task<string> stdErrTask = stdErrRead is null
+            ? Task.FromResult(string.Empty)
+            : StartStdErr(stdErrStream, stdErrReader, options, cancellationToken);
         await Task.WhenAll(stdOutTask, stdErrTask).ConfigureAwait(false);
 
         await WaitForExitAsync(processHandle, cancellationToken).ConfigureAwait(false);
@@ -271,6 +259,24 @@ internal static partial class SandboxedProcessLauncher
             throw new IOException($"GetExitCodeProcess failed (Win32 error {Marshal.GetLastWin32Error()}).");
 
         return ((int)exitCode, stdOutTask.Result, stdErrTask.Result);
+    }
+
+    private static Task StartStdIn(SafeFileHandle? stdInWrite, ProcessLaunchOptions options, CancellationToken cancellationToken)
+    {
+        if (stdInWrite is null)
+            return Task.CompletedTask;
+        return options.StdInWriter is { } writer
+            ? FeedStdIn(stdInWrite, writer, cancellationToken)
+            : WriteStdIn(stdInWrite, options.StdInData!);
+    }
+
+    private static Task<string> StartStdErr(Stream stdErrStream, StreamReader stdErrReader, ProcessLaunchOptions options, CancellationToken cancellationToken)
+    {
+        if (options.DiscardStdErr)
+            return DiscardAsync(stdErrStream, static _ => { }, cancellationToken);
+        return options.OnStdErrLine is { } onLine
+            ? ReadLinesAsync(stdErrReader, onLine, cancellationToken)
+            : stdErrReader.ReadToEndAsync(cancellationToken);
     }
 
     // Written on its own thread and not awaited with the readers: a child that stops reading must

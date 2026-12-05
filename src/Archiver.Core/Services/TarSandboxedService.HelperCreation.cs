@@ -40,21 +40,8 @@ public sealed partial class TarSandboxedService
         (string destPath, bool replacesExisting) = destination;
         (HelperSetup writer, CancellationToken cancellationToken) = run;
         using WorkRoot work = ArchiveTempFile.WorkRootFor(destPath);
-        string tempPath;
-        try
-        {
-            tempPath = ArchiveTempFile.NewPath(work);
-        }
-        catch (IOException ex)
-        {
-            errors.Add(CoreMessages.Error(destPath, CoreMessages.Wrap(MessageCode.CannotCreateArchive, ex), ex));
+        if (NewTempArchive(work, destPath, errors) is not { } tempPath)
             return;
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            errors.Add(CoreMessages.Error(destPath, CoreMessages.Text(MessageCode.AccessDeniedCreatingArchive, CoreMessages.Detail(ex)), ex));
-            return;
-        }
 
         string[] ownPaths = [Path.GetDirectoryName(tempPath)!, destPath];
         var sortedSourcePaths = options.SourcePaths.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
@@ -65,8 +52,7 @@ public sealed partial class TarSandboxedService
         // and is named; nothing is written.
         _beforeCreationLaunch?.Invoke();
         List<HelperSource> gone = [.. sources.Where(source => !source.Exists())];
-        foreach (HelperSource source in gone)
-            errors.Add(CoreMessages.Error(source.SourcePath, MessageCode.SourceNotFound, source.SourcePath));
+        errors.AddRange(gone.Select(source => CoreMessages.Error(source.SourcePath, MessageCode.SourceNotFound, source.SourcePath)));
         if (gone.Count > 0)
             return;
 
@@ -131,6 +117,24 @@ public sealed partial class TarSandboxedService
             TryDeleteBestEffort(tempPath);
             errors.Add(CoreMessages.Error(destPath, CoreMessages.Text(MessageCode.AccessDeniedCreatingArchive, CoreMessages.Detail(ex)), ex));
         }
+    }
+
+    // The temporary archive in the run's work root; null, with the error added, when it cannot be made.
+    private static string? NewTempArchive(WorkRoot work, string destPath, List<ArchiveError> errors)
+    {
+        try
+        {
+            return ArchiveTempFile.NewPath(work);
+        }
+        catch (IOException ex)
+        {
+            errors.Add(CoreMessages.Error(destPath, CoreMessages.Wrap(MessageCode.CannotCreateArchive, ex), ex));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            errors.Add(CoreMessages.Error(destPath, CoreMessages.Text(MessageCode.AccessDeniedCreatingArchive, CoreMessages.Detail(ex)), ex));
+        }
+        return null;
     }
 
     private sealed class FedCount
