@@ -31,6 +31,19 @@ public sealed partial class CompressionThreadsTests
     public void For_Xz9_ABudgetGiBEachThread(long budgetGiB, int expected) =>
         CompressionThreads.For("xz", 9, Machine(cores: 12, budget: budgetGiB * GiB)).Should().Be(expected);
 
+    // T-F576: the archive helper compresses inside a job whose memory limit is the whole budget, so its
+    // threads take three quarters of it: xz 9 on four threads of 1 GiB hit a 4 GiB job at once (measured).
+    [Theory]
+    [InlineData(1L, 1)]
+    [InlineData(2L, 1)]
+    [InlineData(4L, 3)]
+    public void InSandbox_Xz9_LeavesTheJobRoomBesideItsThreads(long jobLimitGiB, int expected) =>
+        CompressionThreads.For("xz", 9, CompressionThreads.Limit.InSandbox(0, 12, jobLimitGiB * GiB)).Should().Be(expected);
+
+    [Fact]
+    public void InSandbox_KeepsTheCoresAndMaxThreads() =>
+        CompressionThreads.Limit.InSandbox(2, 8, 4 * GiB).Should().Be(new CompressionThreads.Limit(2, 8, 3 * GiB));
+
     [Theory]
     [InlineData(1L, 4)]
     [InlineData(4L, 16)]

@@ -13,15 +13,23 @@ namespace Archiver.Core.IntegrationTests;
 /// refuses to extract.
 /// </summary>
 [Collection("TarSandbox")]
-public sealed class DriveRootSourceTests : IDisposable
+public sealed class DriveRootSourceTests() : DriveRootSourceContract(new TarSandboxedService(new GroupPolicyOptions()));
+
+/// <summary>T-F576: the same checks through the process's gate, which creates with the archive helper
+/// where it trusts the writer (Windows 11 x64), and with tar.exe elsewhere.</summary>
+[Collection("TarSandbox")]
+public sealed class DriveRootSourceByGateTests() : DriveRootSourceContract(new TarSandboxedService(new GroupPolicyOptions(), HelperBackend.Gate));
+
+public abstract class DriveRootSourceContract : IDisposable
 {
-    private readonly TarSandboxedService _sut = new(new GroupPolicyOptions());
+    private readonly TarSandboxedService _sut;
     private readonly TempDirectory _temp = new();
     private readonly string _content;
     private readonly string _drive;
 
-    public DriveRootSourceTests()
+    private protected DriveRootSourceContract(TarSandboxedService sut)
     {
+        _sut = sut;
         _content = Path.Combine(_temp.Path, "content");
         Directory.CreateDirectory(Path.Combine(_content, "sub"));
         File.WriteAllText(Path.Combine(_content, "r.txt"), "root file");
@@ -34,6 +42,7 @@ public sealed class DriveRootSourceTests : IDisposable
     {
         Subst(_drive, "/D");
         _temp.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     [Integration]

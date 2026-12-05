@@ -61,16 +61,35 @@ public sealed class ArchiveHelperOutputTests
         run.Finish(0).Should().Be(ArchiveHelperExit.Done);
     }
 
+    // T-F576: the reader's support calls, then the writer's formats and filters.
+    private static readonly string[] ProbeNames =
+    [
+        "tar", "cpio", "7zip", "rar", "rar5", "cab", "gzip", "bzip2", "compress", "xz", "lzma", "lzip", "zstd",
+        "w-pax_restricted", "w-7zip", "w-raw", "w-gzip", "w-bzip2", "w-xz", "w-lzma", "w-zstd",
+    ];
+
+    // T-F576: a create run says only that it finished, or how it failed.
+    [Fact]
+    public void Create_TakesDoneOrAFailure()
+    {
+        Parse(ArchiveHelperMode.Create, V, "D").Finish(0).Should().Be(ArchiveHelperExit.Done);
+        ArchiveHelperOutput failed = Parse(ArchiveHelperMode.Create, V, "F -9 .");
+        failed.Failure!.Code.Should().Be(-9);
+        failed.Finish(1).Should().Be(ArchiveHelperExit.Archive);
+        Parse(ArchiveHelperMode.Create, V, "F 0 .").Finish(7).Should().Be(ArchiveHelperExit.Capability);
+    }
+
     [Fact]
     public void Probe_ReadsEverySupportCall_AndTheMissingExports()
     {
-        string[] names = ["tar", "cpio", "7zip", "rar", "rar5", "cab", "gzip", "bzip2", "compress", "xz", "lzma", "lzip", "zstd"];
         ArchiveHelperOutput run = Parse(ArchiveHelperMode.Probe,
-            [V, .. names.Select((n, i) => i == 7 ? $"C {n} -20" : i == 12 ? $"C {n} -" : $"C {n} 0"), "D"]);
+            [V, .. ProbeNames.Select((n, i) => i == 7 ? $"C {n} -20" : i == 12 || i == 14 ? $"C {n} -" : $"C {n} 0"), "D"]);
 
         run.Capabilities["tar"].Should().Be(0);
         run.Capabilities["bzip2"].Should().Be(-20);
         run.Capabilities["zstd"].Should().BeNull();
+        run.Capabilities["w-pax_restricted"].Should().Be(0);
+        run.Capabilities["w-7zip"].Should().BeNull();
         run.Finish(0).Should().Be(ArchiveHelperExit.Done);
 
         ArchiveHelperOutput missing = Parse(ArchiveHelperMode.List, V, "X archive_read_open", "X archive_entry_size");
@@ -196,6 +215,10 @@ public sealed class ArchiveHelperOutputTests
         { "Probe", [V, Plain] },                                 // an entry in probe
         { "Probe", [V, "C cpio 0"] },                            // support calls out of order
         { "Probe", [V, "C tar 0", "D"] },                        // a probe missing calls
+        { "Probe", [V, .. ProbeNames.Take(13).Select(n => $"C {n} 0"), "D"] }, // T-F576: a probe without the writer
+        { "Create", [V, Plain] },                                // T-F576: an entry in create
+        { "Create", [V, "K 0 5"] },                              // a read in create
+        { "Create", [V, "C tar 0"] },                            // a probe line in create
         { "List", [V, Plain, "K 0 5"] },                         // a read in list
         { "Extract", [V, Plain, "K 1 5"] },                      // a read of an entry not listed
         { "Extract", [V, Plain, "E 1 32768 5 - 0 0 0 0062 -", "K 1 5", "K 0 5"] }, // reads out of order

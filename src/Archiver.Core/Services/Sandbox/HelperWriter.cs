@@ -1,0 +1,229 @@
+using System.Buffers.Binary;
+using Archiver.Core.IO;
+using Archiver.Core.Models;
+
+namespace Archiver.Core.Services.Sandbox;
+
+/// <summary>
+/// T-F576: creation through the archive helper over archiveint.dll's writer, the code tar.exe runs.
+/// Pakko walks and opens the sources itself and feeds them to the helper's stdin as frames
+/// (docs/ARCHITECTURE.md, "Archive helper"); the helper, in its AppContainer, only writes what it is
+/// fed, into a file Pakko opened. A name goes in as UTF-16, so the ANSI code page tar.exe's command
+/// line needs is out of the path.
+/// </summary>
+internal static class HelperWriter
+{
+    private const int CopyBufferBytes = 1 << 20;
+    private const int PipeBufferBytes = 1 << 16;
+    private const byte FileFrame = (byte)'F';
+    private const byte DirectoryFrame = (byte)'D';
+    private const byte EndFrame = (byte)'Z';
+
+    /// <summary>One entry to feed.</summary>
+    /// <param name="EntryName">Its name in the archive, parts joined by '/'.</param>
+    /// <param name="FilePath">The file it is read from; null for a folder.</param>
+    /// <param name="ModifiedUtc">Its time in the archive.</param>
+    /// <param name="SourcePath">The selected source it belongs to, which an error about it names.</param>
+    internal sealed record FeedItem(string EntryName, string? FilePath, DateTime ModifiedUtc, string SourcePath);
+
+    /// <summary>libarchive's writer format and filter for <paramref name="format"/>; null when the helper does not write it.</summary>
+    internal static (string Format, string? Filter)? Choice(ArchiveContainerFormat format) => format switch
+    {
+        ArchiveContainerFormat.Tar => ("pax_restricted", null),
+        ArchiveContainerFormat.TarGz => ("pax_restricted", "gzip"),
+        ArchiveContainerFormat.TarBz2 => ("pax_restricted", "bzip2"),
+        ArchiveContainerFormat.TarXz => ("pax_restricted", "xz"),
+        ArchiveContainerFormat.TarZst => ("pax_restricted", "zstd"),
+        ArchiveContainerFormat.TarLzma => ("pax_restricted", "lzma"),
+        ArchiveContainerFormat.SevenZip => ("7zip", null),
+        ArchiveContainerFormat.GZip => ("raw", "gzip"),
+        ArchiveContainerFormat.BZip2 => ("raw", "bzip2"),
+        ArchiveContainerFormat.Xz => ("raw", "xz"),
+        _ => null,
+    };
+
+    /// <summary>Whether the probe's writer lines ("w-") say the helper writes <paramref name="format"/>.</summary>
+    internal static bool Writes(IReadOnlyDictionary<string, int?> capabilities, ArchiveContainerFormat format) =>
+        Choice(format) is { } choice
+        && WriterOk(capabilities, choice.Format)
+        && (choice.Filter is null || WriterOk(capabilities, choice.Filter));
+
+    private static bool WriterOk(IReadOnlyDictionary<string, int?> capabilities, string name) =>
+        capabilities.TryGetValue("w-" + name, out int? rc) && rc == 0;
+
+    /// <summary>The helper's create switches for <paramref name="options"/>: the format, and the filter and
+    /// its options as tar.exe gets them (<see cref="TarSandboxedService.CompressionFilter"/>), but with as
+    /// many threads as fit in the helper's Job Object (<see cref="CompressionThreads.Limit.InSandbox"/>).</summary>
+    internal static List<string> Arguments(ArchiveOptions options)
+    {
+        (string format, _) = Choice(options.Format) ?? throw new ArgumentOutOfRangeException(nameof(options), options.Format, null);
+        var arguments = new List<string> { "--format", format };
+        if (options.Format == ArchiveContainerFormat.SevenZip)
+        {
+            arguments.AddRange(["--options", TarSandboxedService.SevenZipOptions(options.SevenZipMethod, options.CompressionLevel)]);
+        }
+        else if (TarSandboxedService.CompressionFilter(options.Format, options.CompressionLevel,
+            CompressionThreads.Limit.InSandbox(options.MaxThreads, Environment.ProcessorCount, MemoryBudget.ThisMachine)) is { } filter)
+        {
+            arguments.AddRange(["--filter", filter.Module, "--options", filter.Options]);
+        }
+        return arguments;
+    }
+
+    /// <summary>A frame's header: its kind, the name as UTF-16 code units, the time, and a file's size.</summary>
+    internal static byte[] Header(string name, DateTime modifiedUtc, long? fileSize)
+    {
+        if (name.Length is 0 or > ArchiveHelperOutput.MaxNameUnits || name.Contains('\0'))
+            throw new ArgumentException("An entry name the helper does not take.", nameof(name));
+        long ticks = modifiedUtc.ToUniversalTime().Ticks;
+        long seconds = ticks / TimeSpan.TicksPerSecond - DateTimeOffset.UnixEpoch.Ticks / TimeSpan.TicksPerSecond;
+        uint nanoseconds = (uint)(ticks % TimeSpan.TicksPerSecond * 100);
+        byte[] header = new byte[1 + 4 + name.Length * 2 + 8 + 4 + (fileSize is null ? 0 : 8)];
+        header[0] = fileSize is null ? DirectoryFrame : FileFrame;
+        BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(1), (uint)name.Length);
+        int at = 5;
+        foreach (char unit in name)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(at), unit);
+            at += 2;
+        }
+        BinaryPrimitives.WriteInt64LittleEndian(header.AsSpan(at), seconds);
+        BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(at + 8), nanoseconds);
+        if (fileSize is { } size)
+            BinaryPrimitives.WriteInt64LittleEndian(header.AsSpan(at + 12), size);
+        return header;
+    }
+
+    /// <summary>The frame that ends the entries.</summary>
+    internal static ReadOnlyMemory<byte> End { get; } = new[] { EndFrame };
+
+    /// <summary>
+    /// One creation: the helper, in a sandbox of its own, writes <paramref name="archivePath"/> (made new
+    /// here and handed over as a handle, so the sandbox has no right on its folder) from what
+    /// <paramref name="feed"/> sends. A 7z spools in <paramref name="spoolFolder"/> (T-F342: never the
+    /// system drive's temporary folder; <see cref="TarSandboxScope.SpoolIn"/>). Null when the helper wrote
+    /// the whole archive, else why not.
+    /// </summary>
+    internal static async Task<string?> CreateAsync(
+        string helperPath, IReadOnlyList<string> arguments, string archivePath, string? spoolFolder,
+        Func<Stream, CancellationToken, Task> feed, CancellationToken cancellationToken)
+    {
+        using var scope = TarSandboxScope.CreateForWriter(helperPath);
+        if (spoolFolder is not null)
+            scope.SpoolIn(spoolFolder);
+        var output = new ArchiveHelperOutput(ArchiveHelperMode.Create);
+        ArchiveHelperExit exit;
+        string limitHit;
+        await using (var archive = new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            (exit, limitHit) = await scope.RunWriterAsync(arguments, archive.SafeFileHandle, feed, output, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        if (exit == ArchiveHelperExit.Done)
+            return null;
+        if (limitHit.Length > 0)
+            return limitHit.TrimEnd();
+        return output.Failure?.Message is { Length: > 0 } message ? message : $"the archive helper ended with {exit} ({output.Failure?.Code})";
+    }
+
+    /// <summary>
+    /// Feeds <paramref name="items"/> to the helper. A file is opened before its header goes (T-F21): one
+    /// that cannot be opened is passed to <paramref name="onUnopened"/> and left out. Exactly the size
+    /// declared in its header is sent; a file that ends sooner or goes on longer fails the archive, as the
+    /// ZIP writer does (T-F357). The copy stops at its next chunk while <paramref name="pause"/> is paused.
+    /// When the helper stops reading (it failed, and says why on stdout), the feed ends quietly.
+    /// </summary>
+    internal sealed class Feed(IEnumerable<FeedItem> items, PauseGate? pause, FileShare sourceShare, Action<long, string> onBytes,
+        Action<FeedItem, Exception> onUnopened)
+    {
+        /// <summary>The helper closed its stdin before the feed ended.</summary>
+        public bool HelperStoppedReading { get; private set; }
+
+        public async Task WriteAsync(Stream pipe, CancellationToken cancellationToken)
+        {
+            // Not disposed: the pipe is the launcher's, which closes it; a dispose would flush into a pipe
+            // the helper may have closed. The end is flushed below, where a refusal is expected.
+            var output = new BufferedStream(pipe, PipeBufferBytes); // NOSONAR: S2930 - see above
+            byte[] buffer = new byte[CopyBufferBytes];
+            foreach (FeedItem item in items)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (item.FilePath is null)
+                {
+                    if (!await SendAsync(output, Header(item.EntryName, item.ModifiedUtc, null), cancellationToken).ConfigureAwait(false))
+                        return;
+                    continue;
+                }
+                FileStream source;
+                try
+                {
+                    source = new FileStream(item.FilePath, FileMode.Open, FileAccess.Read, sourceShare, 1, FileOptions.SequentialScan);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    onUnopened(item, ex);
+                    continue;
+                }
+                await using (source.ConfigureAwait(false))
+                {
+                    if (!await SendFileAsync(output, item, source, buffer, cancellationToken).ConfigureAwait(false))
+                        return;
+                }
+            }
+            if (await SendAsync(output, End, cancellationToken).ConfigureAwait(false))
+                await FlushAsync(output, cancellationToken).ConfigureAwait(false);
+        }
+
+        private async Task<bool> SendFileAsync(Stream output, FeedItem item, FileStream source, byte[] buffer, CancellationToken cancellationToken)
+        {
+            long size = source.Length;
+            if (!await SendAsync(output, Header(item.EntryName, item.ModifiedUtc, size), cancellationToken).ConfigureAwait(false))
+                return false;
+            long left = size;
+            while (left > 0)
+            {
+                int read = await source.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), cancellationToken).ConfigureAwait(false);
+                if (read == 0)
+                    throw Changed(item);
+                if (!await SendAsync(output, buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false))
+                    return false;
+                left -= read;
+                onBytes(read, item.EntryName);
+                if (pause is not null)
+                    await pause.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            if (source.ReadByte() != -1)
+                throw Changed(item);
+            return true;
+        }
+
+        private static IOException Changed(FeedItem item) => new($"'{item.FilePath}' changed while it was being archived.");
+
+        // A write the pipe refuses means the helper has stopped reading: it failed, and its "F" line says why.
+        private async Task<bool> SendAsync(Stream output, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken)
+        {
+            try
+            {
+                await output.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
+                return true;
+            }
+            catch (IOException)
+            {
+                HelperStoppedReading = true;
+                return false;
+            }
+        }
+
+        private async Task FlushAsync(Stream output, CancellationToken cancellationToken)
+        {
+            try
+            {
+                await output.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (IOException)
+            {
+                HelperStoppedReading = true;
+            }
+        }
+    }
+}

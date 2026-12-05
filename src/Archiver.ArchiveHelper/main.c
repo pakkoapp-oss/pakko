@@ -36,6 +36,16 @@ typedef int(__cdecl *support_fn)(void *);
 #define FAIL_NOT_REGULAR (-5)
 #define FAIL_SELECTION_LEFT (-6)
 #define FAIL_NO_READER (-7)
+#define FAIL_FRAME (-8)
+#define FAIL_SHORT_INPUT (-9)
+#define FAIL_SHORT_WRITE (-10)
+#define FAIL_NO_WRITER (-11)
+
+#define AE_IFDIR 0040000u
+#define MAX_NAME_UNITS 32767u
+#define FRAME_FILE 'F'
+#define FRAME_DIR 'D'
+#define FRAME_END 'Z'
 
 /* T-F479: in test, how far an entry's read must grow before Pakko hears of it again ("P"). */
 #define PROGRESS_STEP (1u << 20)
@@ -178,6 +188,30 @@ static struct {
     int(__cdecl *sparse_count)(void *);
 } entry;
 
+typedef la_ssize_t(__cdecl *write_cb)(void *, void *, const void *, size_t);
+typedef int(__cdecl *open_close_cb)(void *, void *);
+
+/* T-F576: the writer, bound with the reader; none of it is called outside create and probe. */
+static struct {
+    void *(__cdecl *write_new)(void);
+    int(__cdecl *set_options)(void *, const char *);
+    int(__cdecl *bytes_in_last_block)(void *, int);
+    int(__cdecl *write_open)(void *, void *, open_close_cb, write_cb, open_close_cb);
+    int(__cdecl *write_header)(void *, void *);
+    la_ssize_t(__cdecl *write_data)(void *, const void *, size_t);
+    int(__cdecl *finish_entry)(void *);
+    int(__cdecl *write_close)(void *);
+    int(__cdecl *write_free)(void *);
+    void *(__cdecl *entry_new)(void);
+    void(__cdecl *entry_clear)(void *);
+    void(__cdecl *entry_free)(void *);
+    void(__cdecl *copy_pathname_w)(void *, const wchar_t *);
+    void(__cdecl *set_filetype)(void *, unsigned int);
+    void(__cdecl *set_perm)(void *, unsigned short);
+    void(__cdecl *set_size)(void *, la_int64_t);
+    void(__cdecl *set_mtime)(void *, __int64, long);
+} w;
+
 /* The formats and filters Pakko may name. Never support_*_all: that adds mtree, which reads
    local files, and filters that start an external program (DECISIONS, "T-F470"). */
 #define KIND_FORMAT 0
@@ -206,6 +240,22 @@ static struct support g_supports[] = {
     { "zstd", "archive_read_support_filter_zstd", KIND_FILTER, NULL },
 };
 #define SUPPORT_COUNT ((int)(sizeof g_supports / sizeof g_supports[0]))
+
+/* T-F576: the formats and filters create may name, as tar.exe writes them today. */
+static struct support g_writers[] = {
+    { "pax_restricted", "archive_write_set_format_pax_restricted", KIND_FORMAT, NULL },
+    { "7zip", "archive_write_set_format_7zip", KIND_FORMAT, NULL },
+    { "raw", "archive_write_set_format_raw", KIND_FORMAT, NULL },
+    { "gzip", "archive_write_add_filter_gzip", KIND_FILTER, NULL },
+    { "bzip2", "archive_write_add_filter_bzip2", KIND_FILTER, NULL },
+    { "xz", "archive_write_add_filter_xz", KIND_FILTER, NULL },
+    { "lzma", "archive_write_add_filter_lzma", KIND_FILTER, NULL },
+    { "zstd", "archive_write_add_filter_zstd", KIND_FILTER, NULL },
+};
+#define WRITER_COUNT ((int)(sizeof g_writers / sizeof g_writers[0]))
+
+/* Whether every export the writer calls is bound; a DLL without them still reads. */
+static int g_writerBound;
 
 /* The core exports load() found missing, printed after the V line. */
 static const char *g_missing[32];
@@ -251,6 +301,31 @@ static int load(void)
        and only a run that asks for it is refused. */
     for (int i = 0; i < SUPPORT_COUNT; i++)
         g_supports[i].fn = (support_fn)(void *)GetProcAddress(m, g_supports[i].exportName);
+    for (int i = 0; i < WRITER_COUNT; i++)
+        g_writers[i].fn = (support_fn)(void *)GetProcAddress(m, g_writers[i].exportName);
+    g_writerBound = 1;
+#define BIND_W(field, name)                                     \
+    *(FARPROC *)&(field) = GetProcAddress(m, name);             \
+    if ((field) == NULL)                                        \
+        g_writerBound = 0;
+    BIND_W(w.write_new, "archive_write_new")
+    BIND_W(w.set_options, "archive_write_set_options")
+    BIND_W(w.bytes_in_last_block, "archive_write_set_bytes_in_last_block")
+    BIND_W(w.write_open, "archive_write_open")
+    BIND_W(w.write_header, "archive_write_header")
+    BIND_W(w.write_data, "archive_write_data")
+    BIND_W(w.finish_entry, "archive_write_finish_entry")
+    BIND_W(w.write_close, "archive_write_close")
+    BIND_W(w.write_free, "archive_write_free")
+    BIND_W(w.entry_new, "archive_entry_new")
+    BIND_W(w.entry_clear, "archive_entry_clear")
+    BIND_W(w.entry_free, "archive_entry_free")
+    BIND_W(w.copy_pathname_w, "archive_entry_copy_pathname_w")
+    BIND_W(w.set_filetype, "archive_entry_set_filetype")
+    BIND_W(w.set_perm, "archive_entry_set_perm")
+    BIND_W(w.set_size, "archive_entry_set_size")
+    BIND_W(w.set_mtime, "archive_entry_set_mtime")
+#undef BIND_W
     return missing ? EXIT_EXPORT : EXIT_DONE;
 }
 
@@ -598,7 +673,180 @@ static int probe(void)
         put_str("\n");
         la.read_free(ar);
     }
+    /* T-F576: each writer format and filter on a fresh writer; "-" when the DLL lacks it or any
+       export the writer calls. */
+    for (int i = 0; i < WRITER_COUNT; i++) {
+        void *ar = g_writerBound ? w.write_new() : NULL;
+        put_str("C w-");
+        put_str(g_writers[i].name);
+        put_str(" ");
+        if (ar == NULL || g_writers[i].fn == NULL)
+            put("-", 1);
+        else
+            put_i64(g_writers[i].fn(ar));
+        put_str("\n");
+        if (ar != NULL)
+            w.write_free(ar);
+    }
     return EXIT_DONE;
+}
+
+/* ---- T-F576: create. The archive goes to the handle Pakko gave as stderr (a file it opened);
+   stdin carries the entries as frames (docs/ARCHITECTURE.md, "Archive helper"). ---- */
+
+static HANDLE g_archive;
+static wchar_t g_name[MAX_NAME_UNITS + 1];
+
+static la_ssize_t __cdecl on_write(void *a, void *d, const void *buffer, size_t length)
+{
+    const unsigned char *p = (const unsigned char *)buffer;
+    size_t left = length;
+    (void)a;
+    (void)d;
+    while (left > 0) {
+        const DWORD chunk = left > 0x40000000u ? 0x40000000u : (DWORD)left;
+        DWORD n = 0;
+        if (!WriteFile(g_archive, p, chunk, &n, NULL) || n == 0)
+            return -1;
+        p += n;
+        left -= n;
+    }
+    return (la_ssize_t)length;
+}
+
+/* 1 when exactly n bytes came from stdin. */
+static int read_exact(void *buffer, DWORD n)
+{
+    unsigned char *p = (unsigned char *)buffer;
+    while (n > 0) {
+        DWORD got = 0;
+        if (!ReadFile(g_in, p, n, &got, NULL) || got == 0)
+            return 0;
+        p += got;
+        n -= got;
+    }
+    return 1;
+}
+
+static int find_writer(const char *name, int kind)
+{
+    for (int i = 0; i < WRITER_COUNT; i++) {
+        if (g_writers[i].kind == kind && lstrcmpA(g_writers[i].name, name) == 0)
+            return i;
+    }
+    return -1;
+}
+
+static int valid_options(const char *s)
+{
+    int n = 0;
+    for (; *s != 0; s++, n++) {
+        const char c = *s;
+        if (n >= 256 || !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                          || c == ':' || c == '=' || c == ',' || c == '!' || c == '-' || c == '_'))
+            return 0;
+    }
+    return n > 0;
+}
+
+/* One frame after its kind byte: the entry's header goes to the writer, then a file's bytes. */
+static int write_frame(void *ar, void *e, unsigned char kind)
+{
+    unsigned int units = 0;
+    __int64 seconds = 0;
+    unsigned int nanoseconds = 0;
+    unsigned __int64 size = 0;
+    int r;
+    if (!read_exact(&units, sizeof units))
+        return report_own_failure(FAIL_SHORT_INPUT);
+    if (units == 0 || units > MAX_NAME_UNITS)
+        return report_own_failure(FAIL_FRAME);
+    if (!read_exact(g_name, units * (DWORD)sizeof(wchar_t)) || !read_exact(&seconds, sizeof seconds)
+        || !read_exact(&nanoseconds, sizeof nanoseconds))
+        return report_own_failure(FAIL_SHORT_INPUT);
+    g_name[units] = 0;
+    for (unsigned int i = 0; i < units; i++) {
+        if (g_name[i] == 0)
+            return report_own_failure(FAIL_FRAME);
+    }
+    if (nanoseconds >= 1000000000u)
+        return report_own_failure(FAIL_FRAME);
+    if (kind == FRAME_FILE) {
+        if (!read_exact(&size, sizeof size))
+            return report_own_failure(FAIL_SHORT_INPUT);
+        if (size > 0x7FFFFFFFFFFFFFFFull)
+            return report_own_failure(FAIL_FRAME);
+    }
+
+    w.entry_clear(e);
+    w.copy_pathname_w(e, g_name);
+    w.set_mtime(e, seconds, (long)nanoseconds);
+    /* As tar.exe stores a Windows file: 0666 for a file, 0777 for a folder, owner 0 (measured). */
+    w.set_filetype(e, kind == FRAME_FILE ? AE_IFREG : AE_IFDIR);
+    w.set_perm(e, (unsigned short)(kind == FRAME_FILE ? 0666 : 0777));
+    w.set_size(e, (la_int64_t)size);
+    r = w.write_header(ar, e);
+    if (r != ARCHIVE_OK)
+        return report_failure(ar, r);
+    while (size > 0) {
+        const DWORD chunk = size < sizeof g_inBuf ? (DWORD)size : (DWORD)sizeof g_inBuf;
+        la_ssize_t n;
+        if (!read_exact(g_inBuf, chunk))
+            return report_own_failure(FAIL_SHORT_INPUT);
+        n = w.write_data(ar, g_inBuf, chunk);
+        if (n < 0)
+            return report_failure(ar, n);
+        if ((unsigned __int64)n != chunk)
+            return report_own_failure(FAIL_SHORT_WRITE);
+        size -= chunk;
+    }
+    r = w.finish_entry(ar);
+    return r == ARCHIVE_OK ? EXIT_DONE : report_failure(ar, r);
+}
+
+static int create(void *ar, int format, int filter, const char *options)
+{
+    void *e;
+    int r = EXIT_DONE;
+    if (g_writers[format].fn(ar) != ARCHIVE_OK || (filter >= 0 && g_writers[filter].fn(ar) != ARCHIVE_OK)) {
+        put_str("F 0 .\n");
+        return EXIT_CAPABILITY;
+    }
+    if (options != NULL && w.set_options(ar, options) != ARCHIVE_OK)
+        return report_failure(ar, FAIL_OPTION);
+    /* As tar.exe writing a file: no padding to a 10240-byte block (measured: a 4096-byte tar). */
+    if (w.bytes_in_last_block(ar, 1) != ARCHIVE_OK)
+        return report_failure(ar, FAIL_OPTION);
+    r = w.write_open(ar, NULL, NULL, on_write, NULL);
+    if (r != ARCHIVE_OK)
+        return report_failure(ar, r);
+    e = w.entry_new();
+    if (e == NULL)
+        return report_own_failure(FAIL_NO_WRITER);
+    for (;;) {
+        unsigned char kind = 0;
+        if (!read_exact(&kind, 1)) {
+            r = report_own_failure(FAIL_SHORT_INPUT);
+            break;
+        }
+        if (kind == FRAME_END) {
+            /* Nothing may follow the end: a feed Pakko cut short is never taken as whole. */
+            r = read_exact(&kind, 1) ? report_own_failure(FAIL_FRAME) : EXIT_DONE;
+            break;
+        }
+        if (kind != FRAME_FILE && kind != FRAME_DIR) {
+            r = report_own_failure(FAIL_FRAME);
+            break;
+        }
+        r = write_frame(ar, e, kind);
+        if (r != EXIT_DONE)
+            break;
+    }
+    w.entry_free(e);
+    if (r != EXIT_DONE)
+        return r;
+    r = w.write_close(ar);
+    return r == ARCHIVE_OK ? EXIT_DONE : report_failure(ar, r);
 }
 
 static int run(void *ar, int extract, int test, const unsigned __int64 *selected, DWORD selectedCount, unsigned __int64 maxTotal)
@@ -650,7 +898,11 @@ struct args {
     const char *formats;
     const char *filters;
     const char *maxTotal;
+    const char *options;
     int probe;
+    int create;
+    int writeFormat;
+    int writeFilter;
     int extract;
     int test;
     int wanted[SUPPORT_COUNT];
@@ -685,12 +937,25 @@ static int parse_args(int argc, char **argv, struct args *a)
             slot = &a->filters;
         else if (lstrcmpA(name, "--max-total") == 0)
             slot = &a->maxTotal;
+        else if (lstrcmpA(name, "--options") == 0)
+            slot = &a->options;
         if (slot == NULL || !take(slot, value))
             return 0;
     }
     a->probe = lstrcmpA(a->mode, "probe") == 0;
     if (a->probe)
         return argc == 2;
+    a->create = lstrcmpA(a->mode, "create") == 0;
+    if (a->create) {
+        /* T-F576: one writer format, at most one filter; no reader switch. */
+        a->writeFormat = a->formats != NULL ? find_writer(a->formats, KIND_FORMAT) : -1;
+        a->writeFilter = a->filters != NULL ? find_writer(a->filters, KIND_FILTER) : -1;
+        return a->writeFormat >= 0 && (a->filters == NULL || a->writeFilter >= 0)
+            && (a->options == NULL || valid_options(a->options))
+            && a->charset == NULL && a->selectPath == NULL && a->maxTotal == NULL;
+    }
+    if (a->options != NULL)
+        return 0;
     a->extract = lstrcmpA(a->mode, "extract") == 0;
     a->test = lstrcmpA(a->mode, "test") == 0;
     const int extract = a->extract;
@@ -756,6 +1021,12 @@ int __cdecl main(int argc, char **argv)
     g_out = GetStdHandle(STD_OUTPUT_HANDLE);
     if (!parse_args(argc, argv, &a) || (a.maxTotal != NULL && !parse_u64(a.maxTotal, &maxTotal)))
         return EXIT_USAGE;
+    if (a.create) {
+        /* The archive's file, opened by Pakko; anything else (a console, a pipe) is no place for it. */
+        g_archive = GetStdHandle(STD_ERROR_HANDLE);
+        if (g_archive == NULL || g_archive == INVALID_HANDLE_VALUE || GetFileType(g_archive) != FILE_TYPE_DISK)
+            return EXIT_USAGE;
+    }
 
     result = load();
     if (result == EXIT_LOAD)
@@ -765,6 +1036,17 @@ int __cdecl main(int argc, char **argv)
         goto done;
     if (a.probe) {
         result = probe();
+        if (result == EXIT_DONE)
+            put_str("D\n");
+        goto done;
+    }
+    if (a.create) {
+        ar = g_writerBound ? w.write_new() : NULL;
+        if (ar == NULL) {
+            result = report_own_failure(FAIL_NO_WRITER);
+            goto done;
+        }
+        result = create(ar, a.writeFormat, a.writeFilter, a.options);
         if (result == EXIT_DONE)
             put_str("D\n");
         goto done;
@@ -788,7 +1070,9 @@ int __cdecl main(int argc, char **argv)
         put_str("D\n");
 
 done:
-    if (ar != NULL)
+    if (ar != NULL && a.create)
+        w.write_free(ar);
+    else if (ar != NULL)
         la.read_free(ar);
     if (selected != NULL)
         HeapFree(GetProcessHeap(), 0, selected);

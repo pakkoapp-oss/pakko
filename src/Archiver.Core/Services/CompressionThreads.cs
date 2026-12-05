@@ -16,6 +16,14 @@ internal static class CompressionThreads
         /// <summary>Exactly one thread: the arguments tar.exe was given before T-F565.</summary>
         internal static Limit OneThread { get; } = new(1, 1, 0);
 
+        /// <summary>
+        /// T-F576: the archive helper compresses in a Job Object whose memory limit is
+        /// <paramref name="jobLimitBytes"/>; its threads get three quarters of it, the rest is the
+        /// process's own (xz 9 on four threads of 1 GiB failed a 4 GiB job at once, measured).
+        /// </summary>
+        internal static Limit InSandbox(int maxThreads, int processorCount, long jobLimitBytes) =>
+            new(maxThreads, processorCount, jobLimitBytes / 4 * 3);
+
         /// <summary>This machine, with <paramref name="maxThreads"/> from -mmt (0 or less: no cap).</summary>
         internal static Limit ForThisMachine(int maxThreads) =>
             new(maxThreads, Environment.ProcessorCount, BudgetFor(Environment.Is64BitProcess, MemoryBudget.ThisMachine));
