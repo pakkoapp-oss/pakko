@@ -44,9 +44,8 @@ internal static class HelperWriter
 
     /// <summary>
     /// Whether the probe's writer lines ("w-") say the helper writes <paramref name="format"/>: its format
-    /// and filter, and for a 7z liblzma and the codec of <paramref name="method"/>. Pakko reads a 7z only
-    /// with LZMA (<see cref="TarVersionParser"/>), and a 7z it could not open again is not made (T-F342),
-    /// so a zlib-only libarchive (Windows 10's 3.5.2) makes none.
+    /// and filter, and for a 7z the codec of <paramref name="method"/> (a zlib-only libarchive, Windows 10's
+    /// 3.5.2, writes a Deflate or Copy 7z but no LZMA).
     /// </summary>
     internal static bool Writes(
         IReadOnlyDictionary<string, int?> capabilities, ArchiveContainerFormat format, SevenZipMethod method, System.IO.Compression.CompressionLevel level) =>
@@ -58,13 +57,14 @@ internal static class HelperWriter
     // The codec a 7z method needs, by the filter writer built on the same library. NoCompression is Copy
     // (TarSandboxedService.SevenZipOptions).
     private static bool SevenZipCodecOk(IReadOnlyDictionary<string, int?> capabilities, SevenZipMethod method, System.IO.Compression.CompressionLevel level) =>
-        WriterOk(capabilities, "xz") && (level == System.IO.Compression.CompressionLevel.NoCompression || method switch
+        level == System.IO.Compression.CompressionLevel.NoCompression || method switch
         {
-            SevenZipMethod.Lzma2 or SevenZipMethod.Lzma or SevenZipMethod.Copy => true,
+            SevenZipMethod.Lzma2 or SevenZipMethod.Lzma => WriterOk(capabilities, "xz"),
             SevenZipMethod.BZip2 => WriterOk(capabilities, "bzip2"),
             SevenZipMethod.Deflate => WriterOk(capabilities, "gzip"),
+            SevenZipMethod.Copy => true,
             _ => throw new ArgumentOutOfRangeException(nameof(method), method, null),
-        });
+        };
 
     private static bool WriterOk(IReadOnlyDictionary<string, int?> capabilities, string name) =>
         capabilities.TryGetValue("w-" + name, out int? rc) && rc == 0;

@@ -205,7 +205,7 @@ public sealed class TarSandboxedServiceSevenZipTests : IDisposable
         int probes = 0;
         var sut = new TarSandboxedService(
             new GroupPolicyOptions(),
-            () => Task.FromResult(new TarCapabilities { Supports7z = true }),
+            () => Task.FromResult(new TarCapabilities { Supports7z = true, SupportsXz = true }),
             sevenZipWriterProbe: () => { probes++; return TarSandboxedService.ProbeSevenZipWriterAsync(TarExecutablePath, ProbeTimeout); });
         string tree = BuildTree();
 
@@ -246,7 +246,7 @@ public sealed class TarSandboxedServiceSevenZipTests : IDisposable
         bool hidden = false;
         var sut = new TarSandboxedService(
             new GroupPolicyOptions(),
-            () => Task.FromResult(new TarCapabilities { Supports7z = true }),
+            () => Task.FromResult(new TarCapabilities { Supports7z = true, SupportsXz = true }),
             beforeCreationLaunch: () =>
             {
                 whileRunning = Directory.GetFileSystemEntries(Out);
@@ -273,7 +273,7 @@ public sealed class TarSandboxedServiceSevenZipTests : IDisposable
         Task watcher = Task.CompletedTask;
         var sut = new TarSandboxedService(
             new GroupPolicyOptions(),
-            () => Task.FromResult(new TarCapabilities { Supports7z = true }),
+            () => Task.FromResult(new TarCapabilities { Supports7z = true, SupportsXz = true }),
             beforeCreationLaunch: () => watcher = Task.Run(async () =>
             {
                 // libarchive's temporary file must appear under the destination, not in %TEMP%.
@@ -303,7 +303,7 @@ public sealed class TarSandboxedServiceSevenZipTests : IDisposable
         File.WriteAllText(staying, "s");
         var sut = new TarSandboxedService(
             new GroupPolicyOptions(),
-            () => Task.FromResult(new TarCapabilities { Supports7z = true }),
+            () => Task.FromResult(new TarCapabilities { Supports7z = true, SupportsXz = true }),
             beforeCreationLaunch: () => File.Delete(vanishing));
 
         ArchiveResult result = await sut.CompressAsync(Options(vanishing, staying));

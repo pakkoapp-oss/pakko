@@ -6,10 +6,9 @@ using FluentAssertions;
 namespace Archiver.Core.Tests.Services.Sandbox;
 
 // T-F576 batch 4b: the helper writes what its probe's writer lines say, on any libarchive the gate
-// reads with, so Windows 10's zlib-only 3.5.2 writes tar, tar.gz and gzip through the helper. A 7z needs
-// liblzma whatever its method (the xz writer: Pakko reads a 7z only with LZMA, TarVersionParser, and a
-// 7z it could not open again is not made, T-F342), and its method's codec: BZip2 the bzip2 writer,
-// Deflate zlib (the gzip writer).
+// reads with, so Windows 10's zlib-only 3.5.2 writes tar, tar.gz, gzip and a Deflate or Copy 7z
+// through the helper. A 7z's method needs its codec: LZMA and LZMA2 liblzma (the xz writer), BZip2 the
+// bzip2 writer, Deflate zlib (the gzip writer).
 public sealed class HelperWriterWritesTests
 {
     // PakkoW10's probe, 2026-12-05.
@@ -41,14 +40,14 @@ public sealed class HelperWriterWritesTests
         HelperWriter.Writes(Windows10, format, SevenZipMethod.Lzma2, CompressionLevel.Optimal).Should().Be(writes);
 
     [Theory]
-    [InlineData(SevenZipMethod.Deflate, CompressionLevel.Optimal)]
-    [InlineData(SevenZipMethod.Copy, CompressionLevel.Optimal)]
-    [InlineData(SevenZipMethod.Lzma2, CompressionLevel.NoCompression)]
-    [InlineData(SevenZipMethod.Lzma2, CompressionLevel.Optimal)]
-    [InlineData(SevenZipMethod.Lzma, CompressionLevel.SmallestSize)]
-    [InlineData(SevenZipMethod.BZip2, CompressionLevel.Fastest)]
-    public void OnWindows10_No7z_ItCouldNotReadBack(SevenZipMethod method, CompressionLevel level) =>
-        HelperWriter.Writes(Windows10, ArchiveContainerFormat.SevenZip, method, level).Should().BeFalse();
+    [InlineData(SevenZipMethod.Deflate, CompressionLevel.Optimal, true)]
+    [InlineData(SevenZipMethod.Copy, CompressionLevel.Optimal, true)]
+    [InlineData(SevenZipMethod.Lzma2, CompressionLevel.NoCompression, true)]
+    [InlineData(SevenZipMethod.Lzma2, CompressionLevel.Optimal, false)]
+    [InlineData(SevenZipMethod.Lzma, CompressionLevel.SmallestSize, false)]
+    [InlineData(SevenZipMethod.BZip2, CompressionLevel.Fastest, false)]
+    public void OnWindows10_A7z_ByItsMethodsCodec(SevenZipMethod method, CompressionLevel level, bool writes) =>
+        HelperWriter.Writes(Windows10, ArchiveContainerFormat.SevenZip, method, level).Should().Be(writes);
 
     [Theory]
     [InlineData(SevenZipMethod.Copy, true)]
@@ -104,7 +103,7 @@ public sealed class HelperWriterWritesTests
 
         HelperWriter.Writes(unanswered, ArchiveContainerFormat.TarGz, SevenZipMethod.Lzma2, CompressionLevel.Optimal).Should().BeFalse();
         HelperWriter.Writes(unanswered, ArchiveContainerFormat.SevenZip, SevenZipMethod.Deflate, CompressionLevel.Optimal).Should().BeFalse();
-        HelperWriter.Writes(new Dictionary<string, int?>(Windows11) { ["w-xz"] = null }, ArchiveContainerFormat.SevenZip, SevenZipMethod.Copy,
+        HelperWriter.Writes(new Dictionary<string, int?>(Windows11) { ["w-xz"] = null }, ArchiveContainerFormat.SevenZip, SevenZipMethod.Lzma2,
             CompressionLevel.Optimal).Should().BeFalse();
     }
 }

@@ -6,8 +6,8 @@ namespace Archiver.Core.Tests.Services.Sandbox;
 
 // T-F576 batch 4b: where the gate reads with the archive helper, what this system reads and writes is
 // what the helper's probe found in archiveint.dll (the library tar.exe runs too), not a version line.
-// A codec counts when it both reads and writes, as TarCapabilities says; RAR and 7z by their readers,
-// 7z only with LZMA.
+// A codec counts when it both reads and writes, as TarCapabilities says; RAR and 7z by their readers
+// (a 7z whose method the DLL lacks is refused when it is read, the user's call of 2026-12-05).
 public sealed class HelperCapabilitiesTests
 {
     // PakkoW10's tar.exe --version names the same: "bsdtar 3.5.2 - libarchive 3.5.2 zlib/1.2.5.f-ipp".
@@ -48,7 +48,7 @@ public sealed class HelperCapabilitiesTests
 
         caps.Should().BeEquivalentTo(new TarCapabilities
         {
-            Version = "3.5.2", SupportsGzip = true, SupportsCab = true, SupportsRar = true, SupportsBuiltInReaders = true,
+            Version = "3.5.2", SupportsGzip = true, SupportsCab = true, SupportsRar = true, Supports7z = true, SupportsBuiltInReaders = true,
         }, "RAR by the DLL's readers, not by tar.exe's 3.7.0 threshold");
     }
 
@@ -77,10 +77,19 @@ public sealed class HelperCapabilitiesTests
     }
 
     [Fact]
-    public void SevenZip_NeedsLzmaToRead()
+    public void SevenZip_ReadsItsContainer_WithoutLzma()
     {
         Dictionary<string, int?> caps = Windows11();
         caps["xz"] = -20;
+
+        HelperCapabilities.From(caps, "libarchive 3.8.9").Supports7z.Should().BeTrue();
+    }
+
+    [Fact]
+    public void SevenZip_NeedsItsReader()
+    {
+        Dictionary<string, int?> caps = Windows11();
+        caps["7zip"] = -30;
 
         HelperCapabilities.From(caps, "libarchive 3.8.9").Supports7z.Should().BeFalse();
     }

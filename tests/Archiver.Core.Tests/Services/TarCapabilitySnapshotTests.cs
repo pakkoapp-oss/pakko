@@ -80,7 +80,7 @@ public sealed class TarCapabilitySnapshotTests : IDisposable
 
     [Theory]
     [InlineData("bsdtar 3.5.2 - libarchive 3.5.2 zlib/1.2.5.f-ipp ", "tar,gzip,iso,cab,cpio,ar,compress")]
-    [InlineData("bsdtar 3.8.4 - libarchive 3.8.4 zlib/1.2.5.f-ipp cng/2.0 libb2/bundled ", "tar,gzip,rar,iso,cab,cpio,ar,compress")]
+    [InlineData("bsdtar 3.8.4 - libarchive 3.8.4 zlib/1.2.5.f-ipp cng/2.0 libb2/bundled ", "tar,gzip,rar,sevenzip,iso,cab,cpio,ar,compress")]
     [InlineData("bsdtar 3.8.8 - libarchive 3.8.8 zlib/1.2.13 liblzma/5.8.1 bz2lib/1.0.8 libzstd/1.5.7",
         "tar,gzip,bz2,xz,zstd,lzma,rar,sevenzip,iso,cab,cpio,ar,compress,lzip")]
     public void ReadableNames_FollowCoresRule(string version, string expected) =>

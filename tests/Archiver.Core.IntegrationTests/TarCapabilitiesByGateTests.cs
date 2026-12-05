@@ -21,7 +21,7 @@ public sealed class TarCapabilitiesByGateTests
     // --- Happy path ---
 
     [Fact]
-    public async Task OnWindows10sDll_RarReads_7zAndTheExternalCodecsDoNot_AndNo7zWriter()
+    public async Task OnWindows10sDll_RarAnd7zRead_TheExternalCodecsDoNot_And7zWrites()
     {
         TarSandboxedService service = Service(Probe("libarchive 3.5.2 zlib/1.2.5.f-ipp", Windows10Failing), writerTrusted: true);
 
@@ -29,9 +29,10 @@ public sealed class TarCapabilitiesByGateTests
 
         caps.Version.Should().Be("3.5.2");
         caps.SupportsRar.Should().BeTrue("the DLL's RAR readers answered, whatever tar.exe 3.5.2's version line implies");
-        caps.Supports7z.Should().BeFalse();
+        caps.Supports7z.Should().BeTrue("the container reads; an LZMA 7z is refused when it is read");
         caps.SupportsXz.Should().BeFalse("the DLL runs an external program for xz");
-        (await service.AskSevenZipWriterAsync()).Should().BeFalse();
+        (await service.AskSevenZipWriterAsync()).Should().BeTrue("Deflate and Copy");
+        ArchiveFormatPolicy.CreatableSevenZipMethods(caps).Should().Equal(SevenZipMethod.Deflate, SevenZipMethod.Copy);
     }
 
     [Fact]
