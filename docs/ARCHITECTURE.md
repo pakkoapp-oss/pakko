@@ -1634,10 +1634,12 @@ P/Invoke surface:
   `AppContainer\Mappings\<SID>` and `Mappings\<package SID>\Children\<SID>` `Moniker` and
   `DisplayName` values (`AppContainerProfile.SweepStale`, the owner tag read as `TempOwner` reads it). Until v1.10 every scope shared one profile, `Pakko.TarSandbox`
   (T-F52), and processes in one AppContainer open each other with every right
-- `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES` + `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`
-  (`LaunchAttributeList`, built per launch) — the AppContainer SID with an empty capability list
-  (no network), and the exact handles the child may inherit (its stdin and its own two pipe
-  write ends, T-F244 item 5). Every tar.exe launch — sandboxed runs, archive creation, the
+- `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES` + `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` +
+  `PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY` (`LaunchAttributeList`, built per launch) — the
+  AppContainer SID with an empty capability list (no network), the exact handles the child may
+  inherit (its stdin and its own two pipe write ends, T-F244 item 5), and on every launch
+  `BLOCK_NON_MICROSOFT_BINARIES_ALWAYS_ON`: only Microsoft-signed DLLs map into the child (T-F580).
+  Every tar.exe and archive helper launch — sandboxed runs, archive creation, the
   startup `--version` probe — goes through `SandboxedProcessLauncher`
 - `WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS)` round trip (`TarCommandLineEncoding`) —
   every tar.exe argument must survive the ANSI command-line conversion unchanged (T-F266)

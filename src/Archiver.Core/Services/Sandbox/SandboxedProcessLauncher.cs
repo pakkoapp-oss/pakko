@@ -99,7 +99,7 @@ internal static partial class SandboxedProcessLauncher
         }
     }
 
-    // CreateProcessW with STARTUPINFOEX: the attribute list (AppContainer + handle list) and every
+    // CreateProcessW with STARTUPINFOEX: the attribute list (AppContainer, handle list, image policy) and every
     // raw value it holds stay pinned until CreateProcessW has returned (S3869) — the list stores
     // raw handle/SID values, not SafeHandles the marshaller could pin by itself.
     private static PROCESS_INFORMATION CreateSuspendedProcess(
