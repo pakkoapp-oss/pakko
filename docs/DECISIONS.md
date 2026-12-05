@@ -14983,6 +14983,52 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F579 - tar, gzip and Zstandard through .NET 11: research (2026-12-05)
+
+**The user's decisions (2026-12-05).** Backends in this order: .NET where it has the format, the
+archive helper for the rest, tar.exe last. Reading tar, tar.gz, tar.zst, .gz and .zst through .NET
+runs **in Pakko's process, as ZIP does** ("In process, as ZIP", asked with the sandboxed and the
+helper-only alternatives). This reverses `CLAUDE.md`'s "Do Not" for these formats and changes
+`SECURITY.md`; both edits land with the code. Supersedes T-F514's decision of 2026-11-21 (below in
+this file), whose revisit condition, parallel zstd, is met by chunking.
+
+**API (11.0.0 reference assembly, read by reflection):**
+- `ZstandardStream`, `ZstandardEncoder`/`Decoder`, `ZstandardCompressionOptions` (`Quality`,
+  `WindowLog2`, `TargetBlockSize`, `AppendChecksum`, `EnableLongDistanceMatching`, `Dictionary`; no
+  worker count) and `ZstandardDecompressionOptions.MaxWindowLog2` (bounds a hostile frame's memory).
+  `System.IO.Compression.xml` documents none of them; the types are in the assembly.
+- `GZipStream` with `ZLibCompressionOptions`; `System.Formats.Tar` (`TarWriter` in Pax, `TarReader`).
+
+**What `TarWriter` (Pax) writes and who reads it.** Names in Japanese, Greek, Hebrew, an emoji, a
+decomposed accent, a 220-byte path, folders, an empty file, a 2001 mtime:
+
+| Reader | tar | tar.gz (3 members) | tar.zst (3 frames) |
+|---|---|---|---|
+| .NET (`TarReader`, `GZipStream`, `ZstandardStream`) | all, exact | all members | all frames |
+| The helper, Win11 3.8.9 and PakkoW10 3.5.2 | 7 of 7, exact names and mtime | 7 of 7 | 3.8.9: 7 of 7; 3.5.2: refused, no Zstandard |
+| 7za `t` | Everything is Ok | Ok | Ok |
+| tar.exe 3.8.9 | skips the names outside the ANSI page (T-F464, as for the helper's own archives) | same | same |
+| tar.exe 3.5.2 | 7 of 7 | 7 of 7 | fails: runs an external `zstd` |
+
+So on Windows 10 only .NET reads or writes tar.zst. `TarWriter` gives files mode 0755 (the helper's
+pax_restricted gives 0644): to set in the plan.
+
+**Speed: chunks on 12 cores against tar.exe** (the 11.0.100 SDK folder, a 471.8 MiB tar; .NET
+compresses the tar in memory, its time excludes reading the files; tar.exe's includes them):
+
+| | .NET one stream | .NET chunks | tar.exe (zstd on 12 threads) |
+|---|---|---|---|
+| zstd 3 | 6.6 s, 171.6 MiB | 16 MiB frames: 2.3 s, 172.0 | 7.4 s, 169.6 |
+| zstd 9 | 21.0 s, 157.4 | 16 MiB: 4.0 s, 158.7 | 9.6 s, 156.1 |
+| zstd 19 | 275 s, 135.1 | 16 MiB: 44.5 s, 138.7 | 93.2 s, 136.1 |
+| gzip 6 (.NET) / 6 (tar.exe) | 20.0 s, 188.1 | 4 MiB members: 3.2 s, 188.2 | 37.6 s, 182.1 |
+| gzip 9 | 48.6 s, 182.1 | 4 MiB members: 8.0 s, 182.2 | 84.8 s, 181.5 |
+
+At equal size gzip is 4.7x faster (.NET 9 in members against tar.exe 6, both 182 MiB); zstd frames
+cost 1-3 % of size (16 MiB frames less than 4 MiB) and are 2-3x faster at the same level. Every
+member and frame is independent, so a chunk compresses on its own thread as ZIP's entries do, and
+memory is the window of chunks in flight.
+
 ## T-F580 - every tar.exe and archive helper launch loads only Microsoft-signed DLLs (2026-12-05)
 
 **The gap.** `TarSignatureVerifier` checks `archiveint.dll` and `tar.exe` once, in Pakko's process,
