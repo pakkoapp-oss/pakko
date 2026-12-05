@@ -62,6 +62,15 @@ public sealed class PakkoServices
     /// <summary>Which backend reads tar-family archives in this process, and why (T-F470); decided on first use.</summary>
     public Task<Sandbox.ArchiveintDecision>? GetTarReaderAsync() => _gate?.DecideAsync();
 
+    /// <summary>
+    /// T-F576: whether the archive helper creates tar-family archives in this process (its writer's round
+    /// trip passed) rather than tar.exe; null without a gate. Decided on first use.
+    /// </summary>
+    public Task<bool>? GetTarWriterIsHelperAsync() => _gate is null ? null : WriterIsHelperAsync(_gate);
+
+    private static async Task<bool> WriterIsHelperAsync(Sandbox.ArchiveintGate gate) =>
+        await gate.WriterAsync(CancellationToken.None).ConfigureAwait(false) is not null;
+
     /// <summary>What tar.exe can read — probed on first use, then cached.</summary>
     public Task<TarCapabilities> GetTarCapabilitiesAsync() => _tarCapabilities.Value;
 

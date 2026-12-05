@@ -65,10 +65,11 @@ public sealed partial class ArchiveintGate
     }
 
     /// <summary>
-    /// T-F576: the helper creates archives only where it reads them, on a libarchive version whose
-    /// writer was measured (3.8 on Windows 11; Windows 10's 3.5.2 and ARM64 are not yet), and after one
-    /// archive with a name outside every ANSI code page came back whole through its own reader. Null:
-    /// tar.exe creates, as before. Decided once per process, on its own timeout, like the reader.
+    /// T-F576: the helper creates archives wherever it reads them, on any Windows build (batch 4b, the
+    /// user's call: tar.exe imports the same archiveint.dll, so a version line guards nothing), after one
+    /// archive with a name outside every ANSI code page came back whole through its own reader. Which
+    /// formats it writes there is the probe's writer lines' (<see cref="HelperWriter.Writes"/>). Null:
+    /// tar.exe creates, the last resort. Decided once per process, on its own timeout, like the reader.
     /// </summary>
     internal async Task<HelperSetup?> WriterAsync(CancellationToken cancellationToken) =>
         await _writer.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -78,8 +79,7 @@ public sealed partial class ArchiveintGate
         try
         {
             ArchiveintDecision decision = await _decision.Value.ConfigureAwait(false);
-            if (decision.Helper is not { } helper || decision.DllVersion is not { } version || !MeasuredWriterVersion().IsMatch(version)
-                || _nativeMachine() != MachineAmd64)
+            if (decision.Helper is not { } helper)
                 return null;
             using var timeout = new CancellationTokenSource(_probeTimeout);
             return await _writerProbe(helper, timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false) ? helper : null;
@@ -237,8 +237,4 @@ public sealed partial class ArchiveintGate
 
     [GeneratedRegex(@"^libarchive 3\.[5-8]\.[0-9]+( |$)", RegexOptions.CultureInvariant)]
     private static partial Regex MeasuredVersion();
-
-    // T-F576: the writer measured so far, libarchive 3.8.9 on Windows 11 x64.
-    [GeneratedRegex(@"^libarchive 3\.8\.[0-9]+( |$)", RegexOptions.CultureInvariant)]
-    private static partial Regex MeasuredWriterVersion();
 }

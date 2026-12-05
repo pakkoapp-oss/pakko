@@ -598,6 +598,9 @@ static async Task<int> RunInfoAsync(PakkoServices services)
     // T-F470: which backend reads tar-family archives in this process - the device's proof.
     if (services.GetTarReaderAsync() is { } reader)
         await Console.Out.WriteLineAsync((await reader.ConfigureAwait(false)).Describe()).ConfigureAwait(false);
+    // T-F576: and which creates them - the helper wherever its writer's round trip passed, else tar.exe.
+    if (services.GetTarWriterIsHelperAsync() is { } writer)
+        await Console.Out.WriteLineAsync($"tar-family writer: {(await writer.ConfigureAwait(false) ? "archive helper" : "tar.exe")}").ConfigureAwait(false);
 
     return 0;
 

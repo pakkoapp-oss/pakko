@@ -350,25 +350,36 @@ public sealed class ArchiveintGateTests
         roundTrips.Should().Be(1, "decided once per process");
     }
 
+    // T-F576 batch 4b (the user, 2026-12-05): the helper writes wherever it reads and its round trip
+    // passes; which formats it writes there is the probe's writer lines' (HelperWriter.Writes).
     [Theory]
     [InlineData("libarchive 3.5.2 zlib/1.2.11")]
     [InlineData("libarchive 3.7.4")]
-    public async Task Writer_OnAVersionWhoseWriterWasNotMeasured_IsTarExe(string version)
+    public async Task Writer_OnEveryVersionTheHelperReads_AfterItsRoundTrip_IsTheHelper(string version)
     {
         ArchiveintGate gate = Gate(probe: (_, _) => Task.FromResult(Probe(version)), writerProbe: (_, _) => Task.FromResult(true));
 
-        (await gate.DecideAsync()).UsesHelper.Should().BeTrue("the reader is measured there");
-        (await gate.WriterAsync(CancellationToken.None)).Should().BeNull();
+        (await gate.WriterAsync(CancellationToken.None)).Should().NotBeNull();
     }
 
     [Fact]
-    public async Task Writer_OnArm64_IsTarExe()
+    public async Task Writer_OnNativeArm64_AfterItsRoundTrip_IsTheHelper()
     {
         ArchiveintGate gate = Gate(machine: () => Arm64, helperMachine: _ => Arm64,
             probe: (_, _) => Task.FromResult(Probe("libarchive 3.8.9")), writerProbe: (_, _) => Task.FromResult(true));
 
-        (await gate.WriterAsync(CancellationToken.None)).Should().BeNull();
+        (await gate.WriterAsync(CancellationToken.None)).Should().NotBeNull();
     }
+
+    [Fact]
+    public async Task Writer_OnAnEmulatedProcess_IsTarExe_WithoutARoundTrip() =>
+        (await Gate(machine: () => null, probe: (_, _) => Task.FromResult(Probe("libarchive 3.8.9")))
+            .WriterAsync(CancellationToken.None)).Should().BeNull();
+
+    [Fact]
+    public async Task Writer_OnAVersionTheHelperDoesNotRead_IsTarExe_WithoutARoundTrip() =>
+        (await Gate(probe: (_, _) => Task.FromResult(Probe("libarchive 3.9.0")))
+            .WriterAsync(CancellationToken.None)).Should().BeNull();
 
     [Fact]
     public async Task Writer_WhoseRoundTripLosesTheName_IsTarExe() =>

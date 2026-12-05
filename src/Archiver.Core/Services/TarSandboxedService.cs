@@ -58,13 +58,47 @@ public sealed partial class TarSandboxedService : ITarService
         _sevenZipReaderProbe = () => DetectCapabilitiesAsync(TarExecutablePath, SevenZipWriterProbeTimeout);
     }
 
-    /// <summary>Creates the service reading through the process's <paramref name="gate"/> (T-F470).</summary>
+    /// <summary>
+    /// Creates the service reading through the process's <paramref name="gate"/> (T-F470). T-F576 batch 4b:
+    /// where the gate reads with the archive helper, what this system reads and writes comes from the
+    /// helper's probe of archiveint.dll, and whether it writes 7z from the helper's writer where that is
+    /// trusted; tar.exe answers only where the helper does not.
+    /// </summary>
     public TarSandboxedService(GroupPolicyOptions policy, Sandbox.ArchiveintGate gate)
         : this(policy)
     {
         ArgumentNullException.ThrowIfNull(gate);
         _gate = gate;
+        _probe = () => CapabilitiesByGateAsync(gate, DetectionTimeout, () => DetectCapabilitiesAsync(TarExecutablePath));
+        _sevenZipReaderProbe = () => CapabilitiesByGateAsync(gate, SevenZipWriterProbeTimeout,
+            () => DetectCapabilitiesAsync(TarExecutablePath, SevenZipWriterProbeTimeout));
+        _sevenZipWriterProbe = () => SevenZipWriterByGateAsync(gate);
     }
+
+    // The App's first window waits for the capabilities (DetectionTimeout): a gate still probing by then
+    // leaves this answer to tar.exe's version line, as before batch 4b.
+    private static async Task<TarCapabilities> CapabilitiesByGateAsync(
+        Sandbox.ArchiveintGate gate, TimeSpan patience, Func<Task<TarCapabilities>> byTarExe)
+    {
+        Sandbox.ArchiveintDecision decision;
+        try
+        {
+            decision = await gate.DecideAsync().WaitAsync(patience).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            return await byTarExe().ConfigureAwait(false);
+        }
+        return decision is { Helper: { } helper, DllVersion: { } version }
+            ? Sandbox.HelperCapabilities.From(helper.Capabilities, version)
+            : await byTarExe().ConfigureAwait(false);
+    }
+
+    // A trusted helper writer answers by its probe (the default LZMA2 7z, HelperWriter.Writes); else tar.exe's run.
+    private static async Task<bool?> SevenZipWriterByGateAsync(Sandbox.ArchiveintGate gate) =>
+        await gate.WriterAsync(CancellationToken.None).ConfigureAwait(false) is { } writer
+            ? Sandbox.HelperWriter.Writes(writer.Capabilities, ArchiveContainerFormat.SevenZip, SevenZipMethod.Lzma2, System.IO.Compression.CompressionLevel.Optimal)
+            : await ProbeSevenZipWriterAsync(TarExecutablePath, SevenZipWriterProbeTimeout).ConfigureAwait(false);
 
     // T-F261: test seam for the unsandboxed tar.exe --version probe, so a unit test can prove it
     // never runs under DisableTarExtraction without starting tar.exe.

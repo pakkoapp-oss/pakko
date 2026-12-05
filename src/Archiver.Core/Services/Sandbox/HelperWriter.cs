@@ -42,11 +42,29 @@ internal static class HelperWriter
         _ => null,
     };
 
-    /// <summary>Whether the probe's writer lines ("w-") say the helper writes <paramref name="format"/>.</summary>
-    internal static bool Writes(IReadOnlyDictionary<string, int?> capabilities, ArchiveContainerFormat format) =>
+    /// <summary>
+    /// Whether the probe's writer lines ("w-") say the helper writes <paramref name="format"/>: its format
+    /// and filter, and for a 7z liblzma and the codec of <paramref name="method"/>. Pakko reads a 7z only
+    /// with LZMA (<see cref="TarVersionParser"/>), and a 7z it could not open again is not made (T-F342),
+    /// so a zlib-only libarchive (Windows 10's 3.5.2) makes none.
+    /// </summary>
+    internal static bool Writes(
+        IReadOnlyDictionary<string, int?> capabilities, ArchiveContainerFormat format, SevenZipMethod method, System.IO.Compression.CompressionLevel level) =>
         Choice(format) is { } choice
         && WriterOk(capabilities, choice.Format)
-        && (choice.Filter is null || WriterOk(capabilities, choice.Filter));
+        && (choice.Filter is null || WriterOk(capabilities, choice.Filter))
+        && (format != ArchiveContainerFormat.SevenZip || SevenZipCodecOk(capabilities, method, level));
+
+    // The codec a 7z method needs, by the filter writer built on the same library. NoCompression is Copy
+    // (TarSandboxedService.SevenZipOptions).
+    private static bool SevenZipCodecOk(IReadOnlyDictionary<string, int?> capabilities, SevenZipMethod method, System.IO.Compression.CompressionLevel level) =>
+        WriterOk(capabilities, "xz") && (level == System.IO.Compression.CompressionLevel.NoCompression || method switch
+        {
+            SevenZipMethod.Lzma2 or SevenZipMethod.Lzma or SevenZipMethod.Copy => true,
+            SevenZipMethod.BZip2 => WriterOk(capabilities, "bzip2"),
+            SevenZipMethod.Deflate => WriterOk(capabilities, "gzip"),
+            _ => throw new ArgumentOutOfRangeException(nameof(method), method, null),
+        });
 
     private static bool WriterOk(IReadOnlyDictionary<string, int?> capabilities, string name) =>
         capabilities.TryGetValue("w-" + name, out int? rc) && rc == 0;
