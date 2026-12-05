@@ -129,6 +129,9 @@ internal sealed class ShellCommands(IOperationUi ui, ShellServices services)
             Mode = ArchiveMode.SingleArchive,
             OnConflict = ConflictBehavior.Rename,
             Format = format,
+            SevenZipMethod = format == ArchiveContainerFormat.SevenZip
+                ? await services.SevenZipMethodAsync().ConfigureAwait(false)
+                : SevenZipMethod.Lzma2,
         };
 
         await RunArchiveOperationAsync(OperationTextLocalizer.Get("TitleArchiving", archiveName), async session =>

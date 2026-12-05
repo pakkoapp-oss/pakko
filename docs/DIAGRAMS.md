@@ -1292,7 +1292,7 @@ flowchart TD
     TSF -- yes --> TSFE["Errors += SingleFileFormatNeedsOneFile"]
     TSF -- no --> T1{"ResolvePasswordAsync set?"}
     T1 -- yes --> TE1["Errors += PasswordOnlyForZip, or SevenZipEncryptionNotSupported for 7z (T-F342) — before any prompt"]
-    T1 -- no --> TW{"T-F576 WriterForAsync, once per call: ArchiveintGate.WriterAsync trusts the helper's writer<br/>(the helper reads, libarchive 3.8, AMD64, a round trip of a name outside every code page),<br/>its probe's w- lines name the format and filter, and for 7z HelperMayWriteNear(destination)?"}
+    T1 -- no --> TW{"T-F576 WriterForAsync, once per call: ArchiveintGate.WriterAsync trusts the helper's writer<br/>(the helper reads, a round trip of a name outside every code page passes, batch 4b),<br/>its probe's w- lines name the format, the filter and a 7z method's codec, and for 7z HelperMayWriteNear(destination)?"}
     TW -- "yes: the helper, tar.exe's own checks skipped" --> TR
     TW -- "no: tar.exe" --> T2{"tar.exe Authenticode signature valid?"}
     T2 -- no --> TE2["Errors += TarSignatureInvalid"]

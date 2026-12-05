@@ -912,6 +912,8 @@ public sealed partial class MainViewModel : ObservableObject
         _sevenZipMethods = ArchiveFormatPolicy.CreatableSevenZipMethods(tarCapabilities);
         foreach (string name in SevenZipMethodOption.NamesOf(_sevenZipMethods))
             SevenZipMethodChoices.Add(name);
+        // T-F576 batch 4b: the first row is the method selected, LZMA2 only where this system writes it.
+        SelectedSevenZipMethod = ArchiveFormatPolicy.DefaultSevenZipMethod(tarCapabilities);
         _startupFormat = CreationFormatOption.Default(_policy, _sevenZipWriter, _tarCapabilities);
         SelectedContainerFormat = _startupFormat;
         _ = OfferSevenZipWhenWritableAsync(tarService);

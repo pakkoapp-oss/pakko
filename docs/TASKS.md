@@ -795,7 +795,16 @@ re-measured with T-F346's script before and after.
   device check (CLI-078, tar.zst and 7z on NTFS and ReFS from the App, pause and cancel), `scripts/Measure-Comparison.ps1` against
   tar.exe, the opus review of the sandbox boundary on the user's OK, `SECURITY.md` on the user's OK;
   ARM64's writer stays open (PakkoW10 checked 2026-12-05: Windows 10 keeps tar.exe, every refusal as
-  before). Before: research done 2026-12-05 (the wave's batch 3):
+  before). **Batch 4b, 2026-12-05 (the user: "everything through the helper, tar.exe only as the very last resort"):**
+  - The helper creates wherever it reads and its round trip passes. On Windows 10 (3.5.2) that needed
+    the CRT's `_o_setlocale`.
+  - What `pakko i`, the App and the menu offer comes from the helper's probe.
+  - A 7z opens wherever its container reads.
+  - Recorded in `docs/DECISIONS.md`, "T-F576 batch 4b".
+  - Open: stage C (ISO, ar, raw and zip in gzip through the helper, research first), and the site's
+    format note at release.
+
+  Before: research done 2026-12-05 (the wave's batch 3):
   findings and the plan in `docs/DECISIONS.md`, "T-F576 - creating tar and 7z through the archive
   helper"; tar.exe itself imports `archiveint.dll`, so the codecs and the 7z writer are the same code. The user (2026-12-04): tar and the other formats should be supported as ZIP
   is; tar.exe's refusal of names outside the ANSI code page limits what Pakko can do. This is the
@@ -944,6 +953,43 @@ re-measured with T-F346's script before and after.
     Measured against the helper at equal size (T-F565's data), never at equal level only.
   - Reading checks the helper path applies now (names, links, sizes, the quarantine, T-F457/T-F561's
     limits): which move to Core's own owners, which `TarReader` already gives.
+- **Reported by:** the user, 2026-12-05.
+
+### T-F580 - The archive helper loads only Microsoft-signed images (P2, user, 2026-12-05)
+
+- [ ] **Status:** open, after T-F576 batch 4b. Needs the user's OK for `SECURITY.md`.
+- **The user (2026-12-05):** asked whether a replaced libarchive or one of its DLLs can reach the
+  helper, then said "file it and continue".
+- **What holds now.** The helper loads `archiveint.dll` by absolute path with
+  `LOAD_LIBRARY_SEARCH_SYSTEM32`, which also confines its dependencies to System32. The helper's own
+  only import is `KERNEL32.dll`, a KnownDLL. `ArchiveintGate` checks the DLL's signature with
+  `WinVerifyTrust` and `O=Microsoft Corporation` (`TarSignatureVerifier`). Reading and writing run in
+  an AppContainer under a Job Object.
+- **The gap.**
+  - The signature is checked once, by Pakko's process, and the DLL is loaded later by the helper
+    (TOCTOU).
+  - The check matches the signer's Organization, not a Microsoft root, so a root an administrator
+    installs passes it.
+  - Both gaps need administrator rights (System32 or the machine root store). T-F52 calls this check
+    cheap, not load-bearing.
+- **The change.** The helper sets `ProcessSignaturePolicy` with `MicrosoftSignedOnly` through
+  `SetProcessMitigationPolicy` before its first `LoadLibraryExW`. The kernel then refuses any image
+  without Microsoft's signature at the moment it is mapped. That covers `archiveint.dll` and every
+  dependency, closes the TOCTOU and checks a real Microsoft chain.
+- **Verify first:**
+  - that the helper still loads on Windows 11 (3.8.x, x64 and ARM64) and on PakkoW10 (3.5.2): ucrtbase,
+    the api-set hosts, bcrypt and XmlLite are all Microsoft-signed, but measure it;
+  - that a policy the call cannot set fails the probe, so the gate keeps tar.exe;
+  - whether the AppContainer launch can set the same policy from outside
+    (`PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY` with
+    `PROCESS_CREATION_MITIGATION_POLICY_BLOCK_NON_MICROSOFT_BINARIES_ALWAYS_ON`), which also covers
+    the helper's own start.
+- **Tests:**
+  - the probe still passes on both systems;
+  - a non-Microsoft-signed DLL that the helper is made to load in a test build is refused;
+  - smoke CLI-050 and CLI-078.
+- **Docs:** `SECURITY.md` (on the user's OK), `docs/ARCHITECTURE.md` (the helper's startup),
+  `docs/DECISIONS.md`.
 - **Reported by:** the user, 2026-12-05.
 
 ### T-F447 — More AMSI providers on the PakkoW10 VM, through winget, no Russian products (P2, user-requested, stream B)

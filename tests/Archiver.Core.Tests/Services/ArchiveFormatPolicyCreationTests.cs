@@ -94,6 +94,15 @@ public sealed class ArchiveFormatPolicyCreationTests
             .English.Should().Be("7-Zip LZMA is not supported by this system's tar.exe (version 3.8.4).");
     }
 
+    // T-F576 batch 4b: Windows 10 writes 7z through the helper but not LZMA2, so a 7z made without a
+    // chosen method (the App's first row, the Explorer menu) takes the first method this system writes.
+    [Fact]
+    public void DefaultSevenZipMethod_IsTheFirstThisSystemWrites()
+    {
+        ArchiveFormatPolicy.DefaultSevenZipMethod(Windows11).Should().Be(SevenZipMethod.Lzma2);
+        ArchiveFormatPolicy.DefaultSevenZipMethod(Server2022).Should().Be(SevenZipMethod.Deflate);
+    }
+
     [Fact]
     public void SevenZipWithoutBzip2_RefusesOnlyTheBZip2Method()
     {

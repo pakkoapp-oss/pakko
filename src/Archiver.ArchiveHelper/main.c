@@ -8,6 +8,7 @@
  * out\<index>, and Pakko lays the files out itself. Protocol: docs/ARCHITECTURE.md, "Archive helper".
  */
 #include <Windows.h>
+#include <locale.h>
 
 typedef __int64 la_int64_t;
 typedef __int64 la_ssize_t;
@@ -804,6 +805,23 @@ static int write_frame(void *ar, void *e, unsigned char kind)
     return r == ARCHIVE_OK ? EXIT_DONE : report_failure(ar, r);
 }
 
+/* T-F576 batch 4b: libarchive 3.5's writers need a narrow name (archive_entry_pathname) made under the
+   C runtime's LC_CTYPE; in the "C" locale every character past U+00FF fails it, and the entry is
+   refused "without pathname" (measured on PakkoW10, 3.5.2). archiveint.dll calls ucrtbase's _o_
+   exports, whose locale is apart from the one setlocale sets (measured: setlocale gave ".utf8",
+   _o_setlocale still "C"), so it is set there, to UTF-8, which loses no name. 3.8 asks the wide name
+   and needs none of it. ucrtbase.dll is already loaded with the DLL; nothing is loaded here. Without
+   the export, or if it refuses, the locale stays "C" and the gate's round trip keeps creation on
+   tar.exe. */
+static void use_utf8_names(void)
+{
+    typedef char *(__cdecl *setlocale_fn)(int, const char *);
+    const HMODULE crt = GetModuleHandleW(L"ucrtbase.dll");
+    const setlocale_fn set = crt != NULL ? (setlocale_fn)(void *)GetProcAddress(crt, "_o_setlocale") : NULL;
+    if (set != NULL)
+        (void)set(LC_CTYPE, ".UTF8"); /* checked by the round trip, not here: see above */
+}
+
 static int create(void *ar, int format, int filter, const char *options)
 {
     void *e;
@@ -817,6 +835,7 @@ static int create(void *ar, int format, int filter, const char *options)
     /* As tar.exe writing a file: no padding to a 10240-byte block (measured: a 4096-byte tar). */
     if (w.bytes_in_last_block(ar, 1) != ARCHIVE_OK)
         return report_failure(ar, FAIL_OPTION);
+    use_utf8_names();
     r = w.write_open(ar, NULL, NULL, on_write, NULL);
     if (r != ARCHIVE_OK)
         return report_failure(ar, r);
