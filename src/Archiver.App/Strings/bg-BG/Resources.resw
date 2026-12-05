@@ -35,10 +35,10 @@
   <data name="AboutButton.Content" xml:space="preserve">
     <value>Относно</value>
   </data>
-  <data name="ExtractSelectedButton.Content" xml:space="preserve">
+  <data name="ExtractSelectedButtonLabel" xml:space="preserve">
     <value>Извличане на избраните</value>
   </data>
-  <data name="ExtractAllButton.Content" xml:space="preserve">
+  <data name="ExtractAllButtonLabel" xml:space="preserve">
     <value>Извличане на всички</value>
   </data>
 
@@ -533,7 +533,7 @@
   <data name="DeleteAfterEitherLabel" xml:space="preserve">
     <value>След успешна операция преместване в кошчето на използваното: изходните файлове след компресиране, архивите след извличане</value>
   </data>
-  <data name="TestArchiveButton.Content" xml:space="preserve">
+  <data name="TestArchiveButtonLabel" xml:space="preserve">
     <value>Тестване на архива</value>
   </data>
   <data name="CloseArchiveButton.Content" xml:space="preserve">

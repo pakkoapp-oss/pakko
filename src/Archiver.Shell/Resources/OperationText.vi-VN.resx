@@ -102,4 +102,13 @@
   <data name="RemainingMinutes" xml:space="preserve">
     <value>Còn ~{0}</value>
   </data>
+  <data name="WindowPause" xml:space="preserve">
+    <value>Tạm dừng</value>
+  </data>
+  <data name="WindowResume" xml:space="preserve">
+    <value>Tiếp tục</value>
+  </data>
+  <data name="WindowPaused" xml:space="preserve">
+    <value>Đã tạm dừng</value>
+  </data>
 </root>

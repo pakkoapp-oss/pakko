@@ -35,10 +35,10 @@
   <data name="AboutButton.Content" xml:space="preserve">
     <value>O programu</value>
   </data>
-  <data name="ExtractSelectedButton.Content" xml:space="preserve">
+  <data name="ExtractSelectedButtonLabel" xml:space="preserve">
     <value>Razširi izbrano</value>
   </data>
-  <data name="ExtractAllButton.Content" xml:space="preserve">
+  <data name="ExtractAllButtonLabel" xml:space="preserve">
     <value>Razširi vse</value>
   </data>
 
@@ -533,7 +533,7 @@
   <data name="DeleteAfterEitherLabel" xml:space="preserve">
     <value>Po uspešni operaciji premakni v koš tisto, kar je uporabila: izvorne datoteke po stiskanju, arhive po razširitvi</value>
   </data>
-  <data name="TestArchiveButton.Content" xml:space="preserve">
+  <data name="TestArchiveButtonLabel" xml:space="preserve">
     <value>Preizkusi arhiv</value>
   </data>
   <data name="CloseArchiveButton.Content" xml:space="preserve">

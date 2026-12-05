@@ -35,10 +35,10 @@
   <data name="AboutButton.Content" xml:space="preserve">
     <value>O aplikaci</value>
   </data>
-  <data name="ExtractSelectedButton.Content" xml:space="preserve">
+  <data name="ExtractSelectedButtonLabel" xml:space="preserve">
     <value>Extrahovat vybrané</value>
   </data>
-  <data name="ExtractAllButton.Content" xml:space="preserve">
+  <data name="ExtractAllButtonLabel" xml:space="preserve">
     <value>Extrahovat vše</value>
   </data>
 
@@ -533,7 +533,7 @@
   <data name="DeleteAfterEitherLabel" xml:space="preserve">
     <value>Po úspěšné operaci přesunout do Koše to, s čím pracovala: zdrojové soubory po komprimaci, archivy po extrakci</value>
   </data>
-  <data name="TestArchiveButton.Content" xml:space="preserve">
+  <data name="TestArchiveButtonLabel" xml:space="preserve">
     <value>Otestovat archiv</value>
   </data>
   <data name="CloseArchiveButton.Content" xml:space="preserve">

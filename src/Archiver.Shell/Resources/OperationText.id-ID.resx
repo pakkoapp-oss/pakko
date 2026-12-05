@@ -102,4 +102,13 @@
   <data name="RemainingMinutes" xml:space="preserve">
     <value>Sisa ~{0}</value>
   </data>
+  <data name="WindowPause" xml:space="preserve">
+    <value>Jeda</value>
+  </data>
+  <data name="WindowResume" xml:space="preserve">
+    <value>Lanjutkan</value>
+  </data>
+  <data name="WindowPaused" xml:space="preserve">
+    <value>Dijeda</value>
+  </data>
 </root>

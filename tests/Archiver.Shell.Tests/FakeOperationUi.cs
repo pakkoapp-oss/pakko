@@ -61,6 +61,7 @@ internal sealed class FakeOperationSession(FakeOperationUi owner, string title, 
 
     public IProgress<ProgressReport>? Progress => owner.NoProgressWindow ? null : _progress;
     public CancellationToken Cancellation => _cts.Token;
+    public PauseGate? Pause { get; } = new();
 
     public void Cancel() => _cts.Cancel();
 

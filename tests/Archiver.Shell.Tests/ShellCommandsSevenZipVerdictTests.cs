@@ -36,6 +36,18 @@ public sealed class ShellCommandsSevenZipVerdictTests
         router.Methods.Should().Equal(SevenZipMethod.Deflate);
     }
 
+    // T-F578: the window's Pause button pauses the gate the run took.
+    [Fact]
+    public async Task Archive_TakesTheWindowsPauseGate()
+    {
+        var router = new RecordingRouter();
+        var ui = new FakeOperationUi();
+
+        await Create(router, () => { }, ui: ui).ArchiveAsync([Source], ArchiveContainerFormat.Zip);
+
+        router.Pauses.Should().ContainSingle().Which.Should().BeSameAs(ui.Sessions[0].Pause);
+    }
+
     [Theory]
     [InlineData(ArchiveContainerFormat.Zip)]
     [InlineData(ArchiveContainerFormat.Tar)]
@@ -73,8 +85,9 @@ public sealed class ShellCommandsSevenZipVerdictTests
         recorded.Should().Be(1);
     }
 
-    private static ShellCommands Create(IArchiveCreationRouter router, Action record, Func<Task<SevenZipMethod>>? sevenZipMethod = null) => new(
-        new FakeOperationUi(),
+    private static ShellCommands Create(
+        IArchiveCreationRouter router, Action record, Func<Task<SevenZipMethod>>? sevenZipMethod = null, FakeOperationUi? ui = null) => new(
+        ui ?? new FakeOperationUi(),
         new ShellServices
         {
             CreateExtractionRouterAsync = () => throw new NotSupportedException(),
@@ -98,6 +111,8 @@ public sealed class ShellCommandsSevenZipVerdictTests
 
         public List<SevenZipMethod> Methods { get; } = [];
 
+        public List<PauseGate?> Pauses { get; } = [];
+
         public ArchiveResult Result { get; init; } = new();
 
         public Task<ArchiveResult> ArchiveAsync(
@@ -105,6 +120,7 @@ public sealed class ShellCommandsSevenZipVerdictTests
         {
             Formats.Add(options.Format);
             Methods.Add(options.SevenZipMethod);
+            Pauses.Add(options.Pause);
             Called?.Invoke();
             return Task.FromResult(Result);
         }

@@ -118,6 +118,45 @@ public sealed class PauseGateTests
     }
 
     // The run's loops park on their own threads; a deadline only stops a broken gate hanging the suite.
+    // ZIP's Test reads synchronously on a pool thread (T-F279), so it waits without await.
+    [Fact]
+    public async Task Wait_Paused_BlocksUntilResumed()
+    {
+        var gate = new PauseGate();
+        gate.Pause();
+
+        Task waiter = Task.Factory.StartNew(() => gate.Wait(CancellationToken.None), CancellationToken.None,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        await WaitForWaitersAsync(gate, 1);
+
+        waiter.IsCompleted.Should().BeFalse();
+        gate.Resume();
+        await waiter;
+        gate.WaitingCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Wait_CancelledWhilePaused_Throws()
+    {
+        var gate = new PauseGate();
+        gate.Pause();
+        using var cts = new CancellationTokenSource();
+
+        Task waiter = Task.Factory.StartNew(() => gate.Wait(cts.Token), CancellationToken.None,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        await WaitForWaitersAsync(gate, 1);
+        await cts.CancelAsync();
+
+        await waiter.Invoking(w => w).Should().ThrowAsync<OperationCanceledException>();
+        gate.WaitingCount.Should().Be(0);
+    }
+
+    [Fact]
+    public void Wait_NotPaused_ReturnsAtOnce()
+    {
+        new PauseGate().Wait(CancellationToken.None);
+    }
+
     internal static async Task WaitForWaitersAsync(PauseGate gate, int count)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));

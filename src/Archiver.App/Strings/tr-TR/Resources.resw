@@ -35,10 +35,10 @@
   <data name="AboutButton.Content" xml:space="preserve">
     <value>Hakkında</value>
   </data>
-  <data name="ExtractSelectedButton.Content" xml:space="preserve">
+  <data name="ExtractSelectedButtonLabel" xml:space="preserve">
     <value>Seçilenleri ayıkla</value>
   </data>
-  <data name="ExtractAllButton.Content" xml:space="preserve">
+  <data name="ExtractAllButtonLabel" xml:space="preserve">
     <value>Tümünü ayıkla</value>
   </data>
 
@@ -533,7 +533,7 @@
   <data name="DeleteAfterEitherLabel" xml:space="preserve">
     <value>Başarılı bir işlemden sonra kullandığı öğeleri Geri Dönüşüm Kutusu'na taşı: sıkıştırmadan sonra kaynak dosyaları, ayıklamadan sonra arşivleri</value>
   </data>
-  <data name="TestArchiveButton.Content" xml:space="preserve">
+  <data name="TestArchiveButtonLabel" xml:space="preserve">
     <value>Arşivi test et</value>
   </data>
   <data name="CloseArchiveButton.Content" xml:space="preserve">

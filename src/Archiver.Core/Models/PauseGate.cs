@@ -41,6 +41,26 @@ public sealed class PauseGate
     /// <summary>How many loops are parked now; for tests, which must not wait on a clock.</summary>
     internal int WaitingCount => Volatile.Read(ref _waiting);
 
+    /// <summary>
+    /// The synchronous <see cref="WaitAsync"/>, for a loop that reads synchronously on a pool thread
+    /// (ZIP's Test, T-F279): blocks that thread while paused, returns on resume, throws on the token.
+    /// </summary>
+    internal void Wait(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_resumed is not { } resumed)
+            return;
+        Interlocked.Increment(ref _waiting);
+        try
+        {
+            resumed.Task.Wait(cancellationToken);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _waiting);
+        }
+    }
+
     /// <summary>Completes at once when not paused (one volatile read); otherwise on resume, or throws on the token.</summary>
     internal ValueTask WaitAsync(CancellationToken cancellationToken)
     {

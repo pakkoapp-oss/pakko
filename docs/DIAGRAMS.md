@@ -1125,8 +1125,15 @@ windows) as its fallback. Conflict and password prompts are asked inside the hel
 (step 5); step 4's hand-over of the whole operation to Win32 at the first prompt is gone.
 
 T-F432 adds no message and no state: the window's taskbar button is read from the model on every
-render (`IndicatorState`, `IndicatorPercent`: Running is green, or yellow while a prompt is queued;
-Result is red for `ResultSeverity.Error`, else cleared; Starting and Closed show nothing).
+render (`IndicatorState`, `IndicatorPercent`: Running is green, or yellow while a prompt is queued
+or the run is paused; Result is red for `ResultSeverity.Error`, else cleared; Starting and Closed
+show nothing).
+
+T-F578 (protocol 3): Shell owns the run's pause (`OperationPause`, in Core, shared with the App).
+The window only asks (`PauseRequested`, the state wanted) and shows what Shell sends back
+(`PauseState`); a paused run sends no progress, so the state never waits for one. Updated
+2026-12-05 from `HelperOperationUi.cs` (`Report`, `OnPauseRequested`, `Fail`, the `WindowClosed`
+case, `Dispose`), `DeferredOperationSession.cs`, `OperationWindowModel.cs` and `OperationWindow.cs`.
 
 ```mermaid
 sequenceDiagram
@@ -1156,10 +1163,19 @@ sequenceDiagram
             HUI->>H: Item, Progress — progress coalesced into one pending slot, at most every 50 ms
         end
         Note over H: shown 1 s after Begin less the elapsed time it carries, or at once for a result —<br/>a clean operation faster than that shows nothing
+        opt a report whose CanPause differs from the last (ZIP's byte loops below 100 %, T-F578)
+            HUI->>H: PauseState(available, paused) — the Pause button shows or goes
+        end
+        opt user presses Pause or Resume
+            H-->>HUI: PauseRequested(the state wanted) — the window changes nothing itself
+            HUI->>HUI: OperationPause.Request — PauseGate.Pause / Resume when the run can pause —<br/>on resume the speed and the time left start again
+            HUI->>H: PauseState(available, paused) — always, taken or not — paused: yellow, Resume, the Paused line after the status
+        end
         alt user presses Cancel, Esc or the title bar X
             H-->>HUI: CancelRequested, then WindowClosed — the window closes, the helper exits
             HUI->>Cmd: session.Cancellation cancelled → OperationCanceledException → Dispose — no failover
         else pipe ends without WindowClosed — helper crashed or was killed
+            HUI->>HUI: OperationPause.Release — a paused run resumes: the Win32 dialog has no Resume (T-F578)
             HUI->>W: Begin(title, style) + BeginItem(current archive), unless Complete has started<br/>Win32 carries the rest — progress, Cancel, prompts, result
         else Core asks for a password, a conflict decision or a bomb confirmation
             HUI->>H: AskConflict(id, path, both files' details) / AskPassword(id, archive) / AskConfirm(id, texts) — kept by id until answered

@@ -44,16 +44,7 @@ public sealed partial class TarSandboxedService
             return;
 
         string[] ownPaths = [Path.GetDirectoryName(tempPath)!, destPath];
-        var sortedSourcePaths = options.SourcePaths.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
-        (List<HelperSource> sources, long totalBytes) = PlanHelperSources(sortedSourcePaths, names, new ArchiveResultLists(errors, skippedFiles), ownPaths);
-        if (sources.Count == 0)
-            return;
-        // T-F390, as on tar.exe's path: a source gone between the walk and the start fails the archive
-        // and is named; nothing is written.
-        _beforeCreationLaunch?.Invoke();
-        List<HelperSource> gone = [.. sources.Where(source => !source.Exists())];
-        errors.AddRange(gone.Select(source => CoreMessages.Error(source.SourcePath, MessageCode.SourceNotFound, source.SourcePath)));
-        if (gone.Count > 0)
+        if (PlanFeed(options, names, new ArchiveResultLists(errors, skippedFiles), ownPaths) is not var (sources, totalBytes))
             return;
 
         IProgress<ProgressReport>? reports = PausableProgress.For(options.Pause, progress);
@@ -117,6 +108,23 @@ public sealed partial class TarSandboxedService
             TryDeleteBestEffort(tempPath);
             errors.Add(CoreMessages.Error(destPath, CoreMessages.Text(MessageCode.AccessDeniedCreatingArchive, CoreMessages.Detail(ex)), ex));
         }
+    }
+
+    // The sources to feed and their bytes; null, with the reason added, when there is none to archive
+    // or one is gone since the walk.
+    private (List<HelperSource> Sources, long TotalBytes)? PlanFeed(
+        ArchiveOptions options, SourceEntryNames names, ArchiveResultLists lists, string[] ownPaths)
+    {
+        var sortedSourcePaths = options.SourcePaths.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+        (List<HelperSource> sources, long totalBytes) = PlanHelperSources(sortedSourcePaths, names, lists, ownPaths);
+        if (sources.Count == 0)
+            return null;
+        // T-F390, as on tar.exe's path: a source gone between the walk and the start fails the archive
+        // and is named; nothing is written.
+        _beforeCreationLaunch?.Invoke();
+        List<HelperSource> gone = [.. sources.Where(source => !source.Exists())];
+        lists.Errors.AddRange(gone.Select(source => CoreMessages.Error(source.SourcePath, MessageCode.SourceNotFound, source.SourcePath)));
+        return gone.Count > 0 ? null : (sources, totalBytes);
     }
 
     // The temporary archive in the run's work root; null, with the error added, when it cannot be made.

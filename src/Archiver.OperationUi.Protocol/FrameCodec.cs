@@ -17,8 +17,8 @@ public static class FrameCodec
     /// </summary>
     public const int MaxFrameBytes = 4 * 1024 * 1024;
 
-    // 2: AskConfirm/ConfirmAnswer (T-F217).
-    public const int ProtocolVersion = 2;
+    // 2: AskConfirm/ConfirmAnswer (T-F217). 3: PauseState/PauseRequested (T-F578).
+    public const int ProtocolVersion = 3;
 
     private const int HeaderBytes = 4;
 

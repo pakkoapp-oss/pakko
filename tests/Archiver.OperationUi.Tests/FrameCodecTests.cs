@@ -32,6 +32,8 @@ public sealed class FrameCodecTests
         new PasswordAnswer(8, null, ApplyToRemaining: false),
         new ConfirmAnswer(9, Confirmed: true),
         new WindowClosed(),
+        new PauseState(Available: true, Paused: false),
+        new PauseRequested(Pause: true),
     ];
 
     // --- Happy path ---

@@ -95,6 +95,9 @@ internal sealed partial class Win32OperationUi : IOperationUi
 
         public CancellationToken Cancellation => _cts.Token;
 
+        // IProgressDialog has no Pause.
+        public PauseGate? Pause => null;
+
         // A single archive keeps the title it was opened with; a selection names each archive.
         public void BeginItem(string name, int index, int count)
         {

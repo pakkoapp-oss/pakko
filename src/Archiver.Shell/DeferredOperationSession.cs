@@ -8,11 +8,12 @@ namespace Archiver.Shell;
 /// <paramref name="delay"/>, or at once for a prompt or a result. A fast clean operation ends
 /// before that and never starts the window at all. Until then the archive name and the latest
 /// progress are kept and handed over, so a window started late opens on the current state.
-/// <paramref name="start"/> gets the time the operation has already run.
+/// <paramref name="start"/> gets the time the operation has already run, and the run's pause gate,
+/// which exists from the start because the run's options take it (T-F578).
 /// </summary>
 internal sealed class DeferredOperationSession : IOperationSession
 {
-    private readonly Func<TimeSpan, IOperationSession> _start;
+    private readonly Func<TimeSpan, PauseGate, IOperationSession> _start;
     private readonly Stopwatch _running = Stopwatch.StartNew();
     private readonly CancellationTokenSource _cts = new();
     private readonly Timer _timer;
@@ -26,7 +27,7 @@ internal sealed class DeferredOperationSession : IOperationSession
     private ProgressReport? _latest;
     private bool _ended;
 
-    public DeferredOperationSession(Func<TimeSpan, IOperationSession> start, TimeSpan delay)
+    public DeferredOperationSession(Func<TimeSpan, PauseGate, IOperationSession> start, TimeSpan delay)
     {
         _start = start;
         _progress = new DeferredProgress(this);
@@ -36,6 +37,9 @@ internal sealed class DeferredOperationSession : IOperationSession
     public IProgress<ProgressReport>? Progress => _progress;
 
     public CancellationToken Cancellation => _cts.Token;
+
+    // Nothing pauses it before the window starts: the window is what has the button.
+    public PauseGate Pause { get; } = new();
 
     public void BeginItem(string name, int index, int count)
     {
@@ -108,7 +112,7 @@ internal sealed class DeferredOperationSession : IOperationSession
         if (_window is not null)
             return _window;
 
-        IOperationSession window = _start(_running.Elapsed);
+        IOperationSession window = _start(_running.Elapsed, Pause);
         window.Cancellation.Register(Cancel);
         if (_item is { } item)
             window.BeginItem(item.Name, item.Index, item.Count);

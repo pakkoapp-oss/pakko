@@ -38,10 +38,10 @@
   <data name="AboutButton.Content" xml:space="preserve">
     <value>About</value>
   </data>
-  <data name="ExtractSelectedButton.Content" xml:space="preserve">
+  <data name="ExtractSelectedButtonLabel" xml:space="preserve">
     <value>Extract Selected</value>
   </data>
-  <data name="ExtractAllButton.Content" xml:space="preserve">
+  <data name="ExtractAllButtonLabel" xml:space="preserve">
     <value>Extract All</value>
   </data>
   <!-- Table headers. Each element gets its own Uid — a shared Uid across a Button (.Content) and
@@ -572,7 +572,7 @@
   <data name="DeleteAfterEitherLabel" xml:space="preserve">
     <value>After a successful operation, move what it used to the Recycle Bin: the source files after Compress, the archives after Extract</value>
   </data>
-  <data name="TestArchiveButton.Content" xml:space="preserve">
+  <data name="TestArchiveButtonLabel" xml:space="preserve">
     <value>Test archive</value>
   </data>
   <data name="CloseArchiveButton.Content" xml:space="preserve">

@@ -30,6 +30,8 @@ public interface IExtractionRouter
     /// <para>T-F410: a non-null <paramref name="entryFilter"/> tests only the entries it passes, in
     /// both engines. Such a test never counts as the archive passing its own test, so a recovery
     /// set's verdict comes from its own comparison of the bytes.</para>
+    /// <para>T-F578: <paramref name="pause"/> stops ZIP's Test while paused; tar.exe, the archive
+    /// helper and the recovery check await no gate, and their progress does not offer Pause.</para>
     /// </summary>
     Task<ArchiveResult> TestAsync(
         IReadOnlyList<string> archivePaths,
@@ -37,5 +39,6 @@ public interface IExtractionRouter
         Func<PasswordPromptInfo, Task<PasswordDecision>>? resolvePasswordAsync = null,
         bool verifyRecoveryData = false,
         Func<string, bool, bool>? entryFilter = null,
+        PauseGate? pause = null,
         CancellationToken cancellationToken = default);
 }

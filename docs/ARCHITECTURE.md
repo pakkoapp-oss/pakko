@@ -252,6 +252,8 @@ src/
 │   └── Models/
 │       ├── ArchiveOptions.cs / ExtractOptions.cs / ArchiveResult.cs
 │       ├── ArchiveError.cs / SkippedFile.cs / ProgressReport.cs / ProgressPhase.cs / PauseGate.cs (T-F578)
+│       ├── OperationPause.cs           ← T-F578: Pause offered only while the last report CanPause;
+│       │                                  the App's busy buttons and Shell's Explorer window share it
 │       ├── MessageCode.cs / CoreText.cs   ← T-F209: every user-visible Core message as a code + arguments
 │       ├── OperationOutcome.cs             ← T-F260: what a whole operation achieved
 │       ├── ArchiveFormat.cs / ArchiveContainerFormat.cs   ← detection vs. creation enums
@@ -878,11 +880,14 @@ public interface IArchiveService
     // field. Placed before cancellationToken per CA1068 (CancellationToken must be last), which is
     // why the two existing call sites (Archiver.CLI/Archiver.Shell) pass cancellationToken: named.
     // T-F410: entryFilter tests only the entries it passes, asked as ExtractOptions.EntryFilter is.
+    // T-F578: pause stops the byte loop between buffers (PauseGate.Wait, the test runs on a pool
+    // thread); progress reports inside each archive by bytes read, capped at 99 until it ends.
     Task<ArchiveResult> TestAsync(
         IReadOnlyList<string> archivePaths,
         IProgress<ProgressReport>? progress = null,
         Func<PasswordPromptInfo, Task<PasswordDecision>>? resolvePasswordAsync = null,
         Func<string, bool, bool>? entryFilter = null,
+        PauseGate? pause = null,
         CancellationToken cancellationToken = default);
 
     // T-F05: lists entries without extracting — flat, not hierarchical. Never throws — a
@@ -1543,13 +1548,15 @@ public interface IExtractionRouter
     // TestedStructureOnly does not count, and that warning is dropped for an archive its set
     // could check, since the set compared every byte. Under DisableRecoveryData no set is looked for and a
     // .par2 path is an error. T-F410: entryFilter goes to both engines; a filtered test never
-    // counts as the archive passing its own test for a recovery set.
+    // counts as the archive passing its own test for a recovery set. T-F578: pause goes to the
+    // ZIP engine only; tar.exe, the helper and the recovery check await no gate.
     Task<ArchiveResult> TestAsync(
         IReadOnlyList<string> archivePaths,
         IProgress<ProgressReport>? progress = null,
         Func<PasswordPromptInfo, Task<PasswordDecision>>? resolvePasswordAsync = null,
         bool verifyRecoveryData = false,
         Func<string, bool, bool>? entryFilter = null,
+        PauseGate? pause = null,
         CancellationToken cancellationToken = default);
 }
 ```
