@@ -997,8 +997,8 @@ re-measured with T-F346's script before and after.
   x64 and Windows 10; levels at equal size: tar.zst stays on the helper where it writes zstd, the
   user's choice); step A, reading, done 2026-12-06 (`docs/DECISIONS.md`, "Step A, reading";
   bare .zst, pause of extraction, fuzz); step B, creation, built 2026-12-06 (`docs/DECISIONS.md`,
-  "Step B, creation"; open: the process id in pax header names, the 3.5.2 check). Next: those, then
-  step C, the docs.
+  "Step B, creation"; the process id in pax header names fixed the same day; open: the 3.5.2 check,
+  waiting for the VM's disk). Next: step C, the docs.
 - **The user (2026-12-05):** move tar and the other formats .NET 11 supports to .NET, written as ZIP
   is: in chunks, on several threads, with everything built for ZIP (pause, progress, bounded memory).
   Why: .NET always carries what it needs, while `archiveint.dll` depends on the Windows build. Order
