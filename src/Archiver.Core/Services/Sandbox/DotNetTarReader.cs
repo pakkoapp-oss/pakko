@@ -109,7 +109,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         try
         {
             using var reader = new TarReader(data, leaveOpen: true);
-            while (reader.GetNextEntry(copyData: false) is { } entry)
+            while (NextHeader(reader) is { } entry)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 // The limit first: the entry past it is never kept (ArchiveHelperOutput's order).
@@ -158,6 +158,9 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
             return true;
         // A ustar prefix ending in '/' is joined with another '/' (libarchive joins it as stored).
         if (entry.Name.Contains("//", StringComparison.Ordinal))
+            return true;
+        // A file named with a trailing '/': libarchive reads an old tar's as a folder, .NET as a file.
+        if (entry.Name.EndsWith('/') && KindOf(entry.EntryType) is { Kind: ListedKind.File })
             return true;
         switch (entry)
         {
@@ -262,11 +265,26 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     {
         try
         {
-            return reader.GetNextEntry(copyData: false);
+            return NextHeader(reader);
         }
         catch (Exception ex) when (IsDamage(ex))
         {
             throw Damaged(ex);
+        }
+    }
+
+    // Every pass reads its headers here. .NET 11 refuses a pax or GNU long-name header over 1 MiB with
+    // InvalidOperationException, which only the header read may throw as damage (the opus review,
+    // 2026-12-06); a disposed reader stays a bug.
+    private static TarEntry? NextHeader(TarReader reader)
+    {
+        try
+        {
+            return reader.GetNextEntry(copyData: false);
+        }
+        catch (InvalidOperationException ex) when (ex is not ObjectDisposedException)
+        {
+            throw new InvalidDataException(ex.Message, ex);
         }
     }
 
@@ -491,7 +509,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
             Copy(entry, wanted, file, buffer, (bytes => onBytes(index, bytes), pause), cancellationToken);
             file.Flush();
             if (wanted.ModifiedUtc is { } utc)
-                File.SetLastWriteTimeUtc(file.SafeFileHandle, utc);
+                FileTimes.TrySetFile(file.SafeFileHandle, utc);
         }, cancellationToken);
         if (next != files.Length)
             throw Inconsistent();

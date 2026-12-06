@@ -161,6 +161,12 @@ function New-TarFile {
     finally { $stream.Dispose() }
 }
 
+# T-F579: .NET reads a plain tar in Pakko's process, before the helper and tar.exe. A pax global
+# header with a key .NET does not know sends the archive on to them; libarchive ignores the key.
+function Get-DotNetDecline {
+    @{ Name = 'pax_global_header'; Type = 'g'; Content = "18 smoke.marker=1`n" }
+}
+
 # A ZIP written by .NET, entry by entry: @{ Name; Content; Modified }. A name that ends in "/" is
 # a folder entry.
 function New-ZipFile {

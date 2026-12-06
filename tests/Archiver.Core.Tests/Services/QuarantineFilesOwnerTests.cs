@@ -123,7 +123,6 @@ public sealed partial class QuarantineFilesOwnerTests
         ("Sandbox/JobWriteLimit.cs", "new(job, declaredBytes, stdErrRead)", 1, "the write limit of a tar.exe run (T-F561), not the disk"),
         ("Sandbox/DotNetTarReader.cs", "new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.SequentialScan)", 1, "the archive itself, held against writes for the session (T-F579)"),
         ("Sandbox/DotNetTarReader.cs", "new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.SequentialScan)", 1, "out\\<index>, a Pakko-named file in .NET's work folder: no name from the archive (T-F579)"),
-        ("Sandbox/DotNetTarReader.cs", "File.SetLastWriteTimeUtc(file.SafeFileHandle, utc)", 1, "a handle, not a path (T-F579)"),
     ];
 
     [Fact]

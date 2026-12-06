@@ -625,7 +625,7 @@ Add-SmokeStep 'CLI-044' {
         $accented = "caf$($candidate.Accent).txt"
         $plain = "caf$($candidate.Plain).txt"
         $tar = Join-Path $folder "pair-$([int]$candidate.Accent).tar"
-        New-TarFile -Path $tar -Entries @(@{ Name = $accented; Content = 'ACCENT' }, @{ Name = $plain; Content = 'PLAIN' })
+        New-TarFile -Path $tar -Entries @((Get-DotNetDecline), @{ Name = $accented; Content = 'ACCENT' }, @{ Name = $plain; Content = 'PLAIN' })
         $listed = Invoke-Pakko -Exe $tarExe @('l', $tar, '-ba')
         if ($listed.ExitCode -eq 0 -and ([regex]::Matches($listed.Output, [regex]::Escape($plain))).Count -eq 2) {
             $chosen = @{ Tar = $tar; Accented = $accented; Plain = $plain }
@@ -654,7 +654,7 @@ Add-SmokeStep 'CLI-044' {
     $trueFolder = $chosen.Accented.Substring(0, $chosen.Accented.Length - 4)
     $folderTar = Join-Path $folder 'folder.tar'
     New-TarFile -Path $folderTar -Entries @(
-        @{ Name = "$trueFolder/"; Folder = $true }, @{ Name = "$trueFolder/x.txt"; Content = 'X' }, @{ Name = "$trueFolder/empty/"; Folder = $true })
+        (Get-DotNetDecline), @{ Name = "$trueFolder/"; Folder = $true }, @{ Name = "$trueFolder/x.txt"; Content = 'X' }, @{ Name = "$trueFolder/empty/"; Folder = $true })
     $o4 = Join-Path $folder 'o4'
     $run = Invoke-Pakko -Exe $tarExe @('x', $folderTar, "-o$o4")
     $folders = @(Get-ChildItem -LiteralPath $o4 -Recurse -Directory -ErrorAction SilentlyContinue | ForEach-Object { [System.IO.Path]::GetRelativePath($o4, $_.FullName) }) | Sort-Object
@@ -810,7 +810,7 @@ Add-SmokeStep 'CLI-048' {
     $folder = Get-StepFolder 'cli048'
     $tarExe = Get-TarExePakko $folder
     $tar = Join-Path $folder 'three.tar'
-    New-TarFile -Path $tar -Entries @(@{ Name = 'x.txt'; Content = 'one' }, @{ Name = 'x.txt'; Content = 'two' }, @{ Name = 'x.txt'; Content = 'three' })
+    New-TarFile -Path $tar -Entries @((Get-DotNetDecline), @{ Name = 'x.txt'; Content = 'one' }, @{ Name = 'x.txt'; Content = 'two' }, @{ Name = 'x.txt'; Content = 'three' })
     $o1 = Join-Path $folder 'o1'
     $run = Invoke-Pakko -Exe $tarExe @('x', $tar, "-o$o1", '-aou')
     $texts = @(Get-ChildItem -LiteralPath $o1 -File -ErrorAction SilentlyContinue | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw }) | Sort-Object
@@ -824,7 +824,7 @@ Add-SmokeStep 'CLI-048' {
 
     # tar.exe replaces the file "x" with the folder "x/" after it and exits 0: the file is lost.
     $shadow = Join-Path $folder 'shadow.tar'
-    New-TarFile -Path $shadow -Entries @(@{ Name = 'x'; Content = 'file' }, @{ Name = 'x/'; Folder = $true }, @{ Name = 'y.txt'; Content = 'y' })
+    New-TarFile -Path $shadow -Entries @((Get-DotNetDecline), @{ Name = 'x'; Content = 'file' }, @{ Name = 'x/'; Folder = $true }, @{ Name = 'y.txt'; Content = 'y' })
     $o3 = Join-Path $folder 'o3'
     $run = Invoke-Pakko -Exe $tarExe @('x', $shadow, "-o$o3")
     $written = @(Get-ChildItem -LiteralPath $o3 -Recurse -File -ErrorAction SilentlyContinue)
@@ -835,7 +835,7 @@ Add-SmokeStep 'CLI-048' {
     foreach ($candidate in @(@{ Accent = [char]0xE9; Plain = 'e' }, @{ Accent = [char]0x101; Plain = 'a' })) {
         $accented = "caf$($candidate.Accent).txt"
         $twice = Join-Path $folder "twice-$([int]$candidate.Accent).tar"
-        New-TarFile -Path $twice -Entries @(@{ Name = $accented; Content = 'first' }, @{ Name = $accented; Content = 'last' })
+        New-TarFile -Path $twice -Entries @((Get-DotNetDecline), @{ Name = $accented; Content = 'first' }, @{ Name = $accented; Content = 'last' })
         $listed = Invoke-Pakko -Exe $tarExe @('l', $twice, '-ba')
         if ($listed.ExitCode -eq 0 -and ([regex]::Matches($listed.Output, [regex]::Escape("caf$($candidate.Plain).txt"))).Count -eq 2) { $chosen = $twice; break }
     }

@@ -16,10 +16,10 @@ Add-SmokeStep 'PKG-001' {
     $files = @(Get-ChildItem -LiteralPath $Smoke.Install -Recurse -File)
     Assert-Smoke (-not ($files | Where-Object Name -eq 'coreclr.dll')) 'the package carries coreclr.dll'
 
-    # The last record (v1.10.0, x64; +1 file, the archive helper): update both numbers when a release
-    # changes them on purpose.
+    # The last record (x64; T-F579, 2026-12-06: .NET's tar and Zstandard in App, Shell and pakko, +3.8 MB):
+    # update both numbers when a change makes them differ on purpose.
     $recordFiles = 28
-    $recordMegabytes = 38.2
+    $recordMegabytes = 42.0
     $megabytes = ($files | Measure-Object Length -Sum).Sum / 1MB
     Assert-Smoke ([Math]::Abs($files.Count - $recordFiles) -le $recordFiles / 10) "the package has $($files.Count) files; the last record is $recordFiles"
     Assert-Smoke ([Math]::Abs($megabytes - $recordMegabytes) -le $recordMegabytes / 10) ('the package is {0:n1} MB; the last record is {1:n1} MB' -f $megabytes, $recordMegabytes)
