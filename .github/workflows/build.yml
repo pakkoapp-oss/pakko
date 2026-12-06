@@ -815,3 +815,35 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # A red job on main, whichever it is. The merge gate requires only `test`, so build-msix (arm64)
+  # stayed red on main from 2026-11-11 to 2026-11-23 and build-cli for five pushes without anyone
+  # looking (docs/DECISIONS.md, "Failures CI showed and nobody saw").
+  main-alert:
+    needs: [test, lint-ps1, sbom, build-msix, build-cli, docs, deploy-pages]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NEEDS: ${{ toJSON(needs) }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      TRACKING_TITLE: "CI: a job failed on main"
+    steps:
+      - name: Open or extend the tracking issue
+        shell: bash
+        run: |
+          set -euo pipefail
+          failed=$(jq -r 'to_entries[] | select(.value.result == "failure") | .key' <<<"$NEEDS" | paste -sd, -)
+          body="Failed on ${GITHUB_SHA::8}: ${failed}. Run: ${RUN_URL}"
+          existing=$(gh issue list --state open --search "in:title \"$TRACKING_TITLE\"" --json number,title \
+            --jq ".[] | select(.title == \"$TRACKING_TITLE\") | .number" | head -n1 || true)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$TRACKING_TITLE" --body "$body"
+          fi
+          echo "::error::${failed} failed on main -- see the tracking issue."

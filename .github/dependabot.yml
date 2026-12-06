@@ -8,6 +8,13 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # One PR a week for every version bump: Dependabot restores on Linux, so each NuGet PR fails
+    # NU1004 until its lock files are restored on Windows by hand (2026-11-17, 2026-12-01: five red
+    # PRs); grouped, that is one restore a week. Security updates still come one by one.
+    groups:
+      nuget:
+        applies-to: version-updates
+        patterns: ["*"]
     ignore:
       # 8.x moved to the Xceed licence (free only for non-commercial use) and rewrote the API;
       # the tests stay on 7.x and lower.
