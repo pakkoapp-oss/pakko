@@ -8,12 +8,14 @@ namespace Archiver.Core.IntegrationTests;
 /// <summary>
 /// T-F392: tar.exe stores a file's second name as a hard-link entry, which Pakko refuses to
 /// extract, and has no switch to store the content instead. A tar-family archive that would hold
-/// two names of one file is refused before tar.exe starts; ZIP and 7z store both as files.
+/// two names of one file is refused before tar.exe starts; ZIP and 7z store both as files. T-F579:
+/// these are tar.exe's mechanics; .NET, which writes tar and tar.gz now, stores both as files too
+/// (<c>DotNetTarCreationTests</c>).
 /// </summary>
 [Collection("TarSandbox")]
 public sealed class TarSandboxedServiceHardLinkTests : IDisposable
 {
-    private readonly TarSandboxedService _sut = new(new GroupPolicyOptions());
+    private readonly TarSandboxedService _sut = new(new GroupPolicyOptions()) { InProcessWriting = false };
     private readonly TempDirectory _temp = new();
 
     public void Dispose() => _temp.Dispose();

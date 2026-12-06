@@ -155,14 +155,27 @@ public static class ArchiveFormatPolicy
     private static bool IsZipEngineFormat(ArchiveFormat format) => format is ArchiveFormat.Zip or ArchiveFormat.Unknown;
 
     /// <summary>
-    /// T-F403: why this system's tar.exe cannot make an archive of <paramref name="format"/> with
-    /// <paramref name="sevenZipMethod"/> (used only for 7z), or null when it can. The one rule
-    /// Core applies before starting tar.exe and the App's and the CLI's lists offer by. Policy is
-    /// not part of it (<c>ArchiveCreationRouter</c> refuses by that first), nor whether the 7z
-    /// writer is there (<see cref="Interfaces.ITarService.CanCreateSevenZipAsync"/>). ZIP never
-    /// needs tar.exe.
+    /// T-F403: why this system cannot make an archive of <paramref name="format"/> with
+    /// <paramref name="sevenZipMethod"/> (used only for 7z), or null when it can: the rule the App's
+    /// and the CLI's lists offer by. T-F579: tar, tar.gz, tar.zst and a bare .gz are written by .NET
+    /// wherever tar.exe and the helper cannot. Policy is not part of it (<c>ArchiveCreationRouter</c>
+    /// refuses by that first), nor whether the 7z writer is there
+    /// (<see cref="Interfaces.ITarService.CanCreateSevenZipAsync"/>). ZIP never needs tar.exe.
     /// </summary>
     public static CoreText? GetTarCreationRefusalReason(
+        ArchiveContainerFormat format, SevenZipMethod sevenZipMethod, TarCapabilities caps) =>
+        DotNetWrites(format) ? null : TarExeCreationRefusal(format, sevenZipMethod, caps);
+
+    // T-F579: the formats DotNetTarWriter writes.
+    private static bool DotNetWrites(ArchiveContainerFormat format) =>
+        format is ArchiveContainerFormat.Tar or ArchiveContainerFormat.TarGz or ArchiveContainerFormat.TarZst or ArchiveContainerFormat.GZip;
+
+    /// <summary>
+    /// T-F403: why this system's tar.exe cannot make the archive, or null when it can; the rule Core
+    /// applies before starting tar.exe. Without a built-in codec tar.exe runs a program of that name
+    /// from its folder or PATH, outside any sandbox, so this never answers for .NET.
+    /// </summary>
+    internal static CoreText? TarExeCreationRefusal(
         ArchiveContainerFormat format, SevenZipMethod sevenZipMethod, TarCapabilities caps)
     {
         ArgumentNullException.ThrowIfNull(caps);

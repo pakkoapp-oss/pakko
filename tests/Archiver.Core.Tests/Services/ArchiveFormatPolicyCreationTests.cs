@@ -7,7 +7,9 @@ namespace Archiver.Core.Tests.Services;
 // T-F403: one answer to "can this system's tar.exe make this archive", asked by Core before
 // tar.exe starts, by the App's Format and method lists and by the CLI. A codec tar.exe lacks is
 // refused: tar.exe would otherwise run an external program of that name from its working folder
-// or PATH (measured for zstd and bzip2 on Windows 10 and Server 2022).
+// or PATH (measured for zstd and bzip2 on Windows 10 and Server 2022). T-F579: the lists offer what
+// .NET writes on any system (GetTarCreationRefusalReason); tar.exe's own gate (TarExeCreationRefusal)
+// still refuses the codecs it lacks before it starts.
 public sealed class ArchiveFormatPolicyCreationTests
 {
     // Windows 10 22H2 (19045.6456) and Server 2022 (20348.5622), measured.
@@ -35,7 +37,7 @@ public sealed class ArchiveFormatPolicyCreationTests
     [InlineData(ArchiveContainerFormat.SevenZip, "7-Zip LZMA2")]
     public void ZlibOnly_OtherFormats_AreRefusedNamingTheCodecAndVersion(ArchiveContainerFormat format, string name)
     {
-        CoreText? reason = ArchiveFormatPolicy.GetTarCreationRefusalReason(format, SevenZipMethod.Lzma2, Server2022);
+        CoreText? reason = ArchiveFormatPolicy.TarExeCreationRefusal(format, SevenZipMethod.Lzma2, Server2022);
 
         reason.Should().NotBeNull();
         reason!.Code.Should().Be(MessageCode.FormatNotSupportedByTar);
@@ -51,7 +53,7 @@ public sealed class ArchiveFormatPolicyCreationTests
     [InlineData(ArchiveContainerFormat.TarBz2)]
     public void NoVersion_SaysTarGaveNoAnswer(ArchiveContainerFormat format)
     {
-        CoreText? reason = ArchiveFormatPolicy.GetTarCreationRefusalReason(format, SevenZipMethod.Lzma2, new TarCapabilities());
+        CoreText? reason = ArchiveFormatPolicy.TarExeCreationRefusal(format, SevenZipMethod.Lzma2, new TarCapabilities());
 
         reason!.Code.Should().Be(MessageCode.TarGaveNoVersion);
         reason.English.Should().NotContain("version )");
@@ -68,10 +70,23 @@ public sealed class ArchiveFormatPolicyCreationTests
     [Fact]
     public void OlderVersion_ZstdAnd7z_SayANewerTarIsNeeded()
     {
-        ArchiveFormatPolicy.GetTarCreationRefusalReason(ArchiveContainerFormat.TarZst, SevenZipMethod.Lzma2, Windows10)!
+        ArchiveFormatPolicy.TarExeCreationRefusal(ArchiveContainerFormat.TarZst, SevenZipMethod.Lzma2, Windows10)!
             .Code.Should().Be(MessageCode.FormatNeedsNewerTar);
         ArchiveFormatPolicy.GetTarCreationRefusalReason(ArchiveContainerFormat.SevenZip, SevenZipMethod.Lzma2, Windows10)!
             .Code.Should().Be(MessageCode.FormatNeedsNewerTar);
+    }
+
+    // T-F579: .NET writes these wherever tar.exe cannot, even with no tar.exe at all.
+    [Theory]
+    [InlineData(ArchiveContainerFormat.Tar)]
+    [InlineData(ArchiveContainerFormat.TarGz)]
+    [InlineData(ArchiveContainerFormat.TarZst)]
+    [InlineData(ArchiveContainerFormat.GZip)]
+    public void WhatDotNetWrites_IsOffered_WithNoTarExeOrAnOldOne(ArchiveContainerFormat format)
+    {
+        ArchiveFormatPolicy.GetTarCreationRefusalReason(format, SevenZipMethod.Lzma2, new TarCapabilities()).Should().BeNull();
+        ArchiveFormatPolicy.GetTarCreationRefusalReason(format, SevenZipMethod.Lzma2, Windows10).Should().BeNull();
+        ArchiveFormatPolicy.GetTarCreationRefusalReason(format, SevenZipMethod.Lzma2, Server2022).Should().BeNull();
     }
 
     [Fact]

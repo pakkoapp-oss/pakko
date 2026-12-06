@@ -41,7 +41,8 @@ public sealed class TarHelperCreationTests : IDisposable
 
     public void Dispose() => _temp.Dispose();
 
-    private static TarSandboxedService HelperService() => new(Policy, Gate.Value);
+    // T-F579: .NET writes tar, tar.gz and a bare .gz by default; these are the helper's checks.
+    private static TarSandboxedService HelperService() => new(Policy, Gate.Value) { InProcessWriting = false };
 
     private static string SevenZa => Path.Combine(ArchiveHelperBuild.RepoRoot, "tests", "Archiver.Core.PerformanceTests", "Tools", "7-Zip", "x64", "7za.exe");
 
@@ -156,7 +157,7 @@ public sealed class TarHelperCreationTests : IDisposable
         var options = new ArchiveOptions { SourcePaths = [source], Format = ArchiveContainerFormat.Tar };
 
         ArchiveResult byHelper = await HelperService().CompressAsync(options with { DestinationFolder = Path.Combine(_temp.Path, "h") });
-        ArchiveResult byTarExe = await new TarSandboxedService(Policy).CompressAsync(options with { DestinationFolder = Path.Combine(_temp.Path, "t") });
+        ArchiveResult byTarExe = await new TarSandboxedService(Policy) { InProcessWriting = false }.CompressAsync(options with { DestinationFolder = Path.Combine(_temp.Path, "t") });
 
         byHelper.Success.Should().BeTrue();
         byTarExe.Success.Should().BeTrue();
@@ -261,7 +262,7 @@ public sealed class TarHelperCreationTests : IDisposable
         string destination = Path.Combine(_temp.Path, "out");
         var sut = new TarSandboxedService(Policy, () => Task.FromResult(new TarCapabilities()),
             beforeCreationLaunch: () => Directory.Delete(vanishing, recursive: true))
-        { Writer = await Gate.Value.WriterAsync(CancellationToken.None) };
+        { Writer = await Gate.Value.WriterAsync(CancellationToken.None), InProcessWriting = false };
 
         ArchiveResult result = await sut.CompressAsync(new ArchiveOptions
         {
@@ -424,6 +425,35 @@ public sealed class TarHelperCreationTests : IDisposable
         (await gate.WriterAsync(CancellationToken.None)).Should().BeNull();
         result.CreatedFiles.Should().BeEmpty();
         result.Errors.Should().ContainSingle().Which.Message.Should().Contain("code page");
+    }
+
+    // T-F411: -sse - a file that cannot be opened fails the archive; one it would replace stays. The
+    // helper's path committed the rest before T-F579 moved the decision into the feed's one owner.
+    [HelperWriterFact]
+    public async Task CompressAsync_StopOnUnreadableSource_ALockedFile_LeavesTheOldArchive()
+    {
+        string folder = Path.Combine(_temp.Path, "locked");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "a.txt"), "a");
+        File.WriteAllText(Path.Combine(folder, "b.txt"), "b");
+        string destination = Path.Combine(_temp.Path, "out");
+        Directory.CreateDirectory(destination);
+        string old = Path.Combine(destination, "a.tar.xz");
+        File.WriteAllText(old, "OLD");
+        ArchiveResult result;
+        using (new FileStream(Path.Combine(folder, "b.txt"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            result = await HelperService().CompressAsync(new ArchiveOptions
+            {
+                SourcePaths = [folder], DestinationFolder = destination, Format = ArchiveContainerFormat.TarXz, ArchiveName = "a",
+                StopOnUnreadableSource = true, OnConflict = ConflictBehavior.Overwrite,
+            });
+        }
+
+        result.CreatedFiles.Should().BeEmpty();
+        result.Errors.Should().ContainSingle();
+        File.ReadAllText(old).Should().Be("OLD");
+        Directory.GetFileSystemEntries(destination).Should().Equal(old);
     }
 
     // --- Misuse ---

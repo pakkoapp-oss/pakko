@@ -18,9 +18,10 @@ public sealed class TarCreationCapabilityGateTests : IDisposable
 
     public void Dispose() => _temp.Dispose();
 
+    // T-F579: tar.exe's own gate; .NET writes tar.zst where tar.exe cannot (the test below).
     private TarSandboxedService Service(TarCapabilities capabilities) => new(
         new GroupPolicyOptions(), () => Task.FromResult(capabilities), beforeCreationLaunch: () => _launches++,
-        sevenZipWriterProbe: () => Task.FromResult<bool?>(true));
+        sevenZipWriterProbe: () => Task.FromResult<bool?>(true)) { InProcessWriting = false };
 
     private ArchiveOptions Options(ArchiveContainerFormat format, SevenZipMethod method = SevenZipMethod.Lzma2)
     {
@@ -50,6 +51,23 @@ public sealed class TarCreationCapabilityGateTests : IDisposable
         result.CreatedFiles.Should().BeEmpty();
         _launches.Should().Be(0);
         Directory.Exists(Path.Combine(_temp.Path, "out")).Should().BeFalse();
+    }
+
+    // T-F579: where tar.exe has no Zstandard (and no helper writes it), .NET writes the tar.zst; tar.exe
+    // is never given --zstd. .NET's tar starts with a pax header, tar.exe's ustar for an ASCII name does not.
+    [Fact]
+    public async Task CompressAsync_TarZst_WhereTarExeHasNoZstd_IsWrittenByDotNet()
+    {
+        var sut = new TarSandboxedService(new GroupPolicyOptions(), () => Task.FromResult(ZlibOnly));
+
+        ArchiveResult result = await sut.CompressAsync(Options(ArchiveContainerFormat.TarZst));
+
+        result.Errors.Should().BeEmpty();
+        string archive = result.CreatedFiles.Should().ContainSingle().Subject;
+        using var zstd = new System.IO.Compression.ZstandardStream(File.OpenRead(archive), System.IO.Compression.CompressionMode.Decompress);
+        byte[] header = new byte[512];
+        zstd.ReadExactly(header);
+        ((char)header[156]).Should().Be('x', "a pax extended header: TarWriter's, not tar.exe's");
     }
 
     // A --version run that gave no answer (a timeout on a loaded machine: empty capabilities) is

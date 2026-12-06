@@ -196,8 +196,7 @@ jobs:
   # T-F240: Zip64 and the other Slow checks -- real multi-second cost, too slow for every push.
   # Same masked shape as canary-dotnet. The 7za timing ratios (CompressionPerformanceTests,
   # HashPerformanceTests) are left out: a shared runner measured Hybrid at 5.23 against a 3.9
-  # ceiling. ZipSandboxSpikePerformanceTests needs a locally published spike exe. Both stay in the
-  # local `Category=Slow` run before a release.
+  # ceiling. They stay in the local `Category=Slow` run before a release.
   canary-slow:
     runs-on: windows-latest
     timeout-minutes: 45
@@ -233,7 +232,7 @@ jobs:
               Write-Output "::warning title=Retried::Run Category=Slow tests (2 attempts): attempt $($i - 1) failed, retrying"
               Start-Sleep -Seconds 15
             }
-            dotnet test --filter "Category=Slow&FullyQualifiedName!~CompressionPerformanceTests&FullyQualifiedName!~HashPerformanceTests&FullyQualifiedName!~ZipSandboxSpikePerformanceTests"
+            dotnet test --filter "Category=Slow&FullyQualifiedName!~CompressionPerformanceTests&FullyQualifiedName!~HashPerformanceTests"
             if ($LASTEXITCODE -eq 0) { exit 0 }
           }
           throw "Category=Slow tests failed after $attempts attempt(s)."

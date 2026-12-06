@@ -15132,6 +15132,81 @@ step C ("Yes, at step C"). The agent's decisions in it:
   reader step and checks that only the exceptions the services catch escape, and that the reader
   leaves no file outside its work folder. 300 iterations per seed passed.
 
+**Step B, creation, built 2026-12-06.**
+- **One choice per run** (`WriterForAsync`, a `CreationWriter`): tar, tar.gz and a bare .gz go to .NET;
+  tar.zst goes to the helper where its writer is trusted, else to tar.exe where it is signed and has
+  libzstd, else to .NET. Everything else goes to the helper, else to tar.exe, as before. The .NET and
+  helper writers share one path (`CompressFromFeedAsync`): Pakko's walk, the plan, the temporary
+  archive in the work root, progress, the commit. Only the call that writes differs.
+- **Two rules where there was one.** `ArchiveFormatPolicy.GetTarCreationRefusalReason`, which the
+  App's and the CLI's lists offer by, now answers null for what .NET writes, so Windows 10, Server
+  2022 and a system without a usable tar.exe offer tar.zst. tar.exe's own gate before it starts is
+  `TarExeCreationRefusal`, the old rule unchanged: a tar.exe without libzstd still never gets
+  `--zstd`, which made it run a `zstd` program from its folder or PATH (T-F403).
+- **`TarWriter`'s data stream.** Read from the runtime's source (release/11.0, `TarHeader.Write.cs`):
+  with a non-seekable data stream the pax writer copies the whole entry into a `MemoryStream` first,
+  and with a seekable one it takes `Length - Position` as the size, then copies the stream to its end.
+  `FixedLengthSource` is seekable (it never seeks), holds the length from the open, and throws when the
+  file ends sooner or has a byte past it: a file that grows can no longer write more data than its
+  header says. It pauses and reports in 1 MiB chunks.
+- **Entries:** pax always (`TarWriter` writes an extended header per entry, about 1 KiB before
+  compression); mode 0644 for files and 0755 for folders, uid and gid 0, empty user and group names;
+  a folder's name ends in `/`; the mtime is the file's, never the time of archiving (the
+  constructor's default). No atime or ctime is written (tested). The archive is not padded to
+  libarchive's 10 KiB records, so a small tar is up to 10 KiB smaller.
+- **A second name of one file** is a second regular file with the data, as in ZIP and 7z. tar.exe's
+  path still refuses the pair (T-F392), because tar.exe stores it as a hard link.
+- **Chunks** (`ChunkedCompressionStream`): gzip 4 MiB, zstd 16 MiB of input per member or frame, cut
+  at fixed offsets. Neither the window nor the writes' sizes nor a flush change the bytes, and an empty
+  input is one empty member or frame (gzip(1) and 7-Zip refuse a zero-byte .gz). A member has no time
+  and no name (FLG 0, MTIME 0); a frame carries its checksum. One writer awaits the oldest chunk when
+  the window is full, so a failure surfaces in order. Disposed without `CompleteAsync`, it waits for its
+  workers and writes nothing more.
+- **The window** (`CompressionThreads.ForChunks`): the cores, `-mmt`, and the memory budget over a
+  worker's cost. The cost is measured, one coder on one chunk (peak private bytes, .NET 11): gzip
+  13 MiB at 2, 4 and 9 (counted as 16); zstd 51 MiB at 2 (64), 64 MiB at 9 (80), 139 MiB at 19 (160).
+- **-sse on the helper's path.** `StopOnUnreadableSource` was never read there: with `-sse`, an
+  archive the helper wrote with a locked file left out replaced the old one. The rule is now in the
+  shared path, as ZIP's (T-F411); the helper's and .NET's tests were red before.
+- **Tests moved to tar.exe or the helper** (`InProcessWriting = false`): the hard-link refusal, the
+  code-page refusals, tar.exe's progress lines, the codec gate, the helper's creation tests, the
+  drive-root contract (which now runs on .NET as a third class). `CliSubprocessTests`' repair test
+  damaged 8 bytes in the middle, which straddled two PAR2 blocks in the new archive; it damages 4
+  bytes at a multiple of 4 now, inside one block.
+- **Left as it was:** where the helper is not trusted but tar.exe writes zstd, a tar.zst with a name
+  outside the code page is still refused by tar.exe's path rather than written by .NET.
+- **Filed:** T-F584, a name with half a surrogate pair is written as U+FFFD by every writer.
+
+**The ZIP sandbox spike is removed (the user, 2026-12-06).** `Category=Slow` after step B failed its
+two tests: since T-F580 every child Pakko launches loads only Microsoft-signed images, and the spike
+(`tools/ZipSandboxSpike`, T-F132's measurement of ZIP's overhead in an AppContainer) is an unsigned
+.NET exe (CodeIntegrity event 3033 on `ZipSandboxSpike.dll`). The canary left it out of its Slow run,
+so nothing ran it from T-F580 to this run. T-F132's numbers stay above; the tool, its tests, its
+solution entry and the canary's exclusion are gone. Rejected: an opt-out of the policy for tests,
+a launcher switch that weakens T-F580. `.claude/rules/tests.md` gained the run order (touched
+classes, quiet suite, Slow; a hang timeout and a log monitor on background runs) and the rule that
+a test input `dotnet build` does not make is checked for staleness before the first fixture.
+
+**Measured** (`pakko a`, the 11.0.100 SDK folder: 4,244 entries, 490 MB; this machine, 12 cores, 2 runs
+each; before = the installed 1.12.0.13 through the helper, after = this build's published CLI):
+
+| Case | Before | After | Size after / before |
+|---|---|---|---|
+| tar | 3.9-5.6 s | 1.6-2.0 s | +0.9 % (pax headers) |
+| tgz -mx1 / -mx5 / -mx9 | 17-23 / 21-24 / 89-91 s | 2.3-2.6 / 2.8-3.2 / 7.8-8.2 s | -0.4 / +0.03 / +0.3 % |
+| bare gzip of one 490 MB tar, -mx1 / -mx5 / -mx9 | 16 / 20 / 89-94 s | 1.9-2.0 / 2.5-2.6 / 7.3-7.6 s | -0.6 / -0.2 / +0.1 % |
+
+Peak working set after: 230-370 MiB for the compressed cases, 22 MiB for tar. Before sampled only
+`pakko.exe` (24 MiB): the helper compressed in its own process, unsampled, so the two are not compared.
+
+**Open when this was committed:**
+- **An archive's bytes depend on the process.** `TarWriter` names each entry's extended header
+  `<dir>/PaxHeaders.<process id>/<name>` (`GenerateExtendedAttributeName`, `TarHeader.Write.cs`),
+  so two runs over the same files differ, where the helper's and tar.exe's plain tars are identical
+  (checked: two `pakko a -ttar` on 1.12.0.13, two `tar.exe -cf`). The test of 1 against 12 threads
+  ran in one process and could not see it. Fixed in the next commit of this wave.
+- The 3.5.2 check on PakkoW10, run with that fix.
+
 ## T-F579 - tar, gzip and Zstandard through .NET 11: research (2026-12-05)
 
 **The user's decisions (2026-12-05).** Backends in this order: .NET where it has the format, the

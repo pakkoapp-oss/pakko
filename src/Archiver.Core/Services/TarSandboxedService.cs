@@ -1286,8 +1286,8 @@ public sealed partial class TarSandboxedService : ITarService
     // Why tar.exe cannot write this archive here, or null.
     // What refuses an archive before any prompt or write.
     // T-F576: the archive helper's path skips tar.exe's own checks (its signature, its codecs, its 7z
-    // writer); the helper's writer passed the gate's.
-    private async Task<CoreText?> CreationRefusalAsync(ArchiveOptions options, bool byHelper, CancellationToken cancellationToken)
+    // writer); the helper's writer passed the gate's. T-F579: so does .NET's, which needs no tar.exe.
+    private async Task<CoreText?> CreationRefusalAsync(ArchiveOptions options, CreationWriter writer, CancellationToken cancellationToken)
     {
         if (SingleFileRefusal(options) is { } singleFile)
             return singleFile;
@@ -1297,8 +1297,12 @@ public sealed partial class TarSandboxedService : ITarService
         if (options.ResolvePasswordAsync is not null)
             return CoreMessages.Text(options.Format == ArchiveContainerFormat.SevenZip
                 ? MessageCode.SevenZipEncryptionNotSupported : MessageCode.PasswordOnlyForZip);
-        if (byHelper)
-            return null;
+        return writer.Backend == CreationBackend.TarExe ? await TarExeRefusalAsync(options, cancellationToken).ConfigureAwait(false) : null;
+    }
+
+    // Why tar.exe cannot write this archive: its signature, its codecs, its 7z writer; null when it can.
+    private async Task<CoreText?> TarExeRefusalAsync(ArchiveOptions options, CancellationToken cancellationToken)
+    {
         if (!TarSignatureVerifier.Verify(TarExecutablePath))
             return CoreMessages.Text(MessageCode.TarSignatureInvalid);
         return await WriterRefusalAsync(options, cancellationToken).ConfigureAwait(false);
@@ -1330,7 +1334,7 @@ public sealed partial class TarSandboxedService : ITarService
         // tar.exe runs a program of that name from its working folder or PATH, outside any sandbox
         // (measured for zstd and bzip2 on zlib-only tar.exe builds).
         TarCapabilities capabilities = await KnownCapabilitiesAsync().ConfigureAwait(false);
-        if (ArchiveFormatPolicy.GetTarCreationRefusalReason(options.Format, options.SevenZipMethod, capabilities) is { } refusal)
+        if (ArchiveFormatPolicy.TarExeCreationRefusal(options.Format, options.SevenZipMethod, capabilities) is { } refusal)
             return refusal;
 
         // T-F342: refused before anything is written; a plain "tar -cf name.7z" would write ustar.
@@ -1393,8 +1397,8 @@ public sealed partial class TarSandboxedService : ITarService
         var conflictResolver = new ConflictResolver(options.OnConflict, options.ResolveConflictAsync);
 
         // T-F576: decided once, so the refusals and every archive of the run see the same writer.
-        HelperSetup? writer = await WriterForAsync(options, cancellationToken).ConfigureAwait(false);
-        if (await CreationRefusalAsync(options, byHelper: writer is not null, cancellationToken).ConfigureAwait(false) is { } refusal)
+        CreationWriter writer = await WriterForAsync(options, cancellationToken).ConfigureAwait(false);
+        if (await CreationRefusalAsync(options, writer, cancellationToken).ConfigureAwait(false) is { } refusal)
         {
             errors.Add(CoreMessages.Error(ArchiveNaming.RefusedArchivePath(options), refusal));
             return new ArchiveResult { CreatedFiles = createdFiles, Errors = errors, SkippedFiles = skippedFiles };
@@ -1461,7 +1465,7 @@ public sealed partial class TarSandboxedService : ITarService
     // conflict-skipped source records none, so it stays not deletable (T-F260).
     private async Task<List<SourceResult>> ProcessSeparateArchivesAsync(
         ArchiveOptions options, SourceEntryNames names, ConflictResolver conflictResolver,
-        ArchiveResultSink sink, IProgress<ProgressReport>? progress, HelperSetup? writer, CancellationToken cancellationToken)
+        ArchiveResultSink sink, IProgress<ProgressReport>? progress, CreationWriter writer, CancellationToken cancellationToken)
     {
         string extension = ArchiveNaming.GetExtension(options.Format);
         var sortedSourcePaths = options.SourcePaths.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
@@ -1527,11 +1531,14 @@ public sealed partial class TarSandboxedService : ITarService
         (string Path, bool ReplacesExisting) destination,
         ArchiveResultSink sink,
         IProgress<ProgressReport>? progress,
-        (HelperSetup? Writer, CancellationToken Token) run) =>
-        // T-F576: the run's writer, decided before the refusals.
-        run.Writer is { } writer
-            ? CompressWithHelperAsync(options, names, destination, sink, progress, (writer, run.Token))
-            : CompressWithTarExeAsync(options, names, destination, sink, progress, run.Token);
+        (CreationWriter Writer, CancellationToken Token) run) =>
+        // T-F576, T-F579: the run's writer, decided before the refusals.
+        run.Writer switch
+        {
+            { Backend: CreationBackend.DotNet } => CompressFromFeedAsync(options, names, destination, sink, progress, (WithDotNet(options), run.Token)),
+            { Backend: CreationBackend.Helper, Helper: { } helper } => CompressFromFeedAsync(options, names, destination, sink, progress, (WithHelper(options, helper), run.Token)),
+            _ => CompressWithTarExeAsync(options, names, destination, sink, progress, run.Token),
+        };
 
     private async Task CompressWithTarExeAsync(
         ArchiveOptions options,
@@ -2250,6 +2257,33 @@ public sealed partial class TarSandboxedService : ITarService
             options += "," + CompressionThreads.Option(moduleName, threads);
         return new FilterChoice(filterFlag, moduleName, options);
     }
+
+    /// <summary>
+    /// T-F579: the codec and the .NET level <see cref="IO.ChunkedCompressionStream"/> writes
+    /// <paramref name="format"/> with; null for a plain tar. Each level is the lowest whose chunked
+    /// archive is no larger than libarchive's at <see cref="CompressionFilter"/>'s level, measured at
+    /// equal size (docs/DECISIONS.md, "T-F579 - the plan", step 0); where none was, the codec's top.
+    /// zstd has no stored level: NoCompression is libzstd's default, 3, as tar.exe's level 0 was.
+    /// </summary>
+    internal static (IO.ChunkCodec Codec, int Level)? ChunkChoice(ArchiveContainerFormat format, System.IO.Compression.CompressionLevel level) => format switch
+    {
+        ArchiveContainerFormat.Tar => null,
+        ArchiveContainerFormat.TarGz or ArchiveContainerFormat.GZip => (IO.ChunkCodec.Gzip, level switch
+        {
+            System.IO.Compression.CompressionLevel.NoCompression => 0,
+            System.IO.Compression.CompressionLevel.Fastest => 2,
+            System.IO.Compression.CompressionLevel.SmallestSize => 9,
+            _ => 4,
+        }),
+        ArchiveContainerFormat.TarZst => (IO.ChunkCodec.Zstandard, level switch
+        {
+            System.IO.Compression.CompressionLevel.NoCompression => 3,
+            System.IO.Compression.CompressionLevel.Fastest => 2,
+            System.IO.Compression.CompressionLevel.SmallestSize => 19,
+            _ => 9,
+        }),
+        _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
+    };
 
     // Unsandboxed tar.exe launch for archive CREATION only (see CompressAsync's own comment for
     // why this is safe to run outside the AppContainer) — no AppContainer, no Job Object, but the

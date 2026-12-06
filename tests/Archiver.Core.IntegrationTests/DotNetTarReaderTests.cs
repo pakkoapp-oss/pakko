@@ -450,8 +450,8 @@ public sealed class DotNetTarReaderTests : IDisposable
     public void TheFormatsDotNetDoesNotRead_StillNeedTarExe()
     {
         ArchiveFormatPolicy.GetRefusalReason(ArchiveFormat.Xz, new TarCapabilities(), new GroupPolicyOptions()).Should().NotBeNull();
-        ArchiveFormatPolicy.GetTarCreationRefusalReason(ArchiveContainerFormat.TarZst, SevenZipMethod.Lzma2, new TarCapabilities())
-            .Should().NotBeNull("creation is still tar.exe's or the helper's (step B)");
+        ArchiveFormatPolicy.GetTarCreationRefusalReason(ArchiveContainerFormat.TarXz, SevenZipMethod.Lzma2, new TarCapabilities())
+            .Should().NotBeNull("xz is written by the helper or tar.exe only");
     }
 
     // --- Harness ---

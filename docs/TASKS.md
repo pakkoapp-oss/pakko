@@ -74,7 +74,9 @@ After batch 4b (the user's OK, 2026-12-05):
 3. T-F579's research and plan.
 4. T-F583 (pause for Test of an archive .NET reads; the user, 2026-12-06: in this wave), after T-F579's
    steps, as it builds on its reader.
-5. T-F576's stage C, as a batch of its own.
+5. T-F584 (a name with half a surrogate pair refused by every writer, not stored as U+FFFD; the user,
+   2026-12-06: in this wave), after T-F583: it needs T-F579's .NET writer in place.
+6. T-F576's stage C, as a batch of its own.
 
 The device checks wait for the release, in one run.
 
@@ -942,6 +944,20 @@ re-measured with T-F346's script before and after.
   built with the gate from the start.
 - **Reported by:** the user, 2026-12-04.
 
+### T-F584 - A name with half a surrogate pair is archived under another name (P3, agent, 2026-12-06)
+
+- [ ] **Status:** open; in the wave after v1.12.0 (the user, 2026-12-06), after T-F583.
+- **Seen:** NTFS holds a name with an unpaired surrogate. The helper and tar.exe write it as U+FFFD
+  without an error (measured in T-F576, 3.8.9 and 3.5.2); T-F579's `DotNetTarWriter` does the same,
+  as .NET's UTF-8 encoder replaces it; ZIP's writer was not checked. The archive then holds a name
+  that is not the file's, and Pakko's readers refuse or decline it on the way back.
+- **Invariant:** an entry's name is the source's name; a name UTF-8 cannot hold is refused with an
+  error naming the file, never replaced.
+- **Direction:** one owner every writer asks (the walk, or `SourceEntryNames`), a message in 37
+  locales, rows in `PathMatrix`'s "lone-surrogate" shape for creation by ZIP, the helper, tar.exe and
+  .NET.
+- **Reported by:** the agent, 2026-12-06, during T-F579 step B (named by the advisor before its code).
+
 ### T-F583 - Pause for Test of an archive .NET reads (P3, agent, 2026-12-06)
 
 - [ ] **Status:** open; in the wave after v1.12.0 (the user, 2026-12-06), after T-F579.
@@ -980,7 +996,9 @@ re-measured with T-F346's script before and after.
   (`docs/DECISIONS.md`, "T-F579 - the plan"); step 0 done 2026-12-06 (Native AOT works on
   x64 and Windows 10; levels at equal size: tar.zst stays on the helper where it writes zstd, the
   user's choice); step A, reading, done 2026-12-06 (`docs/DECISIONS.md`, "Step A, reading";
-  bare .zst, pause of extraction, fuzz). Next: step B, creation.
+  bare .zst, pause of extraction, fuzz); step B, creation, built 2026-12-06 (`docs/DECISIONS.md`,
+  "Step B, creation"; open: the process id in pax header names, the 3.5.2 check). Next: those, then
+  step C, the docs.
 - **The user (2026-12-05):** move tar and the other formats .NET 11 supports to .NET, written as ZIP
   is: in chunks, on several threads, with everything built for ZIP (pause, progress, bounded memory).
   Why: .NET always carries what it needs, while `archiveint.dll` depends on the Windows build. Order

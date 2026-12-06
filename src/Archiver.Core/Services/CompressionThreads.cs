@@ -50,6 +50,30 @@ internal static class CompressionThreads
         return (int)count;
     }
 
+    /// <summary>
+    /// T-F579: how many chunks <see cref="IO.ChunkedCompressionStream"/> compresses at once: the same
+    /// bound, over what one .NET worker costs (its chunk, its output and its coder, measured at the
+    /// levels Pakko asks, docs/DECISIONS.md "T-F579 - the plan").
+    /// </summary>
+    internal static int ForChunks(IO.ChunkCodec codec, int level, Limit limit)
+    {
+        long cost = codec switch
+        {
+            IO.ChunkCodec.Gzip => 16 * MiB,
+            IO.ChunkCodec.Zstandard => level switch
+            {
+                <= 2 => 64 * MiB,
+                <= 9 => 80 * MiB,
+                _ => 160 * MiB,
+            },
+            _ => throw new ArgumentOutOfRangeException(nameof(codec), codec, null),
+        };
+        long count = Math.Min(Math.Max(1, limit.ProcessorCount), Math.Max(1, limit.MemoryBudgetBytes / cost));
+        if (limit.MaxThreads > 0)
+            count = Math.Min(count, limit.MaxThreads);
+        return (int)count;
+    }
+
     /// <summary>libarchive's option naming <paramref name="threads"/> for <paramref name="module"/>.</summary>
     internal static string Option(string module, int threads) => $"{module}:threads={threads}";
 

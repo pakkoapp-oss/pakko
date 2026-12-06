@@ -571,7 +571,8 @@ public sealed class CliSubprocessTests
         string archivePath = ProtectedArchive(name);
         string folder = Path.GetDirectoryName(archivePath)!;
         byte[] good = File.ReadAllBytes(archivePath);
-        Overwrite(archivePath, good.Length / 2, 8);
+        // Four bytes at a multiple of four: a PAR2 block is a multiple of four bytes, so they lie in one.
+        Overwrite(archivePath, good.Length / 2 / 4 * 4, 4);
         byte[] damaged = File.ReadAllBytes(archivePath);
         string[] before = Directory.GetFiles(folder);
 
