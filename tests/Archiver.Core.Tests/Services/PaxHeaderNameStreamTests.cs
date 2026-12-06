@@ -25,8 +25,7 @@ public sealed class PaxHeaderNameStreamTests
                 var entry = new PaxTarEntry(type, name) { ModificationTime = new DateTimeOffset(2001, 2, 3, 4, 5, 6, TimeSpan.Zero) };
                 if (data is not null)
                     entry.DataStream = new MemoryStream(data);
-                renaming.Expect(name);
-                await writer.WriteEntryAsync(entry);
+                await renaming.WriteEntryAsync(writer, entry, CancellationToken.None);
             }
         }
         return output.ToArray();
@@ -128,11 +127,38 @@ public sealed class PaxHeaderNameStreamTests
     public async Task ABlockThatIsNotAPaxHeader_FailsTheWrite()
     {
         var renaming = new PaxHeaderNameStream(new MemoryStream());
-        renaming.Expect("a.txt");
+        var writer = new TarWriter(renaming, TarEntryFormat.Ustar, leaveOpen: true);
+        await using (writer.ConfigureAwait(false))
+        {
+            Func<Task> write = () => renaming.WriteEntryAsync(writer, new UstarTarEntry(TarEntryType.Directory, "a/"), CancellationToken.None);
 
-        Func<Task> write = async () => await renaming.WriteAsync(new byte[Block]);
+            await write.Should().ThrowAsync<InvalidDataException>().WithMessage("*a/*");
+        }
+    }
 
-        await write.Should().ThrowAsync<InvalidDataException>().WithMessage("*a.txt*");
+    // --- Error path ---
+
+    // The 2026-12-06 quiet suite: a cancelled entry left its expectation behind, and the end blocks
+    // the writer's dispose wrote were taken for its header, turning the cancellation into a failure.
+    [Fact]
+    public async Task ACancelledEntry_StaysACancellation_AndTheEndBlocksPassUnchanged()
+    {
+        var output = new MemoryStream();
+        var renaming = new PaxHeaderNameStream(output);
+        var writer = new TarWriter(renaming, TarEntryFormat.Pax, leaveOpen: true);
+        using var cancelled = new CancellationTokenSource();
+        await renaming.WriteEntryAsync(writer, new PaxTarEntry(TarEntryType.Directory, "a/"), CancellationToken.None);
+        int written = (int)output.Length;
+        await cancelled.CancelAsync();
+
+        Func<Task> write = () => renaming.WriteEntryAsync(writer, new PaxTarEntry(TarEntryType.Directory, "b/"), cancelled.Token);
+        await write.Should().ThrowAsync<OperationCanceledException>();
+        Func<Task> dispose = async () => await writer.DisposeAsync();
+
+        await dispose.Should().NotThrowAsync();
+        output.ToArray().Should().HaveCount(written + 2 * Block);
+        output.ToArray()[written..].Should().OnlyContain(b => b == 0);
+        (await ReadNamesAsync(output.ToArray())).Should().Equal("a/");
     }
 
     [Fact]

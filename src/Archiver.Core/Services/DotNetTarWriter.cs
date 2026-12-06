@@ -66,8 +66,7 @@ internal static class DotNetTarWriter
                 if (item.FilePath is null)
                 {
                     string folder = item.EntryName.EndsWith('/') ? item.EntryName : item.EntryName + "/";
-                    renaming.Expect(folder);
-                    await writer.WriteEntryAsync(Entry(TarEntryType.Directory, folder, item), cancellationToken).ConfigureAwait(false);
+                    await renaming.WriteEntryAsync(writer, Entry(TarEntryType.Directory, folder, item), cancellationToken).ConfigureAwait(false);
                     continue;
                 }
                 if (Open(item, reading) is not { } source)
@@ -76,8 +75,7 @@ internal static class DotNetTarWriter
                 {
                     PaxTarEntry entry = Entry(TarEntryType.RegularFile, item.EntryName, item);
                     entry.DataStream = source;
-                    renaming.Expect(item.EntryName);
-                    await writer.WriteEntryAsync(entry, cancellationToken).ConfigureAwait(false);
+                    await renaming.WriteEntryAsync(writer, entry, cancellationToken).ConfigureAwait(false);
                 }
             }
         }
