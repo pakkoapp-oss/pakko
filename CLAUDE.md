@@ -6,7 +6,7 @@ This file is automatically read by Claude Code at session start.
 
 ## Project
 
-**Pakko** — WinUI 3 desktop ZIP archiver for Windows with a shell extension (IExplorerCommand); tar, 7z, RAR and the other formats go through Windows' own `tar.exe` in an AppContainer sandbox.
+**Pakko** — WinUI 3 desktop ZIP archiver for Windows with a shell extension (IExplorerCommand); tar, tar.gz and tar.zst go through .NET's own `System.Formats.Tar`, 7z, RAR and the rest through Windows' libarchive (the archive helper or `tar.exe`) in an AppContainer sandbox.
 Minimal GUI over `System.IO.Compression`. No 7-Zip. No WinRAR. No third-party compression code.
 Target audience: Ukrainian government/defense — trust, auditability, minimal attack surface.
 
@@ -134,7 +134,8 @@ this file or in one of these (grep `.claude/rules/`).
   resistance, S4036); helper: `Archiver.Core/Services/ExplorerLauncher.cs` (T-F136).
 - **tar.exe format support:** creates tar/gz/bz2/xz/zst/lzma, and on a new enough Windows also
   real 7z, but only with `--format=7zip` or `-a` (T-F342); a plain `tar -cf out.7z` writes ustar.
-  RAR is read-only. Where `ArchiveintGate.WriterAsync` trusts it, the helper creates them (T-F576).
+  RAR is read-only. Where `ArchiveintGate.WriterAsync` trusts it, the helper creates them (T-F576);
+  .NET creates tar, tar.gz and a bare .gz, and tar.zst only where neither writes zstd (T-F579).
 - **MOTW:** propagate `Zone.Identifier` by default (v1.2+); off only per user choice or policy (T-F360)
 - **Shell extension:** `IExplorerCommand` only — no legacy `IContextMenu` COM shell extensions
 - **Low IL sandbox:** P/Invoke is acceptable for security-critical process isolation code (v1.4)
@@ -272,8 +273,9 @@ Agent tool notes (the rest are in `.claude/rules/scripts.md` and `device-verific
 - Do not use `Thread.Sleep` — use `await Task.Delay` if needed
 - Do not use `static` mutable fields in services
 - Do not use legacy `IContextMenu` shell extension — use `IExplorerCommand`
-- Do not read tar/RAR/7z formats in-process — only in a sandboxed subprocess: `tar.exe` or
-  `Archiver.ArchiveHelper.exe` (T-F470); `archiveint.dll` never loads into a Pakko .NET process
+- Do not read RAR, 7z or a format .NET 11 lacks in-process — only in a sandboxed subprocess: `tar.exe`
+  or `Archiver.ArchiveHelper.exe` (T-F470); tar, tar.gz and tar.zst only through .NET's `TarReader`
+  (T-F579); `archiveint.dll` never loads into a Pakko .NET process
 
 **Public-repo hygiene (this repo is public — audited 2026-07-24, clean, keep it that way):**
 - Do not commit real secret/credential/token/private-key *values* into any file. GitHub Actions

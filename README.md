@@ -4,7 +4,7 @@
 
 <h1 align="center">Pakko — Windows Archiver</h1>
 
-<p align="center">ZIP through .NET's own <code>System.IO.Compression</code>; tar, 7z, RAR and the rest through Windows' own <code>archiveint.dll</code> and <code>tar.exe</code>, in a sandbox.</p>
+<p align="center">ZIP, tar, tar.gz and tar.zst through .NET's own <code>System.IO.Compression</code> and <code>System.Formats.Tar</code>; 7z, RAR and the rest through Windows' own <code>archiveint.dll</code> and <code>tar.exe</code>, in a sandbox.</p>
 
 <p align="center"><strong>No 7-Zip. No WinRAR. No third-party compression code.</strong></p>
 
@@ -64,7 +64,7 @@ fixed upstream.
 |--------|--------|---------|
 | ZIP | ✅ read and create | `System.IO.Compression` (.NET) |
 | Password-protected ZIP | ✅ read (ZipCrypto, WinZip AES) and create (AES-256 only; file names inside stay visible) | `System.IO.Compression` + .NET cryptography |
-| tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lzma | ✅ read and create; single `.gz`/`.bz2`/`.xz` files too (v1.9.0) | `archiveint.dll` (read; create where the helper may, next release), `tar.exe` (create elsewhere) |
+| tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lzma | ✅ read and create; single `.gz`/`.bz2`/`.xz` files too (v1.9.0) | `System.Formats.Tar` (.NET; next release: read tar, tar.gz, tar.zst, create tar, tar.gz, a single `.gz`), `archiveint.dll` (read the rest; create where the helper may, next release), `tar.exe` (create elsewhere) |
 | 7z | ✅ read; create without a password, through the helper or where `tar.exe` has the 7z writer | `archiveint.dll` (read; create where the helper may, next release), `tar.exe` (create elsewhere) |
 | RAR | ✅ read only — libarchive has no RAR writer | `archiveint.dll` |
 | Encrypted 7z/RAR | ❌ recognized and refused with a clear message | — |
@@ -81,8 +81,12 @@ signature, as `tar.exe` is), so file names arrive exactly as stored; where the h
 next release the same helper also creates tar, its compressed forms and 7z wherever it reads, Windows 10 too,
 so a name in any language goes into the archive as it is; elsewhere archives are created with
 `tar.exe`, which takes only names the system's code page can write. Pakko asks the installed `tar.exe` and offers only what it can do
-(`pakko i` lists it and names the reader). Reading runs inside an AppContainer sandbox with no
-network access.
+(`pakko i` lists it and names the reader). Reading through the helper or `tar.exe` runs inside an
+AppContainer sandbox with no network access.
+From the next release tar, tar.gz and tar.zst are read, and tar, tar.gz and a single `.gz` created, by
+.NET's own `System.Formats.Tar` in Pakko's process, as ZIP is, on every Windows: no longer dependent on
+the Windows build, and tar.gz is created several times faster on several cores. tar.zst is still created by
+the helper or `tar.exe` where either writes Zstandard (smaller at the same level), by .NET elsewhere.
 
 ### In Explorer
 

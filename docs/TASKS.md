@@ -944,6 +944,19 @@ re-measured with T-F346's script before and after.
   built with the gate from the start.
 - **Reported by:** the user, 2026-12-04.
 
+### T-F585 - A real Recycle Bin call leaves the test process alive (P3, agent, 2026-12-06)
+
+- [ ] **Status:** open.
+- **Seen:** after the 2026-12-06 Slow run, the App.Core testhost stayed after
+  `SourceRecyclerAdversarialTests.JunctionAsSource_RealRecycle_TargetContentSurvives`, the only test
+  that calls the real `SHFileOperationW` (`Win32SourceDeleteOperations`). It locked the project's
+  `bin`, and `Stop-Process` and `taskkill /F` did not end it.
+- **Unknown:** whether `pakko a -sdel` with the Recycle Bin, or the App, keep running the same way
+  after recycling; the shell may leave threads the process waits on.
+- **Direction:** reproduce with `pakko` first; then run the real-recycle test in a child process with
+  a timeout, so a stuck shell call fails one test instead of keeping the run's host.
+- **Reported by:** the agent, 2026-12-06 ("Failures CI showed and nobody saw", `docs/DECISIONS.md`).
+
 ### T-F584 - A name with half a surrogate pair is archived under another name (P3, agent, 2026-12-06)
 
 - [ ] **Status:** open; in the wave after v1.12.0 (the user, 2026-12-06), after T-F583.
@@ -998,7 +1011,9 @@ re-measured with T-F346's script before and after.
   user's choice); step A, reading, done 2026-12-06 (`docs/DECISIONS.md`, "Step A, reading";
   bare .zst, pause of extraction, fuzz); step B, creation, built 2026-12-06 (`docs/DECISIONS.md`,
   "Step B, creation"; the process id in pax header names fixed the same day; open: the 3.5.2 check,
-  waiting for the VM's disk). Next: step C, the docs.
+  waiting for the VM's disk); step C, the docs, done 2026-12-06 (SECURITY.md's "tar, tar.gz and tar.zst
+  through .NET", CLAUDE.md, ARCHITECTURE's owners, diagram 9, README and the site, CLI.md's `-mmt`,
+  SMOKE CLI-079). Graduates after the 3.5.2 check; the CHANGELOG lines go with the release.
 - **The user (2026-12-05):** move tar and the other formats .NET 11 supports to .NET, written as ZIP
   is: in chunks, on several threads, with everything built for ZIP (pause, progress, bounded memory).
   Why: .NET always carries what it needs, while `archiveint.dll` depends on the Windows build. Order
