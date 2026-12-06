@@ -4,7 +4,7 @@
 
 <h1 align="center">Pakko — Windows Archiver</h1>
 
-<p align="center">ZIP, tar, tar.gz and tar.zst through .NET's own <code>System.IO.Compression</code> and <code>System.Formats.Tar</code>; 7z, RAR and the rest through Windows' own <code>archiveint.dll</code> and <code>tar.exe</code>, in a sandbox.</p>
+<p align="center">ZIP through .NET's own <code>System.IO.Compression</code>; tar, 7z, RAR and the rest through Windows' own <code>archiveint.dll</code> and <code>tar.exe</code>, in a sandbox (from the next release, tar, tar.gz and tar.zst through .NET's <code>System.Formats.Tar</code>).</p>
 
 <p align="center"><strong>No 7-Zip. No WinRAR. No third-party compression code.</strong></p>
 
@@ -71,7 +71,8 @@ fixed upstream.
 | ISO 9660, CAB, cpio, ar (`.deb`), `.Z`, lzip | Since v1.10.0: read only, where this Windows reads each; a UDF image (most Windows install ISOs) refused with the reason | `archiveint.dll` |
 
 `tar.exe` and `archiveint.dll`, the libarchive build behind it, are part of Windows, and which
-formats they handle depends on the Windows build. A current Windows 11 reads all of the above;
+formats they handle depends on the Windows build (from the next release, not for tar, tar.gz and tar.zst,
+which .NET reads). A current Windows 11 reads all of the above;
 Windows 10's build has zlib only. It reads tar, tar.gz and the read-only formats except lzip.
 From the next release it also reads RAR and a 7z without LZMA, and creates tar, tar.gz and a 7z
 with Deflate or no compression.
