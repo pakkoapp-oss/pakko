@@ -18,23 +18,29 @@ internal interface ISandboxedArchiveReader : IDisposable
     /// .NET first, for tar, tar.gz and tar.zst (<see cref="DotNetTarReader"/>); an archive it leaves goes
     /// to the archive helper when <paramref name="helper"/> is given, or <paramref name="gate"/> chose
     /// it, and it reads the archive's format; tar.exe otherwise. The one place the gate's decision is
-    /// asked for, and only once .NET left the archive.
+    /// asked for, and only once .NET left the archive. <paramref name="inProcess"/> gives what those
+    /// backends read: one that cannot read the codec .NET left (a tar.zst on Windows 10) is never
+    /// started, and the archive is refused with the reason the format policy gave before T-F579.
     /// T-F524: an extraction passes its <paramref name="destination"/>, and its quarantine goes next to
     /// it where <see cref="QuarantineLocation"/> allows (.NET's work folder: next to it always).
     /// </summary>
     static async Task<ISandboxedArchiveReader> OpenAsync(
-        string archivePath, bool needsOutputDir, Encoding? outputEncoding, bool inProcess, CancellationToken cancellationToken,
+        string archivePath, bool needsOutputDir, Encoding? outputEncoding, Func<Task<TarCapabilities>>? inProcess, CancellationToken cancellationToken,
         HelperSetup? helper = null, ArchiveintGate? gate = null, string? destination = null)
     {
         CoreText? damage = null;
-        if (inProcess)
+        if (inProcess is not null)
         {
+            ArchiveFormat format = ArchiveFormatDetector.Detect(archivePath);
             DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
-                    archivePath, ArchiveFormatDetector.Detect(archivePath), destination ?? Path.GetTempPath(), keepCatalog: needsOutputDir, cancellationToken)
+                    archivePath, format, destination ?? Path.GetTempPath(), keepCatalog: needsOutputDir, cancellationToken)
                 .ConfigureAwait(false);
             if (opening.Reader is { } reader)
                 return reader;
             damage = opening.Damage;
+            TarCapabilities others = await inProcess().WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (ArchiveFormatPolicy.RefusalWithoutDotNet(format, others) is { } refusal)
+                throw new CoreTextIOException(refusal);
         }
         if (helper is null && gate is not null)
             helper = await gate.HelperAsync(cancellationToken).ConfigureAwait(false);

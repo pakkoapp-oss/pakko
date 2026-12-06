@@ -423,9 +423,9 @@ public sealed class HelperReaderTests : IDisposable
             z.CreateEntry("a.txt");
         File.Move(Gzip(zip), zipInGzip);
 
-        using (ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(tar, false, null, inProcess: false, CancellationToken.None, Setup.Value))
+        using (ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(tar, false, null, inProcess: null, CancellationToken.None, Setup.Value))
             reader.Should().BeOfType<HelperReader>();
-        using (ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(zipInGzip, false, null, inProcess: false, CancellationToken.None, Setup.Value))
+        using (ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(zipInGzip, false, null, inProcess: null, CancellationToken.None, Setup.Value))
             reader.Should().BeOfType<TarExeReader>();
     }
 
@@ -1101,7 +1101,7 @@ public sealed class HelperReaderTests : IDisposable
     {
         string archive = Tar(("a.txt", "A"), ("sub/b.txt", "B"));
         using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-            archive, true, null, inProcess: false, CancellationToken.None, backend == Helper ? Setup.Value : null);
+            archive, true, null, inProcess: null, CancellationToken.None, backend == Helper ? Setup.Value : null);
         await reader.ScanAsync(CancellationToken.None);
         await reader.SelectForExtractAsync(null, null, CancellationToken.None);
         IQuarantinedEntries quarantine = await reader.ExtractAsync(null, null, [], CancellationToken.None);
@@ -1199,7 +1199,7 @@ public sealed class HelperReaderTests : IDisposable
             new TarBuilder.Entry { Name = "a.txt", Content = "last"u8.ToArray() },
         ]);
         using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-            archive, true, null, inProcess: false, CancellationToken.None, backend == Helper ? Setup.Value : null);
+            archive, true, null, inProcess: null, CancellationToken.None, backend == Helper ? Setup.Value : null);
         await reader.ScanAsync(CancellationToken.None);
 
         ScanQuarantine main = await reader.ExtractForScanAsync(null, CancellationToken.None);
@@ -1222,7 +1222,7 @@ public sealed class HelperReaderTests : IDisposable
         TarBuilder.WriteTar(archive, [new TarBuilder.Entry { Name = "ro.txt", Content = "r"u8.ToArray(), Mode = "0000444" }]);
         string root;
         using (ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-            archive, true, null, inProcess: false, CancellationToken.None, backend == Helper ? Setup.Value : null))
+            archive, true, null, inProcess: null, CancellationToken.None, backend == Helper ? Setup.Value : null))
         {
             await reader.ScanAsync(CancellationToken.None);
             ScanQuarantine main = await reader.ExtractForScanAsync(null, CancellationToken.None);
@@ -1247,7 +1247,7 @@ public sealed class HelperReaderTests : IDisposable
         try
         {
             using (ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-                archive, true, null, inProcess: false, CancellationToken.None, Setup.Value))
+                archive, true, null, inProcess: null, CancellationToken.None, Setup.Value))
             {
                 await reader.ScanAsync(CancellationToken.None);
                 ScanQuarantine main = await reader.ExtractForScanAsync(null, CancellationToken.None);
@@ -1404,6 +1404,9 @@ public sealed class HelperReaderTests : IDisposable
     }
 
     // T-F579: the tar.exe and helper legs pin their backend; only the .NET leg reads in-process.
+    // T-F579: what the backends after a .NET decline read here, as a service asks it.
+    internal static readonly Func<Task<TarCapabilities>> ThisTarExe = () => new TarSandboxedService(new GroupPolicyOptions()).KnownCapabilitiesAsync();
+
     internal static TarSandboxedService Service(string backend) =>
         new(new GroupPolicyOptions()) { Helper = backend == Helper ? Setup.Value : null, InProcessReading = backend == DotNet };
 
@@ -1420,7 +1423,7 @@ public sealed class HelperReaderTests : IDisposable
         if (backend != DotNet)
             return;
         using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-            archive, needsOutputDir: false, null, inProcess: true, CancellationToken.None);
+            archive, needsOutputDir: false, null, inProcess: ThisTarExe, CancellationToken.None);
         reader.Should().BeOfType<DotNetTarReader>("the .NET leg must be read by .NET, not by a backend it fell back to");
     }
 

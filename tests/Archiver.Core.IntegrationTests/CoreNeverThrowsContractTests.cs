@@ -1,3 +1,4 @@
+using System.Formats.Tar;
 using System.IO.Compression;
 using System.Runtime.Versioning;
 using Archiver.Core.Interfaces;
@@ -42,6 +43,19 @@ public sealed class CoreNeverThrowsContractTests : IDisposable
     // T-F509: what each "a trimmed name" path's twin was before the operation.
     private readonly List<(string Path, string State)> _twins = [];
 
+    // T-F579: a real archive of the extension's kind, so a tar or a tar.gz reaches the reader .NET opens in process.
+    private static void WriteArchive(string content, string file, string extension)
+    {
+        if (extension is not (".tar" or ".tar.gz"))
+        {
+            ZipFile.CreateFromDirectory(content, file);
+            return;
+        }
+        using FileStream target = File.Create(file);
+        using Stream tar = extension == ".tar" ? target : new GZipStream(target, CompressionLevel.Fastest);
+        TarFile.CreateFromDirectory(content, tar, includeBaseDirectory: false);
+    }
+
     // A path of the named kind. Where an archive is wanted, "a file" is a real archive.
     private string Path(string kind, string extension = ".zip")
     {
@@ -56,7 +70,7 @@ public sealed class CoreNeverThrowsContractTests : IDisposable
                     string content = System.IO.Path.Combine(root, "content");
                     Directory.CreateDirectory(content);
                     File.WriteAllText(System.IO.Path.Combine(content, "a.txt"), "a");
-                    ZipFile.CreateFromDirectory(content, file);
+                    WriteArchive(content, file, extension);
                 }
                 return file;
             }
@@ -99,7 +113,7 @@ public sealed class CoreNeverThrowsContractTests : IDisposable
                     string content = System.IO.Path.Combine(root, "twin-content");
                     Directory.CreateDirectory(content);
                     File.WriteAllText(System.IO.Path.Combine(content, "a.txt"), "twin");
-                    ZipFile.CreateFromDirectory(content, twin);
+                    WriteArchive(content, twin, extension);
                     File.Copy(twin, @"\\?\" + twin + ".");
                 }
                 _twins.Add((twin, StateOf(twin)));
@@ -173,6 +187,10 @@ public sealed class CoreNeverThrowsContractTests : IDisposable
 
     [Theory, MemberData(nameof(Hostile))]
     public Task TarTest_Archive(string kind) => NoThrow(() => _services.TarService.TestAsync([Path(kind, ".7z")]));
+
+    // T-F579: a tar.gz, which .NET reads in process.
+    [Theory, MemberData(nameof(Hostile))]
+    public Task TarTest_TarGz(string kind) => NoThrow(() => _services.TarService.TestAsync([Path(kind, ".tar.gz")]));
 
     [Theory, MemberData(nameof(Hostile))]
     public Task TarList_Archive(string kind) => NoThrow(() => _services.TarService.ListEntriesAsync(Path(kind, ".tar")));

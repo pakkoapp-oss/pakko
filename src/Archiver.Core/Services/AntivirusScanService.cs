@@ -267,7 +267,7 @@ public sealed class AntivirusScanService : IAntivirusScanService
                 cancellationToken.ThrowIfCancellationRequested();
                 await ScanTarArchiveAsync(
                     archivePath, options.SelectedEntryPaths, scanner, findings,
-                    (entry, done, total) => ReportProgress(archivePath, entry, done, total), (ForcedTarOutputEncoding, Helper, _gate, InProcessReading), cancellationToken)
+                    (entry, done, total) => ReportProgress(archivePath, entry, done, total), (ForcedTarOutputEncoding, Helper, _gate, InProcessReading ? _tarCapabilities : null), cancellationToken)
                     .ConfigureAwait(false);
                 // T-F544, as T-F537: the frames that read the archive (its reader, its names) unwind
                 // before the next archive, or a caller without a context, runs on them.
@@ -596,7 +596,7 @@ public sealed class AntivirusScanService : IAntivirusScanService
         IAmsiScanner scanner,
         ScanFindings findings,
         Action<string?, int, int> reportProgress,
-        (System.Text.Encoding? Encoding, HelperSetup? Helper, ArchiveintGate? Gate, bool InProcess) readWith,
+        (System.Text.Encoding? Encoding, HelperSetup? Helper, ArchiveintGate? Gate, Func<Task<TarCapabilities>>? InProcess) readWith,
         CancellationToken cancellationToken)
     {
         ISandboxedArchiveReader? reader = null;

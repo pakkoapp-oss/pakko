@@ -184,7 +184,7 @@ public sealed class QuarantineLocationTests : IDisposable
             string destination = Path.Combine(folder, "dest");
             string[] quarantined;
             using (ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-                       Archive(("a.txt", "a")), true, null, inProcess: false, CancellationToken.None, backend == HelperReaderTests.Helper ? HelperSetupFor() : null,
+                       Archive(("a.txt", "a")), true, null, inProcess: null, CancellationToken.None, backend == HelperReaderTests.Helper ? HelperSetupFor() : null,
                        destination: destination))
             {
                 await reader.ScanAsync(CancellationToken.None);
@@ -213,7 +213,7 @@ public sealed class QuarantineLocationTests : IDisposable
     {
         string destination = Path.Combine(_temp.Path, "dest");
         using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-            Archive(("a.txt", "a")), true, null, inProcess: false, CancellationToken.None, backend == HelperReaderTests.Helper ? HelperSetupFor() : null,
+            Archive(("a.txt", "a")), true, null, inProcess: null, CancellationToken.None, backend == HelperReaderTests.Helper ? HelperSetupFor() : null,
             destination: destination);
         await reader.ScanAsync(CancellationToken.None);
         await reader.SelectForExtractAsync(null, null, CancellationToken.None);
