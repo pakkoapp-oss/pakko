@@ -47,15 +47,19 @@ public sealed partial class ExtractionNameOwnerTests
     }
 
     // T-F575: a reader that made a folder entry itself would make one the registry never claimed.
+    // T-F579: the readers that address entries by index name their folders through IndexedQuarantine.
     [Theory]
     [InlineData("Archiver.Core/Services/Sandbox/HelperReader.cs")]
+    [InlineData("Archiver.Core/Services/Sandbox/DotNetTarReader.cs")]
+    [InlineData("Archiver.Core/Services/Sandbox/IndexedCatalog.cs")]
     [InlineData("Archiver.Core/Services/Sandbox/TarExeReader.cs")]
     public void SandboxReaders_CreateNoFolder_TheEngineClaimsAndCreatesThem(string file)
     {
         string code = File.ReadAllText(Path.Combine(SrcRoot, file));
 
         code.Should().NotContain("Directory.CreateDirectory(", "folder entries are claimed and created by TarSandboxedService (T-F575)");
-        code.Should().Contain("FolderEntryPaths(");
+        (code.Contains("FolderEntryPaths(", StringComparison.Ordinal) || code.Contains("new IndexedQuarantine(", StringComparison.Ordinal))
+            .Should().BeTrue("a reader names its folder entries for the engine to claim");
     }
 
     // Picking a free name, or claiming a path, directly.

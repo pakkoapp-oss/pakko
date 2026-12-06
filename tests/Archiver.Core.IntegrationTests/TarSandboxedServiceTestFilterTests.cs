@@ -97,10 +97,23 @@ public sealed class TarSandboxedServiceTestFilterTests : IDisposable
     {
         string archive = Create("a.tar.gz", ["-czf"], "a.txt", "dir");
 
-        ArchiveResult result = await _sut.TestAsync([archive], entryFilter: (name, _) => name == "a.txt");
+        ArchiveResult result = await new TarSandboxedService(new GroupPolicyOptions()) { InProcessReading = false }
+            .TestAsync([archive], entryFilter: (name, _) => name == "a.txt");
 
         result.Errors.Should().BeEmpty();
         result.Warnings.Should().ContainSingle().Which.Text!.Code.Should().Be(MessageCode.TestedStructureOnly);
+    }
+
+    // T-F579: .NET reads the whole gzip stream under a filter too, so its CRC-32 is compared.
+    [Fact]
+    public async Task TestAsync_SomeFilesPass_ReadByDotNet_NoStructureOnlyWarning()
+    {
+        string archive = Create("a.tar.gz", ["-czf"], "a.txt", "dir");
+
+        ArchiveResult result = await _sut.TestAsync([archive], entryFilter: (name, _) => name == "a.txt");
+
+        result.Errors.Should().BeEmpty();
+        result.Warnings.Should().BeEmpty();
     }
 
     [Fact]

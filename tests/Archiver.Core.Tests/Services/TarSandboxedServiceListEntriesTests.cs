@@ -55,11 +55,15 @@ public sealed class TarSandboxedServiceListEntriesTests
             writer.WriteEntry(new PaxTarEntry(TarEntryType.Directory, "old/") { ModificationTime = new DateTimeOffset(old) });
         }
 
-        ArchiveListResult result = await _sut.ListEntriesAsync(archivePath);
+        ArchiveListResult result = await new TarSandboxedService(new GroupPolicyOptions()) { InProcessReading = false }.ListEntriesAsync(archivePath);
+        ArchiveListResult inProcess = await _sut.ListEntriesAsync(archivePath);
 
         result.Success.Should().BeTrue();
         result.Entries.Single(e => e.Path == "recent.txt").Modified.Should().Be(recent);
         result.Entries.Single(e => e.Path == "old").Modified.Should().Be(old.Date);
+        // T-F579: .NET reads the header's time itself, to the second, whatever its age.
+        inProcess.Entries.Single(e => e.Path == "old").Modified.Should().Be(old);
+        inProcess.Entries.Single(e => e.Path == "old").ModifiedHasTime.Should().BeTrue();
     }
 
     [Fact]

@@ -12,6 +12,8 @@ namespace Archiver.Core.IntegrationTests;
 /// T-F470: list, extract, test and the antivirus scan through ISandboxedArchiveReader under both
 /// backends - tar.exe, and the archive helper over archiveint.dll - on the same archives; then
 /// what only the helper does (exact names, every same-named copy) and what it refuses.
+/// T-F579: the table every reader must pass (<see cref="AllBackends"/>) runs on .NET's in-process
+/// reader too, which must be the one that read (<see cref="ShouldBeReadByAsync"/>).
 /// </summary>
 [Collection("TarSandbox")]
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
@@ -19,8 +21,12 @@ public sealed class HelperReaderTests : IDisposable
 {
     public const string TarExe = "tar.exe";
     public const string Helper = "helper";
+    public const string DotNet = "dotnet";
 
     public static TheoryData<string> Backends => [TarExe, Helper];
+
+    // T-F579: what every reader of tar does alike, .NET's in-process reader included.
+    public static TheoryData<string> AllBackends => [TarExe, Helper, DotNet];
 
     private static readonly Lazy<HelperSetup> Setup = new(Probe, LazyThreadSafetyMode.ExecutionAndPublication);
 
@@ -32,11 +38,12 @@ public sealed class HelperReaderTests : IDisposable
     // --- Both backends: happy path ---
 
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task Extract_GivesEveryFileAndFolder_WithItsContent(string backend)
     {
         string archive = Tar(("top/a.txt", "A"), ("top/sub/", null), ("top/b.txt", "BB"));
 
+        await ShouldBeReadByAsync(backend, archive);
         (ArchiveResult result, string dest) = await ExtractAsync(backend, archive);
 
         result.Errors.Should().BeEmpty();
@@ -46,11 +53,12 @@ public sealed class HelperReaderTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task Extract_ASelectedFolder_GivesOnlyIt(string backend)
     {
         string archive = Tar(("a/x.txt", "X"), ("b/y.txt", "Y"), ("b/z/w.txt", "W"));
 
+        await ShouldBeReadByAsync(backend, archive);
         (ArchiveResult result, string dest) = await ExtractAsync(backend, archive, selected: ["b"]);
 
         result.Errors.Should().BeEmpty();
@@ -58,11 +66,12 @@ public sealed class HelperReaderTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task Extract_AFilter_DropsWhatItDoesNotPass(string backend)
     {
         string archive = Tar(("keep.txt", "K"), ("drop.log", "D"));
 
+        await ShouldBeReadByAsync(backend, archive);
         (ArchiveResult result, string dest) = await ExtractAsync(backend, archive, filter: (name, _) => name.EndsWith(".txt", StringComparison.Ordinal));
 
         result.Errors.Should().BeEmpty();
@@ -70,11 +79,12 @@ public sealed class HelperReaderTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task Extract_AGzipTar(string backend)
     {
         string archive = Gzip(Tar(("a.txt", "A"), ("b.txt", "B")));
 
+        await ShouldBeReadByAsync(backend, archive);
         (ArchiveResult result, string dest) = await ExtractAsync(backend, archive);
 
         result.Errors.Should().BeEmpty();
@@ -82,7 +92,7 @@ public sealed class HelperReaderTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task Extract_KeepsTheFolderEntrysTime(string backend)
     {
         string archive = Path.Combine(_temp.Path, "times.tar");
@@ -93,6 +103,7 @@ public sealed class HelperReaderTests : IDisposable
             new TarBuilder.Entry { Name = "e.txt", Content = "E"u8.ToArray(), ModifiedUnixSeconds = 1_100_000_000 },
         ]);
 
+        await ShouldBeReadByAsync(backend, archive);
         (ArchiveResult result, string dest) = await ExtractAsync(backend, archive);
 
         result.Errors.Should().BeEmpty();
@@ -101,11 +112,12 @@ public sealed class HelperReaderTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task List_GivesNamesSizesAndFolders(string backend)
     {
         string archive = Tar(("d/", null), ("d/a.txt", "AAA"));
 
+        await ShouldBeReadByAsync(backend, archive);
         ArchiveListResult list = await Service(backend).ListEntriesAsync(archive);
 
         list.Success.Should().BeTrue();
@@ -113,12 +125,13 @@ public sealed class HelperReaderTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task Test_ASoundArchivePasses_ACutOneFails(string backend)
     {
         string sound = Tar(("a.txt", new string('x', 5000)));
         string cut = Path.Combine(_temp.Path, "cut.tar");
         File.WriteAllBytes(cut, File.ReadAllBytes(sound)[..2048]);
+        await ShouldBeReadByAsync(backend, sound);
 
         ArchiveResult good = await Service(backend).TestAsync([sound]);
         ArchiveResult bad = await Service(backend).TestAsync([cut]);
@@ -128,10 +141,11 @@ public sealed class HelperReaderTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task AntivirusScan_NamesAFindingByItsEntry(string backend)
     {
         string archive = Tar(("dir/clean.txt", "clean"), ("dir/bad.txt", "EVIL"));
+        await ShouldBeReadByAsync(backend, archive);
         var scanner = new FakeAmsiScanner { DetectedText = "EVIL" };
 
         ThreatScanResult result = await Antivirus(backend, scanner).ScanAsync(new AntivirusScanOptions { ArchivePaths = [archive] });
@@ -144,11 +158,12 @@ public sealed class HelperReaderTests : IDisposable
     // --- Both backends: security & boundary ---
 
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task Extract_ATraversalName_IsRefused_AndNothingLands(string backend)
     {
         string archive = Tar(("ok.txt", "O"), ("../evil.txt", "E"));
 
+        await ShouldBeReadByAsync(backend, archive);
         (ArchiveResult result, string dest) = await ExtractAsync(backend, archive);
 
         result.Errors.Should().NotBeEmpty();
@@ -157,7 +172,7 @@ public sealed class HelperReaderTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task Extract_ASymlink_IsRefused(string backend)
     {
         string archive = Path.Combine(_temp.Path, "link.tar");
@@ -167,17 +182,19 @@ public sealed class HelperReaderTests : IDisposable
             new TarBuilder.Entry { Name = "l", TypeFlag = '2', LinkName = "a.txt" },
         ]);
 
+        await ShouldBeReadByAsync(backend, archive);
         (ArchiveResult result, _) = await ExtractAsync(backend, archive);
 
         result.Errors.Should().NotBeEmpty();
     }
 
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task Extract_AShortNameAliasOfAnother_IsRefused(string backend)
     {
         string archive = Tar(("longfilename.txt", "L"), ("LONGFI~1.TXT", "S"));
 
+        await ShouldBeReadByAsync(backend, archive);
         (ArchiveResult result, _) = await ExtractAsync(backend, archive);
 
         result.Errors.Should().NotBeEmpty();
@@ -205,10 +222,11 @@ public sealed class HelperReaderTests : IDisposable
 
     // T-F540: a streamed listing passes each entry once, in archive order, as the list has them.
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task ListStreamed_PassesEachEntryOnce_AsTheListHasThem(string backend)
     {
         string archive = Tar(("d/", null), ("d/a.txt", "AAA"), ("b.txt", "B"));
+        await ShouldBeReadByAsync(backend, archive);
         var passed = new List<ArchiveEntryInfo>();
 
         ArchiveListSummary summary = await Service(backend).ListEntriesAsync(archive, passed.Add);
@@ -245,10 +263,11 @@ public sealed class HelperReaderTests : IDisposable
     // T-F540: what the caller's callback throws reaches the caller as it was thrown, not as an
     // archive that cannot be read; the reader stops.
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task ListStreamed_ACallbackThatThrows_ItsExceptionReachesTheCaller(string backend)
     {
         string archive = Tar(("a.txt", "A"), ("b.txt", "B"));
+        await ShouldBeReadByAsync(backend, archive);
         var closed = new IOException("the pipe is being closed");
         int calls = 0;
 
@@ -264,10 +283,11 @@ public sealed class HelperReaderTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task ListStreamed_CancelledMidway_ThrowsCancellation(string backend)
     {
         string archive = Tar(("a.txt", "A"), ("b.txt", "B"), ("c.txt", "C"));
+        await ShouldBeReadByAsync(backend, archive);
         using var cancel = new CancellationTokenSource();
         int calls = 0;
 
@@ -281,55 +301,67 @@ public sealed class HelperReaderTests : IDisposable
         calls.Should().Be(1);
     }
 
-    // --- The helper only ---
+    // --- The readers by index (the helper; .NET, T-F579) ---
 
-    [Fact]
-    public async Task Helper_NamesOutsideTheAnsiPage_LandExactly()
+    public static TheoryData<string> IndexReaders => [Helper, DotNet];
+
+    [Theory]
+    [MemberData(nameof(IndexReaders))]
+    public async Task Helper_NamesOutsideTheAnsiPage_LandExactly(string backend)
     {
         string[] names = ["日本語.txt", "Ελληνικά.txt", "עברית.txt", "emoji-\U0001F600.txt"];
         string archive = Tar([.. names.Select(n => (n, (string?)n))]);
 
-        (ArchiveResult result, string dest) = await ExtractAsync(Helper, archive);
+        await ShouldBeReadByAsync(backend, archive);
+        (ArchiveResult result, string dest) = await ExtractAsync(backend, archive);
 
         result.Errors.Should().BeEmpty();
         Tree(dest).Should().BeEquivalentTo(names.ToDictionary(n => n, n => n));
     }
 
     [Theory]
-    [InlineData(ConflictBehavior.Rename, "dup.txt=first", "dup (1).txt=second")]
-    [InlineData(ConflictBehavior.Overwrite, "dup.txt=second")]
-    [InlineData(ConflictBehavior.Skip, "dup.txt=first")]
-    public async Task Helper_SameNamedCopies_EachMeetTheConflictRule_InArchiveOrder(ConflictBehavior rule, params string[] expected)
+    [InlineData(Helper, ConflictBehavior.Rename, "dup.txt=first", "dup (1).txt=second")]
+    [InlineData(Helper, ConflictBehavior.Overwrite, "dup.txt=second")]
+    [InlineData(Helper, ConflictBehavior.Skip, "dup.txt=first")]
+    [InlineData(DotNet, ConflictBehavior.Rename, "dup.txt=first", "dup (1).txt=second")]
+    [InlineData(DotNet, ConflictBehavior.Overwrite, "dup.txt=second")]
+    [InlineData(DotNet, ConflictBehavior.Skip, "dup.txt=first")]
+    public async Task Helper_SameNamedCopies_EachMeetTheConflictRule_InArchiveOrder(string backend, ConflictBehavior rule, params string[] expected)
     {
         string archive = Tar(("dup.txt", "first"), ("dup.txt", "second"));
 
-        (ArchiveResult result, string dest) = await ExtractAsync(Helper, archive, onConflict: rule);
+        await ShouldBeReadByAsync(backend, archive);
+        (ArchiveResult result, string dest) = await ExtractAsync(backend, archive, onConflict: rule);
 
         result.Errors.Should().BeEmpty();
         Tree(dest).Should().BeEquivalentTo(expected.Select(e => e.Split('=')).ToDictionary(p => p[0], p => p[1]));
     }
 
-    [Fact]
-    public async Task Helper_ATrailingDot_IsTrimmed_AndDoesNotReplaceTheFileItLandsOn()
+    [Theory]
+    [MemberData(nameof(IndexReaders))]
+    public async Task Helper_ATrailingDot_IsTrimmed_AndDoesNotReplaceTheFileItLandsOn(string backend)
     {
         string archive = Tar(("a.txt", "plain"), ("a.txt.", "dotted"));
 
-        (ArchiveResult result, string dest) = await ExtractAsync(Helper, archive, onConflict: ConflictBehavior.Overwrite);
+        await ShouldBeReadByAsync(backend, archive);
+        (ArchiveResult result, string dest) = await ExtractAsync(backend, archive, onConflict: ConflictBehavior.Overwrite);
 
         result.Errors.Should().BeEmpty();
         Tree(dest).Should().BeEquivalentTo(new Dictionary<string, string> { ["a.txt"] = "plain", ["a (1).txt"] = "dotted" });
     }
 
     // T-F420 review: a trimmed name does not name the file already at the destination it lands on.
-    [Fact]
-    public async Task Helper_ATrailingDot_DoesNotReplaceAFileAlreadyThere()
+    [Theory]
+    [MemberData(nameof(IndexReaders))]
+    public async Task Helper_ATrailingDot_DoesNotReplaceAFileAlreadyThere(string backend)
     {
         string archive = Tar(("a.txt.", "dotted"));
+        await ShouldBeReadByAsync(backend, archive);
         string dest = Path.Combine(_temp.Path, "dest-existing");
         Directory.CreateDirectory(dest);
         File.WriteAllText(Path.Combine(dest, "a.txt"), "mine");
 
-        ArchiveResult result = await Service(Helper).ExtractAsync(new ExtractOptions
+        ArchiveResult result = await Service(backend).ExtractAsync(new ExtractOptions
         {
             ArchivePaths = [archive],
             DestinationFolder = dest,
@@ -343,10 +375,11 @@ public sealed class HelperReaderTests : IDisposable
 
     // T-F575: a folder entry is claimed before any file is placed, so a numbered name passes it.
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task Extract_ARenamedFile_PassesAnEmptyFolderEntryOfThatName(string backend)
     {
         string archive = Tar(("x (1)/", null), ("x", "new"));
+        await ShouldBeReadByAsync(backend, archive);
         string dest = Path.Combine(_temp.Path, "dest-folder-entry");
         Directory.CreateDirectory(dest);
         File.WriteAllText(Path.Combine(dest, "x"), "mine");
@@ -365,14 +398,16 @@ public sealed class HelperReaderTests : IDisposable
         Directory.Exists(Path.Combine(dest, "x (1)")).Should().BeTrue();
     }
 
-    [Fact]
-    public async Task Helper_ContentIsByteExact()
+    [Theory]
+    [MemberData(nameof(IndexReaders))]
+    public async Task Helper_ContentIsByteExact(string backend)
     {
         byte[] data = RandomNumberGenerator.GetBytes(300_000);
-        string archive = Path.Combine(_temp.Path, "bytes.tar");
+        string archive = Path.Combine(_temp.Path, "bytes-" + backend + ".tar");
         TarBuilder.WriteTar(archive, [new TarBuilder.Entry { Name = "r.bin", Content = data }]);
 
-        (ArchiveResult result, string dest) = await ExtractAsync(Helper, archive);
+        await ShouldBeReadByAsync(backend, archive);
+        (ArchiveResult result, string dest) = await ExtractAsync(backend, archive);
 
         result.Errors.Should().BeEmpty();
         SHA256.HashData(File.ReadAllBytes(Path.Combine(dest, "r.bin"))).Should().Equal(SHA256.HashData(data));
@@ -681,19 +716,22 @@ public sealed class HelperReaderTests : IDisposable
     // and nothing lands. The planted file is found by its unique content, never by the shared
     // PakkoTarSandbox folder's names, so a parallel run of another project is never touched.
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task Extract_AStreamPlantedBeforeTheMove_FailsTheArchive_NothingLands(string backend)
     {
         string marker = Guid.NewGuid().ToString("N");
         string archive = Tar(("a.txt", "A"), ("b.txt", marker), ("c.txt", "C"));
         // T-F524: the quarantine is next to the destination (here, in this test's folder), or in %TEMP%.
+        await ShouldBeReadByAsync(backend, archive);
         string tempSandboxes = Path.Combine(Path.GetTempPath(), "PakkoTarSandbox");
         bool planted = false;
         var progress = new SyncProgress(_ =>
         {
             if (planted)
                 return;
+            // T-F579: .NET's reader writes into a work folder next to the destination.
             IEnumerable<string> sandboxes = Directory.GetDirectories(_temp.Path, QuarantineLocation.RootPrefix + "*", SearchOption.AllDirectories)
+                .Concat(Directory.GetDirectories(_temp.Path, Archiver.Core.IO.WorkRoot.Prefix + "*", SearchOption.AllDirectories))
                 .Concat(Directory.Exists(tempSandboxes) ? [tempSandboxes] : []);
             foreach (string file in sandboxes.SelectMany(folder =>
                          Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })))
@@ -729,12 +767,13 @@ public sealed class HelperReaderTests : IDisposable
     // The plain-file check runs before the mark is copied: a downloaded archive still extracts on both
     // readers, and each file gets the archive's mark.
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task Extract_AMarkedArchive_Lands_WithTheMark(string backend)
     {
         string archive = Tar(("a.txt", "A"), ("d/b.txt", "B"));
         File.WriteAllText(archive + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n");
 
+        await ShouldBeReadByAsync(backend, archive);
         (ArchiveResult result, string dest) = await ExtractAsync(backend, archive);
 
         result.Errors.Should().BeEmpty();
@@ -759,7 +798,7 @@ public sealed class HelperReaderTests : IDisposable
         get
         {
             var rows = new TheoryData<string, string, bool>();
-            foreach (string backend in new[] { TarExe, Helper })
+            foreach (string backend in new[] { TarExe, Helper, DotNet })
             {
                 rows.Add(backend, "Test", false);
                 rows.Add(backend, "Test", true);
@@ -800,7 +839,7 @@ public sealed class HelperReaderTests : IDisposable
             .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(ISandboxedArchiveReader).IsAssignableFrom(t))
             .Select(t => t.Name)];
 
-        readers.Should().BeEquivalentTo(["TarExeReader", "HelperReader"],
+        readers.Should().BeEquivalentTo(["TarExeReader", "HelperReader", "DotNetTarReader"],
             "a new reader gets its rows in ProgressRows (T-F479) and its name here");
     }
 
@@ -868,7 +907,7 @@ public sealed class HelperReaderTests : IDisposable
     // --- Both backends: error path ---
 
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task Extract_ACutArchive_IsAnError_NotAThrow(string backend)
     {
         string sound = Tar(("a.txt", new string('x', 5000)), ("b.txt", "B"));
@@ -883,13 +922,16 @@ public sealed class HelperReaderTests : IDisposable
 
     // The same through case and a trimmed dot: Windows makes one name of "X", "x." and "x".
     [Theory]
-    [InlineData("X")]
-    [InlineData("x.")]
-    public async Task Helper_AFileAndAFolderOfOneNameOnDisk_FailsOnlyTheEntryUnderIt(string fileName)
+    [InlineData(Helper, "X")]
+    [InlineData(Helper, "x.")]
+    [InlineData(DotNet, "X")]
+    [InlineData(DotNet, "x.")]
+    public async Task Helper_AFileAndAFolderOfOneNameOnDisk_FailsOnlyTheEntryUnderIt(string backend, string fileName)
     {
         string archive = Tar((fileName, "file"), ("x/y.txt", "inside"), ("z.txt", "Z"));
 
-        (ArchiveResult result, string dest) = await ExtractAsync(Helper, archive);
+        await ShouldBeReadByAsync(backend, archive);
+        (ArchiveResult result, string dest) = await ExtractAsync(backend, archive);
 
         result.Errors.Should().ContainSingle().Which.Message.Should().NotContain(".pakko-");
         Tree(dest).Should().HaveCount(2).And.ContainKey("z.txt");
@@ -899,11 +941,12 @@ public sealed class HelperReaderTests : IDisposable
     // and never names Pakko's staging folder. tar.exe's run fails as a whole ("1 of 2"); the helper
     // fails only the entry under the file, as ZIP does, and the rest lands.
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task Extract_AFileAndAFolderOfOneName_IsReported_NotAThrow(string backend)
     {
         string archive = Tar(("x", "file"), ("x/y.txt", "inside"), ("z.txt", "Z"));
 
+        await ShouldBeReadByAsync(backend, archive);
         (ArchiveResult result, string dest) = await ExtractAsync(backend, archive);
 
         ArchiveError error = result.Errors.Should().ContainSingle().Which;
@@ -921,12 +964,14 @@ public sealed class HelperReaderTests : IDisposable
     }
 
     // The folder first, then the file of its name: the file fails alone, by its entry name.
-    [Fact]
-    public async Task Helper_AFolderThenAFileOfItsName_FailsOnlyTheFile()
+    [Theory]
+    [MemberData(nameof(IndexReaders))]
+    public async Task Helper_AFolderThenAFileOfItsName_FailsOnlyTheFile(string backend)
     {
         string archive = Tar(("x/y.txt", "inside"), ("x", "file"), ("z.txt", "Z"));
 
-        (ArchiveResult result, string dest) = await ExtractAsync(Helper, archive);
+        await ShouldBeReadByAsync(backend, archive);
+        (ArchiveResult result, string dest) = await ExtractAsync(backend, archive);
 
         ArchiveError error = result.Errors.Should().ContainSingle().Which;
         error.SourcePath.Should().Be(archive);
@@ -1130,12 +1175,13 @@ public sealed class HelperReaderTests : IDisposable
 
     // The sandbox's entry comes off a file deeper than MAX_PATH as well: the move does not refuse it.
     [Theory]
-    [MemberData(nameof(Backends))]
+    [MemberData(nameof(AllBackends))]
     public async Task Extract_AFileDeeperThanMaxPath_Lands(string backend)
     {
         string deep = string.Join('/', Enumerable.Repeat(new string('d', 60), 5)) + "/a.txt";
         string archive = Tar((deep, "deep"));
 
+        await ShouldBeReadByAsync(backend, archive);
         (ArchiveResult result, string dest) = await ExtractAsync(backend, archive);
 
         result.Errors.Should().BeEmpty();
@@ -1357,14 +1403,26 @@ public sealed class HelperReaderTests : IDisposable
         (Directory.Exists(dest) ? Directory.GetFiles(dest, "*", SearchOption.AllDirectories) : []).Should().BeEmpty();
     }
 
-    private static TarSandboxedService Service(string backend) =>
-        new(new GroupPolicyOptions()) { Helper = backend == Helper ? Setup.Value : null };
+    // T-F579: the tar.exe and helper legs pin their backend; only the .NET leg reads in-process.
+    internal static TarSandboxedService Service(string backend) =>
+        new(new GroupPolicyOptions()) { Helper = backend == Helper ? Setup.Value : null, InProcessReading = backend == DotNet };
 
     private static AntivirusScanService Antivirus(string backend, FakeAmsiScanner scanner) =>
         new(new TarCapabilities(), groupPolicyOptions: new GroupPolicyOptions(), () => scanner, providerState: () => AmsiProviderState.Usable)
         {
             Helper = backend == Helper ? Setup.Value : null,
+            InProcessReading = backend == DotNet,
         };
+
+    // T-F579: a test of the .NET leg proves nothing if .NET left the archive to another backend.
+    internal static async Task ShouldBeReadByAsync(string backend, string archive)
+    {
+        if (backend != DotNet)
+            return;
+        using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
+            archive, needsOutputDir: false, null, CancellationToken.None, inProcess: true);
+        reader.Should().BeOfType<DotNetTarReader>("the .NET leg must be read by .NET, not by a backend it fell back to");
+    }
 
     private async Task<(ArchiveResult Result, string Dest)> ExtractAsync(
         string backend, string archive, IReadOnlyList<string>? selected = null, Func<string, bool, bool>? filter = null,

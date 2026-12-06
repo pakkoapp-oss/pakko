@@ -116,9 +116,10 @@ public sealed class TarSandboxedServiceTestTests : IDisposable
 
     // ── A whole archive ─────────────────────────────────────────────────────────────────────────
 
+    // T-F579: .NET reads a tar.gz and compares every member's CRC-32 (tar.exe does not).
     [Theory]
     [InlineData("tar", false)]
-    [InlineData("gz", false)]
+    [InlineData("gz", true)]
     public Task TestAsync_WholeArchive_Passes_AndSaysWhenOnlyTheStructureWasChecked(string kind, bool contentsVerified) =>
         WholeArchivePasses(kind, contentsVerified);
 
@@ -246,6 +247,7 @@ public sealed class TarSandboxedServiceTestTests : IDisposable
     // What the warning is for: tar.exe reads a gzip with a changed byte to its end and exits 0
     // (it does not compare gzip's CRC-32), and a plain tar has no checksum of contents at all.
     // If a later tar.exe starts catching these, the warning for that format can go.
+    // T-F579: .NET reads tar.gz first and catches the gzip case; tar.exe still reads what .NET declines.
     [Theory]
     [InlineData("gz")]
     [InlineData("tar")]
@@ -254,7 +256,17 @@ public sealed class TarSandboxedServiceTestTests : IDisposable
         string archive = Create(kind);
         Flip(archive, 0.5);
 
-        ShouldHavePassed(await _sut.TestAsync([archive]), archive, contentsVerified: false);
+        var tarExe = new TarSandboxedService(new GroupPolicyOptions()) { InProcessReading = false };
+        ShouldHavePassed(await tarExe.TestAsync([archive]), archive, contentsVerified: false);
+    }
+
+    [Integration]
+    public async Task TestAsync_FlippedContentByteInAGzip_FailsWhenDotNetReadsIt()
+    {
+        string archive = Create("gz");
+        Flip(archive, 0.5);
+
+        ShouldHaveFailed(await _sut.TestAsync([archive]), archive);
     }
 
     // A zstd frame without the content checksum (the flag is bit 2 of the byte after the magic,

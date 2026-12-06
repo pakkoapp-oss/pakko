@@ -14,7 +14,8 @@ namespace Archiver.Core.IntegrationTests;
 public sealed class TarNfdNamesTests : IDisposable
 {
     private readonly TempDirectory _temp = new();
-    private readonly TarSandboxedService _sut = new(new GroupPolicyOptions());
+    // T-F579: what these tests pin is tar.exe's own handling; .NET reads tar and gzip first in production.
+    private readonly TarSandboxedService _sut = new(new GroupPolicyOptions()) { InProcessReading = false };
 
     public void Dispose() => _temp.Dispose();
 

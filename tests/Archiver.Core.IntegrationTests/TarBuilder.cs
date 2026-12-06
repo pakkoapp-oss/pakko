@@ -26,6 +26,9 @@ internal static class TarBuilder
 
         // The header's mode field, octal (0444 has no write bit).
         public string Mode { get; init; } = "0000644";
+
+        // T-F579: ustar's prefix field, joined to the name by a reader.
+        public string Prefix { get; init; } = string.Empty;
     }
 
     // A pax extended header ('x') carrying "path=<UTF-8>" for the entry that follows it.
@@ -46,7 +49,7 @@ internal static class TarBuilder
         foreach (Entry entry in entries)
         {
             byte[] header = BuildHeader(entry.NameBytes ?? Encoding.ASCII.GetBytes(entry.Name), entry.Content.Length, entry.TypeFlag, entry.LinkName, gnuMagic, entry.Mode,
-                entry.ModifiedUnixSeconds);
+                entry.ModifiedUnixSeconds, entry.Prefix);
             fs.Write(header, 0, header.Length);
             if (entry.Content.Length > 0)
             {
@@ -69,7 +72,7 @@ internal static class TarBuilder
         stream.Write(pad, 0, pad.Length);
     }
 
-    private static byte[] BuildHeader(byte[] name, int size, char typeFlag, string linkName, bool gnuMagic, string mode, long mtime)
+    private static byte[] BuildHeader(byte[] name, int size, char typeFlag, string linkName, bool gnuMagic, string mode, long mtime, string prefix)
     {
         byte[] header = new byte[512];
 
@@ -95,6 +98,7 @@ internal static class TarBuilder
         SetField(header, 297, 32, "root");
         SetField(header, 329, 8, "0000000\0");
         SetField(header, 337, 8, "0000000\0");
+        SetField(header, 345, 155, prefix);
 
         int sum = 0;
         foreach (byte b in header)

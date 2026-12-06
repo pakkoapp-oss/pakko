@@ -324,7 +324,7 @@ public sealed class LazyTarProbeTests : IDisposable
         no policy | no tar | gz -> tar engine
         no policy | no tar | bz2 -> refused: Pakko could not learn what this system's tar.exe supports: it is missing, not signed by Microsoft, or did not answer in time.
         no policy | no tar | xz -> refused: Pakko could not learn what this system's tar.exe supports: it is missing, not signed by Microsoft, or did not answer in time.
-        no policy | no tar | zst -> refused: Pakko could not learn what this system's tar.exe supports: it is missing, not signed by Microsoft, or did not answer in time.
+        no policy | no tar | zst -> tar engine
         no policy | no tar | rar -> refused: Pakko could not learn what this system's tar.exe supports: it is missing, not signed by Microsoft, or did not answer in time.
         no policy | no tar | 7z -> refused: Pakko could not learn what this system's tar.exe supports: it is missing, not signed by Microsoft, or did not answer in time.
         no policy | no tar | unknown -> zip engine
@@ -342,7 +342,7 @@ public sealed class LazyTarProbeTests : IDisposable
         blocked rar+zip | no tar | gz -> tar engine
         blocked rar+zip | no tar | bz2 -> refused: Pakko could not learn what this system's tar.exe supports: it is missing, not signed by Microsoft, or did not answer in time.
         blocked rar+zip | no tar | xz -> refused: Pakko could not learn what this system's tar.exe supports: it is missing, not signed by Microsoft, or did not answer in time.
-        blocked rar+zip | no tar | zst -> refused: Pakko could not learn what this system's tar.exe supports: it is missing, not signed by Microsoft, or did not answer in time.
+        blocked rar+zip | no tar | zst -> tar engine
         blocked rar+zip | no tar | rar -> refused: This archive format (rar) is blocked by Group Policy.
         blocked rar+zip | no tar | 7z -> refused: Pakko could not learn what this system's tar.exe supports: it is missing, not signed by Microsoft, or did not answer in time.
         blocked rar+zip | no tar | unknown -> zip engine

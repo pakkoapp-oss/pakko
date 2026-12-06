@@ -119,8 +119,9 @@ public sealed class ArchiveFormatPolicyCreationTests
         ArchiveFormatPolicy.GetTarCreationRefusalReason(ArchiveContainerFormat.Zip, SevenZipMethod.Lzma2, new TarCapabilities())
             .Should().BeNull();
 
+    // T-F579: Zstandard is no longer among them: .NET reads it on any Windows.
     [Theory]
-    [InlineData(ArchiveFormat.Zstd, "Zstandard")]
+    [InlineData(ArchiveFormat.Xz, "XZ")]
     [InlineData(ArchiveFormat.Bz2, "bzip2")]
     public void Reading_ModernVersionWithoutTheCodec_NamesTheCodec(ArchiveFormat format, string name)
     {

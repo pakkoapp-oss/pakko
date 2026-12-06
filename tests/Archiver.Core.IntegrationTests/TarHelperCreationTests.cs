@@ -107,12 +107,15 @@ public sealed class TarHelperCreationTests : IDisposable
         string extracted = Path.Combine(_temp.Path, "x");
         ArchiveResult back = await sut.ExtractAsync(new ExtractOptions { ArchivePaths = [archive], DestinationFolder = extracted, Mode = ExtractMode.SingleFolder });
         back.Success.Should().BeTrue(string.Join("; ", back.Errors.Select(e => e.Message)));
-        // libarchive composes a name it reads from UTF-8 (T-F466); the tar itself keeps it as given.
+        // .NET reads tar, tar.gz and tar.zst back (T-F579) and keeps each name as stored, as ZIP
+        // does; libarchive, reading the rest, composes a name into NFC (T-F466).
+        bool byDotNet = format is ArchiveContainerFormat.Tar or ArchiveContainerFormat.TarGz or ArchiveContainerFormat.TarZst;
+        string Landed(string name) => byDotNet ? name : name.Normalize(System.Text.NormalizationForm.FormC);
         string[] files = Directory.GetFiles(extracted, "*", SearchOption.AllDirectories);
-        files.Select(Path.GetFileName).Should().BeEquivalentTo(OutsideNames.Select(n => n.Normalize(System.Text.NormalizationForm.FormC)));
+        files.Select(Path.GetFileName).Should().BeEquivalentTo(OutsideNames.Select(Landed));
         foreach (string name in OutsideNames)
         {
-            string file = Path.Combine(extracted, "src", OutsideFolder, name.Normalize(System.Text.NormalizationForm.FormC));
+            string file = Path.Combine(extracted, "src", OutsideFolder, Landed(name));
             File.ReadAllBytes(file).Should().Equal(Content(name));
         }
         if (format == ArchiveContainerFormat.Tar)

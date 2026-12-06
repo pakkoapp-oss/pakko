@@ -1,0 +1,494 @@
+using System.Formats.Tar;
+using System.IO.Compression;
+using System.Text;
+using Archiver.Core.Models;
+using Archiver.Core.Services;
+using Archiver.Core.Services.Sandbox;
+using FluentAssertions;
+using static Archiver.Core.IntegrationTests.HelperReaderTests;
+
+namespace Archiver.Core.IntegrationTests;
+
+/// <summary>
+/// T-F579: tar, tar.gz and tar.zst read by .NET in Pakko's process. What every reader does alike is
+/// in <see cref="HelperReaderTests"/>' shared table; here: archives tar.exe and TarWriter wrote, the
+/// archives .NET leaves to another backend (and that backend reads them), damage found by the first
+/// pass, the limits, the archive held against writes, cancellation, and where the formats are offered.
+/// </summary>
+[Collection("TarSandbox")]
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
+public sealed class DotNetTarReaderTests : IDisposable
+{
+    private const long Mtime2001 = 1_000_000_000;
+    private readonly TempDirectory _temp = new();
+
+    public void Dispose() => _temp.Dispose();
+
+    // Names in Japanese, Greek, Hebrew, an emoji and a decomposed accent, built from code points.
+    private static readonly string[] UnicodeNames =
+    [
+        Text(0x65E5, 0x672C, 0x8A9E) + ".txt",
+        Text(0x0395, 0x03BB, 0x03BB, 0x03B7, 0x03BD, 0x03B9, 0x03BA, 0x03AC) + ".txt",
+        Text(0x05E2, 0x05D1, 0x05E8, 0x05D9, 0x05EA) + ".txt",
+        "emoji-" + Text(0x1F600) + ".txt",
+        "cafe" + Text(0x0301) + ".txt",
+    ];
+
+    // --- Happy path: archives other writers made ---
+
+    [Theory]
+    [InlineData(ArchiveContainerFormat.Tar)]
+    [InlineData(ArchiveContainerFormat.TarGz)]
+    [InlineData(ArchiveContainerFormat.TarZst)]
+    public async Task Extract_WhatTarExeWrote_LandsExactly(ArchiveContainerFormat format)
+    {
+        var tarExe = new TarSandboxedService(new GroupPolicyOptions()) { InProcessReading = false };
+        if (format == ArchiveContainerFormat.TarZst && !(await tarExe.DetectCapabilitiesAsync()).SupportsZstd)
+            return;
+        string source = Path.Combine(_temp.Path, "src");
+        Directory.CreateDirectory(Path.Combine(source, "d", "e"));
+        File.WriteAllText(Path.Combine(source, "d", "a.txt"), "A");
+        File.WriteAllBytes(Path.Combine(source, "d", "e", "big.bin"), Pattern(3 << 20));
+        File.WriteAllText(Path.Combine(source, "empty.txt"), string.Empty);
+        File.SetLastWriteTimeUtc(Path.Combine(source, "d", "a.txt"), DateTimeOffset.FromUnixTimeSeconds(Mtime2001).UtcDateTime);
+        ArchiveResult created = await tarExe.CompressAsync(new ArchiveOptions
+        {
+            SourcePaths = [source], DestinationFolder = Path.Combine(_temp.Path, "out"), Format = format, ArchiveName = "a",
+        });
+        created.Success.Should().BeTrue(string.Join("; ", created.Errors.Select(e => e.Message)));
+        string archive = created.CreatedFiles.Single();
+        await ShouldBeReadByAsync(DotNet, archive);
+
+        (ArchiveResult result, string dest) = await ExtractAsync(archive);
+
+        result.Errors.Should().BeEmpty();
+        File.ReadAllText(Path.Combine(dest, "src", "d", "a.txt")).Should().Be("A");
+        File.ReadAllBytes(Path.Combine(dest, "src", "d", "e", "big.bin")).Should().Equal(Pattern(3 << 20));
+        new FileInfo(Path.Combine(dest, "src", "empty.txt")).Length.Should().Be(0);
+        File.GetLastWriteTimeUtc(Path.Combine(dest, "src", "d", "a.txt")).Should().Be(DateTimeOffset.FromUnixTimeSeconds(Mtime2001).UtcDateTime);
+    }
+
+    [Theory]
+    [InlineData(ArchiveFormat.Tar)]
+    [InlineData(ArchiveFormat.GZip)]
+    [InlineData(ArchiveFormat.Zstd)]
+    public async Task Extract_WhatTarWriterWrote_NamesOutsideAnyPage_LandExactly(ArchiveFormat codec)
+    {
+        string deep = string.Join('/', Enumerable.Repeat("p", 110)) + "/x.txt";
+        string archive = Write(codec, w =>
+        {
+            foreach (string name in UnicodeNames)
+                w.WriteEntry(Entry(name, name));
+            w.WriteEntry(new PaxTarEntry(TarEntryType.Directory, "folder/") { ModificationTime = DateTimeOffset.FromUnixTimeSeconds(Mtime2001) });
+            w.WriteEntry(Entry(deep, "deep"));
+            w.WriteEntry(Entry("zero.txt", string.Empty));
+        });
+        await ShouldBeReadByAsync(DotNet, archive);
+
+        (ArchiveResult result, string dest) = await ExtractAsync(archive);
+
+        result.Errors.Should().BeEmpty();
+        foreach (string name in UnicodeNames)
+            File.ReadAllText(Path.Combine(dest, name)).Should().Be(name);
+        File.ReadAllText(Path.Combine(dest, deep)).Should().Be("deep");
+        Directory.GetLastWriteTimeUtc(Path.Combine(dest, "folder")).Should().Be(DateTimeOffset.FromUnixTimeSeconds(Mtime2001).UtcDateTime);
+    }
+
+    // git archive writes a global header holding the commit as a comment: nothing .NET reads differently.
+    [Fact]
+    public async Task AGlobalHeaderWithAComment_IsReadByDotNet()
+    {
+        string archive = Write(ArchiveFormat.Tar, w =>
+        {
+            w.WriteEntry(new PaxGlobalExtendedAttributesTarEntry(new Dictionary<string, string> { ["comment"] = "0123abcd" }));
+            w.WriteEntry(Entry("a.txt", "A"));
+        });
+
+        await ShouldBeReadByAsync(DotNet, archive);
+        (await Service(DotNet).ListEntriesAsync(archive)).Entries.Select(e => e.Path).Should().Equal("a.txt");
+    }
+
+    // A tar from macOS (NFD names): .NET keeps each name as stored, as ZIP and 7-Zip do; libarchive
+    // composes it into NFC (T-F466). The NFC and NFD forms of one name are two names, and both land.
+    [Fact]
+    public async Task NfdAndNfcFormsOfOneName_LandAsStored_BothOfThem()
+    {
+        string nfd = "ka" + Text(0x0438, 0x0306) + ".txt";
+        string nfc = "ka" + Text(0x0439) + ".txt";
+        string archive = Write(ArchiveFormat.Tar, w =>
+        {
+            w.WriteEntry(Entry(nfd, "decomposed"));
+            w.WriteEntry(Entry(nfc, "composed"));
+        });
+
+        await ShouldBeReadByAsync(DotNet, archive);
+        (ArchiveResult result, string dest) = await ExtractAsync(archive);
+
+        result.Errors.Should().BeEmpty();
+        File.ReadAllText(Path.Combine(dest, nfd)).Should().Be("decomposed");
+        File.ReadAllText(Path.Combine(dest, nfc)).Should().Be("composed");
+        Directory.GetFiles(dest).Should().HaveCount(2);
+    }
+
+    // --- Archives .NET leaves to another backend, which then reads them ---
+
+    // A name stored in no charset that is not UTF-8: TarReader makes U+FFFD of it.
+    [Fact]
+    public async Task ARawNameNotUtf8_GoesToAnotherBackend()
+    {
+        byte[] raw = [0xE0, 0xE1, 0xE2, 0xE3, (byte)'.', (byte)'t', (byte)'x', (byte)'t'];
+        string archive = Path.Combine(_temp.Path, "raw.tar");
+        TarBuilder.WriteTar(archive, [new TarBuilder.Entry { Name = "x", NameBytes = raw, Content = "R"u8.ToArray() }]);
+
+        await ShouldNotBeReadByDotNetAsync(archive);
+        ArchiveListResult list = await Service(DotNet).ListEntriesAsync(archive);
+        list.Success.Should().BeTrue(list.ErrorMessage);
+        list.Entries.Should().ContainSingle().Which.Path.Should().NotContain("�");
+    }
+
+    // A ustar prefix ending in '/': TarReader joins it with another '/', libarchive as stored.
+    [Fact]
+    public async Task APrefixEndingInSlash_GoesToAnotherBackend()
+    {
+        string archive = Path.Combine(_temp.Path, "prefix.tar");
+        TarBuilder.WriteTar(archive, [new TarBuilder.Entry { Name = "x.txt", Prefix = "dir/", Content = "X"u8.ToArray() }]);
+
+        await ShouldNotBeReadByDotNetAsync(archive);
+        ArchiveListResult list = await Service(DotNet).ListEntriesAsync(archive);
+        list.Success.Should().BeTrue(list.ErrorMessage);
+        list.Entries.Should().ContainSingle().Which.Path.Should().Be("dir/x.txt");
+    }
+
+    [Fact]
+    public async Task AGnuSparseEntry_GoesToAnotherBackend()
+    {
+        string archive = Path.Combine(_temp.Path, "sparse.tar");
+        TarBuilder.WriteTar(archive, [new TarBuilder.Entry { Name = "s.bin", TypeFlag = 'S', Content = "S"u8.ToArray() }], gnuMagic: true);
+
+        await ShouldNotBeReadByDotNetAsync(archive);
+    }
+
+    [Fact]
+    public async Task AGlobalHeaderNamingAPath_GoesToAnotherBackend()
+    {
+        string archive = Write(ArchiveFormat.Tar, w =>
+        {
+            w.WriteEntry(new PaxGlobalExtendedAttributesTarEntry(new Dictionary<string, string> { ["path"] = "elsewhere.txt" }));
+            w.WriteEntry(Entry("a.txt", "A"));
+        });
+
+        await ShouldNotBeReadByDotNetAsync(archive);
+    }
+
+    // A zstd frame whose window is past libzstd's default bound is read by the helper, not in memory here.
+    [Fact]
+    public async Task AZstdWindowPastTheBound_GoesToAnotherBackend()
+    {
+        string tar = Write(ArchiveFormat.Tar, w => w.WriteEntry(Entry("a.txt", "A")));
+        string archive = tar + ".zst";
+        using (FileStream target = File.Create(archive))
+        using (var zstd = new ZstandardStream(target, new ZstandardCompressionOptions { WindowLog2 = 31, EnableLongDistanceMatching = true }, leaveOpen: false))
+        using (FileStream source = File.OpenRead(tar))
+            source.CopyTo(zstd);
+
+        await ShouldNotBeReadByDotNetAsync(archive);
+    }
+
+    // A decline anywhere wins over a refusal: the backend that reads the archive judges it, and refuses.
+    [Fact]
+    public async Task AnUnsafeNameAndARawName_TheOtherBackendRefuses_NothingLands()
+    {
+        string archive = Path.Combine(_temp.Path, "both.tar");
+        TarBuilder.WriteTar(archive,
+        [
+            new TarBuilder.Entry { Name = "../evil.txt", Content = "E"u8.ToArray() },
+            new TarBuilder.Entry { Name = "x", NameBytes = [0xE0, (byte)'.', (byte)'t'], Content = "R"u8.ToArray() },
+        ]);
+
+        await ShouldNotBeReadByDotNetAsync(archive);
+        (ArchiveResult result, string dest) = await ExtractAsync(archive);
+
+        result.Errors.Should().NotBeEmpty();
+        File.Exists(Path.Combine(_temp.Path, "evil.txt")).Should().BeFalse();
+        (Directory.Exists(dest) ? Directory.GetFiles(dest, "*", SearchOption.AllDirectories) : []).Should().BeEmpty();
+    }
+
+    // --- Security & boundary: what .NET itself refuses ---
+
+    [Fact]
+    public async Task AFifo_IsRefused_AsASpecialEntry()
+    {
+        string archive = Write(ArchiveFormat.Tar, w =>
+        {
+            w.WriteEntry(Entry("a.txt", "A"));
+            w.WriteEntry(new PaxTarEntry(TarEntryType.Fifo, "f"));
+        });
+        await ShouldBeReadByAsync(DotNet, archive);
+
+        (ArchiveResult result, string dest) = await ExtractAsync(archive);
+
+        result.Errors.Should().ContainSingle();
+        (Directory.Exists(dest) ? Directory.GetFiles(dest, "*", SearchOption.AllDirectories) : []).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TheFirstPass_PastTheEntryLimit_Refuses()
+    {
+        string archive = Write(ArchiveFormat.Tar, w =>
+        {
+            for (int i = 0; i < 3; i++)
+                w.WriteEntry(Entry($"f{i}.txt", "x"));
+        });
+
+        Func<Task> open = () => DotNetTarReader.TryOpenAsync(archive, ArchiveFormat.Tar, _temp.Path, keepCatalog: true, CancellationToken.None, entryLimit: 2);
+
+        (await open.Should().ThrowAsync<IOException>()).Which.Message.Should().Contain("2");
+    }
+
+    [Fact]
+    public async Task TheFirstPass_PastTheNameLimit_Refuses()
+    {
+        string archive = Write(ArchiveFormat.Tar, w =>
+        {
+            w.WriteEntry(Entry(new string('a', 40), "x"));
+            w.WriteEntry(Entry(new string('b', 40), "x"));
+        });
+
+        Func<Task> open = () => DotNetTarReader.TryOpenAsync(archive, ArchiveFormat.Tar, _temp.Path, keepCatalog: false, CancellationToken.None, nameCharLimit: 60);
+
+        await open.Should().ThrowAsync<IOException>();
+    }
+
+    // What the first pass judged is what a later pass reads: nothing may rewrite the archive meanwhile.
+    [Fact]
+    public async Task TheArchive_CannotBeRewritten_WhileASessionHoldsIt()
+    {
+        string archive = Write(ArchiveFormat.Tar, w => w.WriteEntry(Entry("a.txt", "A")));
+        using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archive, true, null, CancellationToken.None, destination: _temp.Path, inProcess: true);
+        await reader.ScanAsync(CancellationToken.None);
+
+        Action rewrite = () => File.WriteAllText(archive, "replaced");
+
+        rewrite.Should().Throw<IOException>();
+        reader.Should().BeOfType<DotNetTarReader>();
+    }
+
+    // --- Error path: damage the first pass finds (no other backend: its damage is the answer) ---
+
+    public static TheoryData<string> Damage =>
+        ["cut in data", "cut in a header", "the last entry cut", "a header's checksum", "a gzip member's CRC", "a gzip member's data", "a zstd checksum", "a zstd frame's data", "a forged size"];
+
+    // What .NET cannot parse while it walks the headers goes to another backend, which may read what
+    // .NET does not (and finds the same damage when it is damage).
+    public static TheoryData<string> HeaderDamage => ["cut in data", "cut in a header", "the last entry cut", "a header's checksum", "a forged size"];
+
+    // What lies past the archive's end is final: libarchive checks no gzip CRC (measured on both tar
+    // builds), so a fallback would pass the damage.
+    public static TheoryData<string> FinalDamage => ["a gzip member's CRC", "a zstd checksum"];
+
+    [Theory]
+    [MemberData(nameof(HeaderDamage))]
+    public async Task TheFirstPass_HeadersItCannotParse_LeavesTheArchive(string damage)
+    {
+        string archive = Damaged(damage);
+
+        DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
+            archive, ArchiveFormatDetector.Detect(archive), _temp.Path, keepCatalog: true, CancellationToken.None);
+
+        opening.Reader.Should().BeNull();
+        opening.Damage.Should().NotBeNull();
+    }
+
+    [Theory]
+    [MemberData(nameof(FinalDamage))]
+    public async Task TheFirstPass_DamagePastTheArchivesEnd_IsFinal(string damage)
+    {
+        string archive = Damaged(damage);
+
+        Func<Task> open = () => ISandboxedArchiveReader.OpenAsync(archive, true, null, CancellationToken.None, destination: _temp.Path, inProcess: true);
+
+        await open.Should().ThrowAsync<IOException>();
+    }
+
+    [Theory]
+    [MemberData(nameof(Damage))]
+    public async Task ADamagedArchive_IsAnError_NothingLands(string damage)
+    {
+        string archive = Damaged(damage);
+
+        (ArchiveResult result, string dest) = await ExtractAsync(archive);
+
+        result.Errors.Should().NotBeEmpty();
+        (Directory.Exists(dest) ? Directory.GetFiles(dest, "*", SearchOption.AllDirectories) : []).Should().BeEmpty();
+    }
+
+    // --- Concurrency / recovery: a cancel mid-entry leaves nothing behind ---
+
+    [Fact]
+    public async Task Extract_CancelledMidEntry_Throws_NothingLands_NoWorkFolderLeft()
+    {
+        string archive = Write(ArchiveFormat.Zstd, w => w.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "big.bin") { DataStream = new MemoryStream(Pattern(64 << 20)) }));
+        string dest = Path.Combine(_temp.Path, "dest");
+        using var cancel = new CancellationTokenSource();
+        var progress = new CancelOnFirstBytes(cancel);
+
+        Func<Task> extract = () => Service(DotNet).ExtractAsync(new ExtractOptions
+        {
+            ArchivePaths = [archive], DestinationFolder = dest, Mode = ExtractMode.SingleFolder,
+        }, progress, cancel.Token);
+
+        await extract.Should().ThrowAsync<OperationCanceledException>();
+        progress.Cancelled.Should().BeTrue("the cancel came while the entry was being copied");
+        (Directory.Exists(dest) ? Directory.GetFiles(dest, "*", SearchOption.AllDirectories) : []).Should().BeEmpty();
+        Directory.GetDirectories(_temp.Path, Archiver.Core.IO.WorkRoot.Prefix + "*", SearchOption.AllDirectories).Should().BeEmpty();
+    }
+
+    // --- Availability: offered on any Windows, Group Policy still first ---
+
+    [Theory]
+    [InlineData(ArchiveFormat.Tar)]
+    [InlineData(ArchiveFormat.GZip)]
+    [InlineData(ArchiveFormat.Zstd)]
+    public void TheFormatsDotNetReads_AreOpen_WithNoTarExeAtAll(ArchiveFormat format)
+    {
+        ArchiveFormatPolicy.GetRefusalReason(format, new TarCapabilities(), new GroupPolicyOptions()).Should().BeNull();
+        ArchiveFormatPolicy.TarReadableRegistryNames(new TarCapabilities()).Should().Contain(ArchiveFormatRegistryNames.ToRegistryName(format));
+        ArchiveFormatPolicy.GetRefusalReason(format, new TarCapabilities(), new GroupPolicyOptions { DisableTarExtraction = true }).Should().NotBeNull();
+    }
+
+    [Fact]
+    public void TheFormatsDotNetDoesNotRead_StillNeedTarExe()
+    {
+        ArchiveFormatPolicy.GetRefusalReason(ArchiveFormat.Xz, new TarCapabilities(), new GroupPolicyOptions()).Should().NotBeNull();
+        ArchiveFormatPolicy.GetTarCreationRefusalReason(ArchiveContainerFormat.TarZst, SevenZipMethod.Lzma2, new TarCapabilities())
+            .Should().NotBeNull("creation is still tar.exe's or the helper's (step B)");
+    }
+
+    // --- Harness ---
+
+    private static string Text(params int[] codePoints) => string.Concat(codePoints.Select(char.ConvertFromUtf32));
+
+    private static byte[] Pattern(int length)
+    {
+        byte[] bytes = new byte[length];
+        for (int i = 0; i < length; i++)
+            bytes[i] = (byte)((i * 31) ^ (i >> 9));
+        return bytes;
+    }
+
+    private static PaxTarEntry Entry(string name, string content) =>
+        new(TarEntryType.RegularFile, name) { DataStream = new MemoryStream(Encoding.UTF8.GetBytes(content)), ModificationTime = DateTimeOffset.FromUnixTimeSeconds(Mtime2001) };
+
+    private string Write(ArchiveFormat codec, Action<TarWriter> fill)
+    {
+        string path = Path.Combine(_temp.Path, Guid.NewGuid().ToString("N")[..8] + codec switch
+        {
+            ArchiveFormat.GZip => ".tar.gz",
+            ArchiveFormat.Zstd => ".tar.zst",
+            _ => ".tar",
+        });
+        using FileStream file = File.Create(path);
+        using Stream compressed = codec switch
+        {
+            ArchiveFormat.GZip => new GZipStream(file, CompressionLevel.Fastest, leaveOpen: true),
+            ArchiveFormat.Zstd => new ZstandardStream(file, new ZstandardCompressionOptions { AppendChecksum = true }, leaveOpen: true),
+            _ => new MemoryStream(),
+        };
+        using (var writer = new TarWriter(codec == ArchiveFormat.Tar ? file : compressed, TarEntryFormat.Pax, leaveOpen: true))
+            fill(writer);
+        return path;
+    }
+
+    private string Damaged(string damage)
+    {
+        string sound = Write(damage.Contains("gzip", StringComparison.Ordinal) ? ArchiveFormat.GZip : damage.Contains("zstd", StringComparison.Ordinal) ? ArchiveFormat.Zstd : ArchiveFormat.Tar, w =>
+        {
+            w.WriteEntry(Entry("a.txt", new string('a', 5000)));
+            w.WriteEntry(Entry("b.txt", "B"));
+        });
+        byte[] bytes = File.ReadAllBytes(sound);
+        int second = SecondHeader(bytes);
+        switch (damage)
+        {
+            case "cut in data":
+                bytes = bytes[..(second - 1024 - 100)];
+                break;
+            case "cut in a header":
+                bytes = bytes[..(second + 100)];
+                break;
+            case "the last entry cut":
+                bytes = bytes[..(second + 512)];
+                break;
+            case "a header's checksum":
+                bytes[second + 148] = (byte)'7';
+                break;
+            case "a forged size":
+                Encoding.ASCII.GetBytes("77777777777").CopyTo(bytes, second + 124);
+                FixChecksum(bytes, second);
+                break;
+            case "a gzip member's CRC":
+                bytes[^6] ^= 0xFF;
+                break;
+            case "a zstd checksum":
+                bytes[^1] ^= 0xFF;
+                break;
+            default:
+                bytes[bytes.Length / 2] ^= 0xFF;
+                break;
+        }
+        string path = sound + ".damaged" + Path.GetExtension(sound);
+        File.WriteAllBytes(path, bytes);
+        return path;
+    }
+
+    // The ustar header of b.txt (a plain tar's), or 0 in a compressed one.
+    private static int SecondHeader(byte[] tar)
+    {
+        for (int at = 0; at + 512 <= tar.Length; at += 512)
+        {
+            if (tar[at + 156] == (byte)'0' && Encoding.ASCII.GetString(tar, at, 5) == "b.txt")
+                return at;
+        }
+        return 0;
+    }
+
+    private static void FixChecksum(byte[] tar, int header)
+    {
+        for (int i = 0; i < 8; i++)
+            tar[header + 148 + i] = (byte)' ';
+        int sum = 0;
+        for (int i = 0; i < 512; i++)
+            sum += tar[header + i];
+        Encoding.ASCII.GetBytes(Convert.ToString(sum, 8).PadLeft(6, '0') + "\0 ").CopyTo(tar, header + 148);
+    }
+
+    private static async Task ShouldNotBeReadByDotNetAsync(string archive)
+    {
+        using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
+            archive, needsOutputDir: false, null, CancellationToken.None, inProcess: true);
+        reader.Should().NotBeOfType<DotNetTarReader>();
+    }
+
+    private async Task<(ArchiveResult Result, string Dest)> ExtractAsync(string archive)
+    {
+        string dest = Path.Combine(_temp.Path, "dest-" + Path.GetRandomFileName());
+        ArchiveResult result = await Service(DotNet).ExtractAsync(new ExtractOptions
+        {
+            ArchivePaths = [archive], DestinationFolder = dest, Mode = ExtractMode.SingleFolder,
+        });
+        return (result, dest);
+    }
+
+    private sealed class CancelOnFirstBytes(CancellationTokenSource cancel) : IProgress<ProgressReport>
+    {
+        public bool Cancelled { get; private set; }
+
+        public void Report(ProgressReport value)
+        {
+            if (Cancelled || value.BytesTransferred <= 0 || value.BytesTransferred >= value.TotalBytes)
+                return;
+            Cancelled = true;
+            cancel.Cancel();
+        }
+    }
+}

@@ -95,13 +95,17 @@ public sealed class TarSandboxedServiceExtractTests : IDisposable
             new TarBuilder.Entry { Name = "recent.txt", Content = [1], ModifiedUnixSeconds = new DateTimeOffset(recent).ToUnixTimeSeconds() },
         ]);
 
-        ArchiveListResult listing = await _sut.ListEntriesAsync(archivePath);
+        ArchiveListResult listing = await new TarSandboxedService(new GroupPolicyOptions()) { InProcessReading = false }.ListEntriesAsync(archivePath);
+        ArchiveListResult inProcess = await _sut.ListEntriesAsync(archivePath);
 
         listing.Success.Should().BeTrue();
         ArchiveEntryInfo oldEntry = listing.Entries.Single(e => e.Path == "old.txt");
         oldEntry.Modified.Should().Be(old.Date);
         oldEntry.ModifiedHasTime.Should().BeFalse();
         listing.Entries.Single(e => e.Path == "recent.txt").ModifiedHasTime.Should().BeTrue();
+        // T-F579: .NET reads the header's time to the second, whatever its age.
+        inProcess.Entries.Single(e => e.Path == "old.txt").Modified.Should().Be(old);
+        inProcess.Entries.Single(e => e.Path == "old.txt").ModifiedHasTime.Should().BeTrue();
     }
 
     // T-F470: browsing lists what extraction refuses (T-F49) - a link and a name leaving the root show
@@ -328,7 +332,9 @@ public sealed class TarSandboxedServiceExtractTests : IDisposable
             new TarBuilder.Entry { Name = "a (1).txt", Content = Encoding.ASCII.GetBytes("archive a (1)") },
         ]);
 
-        ArchiveResult result = await _sut.ExtractAsync(new ExtractOptions
+        // tar.exe's run lands the files in its own (sorted) order; the readers by index (helper,
+        // .NET, T-F579) place them in archive order. Either way nothing is overwritten.
+        ArchiveResult result = await new TarSandboxedService(new GroupPolicyOptions()) { InProcessReading = false }.ExtractAsync(new ExtractOptions
         {
             ArchivePaths = [archivePath], DestinationFolder = destDir, Mode = ExtractMode.SingleFolder,
             OnConflict = ConflictBehavior.Rename,
@@ -338,6 +344,19 @@ public sealed class TarSandboxedServiceExtractTests : IDisposable
         File.ReadAllText(Path.Combine(destDir, "a.txt")).Should().Be("already there");
         File.ReadAllText(Path.Combine(destDir, "a (1).txt")).Should().Be("archive a (1)");
         File.ReadAllText(Path.Combine(destDir, "a (2).txt")).Should().Be("archive a");
+
+        string inProcessDir = Path.Combine(_temp.Path, "out-dotnet");
+        Directory.CreateDirectory(inProcessDir);
+        File.WriteAllText(Path.Combine(inProcessDir, "a.txt"), "already there");
+        ArchiveResult inProcess = await _sut.ExtractAsync(new ExtractOptions
+        {
+            ArchivePaths = [archivePath], DestinationFolder = inProcessDir, Mode = ExtractMode.SingleFolder,
+            OnConflict = ConflictBehavior.Rename,
+        });
+
+        inProcess.Success.Should().BeTrue(string.Join("; ", inProcess.Errors.Select(e => e.Message)));
+        Directory.GetFiles(inProcessDir).Select(File.ReadAllText)
+            .Should().BeEquivalentTo(["already there", "archive a", "archive a (1)"]);
     }
 
     // T-F205: mirrors ZipArchiveServiceExtractTests.ExtractAsync_SingleRootFolder_KeepsRootFolder —

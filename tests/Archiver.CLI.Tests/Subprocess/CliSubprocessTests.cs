@@ -306,15 +306,14 @@ public sealed class CliSubprocessTests
     }
 
     [RequiresTarExe]
-    public void Test_TarGzArchive_IsTested_AndExitsOneSayingOnlyTheStructureWasChecked()
+    public void Test_TarGzArchive_IsTested_WithItsContentsChecked_ExitsZero()
     {
-        // T-F397: tar.exe reads the archive to its end, but does not compare gzip's CRC-32; the
-        // warning says so, and a warning is exit 1 as it is for 7-Zip.
-        (int exitCode, string stdOut, string stdErr) = CliProcessRunner.Run("t", CliFixtureFiles.ValidTarGz!);
+        // T-F397 warned here: tar.exe does not compare gzip's CRC-32. T-F579: .NET reads a tar.gz
+        // first and compares it, so the test verifies the contents and nothing is to be warned of.
+        (int exitCode, _, string stdErr) = CliProcessRunner.Run("t", CliFixtureFiles.ValidTarGz!);
 
-        exitCode.Should().Be(1);
-        stdErr.Trim().Should().Be("pakko: warning: valid.tar.gz: Only the archive's structure was checked: the contents of files in this format cannot be verified.");
-        stdOut.Should().NotContain("No errors");
+        exitCode.Should().Be(0, because: stdErr);
+        stdErr.Should().BeEmpty();
     }
 
     // T-F398: an .lzma stream has no magic number, so the tar.lzma pakko writes used to reach the
@@ -844,7 +843,7 @@ public sealed class CliSubprocessTests
 
     [Theory]
     [InlineData("out.zip", 0)]
-    [InlineData("out.tar.gz", 1)]
+    [InlineData("out.tar.gz", 0)]
     public void Test_SetFilesDamaged_IsAWarningAndTheArchiveIsTestedAsWithoutOne(string name, int linesBesidesTheWarning)
     {
         string archivePath = ProtectedArchive(name);
@@ -874,19 +873,11 @@ public sealed class CliSubprocessTests
 
         (int exitCode, string stdOut, string stdErr) = CliProcessRunner.Run("t", archivePath);
 
-        // As if the archive had never had a set: a ZIP passes its own test, a tar.gz is read to its
-        // end with the warning that tar.exe verifies no contents there (T-F397).
+        // As if the archive had never had a set: each passes its own test (a tar.gz's CRC-32 is
+        // compared by .NET, T-F579).
         stdOut.Should().NotContain("recovery data");
-        if (name.EndsWith(".zip", StringComparison.Ordinal))
-        {
-            exitCode.Should().Be(0, because: stdErr);
-            stdErr.Should().BeEmpty();
-        }
-        else
-        {
-            exitCode.Should().Be(1);
-            stdErr.Trim().Should().EndWith("Only the archive's structure was checked: the contents of files in this format cannot be verified.");
-        }
+        exitCode.Should().Be(0, because: stdErr);
+        stdErr.Should().BeEmpty();
     }
 
     // The process dies while the new set is being written (Task Manager, a power cut). What it

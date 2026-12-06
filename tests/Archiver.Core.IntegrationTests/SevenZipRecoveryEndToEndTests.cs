@@ -174,7 +174,8 @@ public sealed class SevenZipRecoveryEndToEndTests : IDisposable
     }
 
     // The other side of that rule. tar.exe reads a tar.gz with a changed byte to its end and exits
-    // 0, so its pass proves nothing: the set's verdict stands and the archive is rebuilt.
+    // 0, so its pass proves nothing: the set's verdict stands and the archive is rebuilt. (T-F579:
+    // .NET now reads it first and catches it; tar.exe still reads a tar.gz .NET declines.)
     [Integration]
     public async Task DamagedTarGzWhoseOwnTestSeesNothing_IsStillRebuiltFromItsSet()
     {
@@ -183,7 +184,8 @@ public sealed class SevenZipRecoveryEndToEndTests : IDisposable
         byte[] good = File.ReadAllBytes(archive);
         Protect(archive, percent: 30);
         Flip(archive, good.Length / 2);
-        (await _tar.TestAsync([archive])).Errors.Should().BeEmpty("the measured limitation this test stands on");
+        (await new TarSandboxedService(_policy) { InProcessReading = false }.TestAsync([archive])).Errors
+            .Should().BeEmpty("the measured limitation this test stands on");
 
         ArchiveResult tested = await (await RouterAsync()).TestAsync([archive], verifyRecoveryData: true);
         ArchiveResult repairedResult = await Recovery().RepairAsync(new RepairOptions { Paths = [archive] });

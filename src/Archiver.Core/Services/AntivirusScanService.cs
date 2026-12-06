@@ -115,6 +115,9 @@ public sealed class AntivirusScanService : IAntivirusScanService
     // T-F470: the archive helper this service reads with (tests); null leaves the choice to the gate.
     internal Sandbox.HelperSetup? Helper { get; init; }
 
+    // T-F579: see TarSandboxedService.InProcessReading.
+    internal bool InProcessReading { get; init; } = true;
+
     // T-F470: the process's one gate; null reads with tar.exe.
     private readonly Sandbox.ArchiveintGate? _gate;
 
@@ -264,7 +267,7 @@ public sealed class AntivirusScanService : IAntivirusScanService
                 cancellationToken.ThrowIfCancellationRequested();
                 await ScanTarArchiveAsync(
                     archivePath, options.SelectedEntryPaths, scanner, findings,
-                    (entry, done, total) => ReportProgress(archivePath, entry, done, total), (ForcedTarOutputEncoding, Helper, _gate), cancellationToken)
+                    (entry, done, total) => ReportProgress(archivePath, entry, done, total), (ForcedTarOutputEncoding, Helper, _gate, InProcessReading), cancellationToken)
                     .ConfigureAwait(false);
                 // T-F544, as T-F537: the frames that read the archive (its reader, its names) unwind
                 // before the next archive, or a caller without a context, runs on them.
@@ -593,13 +596,13 @@ public sealed class AntivirusScanService : IAntivirusScanService
         IAmsiScanner scanner,
         ScanFindings findings,
         Action<string?, int, int> reportProgress,
-        (System.Text.Encoding? Encoding, HelperSetup? Helper, ArchiveintGate? Gate) readWith,
+        (System.Text.Encoding? Encoding, HelperSetup? Helper, ArchiveintGate? Gate, bool InProcess) readWith,
         CancellationToken cancellationToken)
     {
         ISandboxedArchiveReader? reader = null;
         try
         {
-            reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: true, readWith.Encoding, cancellationToken, readWith.Helper, readWith.Gate)
+            reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: true, readWith.Encoding, cancellationToken, readWith.Helper, readWith.Gate, inProcess: readWith.InProcess)
                 .ConfigureAwait(false);
             _ = await reader.ScanAsync(selectedEntryPaths is { Count: > 0 }, cancellationToken).ConfigureAwait(false);
 

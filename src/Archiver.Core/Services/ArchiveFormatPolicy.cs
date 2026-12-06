@@ -85,8 +85,13 @@ public static class ArchiveFormatPolicy
         if (TryDecideByPolicy(format, policy, out CoreText? refusal))
             return refusal;
 
-        return IsSupportedByTar(format, tarCapabilities) ? null : BuildUnsupportedReason(format, tarCapabilities);
+        return IsReadable(format, tarCapabilities) ? null : BuildUnsupportedReason(format, tarCapabilities);
     }
+
+    // T-F579: tar, gzip and Zstandard are read by .NET in-process on any Windows; the rest by what
+    // the archive helper or tar.exe reads. Creation still asks IsSupportedByTar alone.
+    private static bool IsReadable(ArchiveFormat format, TarCapabilities caps) =>
+        Sandbox.DotNetTarReader.Reads(format) || IsSupportedByTar(format, caps);
 
     // True when the verdict needs no tar.exe capabilities: the ZIP engine takes the format, or
     // policy refuses it. False leaves the verdict to what tar.exe can read.
@@ -167,7 +172,7 @@ public static class ArchiveFormatPolicy
     }
 
     /// <summary>
-    /// T-F403: the Group Policy names of the tar.exe formats this tar.exe reads, for the Explorer
+    /// T-F403: the Group Policy names of the tar.exe formats Pakko reads here (T-F579: .NET's always), for the Explorer
     /// extension's snapshot (<see cref="TarCapabilitySnapshot"/>); policy is applied there apart.
     /// </summary>
     public static IReadOnlyList<string> TarReadableRegistryNames(TarCapabilities caps)
@@ -177,7 +182,7 @@ public static class ArchiveFormatPolicy
             [ArchiveFormat.Tar, ArchiveFormat.GZip, ArchiveFormat.Bz2, ArchiveFormat.Xz, ArchiveFormat.Zstd,
              ArchiveFormat.Lzma, ArchiveFormat.Rar, ArchiveFormat.SevenZip,
              ArchiveFormat.Iso, ArchiveFormat.Cab, ArchiveFormat.Cpio, ArchiveFormat.Ar, ArchiveFormat.Compress, ArchiveFormat.Lzip];
-        return [.. tarFormats.Where(format => IsSupportedByTar(format, caps)).Select(ArchiveFormatRegistryNames.ToRegistryName)];
+        return [.. tarFormats.Where(format => IsReadable(format, caps)).Select(ArchiveFormatRegistryNames.ToRegistryName)];
     }
 
     /// <summary>The 7z methods this tar.exe can write, in the order the lists show them.</summary>
