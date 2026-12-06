@@ -1,3 +1,4 @@
+using System.Formats.Tar;
 using System.Text;
 
 namespace Archiver.Core.Services;
@@ -7,9 +8,9 @@ namespace Archiver.Core.Services;
 /// <c>&lt;dir&gt;/PaxHeader/&lt;name&gt;</c>, as libarchive names it, instead of .NET's
 /// <c>&lt;dir&gt;/PaxHeaders.&lt;process id&gt;/&lt;name&gt;</c>: the same files then make the same
 /// archive in every run, as the helper's and tar.exe's do. Readers take an entry's name from the
-/// header's <c>path</c> record, never from this name. <see cref="Expect"/> is called before each
-/// entry is written; the next 512-byte block must then be a pax extended header, or the write throws
-/// rather than renaming something else.
+/// header's <c>path</c> record, never from this name. Each entry goes through
+/// <see cref="WriteEntryAsync"/>; the first 512-byte block it writes must be a pax extended header,
+/// or the write throws rather than renaming something else.
 /// </summary>
 internal sealed class PaxHeaderNameStream : Stream
 {
@@ -28,11 +29,24 @@ internal sealed class PaxHeaderNameStream : Stream
     /// <param name="output">Where the tar goes; not disposed here.</param>
     internal PaxHeaderNameStream(Stream output) => _output = output;
 
-    /// <summary>The next block written is the extended header of the entry named <paramref name="entryName"/>.</summary>
-    internal void Expect(string entryName)
+    /// <summary>
+    /// Writes <paramref name="entry"/> through <paramref name="writer"/>, which writes into this stream,
+    /// renaming the extended header it writes first.
+    /// </summary>
+    internal async Task WriteEntryAsync(TarWriter writer, TarEntry entry, CancellationToken cancellationToken)
     {
-        _entryName = entryName;
+        _entryName = entry.Name;
         _held = 0;
+        try
+        {
+            await writer.WriteEntryAsync(entry, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // A cancelled or failed entry must not make the next blocks (the end records the writer's
+            // dispose writes) its header.
+            _entryName = null;
+        }
     }
 
     public override bool CanRead => false;
