@@ -81,6 +81,20 @@ Add-SmokeStep 'APP-037' {
             }
             $null -ne $found.Value
         }
+        # The App's startup probes run side by side and may open a sandbox folder (named with its process
+        # id) after the line: killed then, the folder stays until the next day's sweep and PKG-004 counts
+        # it. Closed only after five quiet seconds.
+        $sandbox = Join-Path ([System.IO.Path]::GetTempPath()) 'PakkoTarSandbox'
+        foreach ($app in @(Get-Process -Name 'Archiver.App' -ErrorAction SilentlyContinue)) {
+            $quiet = 0
+            $deadline = [datetime]::Now.AddSeconds(60)
+            while ($quiet -lt 5 -and [datetime]::Now -lt $deadline) {
+                $open = @(Get-ChildItem -LiteralPath $sandbox -Directory -Filter "m*-$($app.Id)-*" -ErrorAction SilentlyContinue).Count
+                $quiet = $open -eq 0 ? $quiet + 1 : 0
+                Start-Sleep -Seconds 1
+            }
+            Assert-Smoke ($quiet -ge 5) "the App kept a sandbox folder open for 60 seconds after its start"
+        }
     }
     finally {
         Get-Process -Name 'Archiver.App' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
