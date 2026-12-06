@@ -1038,7 +1038,7 @@ re-measured with T-F346's script before and after.
   user's choice); step A, reading, done 2026-12-06 (`docs/DECISIONS.md`, "Step A, reading";
   bare .zst, pause of extraction, fuzz); step B, creation, built 2026-12-06 (`docs/DECISIONS.md`,
   "Step B, creation"; the process id in pax header names fixed the same day; open: the 3.5.2 check,
-  waiting for the VM's disk); step C, the docs, done 2026-12-06 (SECURITY.md's "tar, tar.gz and tar.zst
+  the VM is available again since 2026-12-06); step C, the docs, done 2026-12-06 (SECURITY.md's "tar, tar.gz and tar.zst
   through .NET", CLAUDE.md, ARCHITECTURE's owners, diagram 9, README and the site, CLI.md's `-mmt`,
   SMOKE CLI-079). Graduates after the 3.5.2 check; the CHANGELOG lines go with the release. At the
   3.5.2 check: CLI-078's tar.exe leg now asks for tar.xz, which a zlib-only tar.exe refuses for the
