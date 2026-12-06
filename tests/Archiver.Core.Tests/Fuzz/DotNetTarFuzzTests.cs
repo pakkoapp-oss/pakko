@@ -1,0 +1,129 @@
+using System.Formats.Tar;
+using System.IO.Compression;
+using System.Text;
+using Archiver.Core.Models;
+using Archiver.Core.Services;
+using Archiver.Core.Services.Sandbox;
+using Archiver.Core.Tests.Helpers;
+using FluentAssertions;
+
+namespace Archiver.Core.Tests.Fuzz;
+
+/// <summary>
+/// T-F240, T-F579: mutational fuzzing of what reads a tar in Pakko's own process - .NET's
+/// TarReader, GZipStream and ZstandardStream behind <see cref="DotNetTarReader"/>, and the
+/// Zstandard frame walk of a bare .zst (<see cref="ZstdFrames"/>). Every step a service takes
+/// either reads the archive or throws what the services catch (an IOException or
+/// TarArchiveRejectedException); nothing is written outside the reader's own work folder.
+/// </summary>
+[Trait("Category", "Fuzz")]
+public sealed class DotNetTarFuzzTests : IDisposable
+{
+    private readonly TempDirectory _temp = new();
+
+    public void Dispose() => _temp.Dispose();
+
+    public static TheoryData<string> Seeds => ["tar", "tar.gz", "tar.zst"];
+
+    private static byte[] Seed(string kind)
+    {
+        using var tar = new MemoryStream();
+        using (var writer = new TarWriter(tar, TarEntryFormat.Pax, leaveOpen: true))
+        {
+            writer.WriteEntry(new PaxTarEntry(TarEntryType.Directory, "dir/"));
+            writer.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "dir/a.txt") { DataStream = new MemoryStream(Encoding.UTF8.GetBytes(new string('a', 3000))) });
+            writer.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "b.bin") { DataStream = new MemoryStream([1, 2, 3, 4, 5]) });
+            writer.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "empty") { DataStream = new MemoryStream() });
+        }
+        byte[] bytes = tar.ToArray();
+        if (kind == "tar")
+            return bytes;
+        using var compressed = new MemoryStream();
+        using (Stream codec = kind == "tar.gz"
+            ? new GZipStream(compressed, CompressionLevel.Fastest, leaveOpen: true)
+            : new ZstandardStream(compressed, new ZstandardCompressionOptions { AppendChecksum = true }, leaveOpen: true))
+        {
+            codec.Write(bytes);
+        }
+        return compressed.ToArray();
+    }
+
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public async Task EveryStep_MutatedArchive_ThrowsOnlyWhatServicesCatch_WritesOnlyItsWorkFolder(string kind)
+    {
+        Func<Task> fuzz = () => FuzzRunner.RunAsync("dotnet-tar", kind, Seed(kind), async input =>
+        {
+            string sandbox = Path.Combine(_temp.Path, Path.GetRandomFileName());
+            Directory.CreateDirectory(sandbox);
+            string archive = Path.Combine(sandbox, "input." + kind);
+            await File.WriteAllBytesAsync(archive, input);
+            try
+            {
+                await ReadEveryWayAsync(archive, sandbox);
+                string[] left = [.. Directory.EnumerateFileSystemEntries(sandbox).Where(p => p != archive)];
+                if (left.Length > 0)
+                    throw new FuzzViolation($"The reader left {string.Join(", ", left)} behind");
+            }
+            finally
+            {
+                Directory.Delete(sandbox, recursive: true);
+            }
+        });
+        await fuzz.Should().NotThrowAsync();
+    }
+
+    private static async Task ReadEveryWayAsync(string archive, string workNear)
+    {
+        try
+        {
+            DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
+                archive, ArchiveFormatDetector.Detect(archive), workNear, keepCatalog: true, CancellationToken.None);
+            if (opening.Reader is not { } reader)
+                return;
+            using (reader)
+            {
+                await reader.ListAsync(_ => { }, CancellationToken.None);
+                await reader.ScanAsync(sendsNamesBack: false, CancellationToken.None);
+                await reader.SelectForExtractAsync(null, null, CancellationToken.None);
+                IQuarantinedEntries quarantine = await reader.ExtractAsync(null, null, [], CancellationToken.None);
+                foreach (QuarantinedFile file in quarantine.Files())
+                {
+                    if (!File.Exists(file.Path))
+                        throw new FuzzViolation($"{file.Path} was named but not written");
+                }
+                await reader.TestAsync(null, null, CancellationToken.None);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or TarSandboxedService.TarArchiveRejectedException)
+        {
+            // expected for a damaged or refused archive; the services turn it into an ArchiveError
+        }
+    }
+
+    [Fact]
+    public async Task BareZstd_MutatedStream_IsReadOrDamaged_OrThrowsAnIOException()
+    {
+        byte[] seed = [.. Services.BareZstdTests.Frame(Encoding.UTF8.GetBytes(new string('z', 5000))), .. Services.BareZstdTests.Frame([9, 8, 7], checksum: false)];
+        Func<Task> fuzz = () => FuzzRunner.RunAsync("bare-zstd", "bare.zst", seed, input =>
+        {
+            string path = Path.Combine(_temp.Path, Path.GetRandomFileName() + ".zst");
+            File.WriteAllBytes(path, input);
+            try
+            {
+                BareGzip.IsBareStream(path);
+                BareGzip.Inflate(path, null, CancellationToken.None);
+            }
+            catch (IOException)
+            {
+                // a window past the bound, as the engine reports it
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+            return Task.CompletedTask;
+        });
+        await fuzz.Should().NotThrowAsync();
+    }
+}

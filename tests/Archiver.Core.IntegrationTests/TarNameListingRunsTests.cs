@@ -27,7 +27,7 @@ public sealed class TarNameListingRunsTests : IDisposable
         await reader.ScanAsync(sendsNamesBack: true, CancellationToken.None);
         (await reader.SelectForExtractAsync(["b.txt"], null, CancellationToken.None)).Kind.Should().NotBe(SelectionKind.EmptySelection);
 
-        await reader.ExtractAsync(null, [], CancellationToken.None);
+        await reader.ExtractAsync(null, null, [], CancellationToken.None);
 
         scope.NameListingRuns.Should().Be(1);
     }

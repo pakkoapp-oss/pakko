@@ -89,19 +89,19 @@ public sealed class BareGzipTests : IDisposable
 
     [Fact]
     public void IsBareGzip_TextInside_IsTrue() =>
-        BareGzip.IsBareGzip(Write("t.txt.gz", Member(Text))).Should().BeTrue();
+        BareGzip.IsBareStream(Write("t.txt.gz", Member(Text))).Should().BeTrue();
 
     [Fact]
     public void IsBareGzip_EmptyContent_IsTrue() =>
-        BareGzip.IsBareGzip(Write("e.gz", Member([]))).Should().BeTrue();
+        BareGzip.IsBareStream(Write("e.gz", Member([]))).Should().BeTrue();
 
     [Fact]
     public void IsBareGzip_ATarInside_IsFalse() =>
-        BareGzip.IsBareGzip(Write("x.tar.gz", Member(Tar()))).Should().BeFalse();
+        BareGzip.IsBareStream(Write("x.tar.gz", Member(Tar()))).Should().BeFalse();
 
     [Fact]
     public void IsBareGzip_AnEmptyTarInside_IsFalse() =>
-        BareGzip.IsBareGzip(Write("empty.tar.gz", Member(new byte[1024]))).Should().BeFalse();
+        BareGzip.IsBareStream(Write("empty.tar.gz", Member(new byte[1024]))).Should().BeFalse();
 
     // tar.exe lists cpio.gz and a zip inside gzip today (measured): they stay on the tar route.
     [Theory]
@@ -112,11 +112,11 @@ public sealed class BareGzipTests : IDisposable
     [InlineData("#mtree")]
     [InlineData("BZh9")]
     public void IsBareGzip_AnotherFormatInside_IsFalse(string signature) =>
-        BareGzip.IsBareGzip(Write("x.gz", Member([.. Encoding.ASCII.GetBytes(signature), .. Text]))).Should().BeFalse();
+        BareGzip.IsBareStream(Write("x.gz", Member([.. Encoding.ASCII.GetBytes(signature), .. Text]))).Should().BeFalse();
 
     [Fact]
     public void IsBareGzip_AGzipInside_IsFalse() =>
-        BareGzip.IsBareGzip(Write("x.gz.gz", Member(Member(Text)))).Should().BeFalse();
+        BareGzip.IsBareStream(Write("x.gz.gz", Member(Member(Text)))).Should().BeFalse();
 
     // T-F457 item 1: an ISO 9660 or UDF image starts with a zero system area, which reads as the
     // zero block of an empty tar; through tar.exe it would miss the UDF refusal and the cut check
@@ -138,24 +138,24 @@ public sealed class BareGzipTests : IDisposable
 
     [Fact]
     public void IsBareGzip_AnIso9660ImageInside_IsTrue() =>
-        BareGzip.IsBareGzip(Write("a.iso.gz", Member(DiscImage(80 * Sector, "CD001")))).Should().BeTrue();
+        BareGzip.IsBareStream(Write("a.iso.gz", Member(DiscImage(80 * Sector, "CD001")))).Should().BeTrue();
 
     [Fact]
     public void IsBareGzip_AUdfImageInside_IsTrue() =>
-        BareGzip.IsBareGzip(Write("win.iso.gz", Member(DiscImage(80 * Sector, "CD001", "BEA01", "NSR02", "TEA01")))).Should().BeTrue();
+        BareGzip.IsBareStream(Write("win.iso.gz", Member(DiscImage(80 * Sector, "CD001", "BEA01", "NSR02", "TEA01")))).Should().BeTrue();
 
     [Fact]
     public void IsBareGzip_AnImageWhoseLastDescriptorIsTheSixteenth_IsTrue() =>
-        BareGzip.IsBareGzip(Write("a.iso.gz", Member(DiscImage(32 * Sector, [.. Enumerable.Repeat("BEA01", 15), "NSR03"])))).Should().BeTrue();
+        BareGzip.IsBareStream(Write("a.iso.gz", Member(DiscImage(32 * Sector, [.. Enumerable.Repeat("BEA01", 15), "NSR03"])))).Should().BeTrue();
 
     [Fact]
     public void IsBareGzip_ZerosWithoutADescriptor_StaysOnTheTarRoute() =>
-        BareGzip.IsBareGzip(Write("z.gz", Member(new byte[80 * Sector]))).Should().BeFalse();
+        BareGzip.IsBareStream(Write("z.gz", Member(new byte[80 * Sector]))).Should().BeFalse();
 
     // A stream that ends before sector 16 holds no image to name; tar.exe gets it as before.
     [Fact]
     public void IsBareGzip_ZerosEndingBeforeTheDescriptors_StaysOnTheTarRoute() =>
-        BareGzip.IsBareGzip(Write("z.gz", Member(new byte[16 * Sector + 3]))).Should().BeFalse();
+        BareGzip.IsBareStream(Write("z.gz", Member(new byte[16 * Sector + 3]))).Should().BeFalse();
 
     // Only the zero system area is looked past: a tar whose data holds an image's identifier at the
     // image's offset stays a tar.
@@ -164,27 +164,27 @@ public sealed class BareGzipTests : IDisposable
     {
         byte[] tar = [.. Tar(), .. new byte[40 * Sector]];
         "\u0001CD001\u0001"u8.CopyTo(tar.AsSpan(16 * Sector));
-        BareGzip.IsBareGzip(Write("x.tar.gz", Member(tar))).Should().BeFalse();
+        BareGzip.IsBareStream(Write("x.tar.gz", Member(tar))).Should().BeFalse();
     }
 
     // The image may come after an empty member, as bsdtar reads past one.
     [Fact]
     public void IsBareGzip_AnImageAfterAnEmptyMember_IsTrue() =>
-        BareGzip.IsBareGzip(Write("a.iso.gz", [.. Member([]), .. Member(DiscImage(40 * Sector, "CD001"))])).Should().BeTrue();
+        BareGzip.IsBareStream(Write("a.iso.gz", [.. Member([]), .. Member(DiscImage(40 * Sector, "CD001"))])).Should().BeTrue();
 
     // --- Security & Boundary ---
 
     [Fact]
     public void IsBareGzip_NotGzip_IsFalse() =>
-        BareGzip.IsBareGzip(Write("x.gz", Text)).Should().BeFalse();
+        BareGzip.IsBareStream(Write("x.gz", Text)).Should().BeFalse();
 
     [Fact]
     public void IsBareGzip_EmptyFile_IsFalse() =>
-        BareGzip.IsBareGzip(Write("x.gz", [])).Should().BeFalse();
+        BareGzip.IsBareStream(Write("x.gz", [])).Should().BeFalse();
 
     [Fact]
     public void IsBareGzip_MissingFile_IsFalse() =>
-        BareGzip.IsBareGzip(Path.Combine(_temp.Path, "none.gz")).Should().BeFalse();
+        BareGzip.IsBareStream(Path.Combine(_temp.Path, "none.gz")).Should().BeFalse();
 
     // A tar header with a checksum that does not hold is no tar: text that happens to be 512 bytes.
     [Fact]
@@ -193,7 +193,7 @@ public sealed class BareGzipTests : IDisposable
         byte[] tar = Tar();
         tar[0] ^= 0x01;
 
-        BareGzip.IsBareGzip(Write("x.gz", Member(tar))).Should().BeTrue();
+        BareGzip.IsBareStream(Write("x.gz", Member(tar))).Should().BeTrue();
     }
 
     // Old tars summed the header as signed chars; libarchive takes either sum. They differ only
@@ -211,7 +211,7 @@ public sealed class BareGzipTests : IDisposable
         }
         System.Text.Encoding.ASCII.GetBytes(Convert.ToString(sum, 8).PadLeft(6, '0') + "\0 ").CopyTo(tar, 148);
 
-        BareGzip.IsBareGzip(Write("x.tar.gz", Member(tar))).Should().BeFalse();
+        BareGzip.IsBareStream(Write("x.tar.gz", Member(tar))).Should().BeFalse();
     }
 
     // --- The name inside: 7-Zip's GetDefaultName2 with the gzip handler's extensions ---

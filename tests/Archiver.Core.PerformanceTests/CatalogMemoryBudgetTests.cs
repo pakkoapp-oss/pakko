@@ -99,7 +99,7 @@ public sealed class CatalogMemoryBudgetTests(ITestOutputHelper output) : IDispos
     public async Task TarExtraction_WhileItSelects_HoldsAtMostItsBudgetPerEntry()
     {
         string tar = TarGzOfEmptyEntries();
-        var service = new TarSandboxedService(new GroupPolicyOptions());
+        var service = new TarSandboxedService(new GroupPolicyOptions()) { InProcessReading = false };
         var probe = new HalfwayProbe(Entries, pass: false);
 
         await service.ExtractAsync(new ExtractOptions
@@ -119,7 +119,7 @@ public sealed class CatalogMemoryBudgetTests(ITestOutputHelper output) : IDispos
     public async Task TarFilteredTest_WhileItSelects_HoldsAtMostItsBudgetPerEntry()
     {
         string tar = TarGzOfEmptyEntries();
-        var service = new TarSandboxedService(new GroupPolicyOptions());
+        var service = new TarSandboxedService(new GroupPolicyOptions()) { InProcessReading = false };
         var probe = new HalfwayProbe(Entries, pass: false);
 
         await service.TestAsync([tar], null, probe.Filter, CancellationToken.None);
@@ -135,7 +135,7 @@ public sealed class CatalogMemoryBudgetTests(ITestOutputHelper output) : IDispos
     public async Task HelperExtraction_WhileItSelects_HoldsAtMostItsBudgetPerEntry()
     {
         string tar = TarGzOfEmptyEntries();
-        var service = new TarSandboxedService(new GroupPolicyOptions()) { Helper = HelperSetupFor(tar) };
+        var service = new TarSandboxedService(new GroupPolicyOptions()) { Helper = HelperSetupFor(tar), InProcessReading = false };
         var probe = new HalfwayProbe(Entries, pass: false);
 
         await service.ExtractAsync(new ExtractOptions
@@ -147,6 +147,26 @@ public sealed class CatalogMemoryBudgetTests(ITestOutputHelper output) : IDispos
 
         probe.Halfway.Should().BeGreaterThan(0, "the filter saw the names' middle");
         Report(probe.Before, probe.Halfway).Should().BeLessThanOrEqualTo(140, "a name (about 64 B) and its entry");
+    }
+
+    // T-F579: .NET's reader keeps the helper's compact entries, plus the first pass's digest of each
+    // entry (a hash state, not a list).
+    [Fact]
+    public async Task DotNetExtraction_WhileItSelects_HoldsAtMostItsBudgetPerEntry()
+    {
+        string tar = TarGzOfEmptyEntries();
+        var service = new TarSandboxedService(new GroupPolicyOptions());
+        var probe = new HalfwayProbe(Entries, pass: false);
+
+        await service.ExtractAsync(new ExtractOptions
+        {
+            ArchivePaths = [tar],
+            DestinationFolder = Path.Combine(_folder, "out"),
+            EntryFilter = probe.Filter,
+        });
+
+        probe.Halfway.Should().BeGreaterThan(0, "the filter saw the names' middle");
+        Report(probe.Before, probe.Halfway).Should().BeLessThanOrEqualTo(140, "a name (about 64 B) and its entry, as the helper's");
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
@@ -309,7 +329,7 @@ public sealed class CatalogMemoryBudgetTests(ITestOutputHelper output) : IDispos
     public async Task HelperListing_Streamed_HoldsAtMostItsBudgetPerEntry()
     {
         string tar = TarGzOfEmptyEntries();
-        var service = new TarSandboxedService(new GroupPolicyOptions()) { Helper = HelperSetupFor(tar) };
+        var service = new TarSandboxedService(new GroupPolicyOptions()) { Helper = HelperSetupFor(tar), InProcessReading = false };
         var probe = new HalfwayProbe(Entries);
 
         ArchiveListSummary listed = await service.ListEntriesAsync(tar, e => probe.Filter(e.Path, e.IsDirectory));

@@ -192,7 +192,7 @@ public sealed class ExtractionRouter : IExtractionRouter
         var tar = new List<string>();
         var bare = new List<string>();
         foreach (string path in tarPaths)
-            (BareGzip.IsBareGzip(path) ? bare : tar).Add(path);
+            (BareGzip.IsBareStream(path) ? bare : tar).Add(path);
         return (tar, bare);
     }
 

@@ -184,12 +184,12 @@ public sealed class QuarantineLocationTests : IDisposable
             string destination = Path.Combine(folder, "dest");
             string[] quarantined;
             using (ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-                       Archive(("a.txt", "a")), true, null, CancellationToken.None, backend == HelperReaderTests.Helper ? HelperSetupFor() : null,
+                       Archive(("a.txt", "a")), true, null, inProcess: false, CancellationToken.None, backend == HelperReaderTests.Helper ? HelperSetupFor() : null,
                        destination: destination))
             {
                 await reader.ScanAsync(CancellationToken.None);
                 await reader.SelectForExtractAsync(null, null, CancellationToken.None);
-                IQuarantinedEntries quarantine = await reader.ExtractAsync(null, [], CancellationToken.None);
+                IQuarantinedEntries quarantine = await reader.ExtractAsync(null, null, [], CancellationToken.None);
                 quarantined = [.. quarantine.Files().Select(f => f.Path)];
                 // The helper's copy runs from %TEMP%, never from the user's folder.
                 Directory.GetDirectories(folder, QuarantineLocation.RootPrefix + "*")
@@ -213,11 +213,11 @@ public sealed class QuarantineLocationTests : IDisposable
     {
         string destination = Path.Combine(_temp.Path, "dest");
         using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-            Archive(("a.txt", "a")), true, null, CancellationToken.None, backend == HelperReaderTests.Helper ? HelperSetupFor() : null,
+            Archive(("a.txt", "a")), true, null, inProcess: false, CancellationToken.None, backend == HelperReaderTests.Helper ? HelperSetupFor() : null,
             destination: destination);
         await reader.ScanAsync(CancellationToken.None);
         await reader.SelectForExtractAsync(null, null, CancellationToken.None);
-        IQuarantinedEntries quarantine = await reader.ExtractAsync(null, [], CancellationToken.None);
+        IQuarantinedEntries quarantine = await reader.ExtractAsync(null, null, [], CancellationToken.None);
 
         quarantine.Files().Should().ContainSingle().Which.Path.Should().StartWith(Path.Combine(Path.GetTempPath(), "PakkoTarSandbox"));
         Directory.GetDirectories(_temp.Path, QuarantineLocation.RootPrefix + "*", SearchOption.AllDirectories).Should().BeEmpty();

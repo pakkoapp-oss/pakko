@@ -11,6 +11,9 @@ namespace Archiver.Core.Services;
 /// System.IO.Compression it uses for ZIP, and checks every member's trailer itself: DeflateStream
 /// and GZipStream end without a word on a stream cut before its trailer or followed by other
 /// bytes (measured), so a test would pass a damaged file.
+/// T-F579: a Zstandard stream of one file is read here too, by .NET's ZstandardStream, its frames'
+/// end checked against the file's (<see cref="ZstdFrames"/>); every member of the class takes
+/// either, by the stream's first bytes.
 /// </summary>
 internal static class BareGzip
 {
@@ -39,15 +42,13 @@ internal static class BareGzip
     /// file and is judged when it is opened. False on any read problem, so the tar route reports
     /// it as before.
     /// </summary>
-    public static bool IsBareGzip(string path)
+    public static bool IsBareStream(string path)
     {
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (ReadHeader(file) is null)
-                return false;
             byte[] head = new byte[TarBlock];
-            if (ReadHead(file, head) is not { } read)
+            if (ReadStart(file, head) is not { } read)
                 return false;
             if (!OpensAsAnArchive(head.AsSpan(0, read)))
                 return true;
@@ -70,10 +71,8 @@ internal static class BareGzip
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (ReadHeader(file) is null)
-                return false;
             byte[] head = new byte[TarBlock];
-            if (ReadHead(file, head) is not { } read)
+            if (ReadStart(file, head) is not { } read)
                 return false;
             ReadOnlySpan<byte> start = head.AsSpan(0, read);
             return (read == TarBlock && (IsTarHeader(start) || !start.ContainsAnyExcept((byte)0)))
@@ -89,12 +88,62 @@ internal static class BareGzip
     // Read again from the first member, far enough for every volume descriptor the detector reads.
     private static bool HoldsDiscImage(FileStream file)
     {
-        file.Position = 0;
-        if (ReadHeader(file) is null)
-            return false;
         byte[] start = new byte[ArchiveFormatDetector.DiscImageStartLength];
-        return ReadHead(file, start) is { } read
+        return ReadStart(file, start) is { } read
             && ArchiveFormatDetector.DetectDiscImage(start.AsSpan(0, read)) != Models.ArchiveFormat.Unknown;
+    }
+
+    // The start of what the stream decompresses to, from the file's start: gzip (past the first
+    // member's header) or Zstandard. Null when it is neither, or as ReadHead and ReadZstdHead say.
+    private static int? ReadStart(FileStream file, byte[] head)
+    {
+        if (IsZstd(file))
+            return ReadZstdHead(file, head);
+        return ReadHeader(file) is null ? null : ReadHead(file, head);
+    }
+
+    // As ReadHead for gzip: what decompresses before damage counts; null when nothing does, or the
+    // head needs more input than HeadInputLimit (skippable frames before it, say).
+    private static int? ReadZstdHead(FileStream file, byte[] head)
+    {
+        var input = new FeedStream(file, HeadInputLimit, HeadInputLimit);
+        int length = 0;
+        try
+        {
+            using ZstandardStream zstd = ZstdFrames.Decompressing(input);
+            int read;
+            while (length < head.Length && (read = zstd.Read(head, length, head.Length - length)) > 0)
+                length += read;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException)
+        {
+            // damaged data or a window past the bound: what arrived before it decides
+            return length > 0 ? length : null;
+        }
+        return input.LimitReached && length < head.Length ? null : length;
+    }
+
+    // The stream's first bytes, the file put back at its start.
+    private static bool IsZstd(FileStream file)
+    {
+        file.Position = 0;
+        Span<byte> magic = stackalloc byte[4];
+        int read = file.ReadAtLeast(magic, magic.Length, throwOnEndOfStream: false);
+        file.Position = 0;
+        return ZstdFrames.StartsAFrame(magic[..read]);
+    }
+
+    private static bool IsZstd(string path)
+    {
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return IsZstd(file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
     }
 
     // As much of the start as decompresses, member after member (no trailer is checked here): a
@@ -204,14 +253,15 @@ internal static class BareGzip
 
     /// <summary>
     /// The name 7-Zip gives the file inside (<c>DefaultName.cpp</c>, GetDefaultName2, with the gzip
-    /// handler's extensions "gz gzip tgz tpz apk" -> "", "", ".tar", ".tar", ".tar"): the archive's
-    /// name without that extension, else without its last dot part, else the name with "~" added.
-    /// The header's own FNAME is not used (7-Zip reads it as a path; see DECISIONS.md T-F413).
+    /// handler's extensions "gz gzip tgz tpz apk" -> "", "", ".tar", ".tar", ".tar", or the zstd
+    /// handler's "zst tzst" -> "", ".tar"): the archive's name without that extension, else without
+    /// its last dot part, else the name with "~" added. The header's own FNAME is not used (7-Zip
+    /// reads it as a path; see DECISIONS.md T-F413).
     /// </summary>
     public static string OutputName(string archivePath)
     {
         string name = Path.GetFileName(archivePath);
-        foreach ((string extension, string added) in Extensions)
+        foreach ((string extension, string added) in IsZstd(archivePath) ? ZstdExtensions : Extensions)
         {
             if (name.Length > extension.Length + 1 && name[^(extension.Length + 1)] == '.'
                 && name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
@@ -230,17 +280,23 @@ internal static class BareGzip
     private static readonly (string Extension, string Added)[] Extensions =
         [("gz", ""), ("gzip", ""), ("tgz", ".tar"), ("tpz", ".tar"), ("apk", ".tar")];
 
+    private static readonly (string Extension, string Added)[] ZstdExtensions = [("zst", ""), ("tzst", ".tar")];
+
     /// <summary>
     /// Decompresses every member of <paramref name="path"/> into <paramref name="destination"/>
     /// (or nowhere, to test or measure it) and checks each member's CRC-32 and size against its
-    /// trailer. Past <paramref name="limit"/> decompressed bytes it stops as damaged (the file
-    /// changed since it was measured). Throws <see cref="IOException"/> or
-    /// <see cref="UnauthorizedAccessException"/> when a file cannot be read or written,
+    /// trailer (a Zstandard stream: each frame's checksum where it has one, and that the frames end
+    /// with the file). Past <paramref name="limit"/> decompressed bytes it stops as damaged (the
+    /// file changed since it was measured). Throws <see cref="IOException"/> or
+    /// <see cref="UnauthorizedAccessException"/> when a file cannot be read or written, or a
+    /// Zstandard window is past <see cref="ZstdFrames.MaxWindowLog2"/>;
     /// <see cref="OperationCanceledException"/> on cancel.
     /// </summary>
     public static ReadResult Inflate(string path, Stream? destination, CancellationToken cancellationToken, long limit = long.MaxValue)
     {
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.SequentialScan);
+        if (IsZstd(file))
+            return InflateZstd(file, destination, limit, cancellationToken);
         long total = 0;
         DateTime? modified = null;
         long position = 0;
@@ -286,6 +342,34 @@ internal static class BareGzip
         }
         while (position < file.Length);
         return new ReadResult(total, Damaged: false, modified);
+    }
+
+    // A Zstandard stream has no time of its own, so ModifiedUtc is null.
+    private static ReadResult InflateZstd(FileStream file, Stream? destination, long limit, CancellationToken cancellationToken)
+    {
+        if (!ZstdFrames.EndWithTheFile(file))
+            return new ReadResult(0, Damaged: true, null);
+        file.Position = 0;
+        long total = 0;
+        byte[] buffer = new byte[CopyBuffer];
+        try
+        {
+            using ZstandardStream zstd = ZstdFrames.Decompressing(file);
+            int read;
+            while ((read = zstd.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (read > limit - total)
+                    return new ReadResult(total, Damaged: true, null);
+                destination?.Write(buffer, 0, read);
+                total += read;
+            }
+        }
+        catch (InvalidDataException)
+        {
+            return new ReadResult(total, Damaged: true, null);
+        }
+        return new ReadResult(total, Damaged: false, null);
     }
 
     // The fixed header and its optional fields (RFC 1952, 2.3); null when it is not a gzip

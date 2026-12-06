@@ -967,7 +967,8 @@ re-measured with T-F346's script before and after.
   chunked gzip members and zstd frames beat tar.exe on 12 cores. Plan approved 2026-12-06
   (`docs/DECISIONS.md`, "T-F579 - the plan"); step 0 done 2026-12-06 (Native AOT works on
   x64 and Windows 10; levels at equal size: tar.zst stays on the helper where it writes zstd, the
-  user's choice). Next: step A, reading.
+  user's choice); step A, reading, done 2026-12-06 (`docs/DECISIONS.md`, "Step A, reading";
+  bare .zst, pause of extraction, fuzz). Next: step B, creation.
 - **The user (2026-12-05):** move tar and the other formats .NET 11 supports to .NET, written as ZIP
   is: in chunks, on several threads, with everything built for ZIP (pause, progress, bounded memory).
   Why: .NET always carries what it needs, while `archiveint.dll` depends on the Windows build. Order
