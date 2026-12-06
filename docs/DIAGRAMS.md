@@ -1249,6 +1249,8 @@ Per-arrow ritual 2026-10-29 (T-F226) from `ArchiveCreationRouter.cs`, `ZipArchiv
 
 Updated 2026-12-05 for T-F576 from `TarSandboxedService.cs` (`CompressAsync`, `CreationRefusalAsync`, `CompressToArchiveAsync`), `TarSandboxedService.HelperCreation.cs` (`WriterForAsync`, `CompressWithHelperAsync`, `PlanHelperSources`, `FeedItems`), `Sandbox/HelperWriter.cs` (`CreateAsync`, `Feed`), `Sandbox/ArchiveintGate.cs` (`WriterAsync`) and `Sandbox/QuarantineLocation.cs` (`HelperMayWriteNear`): the route through the archive helper.
 
+Updated 2026-12-06 for T-F579 from `TarSandboxedService.HelperCreation.cs` (`WriterForAsync`, `CompressFromFeedAsync`, `WithDotNet`, `WithHelper`), `TarSandboxedService.cs` (`CreationRefusalAsync`, `TarExeRefusalAsync`, `ChunkChoice`), `DotNetTarWriter.cs`, `ArchiveFormatPolicy.cs` (`TarExeCreationRefusal`) and `CompressionThreads.ForChunks`: the writer in Pakko's own process.
+
 ```mermaid
 flowchart TD
     F1["App: Format combobox, SelectedArchiveMode,<br/>inline password when Encrypt applies (ZIP only),<br/>recovery data 5/10/20 % unless DisableRecoveryData"] --> R
@@ -1301,18 +1303,19 @@ flowchart TD
     P3 -- "neither exists" --> P7["Errors += SourceNotFound"]
     P4 & P5 & P6 -.- P8["commit as S6/S7; with StopOnUnreadableSource an error in this source's<br/>archive means it is not committed (T-F411)"]
 
-    R3 -- no --> T0["TarSandboxedService.CompressAsync — tar.exe UNSANDBOXED (T-F105),<br/>the archive helper in its AppContainer (T-F576)"]
+    R3 -- no --> T0["TarSandboxedService.CompressAsync — .NET in process (T-F579), tar.exe UNSANDBOXED (T-F105),<br/>the archive helper in its AppContainer (T-F576)"]
     T0 --> TN{"SourceEntryNames.Create fails? (T-F414, as ZN)"}
     TN -- yes --> TNE["return: Errors += SourceNamePartsInvalid / SourceNamesOverlap"]
     TN -- no --> TSF{"gzip / bzip2 / xz of one file (T-F413): a folder, or several<br/>sources in one archive? (SingleFileRefusal)"}
     TSF -- yes --> TSFE["Errors += SingleFileFormatNeedsOneFile"]
     TSF -- no --> T1{"ResolvePasswordAsync set?"}
     T1 -- yes --> TE1["Errors += PasswordOnlyForZip, or SevenZipEncryptionNotSupported for 7z (T-F342) — before any prompt"]
-    T1 -- no --> TW{"T-F576 WriterForAsync, once per call: ArchiveintGate.WriterAsync trusts the helper's writer<br/>(the helper reads, a round trip of a name outside every code page passes, batch 4b),<br/>its probe's w- lines name the format, the filter and a 7z method's codec, and for 7z HelperMayWriteNear(destination)?"}
-    TW -- "yes: the helper, tar.exe's own checks skipped" --> TR
-    TW -- "no: tar.exe" --> T2{"tar.exe Authenticode signature valid?"}
+    T1 -- no --> TW{"WriterForAsync, once per call: tar, tar.gz or a bare .gz? (T-F579)<br/>Else ArchiveintGate.WriterAsync trusts the helper's writer (T-F576: the helper reads,<br/>a round trip of a name outside every code page passes, batch 4b), its probe's w- lines name<br/>the format, the filter and a 7z method's codec, and for 7z HelperMayWriteNear(destination)?<br/>Else tar.zst where tar.exe's own checks refuse it?"}
+    TW -- "tar, tar.gz, bare .gz, or tar.zst no other writes: .NET, tar.exe's checks skipped" --> TR
+    TW -- "the helper, tar.exe's own checks skipped" --> TR
+    TW -- "tar.exe" --> T2{"tar.exe Authenticode signature valid?"}
     T2 -- no --> TE2["Errors += TarSignatureInvalid"]
-    T2 -- yes --> T2C{"GetTarCreationRefusalReason: this tar.exe lacks the codec,<br/>or the 7z method? (T-F403 — it would run a program of that name from PATH)"}
+    T2 -- yes --> T2C{"TarExeCreationRefusal: this tar.exe lacks the codec,<br/>or the 7z method? (T-F403 — it would run a program of that name from PATH)"}
     T2C -- yes --> TE2C["Errors += FormatNotSupportedByTar, tar.exe never starts"]
     T2C -- no --> T2Z{"Format == SevenZip and CanCreateSevenZipAsync false?<br/>(tar.exe reads 7z by its version, and its 7z writer ran once:<br/>an empty archive to stdout, exit 0 and the 7z signature, T-F342)"}
     T2Z -- yes --> TE2Z["Errors += SevenZipWriterUnavailable, nothing written"]
@@ -1323,17 +1326,20 @@ flowchart TD
     TD -- no --> TM{"Mode"}
     TM -- SingleArchive --> T3["DestinationConflictResolver on name.ext, a source by that name as in S1 (T-F421),<br/>Skip returns every source skipped"]
     TM -- SeparateArchives --> T4["SEQUENTIAL loop, sorted: missing → SourceNotFound,<br/>conflict per source (claimed names and a source by that name, T-F421),<br/>then one tar.exe per source"]
-    T3 --> TH{"the call's writer set? (CompressToArchiveAsync, per archive)"}
+    T3 --> TH{"the call's writer .NET or the helper? (CompressToArchiveAsync, per archive)"}
     T4 --> TH
     TH -- "no, SingleArchive" --> T3T["temp = ArchiveTempFile.Create (T-F312)"]
     T3T --> T5
     TH -- "no, SeparateArchives" --> T5
-    TH -- yes --> H1["CompressWithHelperAsync: temp = ArchiveTempFile.NewPath(work).<br/>PlanHelperSources, per source: Pakko's own walk - a drive root by DriveRootEntries, the run's own paths left out,<br/>a link skipped as LinkNotArchived, EntryFilter's LeftOut, a name Windows trims or a device name refused (WalkRefusal),<br/>a clashing entry name numbered (GetUniqueEntryName). Any name, any code page. A hard-link pair is two files"]
+    TH -- yes --> H1["CompressFromFeedAsync, one feed for both writers: temp = ArchiveTempFile.NewPath(work).<br/>PlanHelperSources, per source: Pakko's own walk - a drive root by DriveRootEntries, the run's own paths left out,<br/>a link skipped as LinkNotArchived, EntryFilter's LeftOut, a name Windows trims or a device name refused (WalkRefusal),<br/>a clashing entry name numbered (GetUniqueEntryName). Any name, any code page. A hard-link pair is two files"]
     H1 --> H2{"no source planned, or one gone right before the launch?<br/>(T-F390, as T6)"}
     H2 -- yes --> H2E["Errors += SourceNotFound for each gone, nothing written"]
-    H2 -- no --> H3["HelperWriter.CreateAsync: helper create in its own AppContainer, Job Object with the memory limit<br/>and no CPU limit, the archive as its stderr handle, frames on stdin. Each file opened before its header:<br/>not opened → one error, the rest goes on (T-F21). A length that changed fails the run.<br/>The pause gate between chunks, progress as the bytes sent. xz and zstd threads in three quarters of the job's memory.<br/>The old archive inside a source folder is deleted first, as in S2.<br/>7z: SpoolIn - the profile's AC Temp a junction to the work root's 7z folder, removed before the profile"]
-    H3 --> H4{"the helper failed, or no item was opened?"}
-    H4 -- yes --> H4E["delete .tmp, Errors += CannotCreateArchive with the helper's reason (none when nothing opened)"]
+    H2 -- no --> HW{"the writer"}
+    HW -- ".NET" --> HD["DotNetTarWriter.WriteAsync: TarWriter pax, one entry per item, mode 0644 or 0755, uid and gid 0,<br/>PaxHeaderNameStream takes the process id out of each pax header name.<br/>Each file opened before its header, not opened → one error, the rest goes on (T-F21),<br/>read through FixedLengthSource: a length that changed fails the run.<br/>gzip or zstd: ChunkedCompressionStream, 4 MiB members or 16 MiB frames<br/>on min(cores, -mmt, the memory budget over a chunk's cost) threads (ForChunks), the same bytes on any count.<br/>The pause gate and progress per 1 MiB. A hard-link pair is two files"]
+    HD --> H4
+    HW -- "the helper" --> H3["HelperWriter.CreateAsync: helper create in its own AppContainer, Job Object with the memory limit<br/>and no CPU limit, the archive as its stderr handle, frames on stdin. Each file opened before its header:<br/>not opened → one error, the rest goes on (T-F21). A length that changed fails the run.<br/>The pause gate between chunks, progress as the bytes sent. xz and zstd threads in three quarters of the job's memory.<br/>The old archive inside a source folder is deleted first, as in S2.<br/>7z: SpoolIn - the profile's AC Temp a junction to the work root's 7z folder, removed before the profile"]
+    H3 --> H4{"the writer failed, no item was opened, or -sse and a source not read? (T-F411)"}
+    H4 -- yes --> H4E["delete .tmp, Errors += CannotCreateArchive with the writer's reason (none when nothing opened),<br/>the old archive kept"]
     H4 -- no --> T10
     T5["temp = ArchiveTempFile.Create per source (T-F312).<br/>T-F286: first sweep the staging folders a killed creation left (owner process gone, links removed first).<br/>AppendSourcesToNameList, per source: reparse point skipped, missing → error,<br/>a name the ANSI code page cannot hold anywhere in the tree → error (T-F266/T-F204),<br/>a clashing name: file staged as a renamed copy, folder as a junction (T-F168, T-F171),<br/>a clashing folder on a network share → error, a link inside a source folder is reported as skipped and gets an anchored exclude pattern (T-F391),<br/>a source EntryFilter leaves out is not listed, what it leaves out inside gets an anchored exclude pattern, unreported (T-F410),<br/>then one record per source: -C, parent, name (exact -C → ./-C, T-F283) — with SourceNameParts the parent is the folder above the kept parts, the name dir/sub (T-F414)"]
     T5 --> T6{"no source left, also after the re-check right before the launch?<br/>(ReportVanished: a source gone since it was listed is SourceNotFound, T-F390)"}
@@ -1367,7 +1373,7 @@ outright. ZIP's separate archives run in parallel after a sequential planning pa
 after another. ZIP writes entries itself; tar hands every source path to tar.exe as a name list on
 its stdin (never as arguments, T-F283/T-F273), which is why the ANSI-name gate exists only on tar.exe's
 path. Where the gate trusts the archive helper's writer (T-F576), the tar side feeds the helper itself and
-takes any name, as ZIP does.
+takes any name, as ZIP does; .NET (T-F579) takes the same feed for tar, tar.gz and a bare .gz everywhere.
 Encryption forces the hand-rolled writer at any file count — `ZipArchive` has no encrypting API.
 Recovery data (T-F275) is the router's step, not an engine's: it runs over each finished archive's
 bytes (ciphertext for an encrypted ZIP), and the folder opens only after it, so nobody moves an

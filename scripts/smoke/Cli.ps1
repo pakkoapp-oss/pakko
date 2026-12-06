@@ -1231,10 +1231,74 @@ Add-SmokeStep 'CLI-078' {
     Assert-Smoke (@($tempAfter | Where-Object { $_ -notin $tempBefore }).Count -eq 0) 'the 7z left a libarchive_* spool in %TEMP%'
     Assert-Smoke (@(Get-ChildItem -LiteralPath $packages -Directory -Filter 'Pakko.Tar.*' -Name | Where-Object { $_ -notin $profilesBefore }).Count -eq 0) 'a sandbox profile was left behind'
 
-    $byTarExe = Join-Path $folder 'tarexe.tar'
-    $refused = Invoke-Pakko @('a', '-ttar', $byTarExe, $src) -Exe (Get-TarExePakko -Folder $folder)
+    # T-F579: .NET writes a plain tar even without the helper, so tar.exe is asked for a tar.xz.
+    $byTarExe = Join-Path $folder 'tarexe.tar.xz'
+    $refused = Invoke-Pakko @('a', '-ttar.xz', $byTarExe, $src) -Exe (Get-TarExePakko -Folder $folder)
     Assert-Smoke ($refused.ExitCode -ne 0 -and -not (Test-Path -LiteralPath $byTarExe)) "tar.exe: exit $($refused.ExitCode), an archive is there: $($refused.Text)"
     ($results -join '; ') + '; tar.exe refuses'
+}
+
+
+# T-F579: tar, tar.gz and a single .gz are written by .NET: the same bytes in every run and on any
+# thread count, read by 7za and tar.exe, and Test catches a changed byte.
+Add-SmokeStep 'CLI-079' {
+    $folder = Get-StepFolder 'cli079'
+    $src = Join-Path $folder 'src'
+    $inner = Join-Path $src ([string][char]0x0414 + [char]0x0430 + [char]0x043D + [char]0x0456)
+    $null = [System.IO.Directory]::CreateDirectory($inner)
+    $random = [byte[]]::new(9MB)
+    [System.Random]::new(79).NextBytes($random)
+    $big = Join-Path $inner 'big.bin'
+    [System.IO.File]::WriteAllBytes($big, $random)
+    [System.IO.File]::WriteAllText((Join-Path $inner ([string][char]0x0444 + [char]0x0430 + [char]0x0439 + [char]0x043B + '.txt')), 'small')
+    $expected = Get-TreeHash $src
+    $tarExe = Join-Path $env:SystemRoot 'System32\tar.exe'
+
+    $made = @{}
+    foreach ($case in @(
+            @{ Name = 'a.tar'; Args = @('-ttar') }, @{ Name = 'b.tar'; Args = @('-ttar') },
+            @{ Name = 'a.tar.gz'; Args = @('-ttgz') }, @{ Name = 'b.tar.gz'; Args = @('-ttgz') },
+            @{ Name = 'one.tar.gz'; Args = @('-ttgz', '-mmt=1') }, @{ Name = 'eight.tar.gz'; Args = @('-ttgz', '-mmt=8') })) {
+        $archive = Join-Path $folder $case.Name
+        $result = Invoke-Pakko (@('a') + $case.Args + @($archive, $src))
+        Assert-Smoke ($result.ExitCode -eq 0) "a $($case.Args -join ' ') $($case.Name): exit $($result.ExitCode) $($result.Text)"
+        $made[$case.Name] = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+    }
+    Assert-Smoke ($made['a.tar'] -eq $made['b.tar']) 'two runs of a -ttar made different bytes'
+    Assert-Smoke ($made['a.tar.gz'] -eq $made['b.tar.gz']) 'two runs of a -ttgz made different bytes'
+    Assert-Smoke ($made['one.tar.gz'] -eq $made['eight.tar.gz']) '-mmt=1 and -mmt=8 made different tar.gz bytes'
+
+    foreach ($name in 'a.tar', 'a.tar.gz') {
+        $archive = Join-Path $folder $name
+        if (Test-Path -LiteralPath $Smoke.SevenZip) {
+            $reference = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('t', $archive)
+            Assert-Smoke ($reference.ExitCode -eq 0) "7za t ${name}: exit $($reference.ExitCode)"
+        }
+        $listed = Invoke-Tool -Exe $tarExe -Arguments @('-tf', $archive)
+        Assert-Smoke ($listed.ExitCode -eq 0 -and $listed.Text -match 'big\.bin') "tar.exe -tf ${name}: exit $($listed.ExitCode)"
+        $out = Join-Path $folder "out-$name"
+        $extracted = Invoke-Pakko @('x', $archive, "-o$out")
+        Assert-Smoke ($extracted.ExitCode -eq 0) "x ${name}: exit $($extracted.ExitCode) $($extracted.Text)"
+        Assert-Smoke ((Get-TreeHash (Join-Path $out 'src')) -eq $expected) "x ${name}: the files or their names differ"
+        "$name ok"
+    }
+
+    $gz = Join-Path $folder 'big.bin.gz'
+    $single = Invoke-Pakko @('a', '-tgzip', $gz, $big)
+    Assert-Smoke ($single.ExitCode -eq 0) "a -tgzip: exit $($single.ExitCode) $($single.Text)"
+    $gzOut = Join-Path $folder 'out-gz'
+    $back = Invoke-Pakko @('x', $gz, "-o$gzOut")
+    Assert-Smoke ($back.ExitCode -eq 0) "x big.bin.gz: exit $($back.ExitCode) $($back.Text)"
+    Assert-Smoke ((Get-FileHash -LiteralPath (Join-Path $gzOut 'big.bin')).Hash -eq (Get-FileHash -LiteralPath $big).Hash) 'x big.bin.gz: the bytes differ'
+    'big.bin.gz ok'
+
+    $damaged = Join-Path $folder 'damaged.tar.gz'
+    $bytes = [System.IO.File]::ReadAllBytes((Join-Path $folder 'a.tar.gz'))
+    $bytes[[int]($bytes.Length / 2)] = $bytes[[int]($bytes.Length / 2)] -bxor 0x10
+    [System.IO.File]::WriteAllBytes($damaged, $bytes)
+    $tested = Invoke-Pakko @('t', $damaged)
+    Assert-Smoke ($tested.ExitCode -ne 0) "t of a tar.gz with a flipped byte: exit $($tested.ExitCode)"
+    'damaged tar.gz refused'
 }
 
 Add-SmokeStep 'CLI-057' {

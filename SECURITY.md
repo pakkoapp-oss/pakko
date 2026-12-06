@@ -109,11 +109,13 @@ The app runs only when the user explicitly opens it. No persistent processes.
 
 **No format parsers beyond ZIP**
 Each supported format adds parser attack surface. RAR is read-only and 7z is read and created
-(v1.8.1, T-F342), both via the Windows built-in `tar.exe` process — not an in-process parser.
+(v1.8.1, T-F342), both via the Windows built-in `tar.exe` process or the archive helper — not an
+in-process parser.
 libarchive has no RAR writer; its 7z writer is in the tar.exe of recent Windows releases and not
 in older ones, so Pakko runs it once on an empty input to find out (a probe, not a version table)
-and offers 7z only where it answered. TAR-family formats (read and create) use the same
-`tar.exe` process.
+and offers 7z only where it answered. tar, tar.gz and tar.zst are the exception since T-F579: .NET's
+own `System.Formats.Tar` reads and writes them in process (see "tar, tar.gz and tar.zst through .NET"
+below). The other tar-family formats use the archive helper or `tar.exe`.
 Two bounded metadata reads run in-process, neither extracting anything: the RAR5 encryption check
 (see "Encrypted-Archive Diagnostics" below) and, for an uncompressed tar only, a walk of its
 512-byte header blocks (T-F305) that decides whether the names are UTF-8 or the OEM code page when
@@ -125,7 +127,7 @@ Deflate decoder Pakko already uses for ZIP, no new parser. The decompressed byte
 and dropped, never kept or written, so memory stays flat. The walk can be cancelled and stops
 undecided at 1000 times the archive's size; Deflate itself expands at most about 1000 times, so in
 practice a gzip that reaches this check is decompressed once in full, outside the sandbox's memory
-and processor limits (7 GiB of zeros behind a 32 MB archive: 0.9 s). bzip2, xz and zstd have no decoder in .NET, so such a tar is not
+and processor limits (7 GiB of zeros behind a 32 MB archive: 0.9 s). bzip2 and xz have no decoder in .NET, so such a tar is not
 read in-process and keeps the refusal.
 **The same walk also reads the names themselves (T-F441, v1.10.0)**, for a plain or gzip tar, when a
 selection or a filter is about to decide by name: tar.exe prints names in the system ANSI code page
@@ -139,7 +141,8 @@ never used as a name Pakko writes, selects or shows; extraction, the security pr
 file name on disk still come from the sandboxed tar.exe. Rejected (2026-10-31): extracting tar or
 tar.gz in-process through `System.Formats.Tar`, which would end the best-fit problem for those two
 but add a second extraction path outside the AppContainer; and any in-process decoder for xz,
-bzip2, zstd, 7z or RAR (none in .NET; RAR's decompression is under the unRAR licence).
+bzip2, zstd, 7z or RAR (none in .NET; RAR's decompression is under the unRAR licence). Reversed for
+tar, tar.gz and tar.zst by the user on 2026-12-05 (T-F579, below); .NET 11 added Zstandard.
 **The listing is read in that same system page (T-F465, v1.10.0).** Versions from v1.5.0 read it in
 the page of the user's regional format; where the two differ, a listed name could be another
 entry's name, so a selection extracted the other file with success and a selection scan could
@@ -203,7 +206,7 @@ decompression bug would run with the user's rights). bzip2 and xz of one file ar
 | tar.exe runs at Medium IL | Medium | Resolved (T-F52, v1.4) — extraction now runs inside an AppContainer via P/Invoke (empty capability list, ACL'd quarantine directory, Job Object process/resource limits); archive creation stays unsandboxed by design, since it only reads trusted local files — see the "Why Archive Creation Is NOT Sandboxed" note below |
 | tar.exe symlink entries escape a naive quarantine (confirmed exploit, T-F49) | High | Mitigated (T-F49, v1.3) — whole-archive pre-scan via `tar -tf`/`-tvf` rejects any archive containing a symlink/hardlink/device entry or a traversal/ADS/reserved name before `-xf` ever runs; see `DECISIONS.md`'s T-F49 entry |
 | Recursive decompression bomb via nested archives (an archive inside an archive inside an archive, multiplying expansion per level) | Medium | Mitigated (T-F98, v1.4) — Archive Browser drill-down into a nested archive is capped at 4 levels deep, and every level independently re-runs the same whole-archive pre-scan (T-F49) and compression-ratio + disk-space check (T-F90/T-F94) a normal extraction would — no shortcut or inherited "already checked" state from an outer level; see `DECISIONS.md`'s T-F98 entry |
-| Native decompression 0-day in the ZIP path (a memory-corruption bug in the native zlib-derived code `System.IO.Compression`'s `DeflateStream` calls across its managed→native boundary, triggered by a maliciously malformed compression stream — e.g. corrupted Huffman tables) | Low (theoretical) | **Accepted risk, not sandboxed.** Unlike tar-family extraction (AppContainer, T-F52), ZIP handling runs unsandboxed in-process by design — see "No format parsers beyond ZIP" above. Successful exploitation would execute with the app's own user-level privileges; no isolation boundary catches it. The only mitigation is indirect: Microsoft's MSRC CVE process on `dotnet/runtime`, the same trust basis this project already extends to `System.IO.Compression` generally. Sandboxing the ZIP path the same way as tar.exe is a real, undone option — not pursued, since it would add real overhead (cross-process marshaling for the common case) against a threat class with no track record against this specific code path so far. Revisit if that changes. |
+| Native decompression 0-day in the ZIP path (a memory-corruption bug in the native zlib-derived code `System.IO.Compression`'s `DeflateStream` calls across its managed→native boundary, triggered by a maliciously malformed compression stream — e.g. corrupted Huffman tables) | Low (theoretical) | **Accepted risk, not sandboxed.** Unlike tar-family extraction (AppContainer, T-F52), ZIP handling runs unsandboxed in-process by design — see "No format parsers beyond ZIP" above. Successful exploitation would execute with the app's own user-level privileges; no isolation boundary catches it. The only mitigation is indirect: Microsoft's MSRC CVE process on `dotnet/runtime`, the same trust basis this project already extends to `System.IO.Compression` generally. Since T-F579 the same holds for tar, tar.gz and tar.zst read through .NET, with libzstd as a second native decoder ("tar, tar.gz and tar.zst through .NET" above). Sandboxing the ZIP path the same way as tar.exe is a real, undone option — not pursued, since it would add real overhead (cross-process marshaling for the common case) against a threat class with no track record against this specific code path so far. Revisit if that changes. |
 | Opening a tar-family archive changed that file's permissions (versions before v1.5.0) | High | Fixed in v1.5.0 (T-F233) — tar.exe now reads the archive only as a handle Pakko opens itself; the sandbox gets no permission entry on the user's file. Older versions added an entry for the sandbox and replaced the entries the file inherited from its folder, which could remove other users' access on a shared folder. See "Advisory: Permissions Changed by Earlier Versions" below. |
 | Command-line option injection into tar.exe through a crafted file name ("WorstFit" best-fit mapping, e.g. U+FF02 becoming `"`) | High | Fixed in v1.5.0 (T-F266) — every string passed to tar.exe must convert to the ANSI code page exactly (`WC_NO_BEST_FIT_CHARS`, no default character, exact round trip); a name that does not is refused before tar.exe runs, with a message pointing to ZIP. Archive creation is unsandboxed, so before this fix a selected file named this way could add tar options. |
 | tar.exe reading a selected name that looks like one of its options as an option (versions before v1.6.0) | High | Fixed in v1.6.0 (T-F283) — archive creation gives tar.exe every name as a line of a `-T -` list on its standard input, never as an argument; in that list only an exact `-C` line is special, and a source named exactly `-C` is written as `./-C`. Extracting selected entries puts `--` before the entry names. Before this fix a crafted file or folder name could change what the unsandboxed creation run did, up to starting another program as the user. |
@@ -524,6 +527,60 @@ What does not change, and what is new:
   in `bin\` is held open from its hash until the helper ends; a process of the same user could still
   replace `bin\` itself, which is outside this threat model.
 
+### tar, tar.gz and tar.zst through .NET (T-F579)
+
+The user's decision (2026-12-05) reverses the 2026-10-31 rejection above for three formats: .NET 11's
+`System.Formats.Tar` reads tar, tar.gz and tar.zst, and writes tar, tar.gz and a bare .gz, in Pakko's
+own process, as ZIP is read and written. Why: .NET carries its own decoders on every Windows, while
+`archiveint.dll` and `tar.exe`'s codecs depend on the Windows build (the `tar.exe` of Windows 10 and
+of Server 2022 has no Zstandard).
+
+**What now runs on archive data outside the sandbox:** `TarReader` (managed code), `GZipStream` (the
+native zlib-ng decoder ZIP already uses) and `ZstandardStream` (libzstd, new native code on untrusted
+input, shipped inside .NET's own native compression library and linked into Pakko's Native AOT exes).
+A memory-corruption bug in either decoder would run with the user's rights, with no AppContainer or
+Job Object around it: the "Native decompression 0-day" row of "Known Limitations" now covers these
+formats too. Both decoders are Microsoft's to service through the .NET runtime, the trust basis ZIP
+already rests on.
+
+**What keeps the reading bounded:**
+- **A first pass before anything is written** reads every header with the content skipped. It hands
+  the archive to the helper or `tar.exe` (the old, sandboxed route) on anything .NET does not read the
+  way libarchive does: a name that is not UTF-8, a pax `hdrcharset` other than UTF-8, a ustar prefix
+  ending in `/`, a sparse or other entry type, a global header naming a path or charset, a Zstandard
+  window above 2^27, a header .NET cannot parse. The whole session then moves; a .NET listing never
+  pairs with another reader's extraction. It moves only to a backend that reads the codec: where none
+  does, the archive is refused with the reason the policy gave before T-F579, and nothing starts.
+- **A refusal is final.** An entry .NET refuses as unsafe never falls back to another reader, and
+  damage found after the tar's end (a gzip member's CRC-32, a Zstandard frame's checksum) is final too:
+  libarchive compares neither CRC, so a fallback would pass the damage on.
+- **The names go through the checks the helper's names go through** (`IndexedCatalog`, the scan both
+  index readers share):
+  traversal, absolute, ADS and reserved names, lone surrogates, short-name aliases, links and devices
+  refused, case and Unicode collisions, and `ArchiveLimits` (4,000,000 entries, the characters of all
+  names). The files are written as `out\<index>` in a work folder next to the destination and placed by
+  their exact names through `ArchiveEntrySecurity` and `EntryDiskName`, as the helper's are.
+- **An entry's data is the declared length or an error**: each file is copied from `TarReader`'s
+  sub-stream of the length its header declares, and more or fewer bytes fail the entry. Zstandard's
+  window is capped at 2^27 (`MaxWindowLog2`). The compression-ratio check, MOTW and the antivirus scan
+  run as on the sandboxed route.
+- **Group Policy decides first:** `DisableTarExtraction` stops .NET's reading as it stops `tar.exe`'s.
+
+**Creation** runs in process for the reason `tar.exe`'s creation is not sandboxed (T-F105, above): its
+input is the user's own files, not an archive. What it writes is decided by Pakko, not by a default:
+- each file is read at the length it had when it was opened (`FixedLengthSource`), and a file that
+  grows or shrinks while it is read fails the archive, so no header can disagree with its data;
+- owner and group are 0 with no names, modes 0644 for files and 0755 for folders, so no account name
+  or local id leaves the machine; names are pax UTF-8;
+- no process id: `TarWriter` names each pax extended header after it, and `PaxHeaderNameStream`
+  rewrites that name to libarchive's `<dir>/PaxHeader/<name>`, so the same files make the same bytes;
+  gzip members carry no time and no file name.
+
+tar.zst is still created by the helper or `tar.exe` wherever either writes Zstandard (the user's
+choice at equal size); .NET writes it only where neither does. The rule that offers a format and the
+gate `tar.exe` passes before it starts are now two: a `tar.exe` without libzstd is still never given
+`--zstd`, which would start an outside program (T-F403, above).
+
 ### The Quarantine After Each Run (T-F474, v1.11)
 
 A compromised reader of the archive is the attacker considered here: a later run of the same
@@ -597,8 +654,9 @@ This is the same trust chain as `System.IO.Compression` via the .NET runtime —
 |---------|-----------|--------|
 | v1.3 | Medium IL | tar.exe inherits Pakko process token |
 | v1.4 | AppContainer | P/Invoke `CreateAppContainerProfile` + `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES` (empty capability list — no network) + `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` (the child inherits only its own stdin and pipes); the archive is passed as an inherited read-only handle, held open for the whole operation so it cannot change between the pre-scan and extraction; only Pakko's own quarantine folder is ACL'd to the AppContainer SID; Job Object (`ActiveProcessLimit = 1`, memory = half the machine's memory within 1–4 GiB, CPU time = at least 60 minutes plus one per 10 MB of archive). Chosen over a Low-IL restricted token because network isolation falls out of the empty capability list for free — no global firewall rule needed (see T-F52 in `TASKS_DONE.md`/`DECISIONS.md`) |
+| T-F579 | None, as ZIP | tar, tar.gz and tar.zst read through .NET's `TarReader` in Pakko's process; the rest as in v1.4 |
 
-In both cases: extraction goes to a staging directory, all output files are validated (ADS, reserved names, reparse points), then atomically moved to final destination. The staging-directory walk alone is **not** sufficient — a symlink entry can cause tar.exe to write outside the staging directory before any C# code inspects it, confirmed empirically in T-F49 (see `DECISIONS.md`). The primary defense is a whole-archive pre-scan (`tar -tf`/`-tvf`) that rejects any archive containing a symlink/hardlink/device entry or a traversal/rooted/ADS/reserved name before extraction ever runs. The same pre-scan also sums each entry's declared uncompressed size (from `-tvf`'s size column); if that total exceeds 1000x the compressed file's size on disk, extraction is blocked unless the destination has free space for the declared size AND the user explicitly confirms — the same shared evaluator (`ArchiveEntrySecurity.EvaluateCompressionBombAsync`) and confirm-if-it-fits model ZIP uses, computed once for the whole archive since tar-family compression wraps the entire stream rather than each entry independently (T-F94, v1.3; see `DECISIONS.md`'s T-F94 entry — supersedes T-F90's original auto-reject-only version).
+In every case: extraction goes to a staging directory, all output files are validated (ADS, reserved names, reparse points), then atomically moved to final destination. The staging-directory walk alone is **not** sufficient — a symlink entry can cause tar.exe to write outside the staging directory before any C# code inspects it, confirmed empirically in T-F49 (see `DECISIONS.md`). The primary defense is a whole-archive pre-scan (`tar -tf`/`-tvf`) that rejects any archive containing a symlink/hardlink/device entry or a traversal/rooted/ADS/reserved name before extraction ever runs. The same pre-scan also sums each entry's declared uncompressed size (from `-tvf`'s size column); if that total exceeds 1000x the compressed file's size on disk, extraction is blocked unless the destination has free space for the declared size AND the user explicitly confirms — the same shared evaluator (`ArchiveEntrySecurity.EvaluateCompressionBombAsync`) and confirm-if-it-fits model ZIP uses, computed once for the whole archive since tar-family compression wraps the entire stream rather than each entry independently (T-F94, v1.3; see `DECISIONS.md`'s T-F94 entry — supersedes T-F90's original auto-reject-only version).
 
 ### Advisory: Permissions Changed by Earlier Versions (T-F233)
 

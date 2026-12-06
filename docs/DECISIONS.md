@@ -14983,6 +14983,41 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## Failures CI showed and nobody saw (2026-12-06)
+
+The user asked for a test path that surfaces problems early instead of waiting on them. The history
+of CI runs and local runs since v1.10.0 (`gh run list` over build.yml and canary.yml) showed four
+kinds of failure that cost time:
+
+| Kind | Seen | Why nobody acted |
+|---|---|---|
+| A red job on main that the merge gate does not require | `build-msix (arm64)` `LNK1322` on 9 pushes, 2026-11-11 to 2026-11-23; `build-cli` `Info_NamesTheTarFamilyReader` on 5 | Only `test` is required; a red job after the merge sends no signal |
+| An excluded test that rots | The ZipSandboxSpike tests, excluded from the canary, stopped running at all under T-F580 (unsigned exe) | No run included them |
+| Dependabot NuGet PRs red on `NU1004` | 5 PRs (#292 and #293 still open) | Dependabot restores on Linux; the lock files need a Windows restore by hand, one per PR |
+| Local runs | an orphaned testhost locking `bin`, a stale incremental build, timing tests (`BeginItem_DropsThePreviousArchivesSpeed`, `HandleList`, `StarvedPool`) | No hang timeout, no check before the run |
+
+Decided by the agent (the user, 2026-12-06: "the decision is yours"):
+
+- **`main-alert` in build.yml:** after a push to main, any failed job opens the issue "CI: a job
+  failed on main" or comments on the open one. Rejected: making `build-cli` and `build-msix` required,
+  since a flaky ARM64 link would then block every merge; the issue is a signal without a gate.
+- **Dependabot NuGet version bumps grouped** into one PR a week: one Windows restore a week instead
+  of one per package. Rejected: a workflow that restores and pushes into the Dependabot branch, since it
+  needs a token that writes code from a job run on a dependency bump.
+- **No list of excluded tests:** with the spike gone, the only excluded tests are two 7za timing
+  tests, noise on a shared runner and run locally before a release.
+- **Local runs:** `--blame-hang-timeout 10m`, a Monitor on the log, and the run order
+  (`.claude/rules/tests.md`, step B).
+- **The orphan:** the testhost of the 2026-12-06 Slow run stayed after
+  `SourceRecyclerAdversarialTests.JunctionAsSource_RealRecycle_TargetContentSurvives`, the one test that
+  calls the real `SHFileOperationW`, and survived `taskkill /F`; filed as T-F585.
+- **par2cmdline in the oracle tests runs with `-t1`:** `PakkoSet_DamagedFile_Par2cmdlineRepairsIt` passed
+  its 2-minute timeout in two quiet suites the same evening and passed alone in a second. par2cmdline
+  1.4.0 is built with MSVC OpenMP (`vcomp`), whose threads spin while they wait: during the suite a
+  500 KB create took 12-16 s of CPU and 5-7 s, against 0.5 s of CPU and 0.6-0.7 s with `-t1`.
+  par2cmdline-turbo did not spin (0.5 s either way) and keeps its threads. No red run: the failure
+  needs the load; the measurement is the evidence.
+
 ## T-F579 - the plan, approved 2026-12-06
 
 The user approved the plan (plan mode, 2026-12-06) and, separately, the `SECURITY.md` edits of
@@ -15221,6 +15256,11 @@ one. The test runs `pakko a -ttar` and `-ttgz` twice in two processes and compar
 the fix, green after. It covers every tar .NET writes, tar.zst too; a bare .gz has no tar header.
 Rejected: GNU format (no pax, but no charset either: libarchive on Windows reads
 its names in the ANSI code page), ustar where a name fits (the pax entries would still carry the id).
+The same evening's quiet suite caught one gap: a write cancelled before its header left the
+expectation set, and the end records `TarWriter`'s dispose writes were taken for the header, so a
+cancellation came out as `InvalidDataException` (`CompressAsync_CancelMidCompression_...`). The stream
+now writes each entry itself (`WriteEntryAsync`) and drops the expectation when that write ends, either
+way; `ACancelledEntry_StaysACancellation_AndTheEndBlocksPassUnchanged`, red on the mutant.
 
 ## T-F579 - tar, gzip and Zstandard through .NET 11: research (2026-12-05)
 
