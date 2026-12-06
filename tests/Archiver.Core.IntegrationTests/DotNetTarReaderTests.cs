@@ -146,6 +146,39 @@ public sealed class DotNetTarReaderTests : IDisposable
         list.Entries.Should().ContainSingle().Which.Path.Should().NotContain("�");
     }
 
+    // The backend after a decline must read the codec. Before T-F579 the policy refused a tar.zst on a
+    // tar.exe without zstd (Windows 10's 3.5.2, Server 2022's 3.8.4); .NET now opens it, and one it
+    // declines is refused with that same reason, never handed to a tar.exe that cannot read it.
+    [Theory]
+    [InlineData("list")]
+    [InlineData("extract")]
+    [InlineData("test")]
+    public async Task ADeclinedTarZst_OnATarExeWithoutZstd_IsRefusedWithThePolicysReason(string operation)
+    {
+        byte[] raw = [0xE0, 0xE1, 0xE2, 0xE3, (byte)'.', (byte)'t', (byte)'x', (byte)'t'];
+        string tar = Path.Combine(_temp.Path, "raw.tar");
+        TarBuilder.WriteTar(tar, [new TarBuilder.Entry { Name = "x", NameBytes = raw, Content = "R"u8.ToArray() }]);
+        string archive = Path.Combine(_temp.Path, "raw.tar.zst");
+        using (FileStream target = File.Create(archive))
+        using (var zstd = new ZstandardStream(target, new ZstandardCompressionOptions { AppendChecksum = true }))
+            zstd.Write(File.ReadAllBytes(tar));
+        TarCapabilities noZstd = TarVersionParser.Parse("bsdtar 3.8.4 - libarchive 3.8.4 zlib/1.2.5.f-ipp cng/2.0 libb2/bundled ");
+        var sut = new TarSandboxedService(new GroupPolicyOptions(), () => Task.FromResult(noZstd));
+        const string Reason = "Zstandard is not supported by this system's tar.exe (version 3.8.4).";
+        string dest = Path.Combine(_temp.Path, "dest");
+
+        string? message = operation switch
+        {
+            "list" => (await sut.ListEntriesAsync(archive)).ErrorMessage,
+            "extract" => (await sut.ExtractAsync(new ExtractOptions { ArchivePaths = [archive], DestinationFolder = dest, Mode = ExtractMode.SingleFolder }))
+                .Errors.Should().ContainSingle().Subject.Message,
+            _ => (await sut.TestAsync([archive])).Errors.Should().ContainSingle().Subject.Message,
+        };
+
+        message.Should().Contain(Reason);
+        (Directory.Exists(dest) ? Directory.GetFiles(dest, "*", SearchOption.AllDirectories) : []).Should().BeEmpty();
+    }
+
     // A ustar prefix ending in '/': TarReader joins it with another '/', libarchive as stored.
     [Fact]
     public async Task APrefixEndingInSlash_GoesToAnotherBackend()
@@ -264,7 +297,7 @@ public sealed class DotNetTarReaderTests : IDisposable
     public async Task TheArchive_CannotBeRewritten_WhileASessionHoldsIt()
     {
         string archive = Write(ArchiveFormat.Tar, w => w.WriteEntry(Entry("a.txt", "A")));
-        using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archive, true, null, inProcess: true, CancellationToken.None, destination: _temp.Path);
+        using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archive, true, null, inProcess: ThisTarExe, CancellationToken.None, destination: _temp.Path);
         await reader.ScanAsync(CancellationToken.None);
 
         Action rewrite = () => File.WriteAllText(archive, "replaced");
@@ -305,7 +338,7 @@ public sealed class DotNetTarReaderTests : IDisposable
     {
         string archive = Damaged(damage);
 
-        Func<Task> open = () => ISandboxedArchiveReader.OpenAsync(archive, true, null, inProcess: true, CancellationToken.None, destination: _temp.Path);
+        Func<Task> open = () => ISandboxedArchiveReader.OpenAsync(archive, true, null, inProcess: ThisTarExe, CancellationToken.None, destination: _temp.Path);
 
         await open.Should().ThrowAsync<IOException>();
     }
@@ -362,7 +395,7 @@ public sealed class DotNetTarReaderTests : IDisposable
         long bytesWhenPaused = progress.Bytes;
         extract.IsCompleted.Should().BeFalse("the copy waits on the gate");
         gate.Resume();
-        ArchiveResult result = await extract;
+        ArchiveResult result = await extract.WaitAsync(TimeSpan.FromMinutes(2));
 
         result.Errors.Should().BeEmpty();
         progress.SawCanPause.Should().BeTrue("bytes were moving under a gate the reader awaits");
@@ -522,7 +555,7 @@ public sealed class DotNetTarReaderTests : IDisposable
     private static async Task ShouldNotBeReadByDotNetAsync(string archive)
     {
         using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-            archive, needsOutputDir: false, null, inProcess: true, CancellationToken.None);
+            archive, needsOutputDir: false, null, inProcess: ThisTarExe, CancellationToken.None);
         reader.Should().NotBeOfType<DotNetTarReader>();
     }
 
@@ -536,8 +569,10 @@ public sealed class DotNetTarReaderTests : IDisposable
         return (result, dest);
     }
 
+    // Pauses once: a report after the test's Resume must not pause the run again, or it waits forever.
     private sealed class PauseOnFirstBytes(PauseGate gate) : IProgress<ProgressReport>
     {
+        private bool _paused;
         public bool SawCanPause { get; private set; }
         public long Bytes { get; private set; }
 
@@ -545,8 +580,11 @@ public sealed class DotNetTarReaderTests : IDisposable
         {
             SawCanPause |= value.CanPause;
             Bytes = Math.Max(Bytes, value.BytesTransferred);
-            if (value.BytesTransferred > 0 && value.BytesTransferred < value.TotalBytes)
+            if (!_paused && value.BytesTransferred > 0 && value.BytesTransferred < value.TotalBytes)
+            {
+                _paused = true;
                 gate.Pause();
+            }
         }
     }
 

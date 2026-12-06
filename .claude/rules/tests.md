@@ -76,6 +76,8 @@ Moved out of the root `CLAUDE.md` (T-F369); loads when a file matching the paths
 - **T-F543:** scan's second walk failing to read a batch the first walk read (`AntivirusScanService`,
   the ZIP branch) has no test: the scan holds the archive with `FileShare.Read`, so no test can change
   it between the walks, and a seam only for that would be speculative.
+- **T-F579:** a plain tar .NET declines with no tar.exe left (its signature check failed) has no
+  test: the check has no seam. A compressed one is refused by capabilities first, and that is tested.
 - **The vendored `7za.exe` test dependency (T-F114, `tests/Archiver.Core.PerformanceTests/Tools/7-Zip/`)
   never enters this pipeline.** `Deploy.ps1` only publishes `src/Archiver.App`; nothing under
   `tests/` is packaged, signed, or installed. See `SECURITY.md`'s "Vendored 7-Zip" section if this

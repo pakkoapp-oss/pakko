@@ -213,6 +213,22 @@ public sealed class TarCapabilitySnapshotTests : IDisposable
         File.ReadAllText(path).Should().EndWith(";1;tar,gzip,zstd,iso,cab,cpio,ar,compress");
     }
 
+    // T-F579: .NET reads tar, gzip and zstd on every Windows, so a list without zstd (Windows 10's
+    // tar.exe 3.5.2, written by a Pakko before T-F579) would hide tar.zst from the menu until tar.exe changed.
+    [Fact]
+    public async Task RecordIfStale_ListFromBeforeDotNetReading_IsRewritten()
+    {
+        string path = TarCapabilitySnapshotPath();
+        TarCapabilitySnapshot.TryWrite(new GroupPolicyOptions(), path, _tar, answer: true, ZlibOnly).Should().BeTrue();
+        string current = File.ReadAllText(path);
+        File.WriteAllText(path, current[..current.LastIndexOf(';')] + ";tar,gzip,iso,cab,cpio,ar,compress");
+
+        TarCapabilitySnapshot.IsCurrent(path, _tar).Should().BeFalse();
+        (await TarCapabilitySnapshot.RecordIfStaleAsync(new GroupPolicyOptions(), path, _tar, () => Task.FromResult(ZlibOnly))).Should().BeTrue();
+
+        File.ReadAllText(path).Should().EndWith(";1;tar,gzip,zstd,iso,cab,cpio,ar,compress");
+    }
+
     [Fact]
     public void PathFor_PackageFolder_IsTheFamilysLocalCache()
     {

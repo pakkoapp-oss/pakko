@@ -93,6 +93,14 @@ public static class ArchiveFormatPolicy
     private static bool IsReadable(ArchiveFormat format, TarCapabilities caps) =>
         Sandbox.DotNetTarReader.Reads(format) || IsSupportedByTar(format, caps);
 
+    /// <summary>
+    /// T-F579: why an archive .NET declined may not go to the helper or tar.exe these capabilities
+    /// describe, or null when it may; the reason is the one <see cref="GetRefusalReason"/> gave for
+    /// the format before .NET read it.
+    /// </summary>
+    internal static CoreText? RefusalWithoutDotNet(ArchiveFormat format, TarCapabilities caps) =>
+        IsSupportedByTar(format, caps) ? null : BuildUnsupportedReason(format, caps);
+
     // True when the verdict needs no tar.exe capabilities: the ZIP engine takes the format, or
     // policy refuses it. False leaves the verdict to what tar.exe can read.
     private static bool TryDecideByPolicy(ArchiveFormat format, GroupPolicyOptions policy, out CoreText? refusal)

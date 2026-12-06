@@ -940,6 +940,16 @@ re-measured with T-F346's script before and after.
   built with the gate from the start.
 - **Reported by:** the user, 2026-12-04.
 
+### T-F583 - Pause for Test of an archive .NET reads (P3, agent, 2026-12-06)
+
+- [ ] **Status:** open.
+- **Seen:** T-F579's `DotNetTarReader` copies the bytes itself and awaits a `PauseGate` while it
+  extracts, but `ITarService.TestAsync` takes no gate, so Test of a tar, tar.gz or tar.zst read by
+  .NET does not pause. Its reports say `CanPause` false, so no Pause button stops nothing.
+- **Direction:** a gate on `ITarService.TestAsync` (15 implementers) and through the router, as
+  T-F578 left Test for a follow-up.
+- **Reported by:** the agent, 2026-12-06, during T-F579 step A.
+
 ### T-F582 - A throwing `OnProcessStarted` leaves the suspended child (P3, review, 2026-12-05)
 
 - [ ] **Status:** open.

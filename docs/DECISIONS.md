@@ -15055,7 +15055,7 @@ step C ("Yes, at step C"). The agent's decisions in it:
   `ZSTD_c_nbWorkers`: one frame, context kept across jobs), measure again at equal size and move
   tar.zst creation to .NET if it no longer loses.
 
-**Step A, reading, built 2026-12-06** (commits `de798825` and the one after it).
+**Step A, reading, built 2026-12-06** (commits `de798825`, `168dd33c` and the review fixes after them).
 - **Measured before the final-damage rule:** libarchive does not compare gzip's CRC-32 on either
   build. On Windows 11 (3.8.9) and on PakkoW10 (3.5.2), a tgz with a flipped content byte gives
   exit 0 for both `tar -tf` and `tar -xOf`. A decline would hand that damage to a backend that
@@ -15067,13 +15067,35 @@ step C ("Yes, at step C"). The agent's decisions in it:
   (`BareGzip`) checks trailers by hand. For a tar.gz the gap is the same as before T-F579.
 - **Declines restart the whole session**, on the helper or tar.exe. This applies to foreign names
   (U+FFFD, a `//` from a ustar prefix ending in `/`), foreign headers, sparse entries, a zstd window
-  above 2^27 and a header parse failure. After a decline the archive is read exactly as before
-  T-F579, so the tar.exe double test of those paths is the one already on record. Step A adds no
-  new tar.exe behaviour to measure beyond the CRC above. .NET itself ran on PakkoW10 in step 0.
-- **With no other backend after a decline** (the helper absent and tar.exe failing its signature
-  check), `OpenAsync` throws .NET's own damage text as an `IOException`, which every service turns
-  into an `ArchiveError`. No test forces this: tar.exe's signature check has no seam, and adding one
-  only for this test would be speculative. Code review covers it.
+  above 2^27 and a header parse failure. .NET itself ran on PakkoW10 in step 0.
+- **A decline goes only to a backend that reads the codec** (found by the closing advisor review).
+  The policy now opens tar.zst everywhere, so a tar.zst .NET declines on Windows 10 (3.5.2) or
+  Server 2022 (3.8.4 without libzstd) would have reached a tar.exe that was never given zstd
+  before. `OpenAsync` takes the other backends' capabilities with `inProcess` and, after a decline,
+  asks `ArchiveFormatPolicy.RefusalWithoutDotNet`; where they cannot read the codec the archive is
+  refused with the reason the policy gave before T-F579 ("Zstandard is not supported by this
+  system's tar.exe (version 3.8.4)"), and nothing is started
+  (`DotNetTarReaderTests.ADeclinedTarZst_OnATarExeWithoutZstd_IsRefusedWithThePolicysReason`, list,
+  extract and test, red before the fix). The same rule answers a missing tar.exe: no version, no
+  codec, the policy's "tar.exe gave no version". Only a plain tar declined with no tar.exe left
+  reaches the signature failure, and that throws .NET's own damage text as an `IOException`; tar.exe's
+  signature check has no seam for a test.
+- **The tar.exe path after the shared refactor**: the Integration and CLI suites were run once with
+  `InProcessReading` defaulting to false. The only failures were the assertions that name .NET's
+  behaviour (10 Integration, 3 CLI: the CRC, NFD names, the time to the second, the decline above).
+  The first of those runs hung, and a full run later hung the same way (`--blame-hang` named the
+  test): the pause test's progress fake paused the gate on every report, so a report after the
+  test's `Resume` paused the run again for good; it passed only when the rest of the copy beat the
+  next report. The fake now pauses once, and the test's wait has a deadline.
+- **`Hostile` rows reach .NET**: "a file" and "a trimmed name" are a real tar or tar.gz where the
+  extension says so (`CoreNeverThrowsContractTests.WriteArchive`), and `TarTest_TarGz` tests one.
+- **The menu's snapshot** (`TarCapabilitySnapshot`): a list without `zstd` was written before T-F579
+  and is rewritten, as one without `iso` was after T-F442; kept, Windows 10's menu would hide tar.zst
+  until tar.exe changed (`RecordIfStale_ListFromBeforeDotNetReading_IsRewritten`). Where tar.exe is
+  missing there is no snapshot, so the menu does not offer what .NET reads; recorded, not changed.
+- **"Did Test check the contents"** has two answers on purpose: `TarTestCoverage` for a format
+  (recovery's rule: a tar.gz may be declined to tar.exe, which compares no CRC, so recovery still
+  does not ask Test), and `TestOutcome.ContentsChecked` for one run.
 - **`DisableTarExtraction` blocks .NET's reading too.** The policy names the tar engine, and .NET
   is now one of its backends. `ArchiveFormatPolicy.IsReadable` is consulted only after Group Policy.
 - **Behaviour that changed on purpose:**
@@ -15094,8 +15116,8 @@ step C ("Yes, at step C"). The agent's decisions in it:
   someone forgot to pass it. A required parameter makes the compiler refuse a call that leaves it out.
 - **Pause:** the .NET reader awaits `ExtractOptions.Pause` between 1 MiB chunks, and its reports
   carry `CanPause` (`PausableProgress`). `ITarService.TestAsync` takes no gate, so Test of a tar
-  through .NET does not pause yet. Its reports say `CanPause` false, so the App offers no Pause
-  button there.
+  through .NET does not pause yet (T-F583). Its reports say `CanPause` false, so the App offers no
+  Pause button there.
 - **Bare .zst (`ZstdFrames`, `BareGzip`):**
   - .NET's `ZstandardStream` reports cut frames and bad checksums. It ends without a word on bytes
     after the last frame, whether garbage or zeros (measured on .NET 11). `ZstdFrames.EndWithTheFile`

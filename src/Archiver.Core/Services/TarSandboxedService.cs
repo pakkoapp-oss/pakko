@@ -44,6 +44,8 @@ public sealed partial class TarSandboxedService : ITarService
     // T-F579: tar, tar.gz and tar.zst read by .NET first; false only in tests that pin the helper or tar.exe.
     internal bool InProcessReading { get; init; } = true;
 
+    private Func<Task<TarCapabilities>>? ReadsInProcess => InProcessReading ? KnownCapabilitiesAsync : null;
+
     // T-F470: the process's one gate; null reads with tar.exe.
     private readonly Sandbox.ArchiveintGate? _gate;
     // The --version probe as the 7z writer question runs it: with the writer probe's patience.
@@ -436,7 +438,7 @@ public sealed partial class TarSandboxedService : ITarService
             var context = new TarExtractionContext(
                 conflictResolver, sink.SkippedFiles, options.ConfirmCompressionBombExtraction, _policy.EffectiveMotwMode(options.ApplyDownloadMark), archiveProgress, sink.Errors,
                 options.EliminateDuplicateRootFolder, options.OnItemExtracted, options.EntryFilter, options.DuplicateRootName,
-                sink.Names, ForcedTarOutputEncoding, Helper, _gate, InProcessReading, options.Pause);
+                sink.Names, ForcedTarOutputEncoding, Helper, _gate, ReadsInProcess, options.Pause);
             (string? actualDest, bool anyExtracted) = await ExtractSingleArchiveAsync(
                 archivePath, destDir, alreadyIsolated, options.DestinationFolder, options.SelectedEntryPaths, context, cancellationToken)
                 .ConfigureAwait(false);
@@ -808,8 +810,8 @@ public sealed partial class TarSandboxedService : ITarService
         // T-F470: TarSandboxedService.Helper and its gate.
         HelperSetup? Helper = null,
         ArchiveintGate? Gate = null,
-        // T-F579: TarSandboxedService.InProcessReading.
-        bool InProcess = false,
+        // T-F579: TarSandboxedService.InProcessReading, as ISandboxedArchiveReader.OpenAsync takes it.
+        Func<Task<TarCapabilities>>? InProcess = null,
         // T-F579: ExtractOptions.Pause, which the .NET reader awaits.
         PauseGate? Pause = null);
 
@@ -1110,7 +1112,7 @@ public sealed partial class TarSandboxedService : ITarService
     {
         try
         {
-            using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: false, ForcedTarOutputEncoding, inProcess: InProcessReading, cancellationToken, Helper, _gate)
+            using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: false, ForcedTarOutputEncoding, inProcess: ReadsInProcess, cancellationToken, Helper, _gate)
                 .ConfigureAwait(false);
             ArchiveListSummary listed = await reader.ListAsync(onEntry, cancellationToken).ConfigureAwait(false);
             // T-F537: the caller resumes on a fresh stack, not on the frames that finished the listing -
@@ -1154,7 +1156,7 @@ public sealed partial class TarSandboxedService : ITarService
             string archivePath = archivePaths[i];
             int errorsBefore = errors.Count;
             // As ExtractAsync: bytes within the archive for one, a step for each of several.
-            TestRun run = await TestOneArchiveAsync(archivePath, total == 1 ? progress : null, entryFilter, errors, (ForcedTarOutputEncoding, Helper, _gate, InProcessReading), cancellationToken).ConfigureAwait(false);
+            TestRun run = await TestOneArchiveAsync(archivePath, total == 1 ? progress : null, entryFilter, errors, (ForcedTarOutputEncoding, Helper, _gate, ReadsInProcess), cancellationToken).ConfigureAwait(false);
             if (run != TestRun.NoFile)
             {
                 bool passed = errors.Count == errorsBefore;
@@ -1187,7 +1189,7 @@ public sealed partial class TarSandboxedService : ITarService
     // One archive of TestAsync's loop. Every outcome but a cancel (T-F260) ends up in errors.
     private static async Task<TestRun> TestOneArchiveAsync(
         string archivePath, IProgress<ProgressReport>? progress, Func<string, bool, bool>? entryFilter,
-        List<ArchiveError> errors, (System.Text.Encoding? Encoding, HelperSetup? Helper, ArchiveintGate? Gate, bool InProcess) readWith, CancellationToken cancellationToken)
+        List<ArchiveError> errors, (System.Text.Encoding? Encoding, HelperSetup? Helper, ArchiveintGate? Gate, Func<Task<TarCapabilities>>? InProcess) readWith, CancellationToken cancellationToken)
     {
         // T-F509: "x.tar " opens a twin "x.tar"; its test then counted the twin done.
         if (InputPaths.Problem(archivePath) is { } pathProblem)

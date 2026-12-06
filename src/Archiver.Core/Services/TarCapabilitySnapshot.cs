@@ -99,18 +99,20 @@ public static class TarCapabilitySnapshot
 
     /// <summary>Whether the snapshot at <paramref name="path"/> lists what the tar.exe at <paramref name="tarPath"/> reads.</summary>
     internal static bool IsCurrent(string path, string tarPath) =>
-        Read(path, tarPath) is { HasList: true, ListsIso: true };
+        Read(path, tarPath) is { HasList: true, ListsAlwaysRead: true };
 
-    // T-F442: every tar.exe whose version line parses reads ISO (SupportsBuiltInReaders), so a list
-    // without it was written by an older Pakko and lacks the formats this one added.
-    private const string AlwaysListedName = "iso";
+    // A list without one of these was written by an older Pakko and lacks the formats this one added.
+    // T-F442: every tar.exe whose version line parses reads ISO (SupportsBuiltInReaders); T-F579: .NET
+    // reads zstd on every Windows.
+    private static readonly string[] AlwaysListedNames = ["iso", "zstd"];
 
     private static string? PackageSnapshotPath() =>
         PathFor(AppContext.BaseDirectory, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
 
-    // The recorded 7z answer ('0', '1' or '?'), whether a list follows and whether it names iso, for a
-    // snapshot of exactly this tar.exe; null for none, another tar.exe or a line this class did not write.
-    private static (char Writer, bool HasList, bool ListsIso)? Read(string path, string tarPath)
+    // The recorded 7z answer ('0', '1' or '?'), whether a list follows and whether it names every
+    // AlwaysListedNames, for a snapshot of exactly this tar.exe; null for none, another tar.exe or a
+    // line this class did not write.
+    private static (char Writer, bool HasList, bool ListsAlwaysRead)? Read(string path, string tarPath)
     {
         try
         {
@@ -126,8 +128,9 @@ public static class TarCapabilitySnapshot
             if (writer is not ('0' or '1' or '?'))
                 return null;
             bool hasList = text.Length > prefix.Length + 1 && text[prefix.Length + 1] == ';';
-            bool listsIso = hasList && text[(prefix.Length + 2)..].TrimEnd().Split(',').Contains(AlwaysListedName, StringComparer.Ordinal);
-            return (writer, hasList, listsIso);
+            string[] listed = hasList ? text[(prefix.Length + 2)..].TrimEnd().Split(',') : [];
+            bool listsAlwaysRead = hasList && Array.TrueForAll(AlwaysListedNames, name => listed.Contains(name, StringComparer.Ordinal));
+            return (writer, hasList, listsAlwaysRead);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
