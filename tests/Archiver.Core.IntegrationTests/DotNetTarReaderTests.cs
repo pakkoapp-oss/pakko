@@ -192,6 +192,20 @@ public sealed class DotNetTarReaderTests : IDisposable
         list.Entries.Should().ContainSingle().Which.Path.Should().Be("dir/x.txt");
     }
 
+    // The opus review, 2026-12-06: TarReader keeps a regular file named "d/" a file with its data;
+    // libarchive reads an old tar's such entry as a folder.
+    [Fact]
+    public async Task ARegularFileNamedWithATrailingSlash_GoesToAnotherBackend()
+    {
+        string archive = Write(ArchiveFormat.Tar, w =>
+        {
+            w.WriteEntry(new UstarTarEntry(TarEntryType.RegularFile, "d/") { DataStream = new MemoryStream([1, 2, 3]) });
+            w.WriteEntry(Entry("d/x.txt", "x"));
+        });
+
+        await ShouldNotBeReadByDotNetAsync(archive);
+    }
+
     [Fact]
     public async Task AGnuSparseEntry_GoesToAnotherBackend()
     {
@@ -313,7 +327,8 @@ public sealed class DotNetTarReaderTests : IDisposable
 
     // What .NET cannot parse while it walks the headers goes to another backend, which may read what
     // .NET does not (and finds the same damage when it is damage).
-    public static TheoryData<string> HeaderDamage => ["cut in data", "cut in a header", "the last entry cut", "a header's checksum", "a forged size"];
+    public static TheoryData<string> HeaderDamage =>
+        ["cut in data", "cut in a header", "the last entry cut", "a header's checksum", "a forged size", "a long name past 1 MiB", "a pax header past 1 MiB"];
 
     // What lies past the archive's end is final: libarchive checks no gzip CRC (measured on both tar
     // builds), so a fallback would pass the damage.
@@ -353,6 +368,35 @@ public sealed class DotNetTarReaderTests : IDisposable
 
         result.Errors.Should().NotBeEmpty();
         (Directory.Exists(dest) ? Directory.GetFiles(dest, "*", SearchOption.AllDirectories) : []).Should().BeEmpty();
+    }
+
+    // The opus review, 2026-12-06: InvalidOperationException escaped Extract, List and Test.
+    [Theory]
+    [InlineData("a long name past 1 MiB")]
+    [InlineData("a pax header past 1 MiB")]
+    public async Task AnOversizedHeader_IsAnAnswer_NotAnException(string damage)
+    {
+        string archive = Damaged(damage);
+
+        Func<Task> extract = () => ExtractAsync(archive);
+
+        await extract.Should().NotThrowAsync();
+    }
+
+    // The opus review, 2026-12-06: a time before 1601 is no Win32 file time; the file lands without it.
+    [Fact]
+    public async Task AnEntryDatedBefore1601_Lands_WithoutItsTime()
+    {
+        string archive = Write(ArchiveFormat.Tar, w => w.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "old.txt")
+        {
+            DataStream = new MemoryStream(Encoding.UTF8.GetBytes("old")),
+            ModificationTime = new DateTimeOffset(1500, 1, 1, 0, 0, 0, TimeSpan.Zero),
+        }));
+
+        (ArchiveResult result, string dest) = await ExtractAsync(archive);
+
+        result.Errors.Should().BeEmpty();
+        File.ReadAllText(Path.Combine(dest, "old.txt")).Should().Be("old");
     }
 
     // --- Concurrency / recovery: a cancel mid-entry leaves nothing behind ---
@@ -500,6 +544,14 @@ public sealed class DotNetTarReaderTests : IDisposable
         int second = SecondHeader(bytes);
         switch (damage)
         {
+            // .NET 11 refuses a GNU long-name or pax header over 1 MiB with InvalidOperationException
+            // (the opus review, 2026-12-06).
+            case "a long name past 1 MiB":
+                bytes = [.. OversizedHeader((byte)'L'), .. bytes];
+                break;
+            case "a pax header past 1 MiB":
+                bytes = [.. OversizedHeader((byte)'x'), .. bytes];
+                break;
             case "cut in data":
                 bytes = bytes[..(second - 1024 - 100)];
                 break;
@@ -529,6 +581,22 @@ public sealed class DotNetTarReaderTests : IDisposable
         string path = sound + ".damaged" + Path.GetExtension(sound);
         File.WriteAllBytes(path, bytes);
         return path;
+    }
+
+    // A header of the given type whose 2 MiB of data are all 'a', and the data.
+    private static byte[] OversizedHeader(byte type)
+    {
+        const int size = 2 << 20;
+        byte[] block = new byte[512 + size];
+        Encoding.ASCII.GetBytes("././@LongLink").CopyTo(block, 0);
+        Encoding.ASCII.GetBytes("0000644\0").CopyTo(block, 100);
+        Encoding.ASCII.GetBytes(Convert.ToString(size, 8).PadLeft(11, '0') + "\0").CopyTo(block, 124);
+        Encoding.ASCII.GetBytes(Convert.ToString(Mtime2001, 8).PadLeft(11, '0') + "\0").CopyTo(block, 136);
+        block[156] = type;
+        Encoding.ASCII.GetBytes(type == (byte)'L' ? "ustar  \0" : "ustar\000").CopyTo(block, 257);
+        FixChecksum(block, 0);
+        block.AsSpan(512).Fill((byte)'a');
+        return block;
     }
 
     // The ustar header of b.txt (a plain tar's), or 0 in a compressed one.

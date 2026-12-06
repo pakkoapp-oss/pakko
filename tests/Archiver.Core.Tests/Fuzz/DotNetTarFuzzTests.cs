@@ -23,7 +23,11 @@ public sealed class DotNetTarFuzzTests : IDisposable
 
     public void Dispose() => _temp.Dispose();
 
-    public static TheoryData<string> Seeds => ["tar", "tar.gz", "tar.zst"];
+    // "tar-checksummed": a plain tar whose header checksums are made right again after each mutation, so
+    // the mutations reach the header fields; without it nearly every one stops at the checksum (the opus
+    // review, 2026-12-06). Random bytes seldom make a size field past 1 MiB: 3,000 runs did not find that
+    // case, which DotNetTarReaderTests' "past 1 MiB" rows cover.
+    public static TheoryData<string> Seeds => ["tar", "tar.gz", "tar.zst", "tar-checksummed"];
 
     private static byte[] Seed(string kind)
     {
@@ -36,7 +40,7 @@ public sealed class DotNetTarFuzzTests : IDisposable
             writer.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "empty") { DataStream = new MemoryStream() });
         }
         byte[] bytes = tar.ToArray();
-        if (kind == "tar")
+        if (kind is "tar" or "tar-checksummed")
             return bytes;
         using var compressed = new MemoryStream();
         using (Stream codec = kind == "tar.gz"
@@ -56,7 +60,9 @@ public sealed class DotNetTarFuzzTests : IDisposable
         {
             string sandbox = Path.Combine(_temp.Path, Path.GetRandomFileName());
             Directory.CreateDirectory(sandbox);
-            string archive = Path.Combine(sandbox, "input." + kind);
+            string archive = Path.Combine(sandbox, "input." + (kind == "tar-checksummed" ? "tar" : kind));
+            if (kind == "tar-checksummed")
+                FixChecksums(input);
             await File.WriteAllBytesAsync(archive, input);
             try
             {
@@ -71,6 +77,21 @@ public sealed class DotNetTarFuzzTests : IDisposable
             }
         });
         await fuzz.Should().NotThrowAsync();
+    }
+
+    // Every 512-byte block that carries the ustar magic gets its checksum recomputed.
+    private static void FixChecksums(byte[] tar)
+    {
+        for (int at = 0; at + 512 <= tar.Length; at += 512)
+        {
+            if (!tar.AsSpan(at + 257, 5).SequenceEqual("ustar"u8))
+                continue;
+            tar.AsSpan(at + 148, 8).Fill((byte)' ');
+            int sum = 0;
+            foreach (byte b in tar.AsSpan(at, 512))
+                sum += b;
+            Encoding.ASCII.GetBytes(Convert.ToString(sum, 8).PadLeft(6, '0') + "\0 ").CopyTo(tar, at + 148);
+        }
     }
 
     private static async Task ReadEveryWayAsync(string archive, string workNear)

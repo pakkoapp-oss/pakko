@@ -14983,6 +14983,20 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F579 - the opus review (2026-12-06)
+
+A read-only opus reviewer, given the repository and `ce22d756..4a4e6d28` (the user's yes, 2026-12-06), with
+its own probes against .NET 11 outside the repo:
+
+| Finding | Verdict | Done |
+|---|---|---|
+| A pax or GNU long-name header over 1 MiB: `TarReader` throws `InvalidOperationException`, which no reader catch and no service catch takes, so Open, List, Test, Extract and the scan threw out of Core | Confirmed (red) | Every pass reads its headers through `NextHeader`, which turns that exception (not `ObjectDisposedException`) into damage: the archive goes to another backend; `TheFirstPass_HeadersItCannotParse_...` and `AnOversizedHeader_IsAnAnswer_NotAnException` rows |
+| A time before 1601: `File.SetLastWriteTimeUtc` throws `ArgumentOutOfRangeException` on extraction and the scan | Confirmed (red) | `FileTimes.TrySetFile`, the owner the reader bypassed; `AnEntryDatedBefore1601_Lands_WithoutItsTime`. Siblings: the one other direct setter (`QuarantineFiles`) copies a time the file system gave |
+| A regular file named with a trailing `/`: .NET keeps it a file, libarchive reads an old tar's as a folder | Confirmed for .NET (red) | Declined to another backend (`IsForeign`); `ARegularFileNamedWithATrailingSlash_GoesToAnotherBackend` |
+| Test reports `ContentsChecked` for a tar.gz whose trailer is cut | Confirmed | T-F587 |
+| The fuzz stops at header checksums | Confirmed | A `tar-checksummed` seed; 3,000 runs still did not reach a size past 1 MiB (random bytes seldom make one), so the rows above are the regression tests |
+| Test decompresses three times, List and Extract twice | Cost only | Left |
+
 ## Failures CI showed and nobody saw (2026-12-06)
 
 The user asked for a test path that surfaces problems early instead of waiting on them. The history

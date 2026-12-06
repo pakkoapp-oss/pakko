@@ -944,6 +944,19 @@ re-measured with T-F346's script before and after.
   built with the gate from the start.
 - **Reported by:** the user, 2026-12-04.
 
+### T-F587 - Test of a tar.gz says its contents were checked when no CRC was read (P3, review, 2026-12-06)
+
+- [ ] **Status:** open.
+- **Seen:** T-F579's `DotNetTarReader.TestAsync` reports `ContentsChecked` for every tar.gz. `GZipStream`
+  returns cleanly when the last 1, 4 or 8 bytes (the trailer) are cut, and ignores bytes after the last
+  member; a tar.zst's bytes after its last frame pass too (the bare .zst checks them,
+  `ZstdFrames.EndWithTheFile`). Test then drops the "only the structure was checked" warning although no
+  CRC was compared. DECISIONS' T-F579 step A names the cut trailer as a known gap; the flag still claims it.
+- **Invariant:** Test says the contents were checked only when every check was read.
+- **Direction:** count the gzip trailers read (or check the end of the stream as the bare .zst does), and
+  report `ContentsChecked` only then; the same end check for a tar.zst.
+- **Reported by:** the opus review of T-F579, 2026-12-06.
+
 ### T-F586 - ZIP creation's progress can step back (P3, agent, 2026-12-06)
 
 - [ ] **Status:** open.
