@@ -14983,6 +14983,75 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F579 - the plan, approved 2026-12-06
+
+The user approved the plan (plan mode, 2026-12-06) and, separately, the `SECURITY.md` edits of
+step C ("Yes, at step C"). The agent's decisions in it:
+
+- **Reading: a third `ISandboxedArchiveReader`, `DotNetTarReader`**, shaped as `HelperReader`:
+  entries by index, each file written by Pakko as `out\<index>` in a plain `WorkRoot` role next to
+  the destination (no AppContainer ACL, no `QuarantineLocation`), the compact `Entry[]` catalog.
+  Placement, the compression-ratio gate, staging, MOTW and the antivirus scan stay as they are.
+- **The choice stays in `ISandboxedArchiveReader.OpenAsync`.** tar, tar.gz and tar.zst by their
+  bytes go to .NET first. Its first pass (`TarReader` over the file, `GZipStream` or
+  `ZstandardStream`, content skipped) answers "not for .NET" on: a name holding U+FFFD (not UTF-8,
+  7-Zip's rule as in T-F305), a pax `hdrcharset` other than UTF-8, a ustar prefix ending in `/`, a
+  sparse or other entry type, a global pax header naming a path or charset, a zstd window above
+  2^27, or `InvalidDataException`/`FormatException`/`NotSupportedException` from `TarReader`. The
+  whole session then restarts on the helper or tar.exe; a .NET scan never pairs with another
+  backend's extract. **A refusal for an unsafe entry is final and never falls back.** Damage
+  after the first pass is damage. With neither the helper nor tar.exe usable, the reason is the
+  one `ArchiveFormatPolicy.BuildUnsupportedReason` gives today.
+- **One owner for the name checks**: `HelperReader`'s scan checks (unsafe names, lone surrogates,
+  short-name aliases, links, `ArchiveLimits`) move to a class both readers call.
+- **Bounds in process**: an entry's data is `TarReader`'s sub-stream of the declared length, copied
+  with a count that fails on more or fewer bytes (T-F561's bound by construction, no Job);
+  `MaxWindowLog2 = 27`; pause between copy chunks, progress as bytes.
+- **Creation: `DotNetTarWriter`** on the helper path's own `PlanFeed`/`FeedItems` (Pakko's walk,
+  T-F516/T-F392, the hard-link pair refusal), one `PaxTarEntry` per item, the file opened once and
+  its length fixed at the open (T-F357), mode 0644 for files and 0755 for folders, uid and gid 0.
+- **`IO/ChunkedCompressionStream`**: fixed chunks (gzip 4 MiB, zstd 16 MiB), each an independent
+  gzip member or zstd frame (with its checksum) compressed on the thread pool, written in order by
+  one writer; the window in flight is the least of the cores, `-mmt` and `MemoryBudget`. The chunk
+  size never depends on the window, so the bytes are the same on one thread and on twelve.
+- **Levels are measured, not copied** (step 0 below; it changed the zstd route): zlib-ng's 6 is 188 MiB where tar.exe's 6 is 182, and chunks
+  cost 1-3 %. For each `CompressionLevel` and codec the lowest .NET level whose chunked archive is no
+  larger than today's tar.exe or helper archive, measured at equal size before code.
+- **Bare files**: reading a bare .zst joins `BareGzip`'s in-process path; creating a bare .gz moves
+  to .NET (chunked members, no time, no FNAME). Creating a bare .zst is left out (no
+  `ArchiveContainerFormat`, no frontend offers it, 7-Zip has no `-tzstd`): a task of its own.
+- **Availability**: tar, gzip and zstd no longer depend on tar.exe's or the helper's capabilities
+  (Windows 10's tar.zst, a missing tar.exe); Group Policy still decides first.
+- **Step 0 before product code**: a Native AOT publish of a throwaway console (x64, arm64) that
+  creates and reads tar.zst and tgz, run on Windows 11 and PakkoW10; ARM64 through the canary.
+- **Order**: T-F579 before T-F576's stage C, which then builds on the shared checks.
+
+**Step 0, measured 2026-12-06.**
+- **Native AOT**: a throwaway console with `PublishAot` and warnings as errors published for win-x64
+  and win-arm64 with no warning; libzstd is linked into the exe (one file, 2.9 MB). x64 created and
+  read tar, tar.gz (members) and tar.zst (frames, `MaxWindowLog2 = 27`) exactly on Windows 11 and on
+  PakkoW10 (10.0.19045), where tar.exe 3.5.2 lists the tgz. arm64 runs first in the nightly canary.
+- **Levels at equal size** (12 cores; .NET in 4 MiB gzip members and 16 MiB zstd frames on all cores,
+  the data in memory; "today" is libarchive's codec, the code the helper and tar.exe run, through
+  `tar.exe --format raw` on the same bytes, zstd on 12 threads). Binary: the 494.7 MB SDK tar of the
+  research; text: `git archive` of this repo, 26.3 MB.
+
+| `CompressionLevel` | Today (binary / text) | .NET, the lowest level no larger |
+|---|---|---|
+| gzip Fastest (1) | 211.6 MB 14.2 s / 12.94 MB | 2: 210.3 MB **1.4 s** / 12.86 MB |
+| gzip Optimal (4) | 200.4 MB 18.0 s / 12.38 MB | 4: 200.1 MB **1.9 s** / 12.33 MB |
+| gzip Smallest (9) | 190.8 MB 84.7 s / 12.09 MB | none; 9: 191.1 MB (+0.13 %) **5.7 s** / 12.07 MB (16 MiB members: 191.0 MB) |
+| zstd Fastest (1) | 202.9 MB 4.0 s / 12.87 MB | 2: 190.5 MB **0.9 s** / 12.40 MB |
+| zstd Optimal (9) | 163.9 MB **3.8 s** / 11.22 MB | 16: 158.3 MB 18.7 s (15: +0.3 %, 13.0 s; 9: +1.5 %, 3.9 s) |
+| zstd Smallest (19) | 141.5 MB 56.8 s / 10.45 MB | none; 19: 145.5 MB (+2.8 %) 39.2 s (64 MiB frames 143.0 MB, long-distance matching 144.1 MB) |
+
+  Multi-threaded libzstd carries context across its jobs inside one frame; independent frames lose
+  it (0.2 % on text, 1.5-2.8 % on binaries). The research's "2-3x faster" was at the same level.
+- **The user's decision (2026-12-06), asked with these numbers:** tar.zst is created by the helper
+  (or tar.exe) wherever either writes zstd; .NET creates it only where neither does (Windows 10, no
+  usable tar.exe), at 2, 9 and 19. Reading tar.zst goes through .NET everywhere. tar, tar.gz and a
+  bare .gz are created by .NET everywhere, gzip at 2, 4 and 9 (NoCompression stays 0).
+
 ## T-F579 - tar, gzip and Zstandard through .NET 11: research (2026-12-05)
 
 **The user's decisions (2026-12-05).** Backends in this order: .NET where it has the format, the
