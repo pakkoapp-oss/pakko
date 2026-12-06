@@ -6,17 +6,49 @@ namespace Archiver.Core.Services;
 
 // T-F576: creation through the archive helper where the gate trusts its writer. Pakko walks the
 // sources with its own owners and feeds the helper; tar.exe's name list, its code page, its staging
-// of renamed sources and its exclusion patterns are not needed on this path.
+// of renamed sources and its exclusion patterns are not needed on this path. T-F579: .NET writes
+// from the same feed, in process.
 public sealed partial class TarSandboxedService
 {
     /// <summary>Test seam: the writer this service creates with, whatever the gate says.</summary>
     internal HelperSetup? Writer { get; init; }
 
+    /// <summary>
+    /// T-F579: whether .NET creates tar, tar.gz and a bare .gz, and tar.zst where neither the helper
+    /// nor tar.exe writes Zstandard (the user's choice, docs/DECISIONS.md "T-F579 - the plan"); off,
+    /// creation is the helper's or tar.exe's as before. A test seam, as <see cref="InProcessReading"/>.
+    /// </summary>
+    internal bool InProcessWriting { get; init; } = true;
+
+    private enum CreationBackend
+    {
+        DotNet,
+        Helper,
+        TarExe,
+    }
+
+    // Who writes every archive of one run, decided once.
+    private sealed record CreationWriter(CreationBackend Backend, HelperSetup? Helper = null);
+
+    // T-F579: .NET writes tar, tar.gz and a bare .gz; tar.zst goes to the helper or tar.exe where either
+    // writes Zstandard, else to .NET. Then the helper where its writer is trusted, else tar.exe.
+    private async Task<CreationWriter> WriterForAsync(ArchiveOptions options, CancellationToken cancellationToken)
+    {
+        if (InProcessWriting && options.Format is ArchiveContainerFormat.Tar or ArchiveContainerFormat.TarGz or ArchiveContainerFormat.GZip)
+            return new CreationWriter(CreationBackend.DotNet);
+        if (await HelperWriterForAsync(options, cancellationToken).ConfigureAwait(false) is { } helper)
+            return new CreationWriter(CreationBackend.Helper, helper);
+        if (InProcessWriting && options.Format == ArchiveContainerFormat.TarZst
+            && await TarExeRefusalAsync(options, cancellationToken).ConfigureAwait(false) is not null)
+            return new CreationWriter(CreationBackend.DotNet);
+        return new CreationWriter(CreationBackend.TarExe);
+    }
+
     // The helper writes the format where its writer is trusted (the gate, once per process) and the
-    // probe's writer lines name the format and its filter; otherwise tar.exe does, as before. A 7z
-    // also spools a copy of the archive, which the sandbox writes beside the destination
-    // (TarSandboxScope.SpoolIn): only where the sandbox may write there (QuarantineLocation.HelperMayWriteNear).
-    private async Task<HelperSetup?> WriterForAsync(ArchiveOptions options, CancellationToken cancellationToken)
+    // probe's writer lines name the format and its filter. A 7z also spools a copy of the archive,
+    // which the sandbox writes beside the destination (TarSandboxScope.SpoolIn): only where the sandbox
+    // may write there (QuarantineLocation.HelperMayWriteNear).
+    private async Task<HelperSetup?> HelperWriterForAsync(ArchiveOptions options, CancellationToken cancellationToken)
     {
         ArchiveContainerFormat format = options.Format;
         if (format == ArchiveContainerFormat.SevenZip && (!OperatingSystem.IsWindows() || !QuarantineLocation.HelperMayWriteNear(options.DestinationFolder, new Win32RegistryReader())))
@@ -32,13 +64,36 @@ public sealed partial class TarSandboxedService
         public bool Exists() => IsFolder ? Directory.Exists(Root) : File.Exists(Root);
     }
 
-    private async Task CompressWithHelperAsync(
+    // One archive from the feed: the helper writes it in its sandbox, or .NET in this process.
+    private delegate Task<string?> FeedWriter(
+        string tempPath, WorkRoot work, IEnumerable<HelperWriter.FeedItem> items, DotNetTarWriter.SourceReading reading, CancellationToken cancellationToken);
+
+    private static FeedWriter WithHelper(ArchiveOptions options, HelperSetup writer) =>
+        (tempPath, work, items, reading, cancellationToken) =>
+        {
+            var feed = new HelperWriter.Feed(items, reading.Pause, reading.Share, reading.OnBytes, reading.OnUnopened);
+            // T-F342: the 7z writer's spool stays in the destination's work root, never %TEMP%.
+            string? spool = options.Format == ArchiveContainerFormat.SevenZip ? work.Folder("7z") : null;
+            return HelperWriter.CreateAsync(writer.HelperPath, HelperWriter.Arguments(options), tempPath, spool, feed.WriteAsync, cancellationToken);
+        };
+
+    private static FeedWriter WithDotNet(ArchiveOptions options) =>
+        async (tempPath, _, items, reading, cancellationToken) =>
+        {
+            int window = ChunkChoice(options.Format, options.CompressionLevel) is { } choice
+                ? CompressionThreads.ForChunks(choice.Codec, choice.Level, CompressionThreads.Limit.ForThisMachine(options.MaxThreads))
+                : 1;
+            await DotNetTarWriter.WriteAsync(tempPath, options, window, items, reading, cancellationToken).ConfigureAwait(false);
+            return null;
+        };
+
+    private async Task CompressFromFeedAsync(
         ArchiveOptions options, SourceEntryNames names, (string Path, bool ReplacesExisting) destination, ArchiveResultSink sink,
-        IProgress<ProgressReport>? progress, (HelperSetup Writer, CancellationToken Token) run)
+        IProgress<ProgressReport>? progress, (FeedWriter Write, CancellationToken Token) run)
     {
         (List<ArchiveError> errors, List<string> createdFiles, List<SkippedFile> skippedFiles) = sink;
         (string destPath, bool replacesExisting) = destination;
-        (HelperSetup writer, CancellationToken cancellationToken) = run;
+        (FeedWriter write, CancellationToken cancellationToken) = run;
         using WorkRoot work = ArchiveTempFile.WorkRootFor(destPath);
         if (NewTempArchive(work, destPath, errors) is not { } tempPath)
             return;
@@ -62,8 +117,7 @@ public sealed partial class TarSandboxedService
         }
 
         var fed = new FedCount();
-        var feed = new HelperWriter.Feed(
-            FeedItems(sources, errors, fed),
+        var reading = new DotNetTarWriter.SourceReading(
             options.Pause,
             options.ReadFilesOpenForWriting ? FileShare.ReadWrite : FileShare.Read,
             OnBytes,
@@ -72,12 +126,12 @@ public sealed partial class TarSandboxedService
         try
         {
             ArchiveTempFile.RemoveOldArchiveInsideSources(destPath, options.SourcePaths);
-            // T-F342: the 7z writer's spool stays in the destination's work root, never %TEMP%.
-            string? spool = options.Format == ArchiveContainerFormat.SevenZip ? work.Folder("7z") : null;
-            string? failure = await HelperWriter.CreateAsync(writer.HelperPath, HelperWriter.Arguments(options), tempPath, spool, feed.WriteAsync, cancellationToken)
-                .ConfigureAwait(false);
+            int errorsBeforeWriting = errors.Count;
+            string? failure = await write(tempPath, work, FeedItems(sources, errors, fed), reading, cancellationToken).ConfigureAwait(false);
 
-            if (failure is not null || fed.Items == fed.Unopened)
+            // T-F411: -sse - a source that could not be read fails the archive, as on ZIP's path.
+            bool stoppedAtUnreadable = options.StopOnUnreadableSource && errors.Count > errorsBeforeWriting;
+            if (failure is not null || fed.Items == fed.Unopened || stoppedAtUnreadable)
             {
                 TryDeleteBestEffort(tempPath);
                 if (failure is not null)

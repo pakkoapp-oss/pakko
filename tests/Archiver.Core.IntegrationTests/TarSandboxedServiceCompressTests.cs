@@ -29,6 +29,9 @@ public sealed class TarSandboxedServiceCompressTests : IDisposable
     }
 
     private readonly TarSandboxedService _sut = new(new GroupPolicyOptions());
+
+    // T-F579: tar.exe's code page decides these; .NET writes every name as UTF-8.
+    private static readonly TarSandboxedService TarExe = new(new GroupPolicyOptions()) { InProcessWriting = false };
     private readonly TempDirectory _temp = new();
 
     public void Dispose() => _temp.Dispose();
@@ -348,7 +351,7 @@ public sealed class TarSandboxedServiceCompressTests : IDisposable
         string srcFile = Path.Combine(_temp.Path, "r＂ --version ＂.txt");
         File.WriteAllText(srcFile, "x");
 
-        ArchiveResult result = await _sut.CompressAsync(new ArchiveOptions
+        ArchiveResult result = await TarExe.CompressAsync(new ArchiveOptions
         {
             SourcePaths = [srcFile],
             DestinationFolder = _temp.Path,
@@ -376,7 +379,7 @@ public sealed class TarSandboxedServiceCompressTests : IDisposable
         string good = Path.Combine(_temp.Path, "good.txt");
         File.WriteAllText(good, "good");
 
-        ArchiveResult result = await _sut.CompressAsync(new ArchiveOptions
+        ArchiveResult result = await TarExe.CompressAsync(new ArchiveOptions
         {
             SourcePaths = [badDir, good],
             DestinationFolder = _temp.Path,

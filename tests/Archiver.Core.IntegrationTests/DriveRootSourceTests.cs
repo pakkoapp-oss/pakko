@@ -13,12 +13,16 @@ namespace Archiver.Core.IntegrationTests;
 /// refuses to extract.
 /// </summary>
 [Collection("TarSandbox")]
-public sealed class DriveRootSourceTests() : DriveRootSourceContract(new TarSandboxedService(new GroupPolicyOptions()));
+public sealed class DriveRootSourceTests() : DriveRootSourceContract(new TarSandboxedService(new GroupPolicyOptions()) { InProcessWriting = false });
 
 /// <summary>T-F576: the same checks through the process's gate, which creates with the archive helper
 /// where it trusts the writer (Windows 11 x64), and with tar.exe elsewhere.</summary>
 [Collection("TarSandbox")]
-public sealed class DriveRootSourceByGateTests() : DriveRootSourceContract(new TarSandboxedService(new GroupPolicyOptions(), HelperBackend.Gate));
+public sealed class DriveRootSourceByGateTests() : DriveRootSourceContract(new TarSandboxedService(new GroupPolicyOptions(), HelperBackend.Gate) { InProcessWriting = false });
+
+/// <summary>T-F579: the same checks where .NET writes the tar, from the helper's feed.</summary>
+[Collection("TarSandbox")]
+public sealed class DriveRootSourceByDotNetTests() : DriveRootSourceContract(new TarSandboxedService(new GroupPolicyOptions()));
 
 public abstract class DriveRootSourceContract : IDisposable
 {

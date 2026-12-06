@@ -1,0 +1,120 @@
+using System.Formats.Tar;
+using Archiver.Core.IO;
+using Archiver.Core.Models;
+using Archiver.Core.Services.Sandbox;
+
+namespace Archiver.Core.Services;
+
+/// <summary>
+/// T-F579: creation of a tar, tar.gz, tar.zst or bare .gz in Pakko's own process, through .NET's
+/// <see cref="TarWriter"/> (pax) and <see cref="ChunkedCompressionStream"/>. It takes the entries the
+/// archive helper would be fed (<see cref="HelperWriter.FeedItem"/>, Pakko's own walk), so the two
+/// writers archive the same entries under the same names. Each file is opened once and read at the
+/// length it had then (<see cref="FixedLengthSource"/>); a file that cannot be opened is reported and
+/// left out. Files are 0644 and folders 0755, owned by uid and gid 0 with no names, as the helper's
+/// pax_restricted writer leaves them on Windows.
+/// </summary>
+internal static class DotNetTarWriter
+{
+    private const UnixFileMode FileMode644 =
+        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+
+    private const UnixFileMode FolderMode755 = FileMode644 | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+
+    /// <summary>How the sources are opened and read.</summary>
+    /// <param name="Pause">The run's gate; null: no pause.</param>
+    /// <param name="Share">What others may do to a source while it is read.</param>
+    /// <param name="OnBytes">Called with each chunk read and the entry it belongs to.</param>
+    /// <param name="OnUnopened">Called for a file that cannot be opened, which is left out.</param>
+    internal sealed record SourceReading(PauseGate? Pause, FileShare Share, Action<long, string> OnBytes, Action<HelperWriter.FeedItem, Exception> OnUnopened);
+
+    /// <summary>
+    /// Writes <paramref name="items"/> in <paramref name="options"/>' format and level into <paramref name="archivePath"/>, which
+    /// is made new here. <paramref name="window"/> chunks compress at once.
+    /// </summary>
+    internal static async Task WriteAsync(
+        string archivePath, ArchiveOptions options, int window, IEnumerable<HelperWriter.FeedItem> items, SourceReading reading,
+        CancellationToken cancellationToken)
+    {
+        await using var archive = new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16);
+        if (TarSandboxedService.ChunkChoice(options.Format, options.CompressionLevel) is not { } choice)
+        {
+            await WriteTarAsync(archive, items, reading, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            await using var chunked = ChunkedCompressionStream.Create(archive, choice.Codec, choice.Level, window);
+            if (options.Format == ArchiveContainerFormat.GZip)
+                await WriteFileAsync(chunked, items, reading, cancellationToken).ConfigureAwait(false);
+            else
+                await WriteTarAsync(chunked, items, reading, cancellationToken).ConfigureAwait(false);
+            await chunked.CompleteAsync(cancellationToken).ConfigureAwait(false);
+        }
+        // Disk full surfaces here, before the commit, as an IOException the caller reports.
+        await archive.FlushAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task WriteTarAsync(Stream output, IEnumerable<HelperWriter.FeedItem> items, SourceReading reading, CancellationToken cancellationToken)
+    {
+        var writer = new TarWriter(output, TarEntryFormat.Pax, leaveOpen: true);
+        await using (writer.ConfigureAwait(false))
+        {
+            foreach (HelperWriter.FeedItem item in items)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (item.FilePath is null)
+                {
+                    await writer.WriteEntryAsync(Entry(TarEntryType.Directory, item.EntryName.EndsWith('/') ? item.EntryName : item.EntryName + "/", item), cancellationToken)
+                        .ConfigureAwait(false);
+                    continue;
+                }
+                if (Open(item, reading) is not { } source)
+                    continue;
+                await using (source.ConfigureAwait(false))
+                {
+                    PaxTarEntry entry = Entry(TarEntryType.RegularFile, item.EntryName, item);
+                    entry.DataStream = source;
+                    await writer.WriteEntryAsync(entry, cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+    }
+
+    // A bare .gz holds one file's bytes and nothing else: no name, no time (T-F413).
+    private static async Task WriteFileAsync(Stream output, IEnumerable<HelperWriter.FeedItem> items, SourceReading reading, CancellationToken cancellationToken)
+    {
+        foreach (HelperWriter.FeedItem item in items)
+        {
+            if (item.FilePath is null || Open(item, reading) is not { } source)
+                continue;
+            await using (source.ConfigureAwait(false))
+                await source.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static PaxTarEntry Entry(TarEntryType type, string name, HelperWriter.FeedItem item) => new(type, name)
+    {
+        ModificationTime = new DateTimeOffset(DateTime.SpecifyKind(item.ModifiedUtc, DateTimeKind.Utc)),
+        Mode = type == TarEntryType.Directory ? FolderMode755 : FileMode644,
+        Uid = 0,
+        Gid = 0,
+        UserName = string.Empty,
+        GroupName = string.Empty,
+    };
+
+    // Opened before its header is written (T-F21), as the helper's feed opens it.
+    private static FixedLengthSource? Open(HelperWriter.FeedItem item, SourceReading reading)
+    {
+        FileStream file;
+        try
+        {
+            file = new FileStream(item.FilePath!, FileMode.Open, FileAccess.Read, reading.Share, 1, FileOptions.SequentialScan);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            reading.OnUnopened(item, ex);
+            return null;
+        }
+        return new FixedLengthSource(file, item.FilePath!, reading.Pause, bytes => reading.OnBytes(bytes, item.EntryName));
+    }
+}

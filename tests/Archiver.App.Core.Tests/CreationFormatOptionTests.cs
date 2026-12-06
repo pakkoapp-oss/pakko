@@ -190,15 +190,16 @@ public sealed class CreationFormatOptionTests
                 policy.IsFormatAllowed(Archiver.Core.Services.ArchiveFormatRegistryNames.ToRegistryName(format)), format.ToString());
     }
 
-    // T-F403: the card offers only what this system's tar.exe can make. Windows 10 22H2 and Server
-    // 2022 (measured) have a zlib-only tar.exe: tar and tar.gz, no other codec and no 7z.
+    // T-F403: the card offers only what this system can make. Windows 10 22H2 and Server 2022
+    // (measured) have a zlib-only tar.exe: tar and tar.gz, no other codec and no 7z. T-F579: .NET
+    // writes tar.zst there.
     [Fact]
-    public void ZlibOnlyTar_OffersZipTarAndTarGzOnly()
+    public void ZlibOnlyTar_OffersZipTarTarGzAndTarZstOnly()
     {
         TarCapabilities zlibOnly = Archiver.Core.Services.TarVersionParser.Parse("bsdtar 3.5.2 - libarchive 3.5.2 zlib/1.2.5.f-ipp ");
 
-        All.Where(f => CreationFormatOption.IsOffered(new GroupPolicyOptions(), f, true, zlibOnly)).Should().Equal(
-            ArchiveContainerFormat.Zip, ArchiveContainerFormat.Tar, ArchiveContainerFormat.TarGz);
+        All.Where(f => CreationFormatOption.IsOffered(new GroupPolicyOptions(), f, true, zlibOnly)).Should().BeEquivalentTo(
+            [ArchiveContainerFormat.Zip, ArchiveContainerFormat.Tar, ArchiveContainerFormat.TarGz, ArchiveContainerFormat.TarZst]);
         CreationFormatOption.Default(new GroupPolicyOptions { BlockedFormats = ["zip"] }, true, zlibOnly)
             .Should().Be(ArchiveContainerFormat.Tar);
     }

@@ -26,6 +26,14 @@ Moved out of the root `CLAUDE.md` (T-F369); loads when a file matching the paths
   (T-F140): a progress-throttle timestamp initialized at construction silently swallowed the very
   first report for any fast/small-file operation — invisible until a fast-operation test was
   deliberately run against the pre-fix code and didn't fail as expected.
+- **Order runs so a failure shows in minutes, not at the end:** the touched test classes first
+  (`--filter FullyQualifiedName~...`), then the quiet suite, then `Category=Slow` (Core's Zip64 tests
+  alone take ~20 min). A background run gets `--blame-hang-timeout 10m` and a Monitor on its log for
+  `\[FAIL\]` and ` error `, so a red test is acted on while the rest still runs.
+- **A test input `dotnet build` does not make** (the C++ helper, a published tool) is checked for
+  staleness against its sources before the first fixture, and rebuilt or failed with the command to
+  run (`ArchiveHelperBuild`). A tool Pakko launches must also run under T-F580's Microsoft-signed-
+  only policy: an unsigned .NET exe cannot.
 - **A `file`-scoped type (e.g. a hand-rolled `file sealed class FakeX` test fake) cannot appear in
   the signature of a non-`file`-scoped member — `CS9051`.** If a test helper method needs the fake
   as an explicit parameter type, drop the `file` modifier on the fake class instead (plain

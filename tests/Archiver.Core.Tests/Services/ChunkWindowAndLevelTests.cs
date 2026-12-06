@@ -1,0 +1,86 @@
+using System.IO.Compression;
+using Archiver.Core.IO;
+using Archiver.Core.Models;
+using Archiver.Core.Services;
+using FluentAssertions;
+
+namespace Archiver.Core.Tests.Services;
+
+/// <summary>
+/// T-F579: how many chunks .NET compresses at once (the cores, -mmt, and the memory budget over a
+/// worker's measured cost), and the .NET level each <see cref="CompressionLevel"/> maps to, measured
+/// at equal size against libarchive's (docs/DECISIONS.md, "T-F579 - the plan", step 0).
+/// </summary>
+public sealed class ChunkWindowAndLevelTests
+{
+    private const long MiB = 1024L * 1024;
+    private const long GiB = 1024 * MiB;
+
+    private static CompressionThreads.Limit Machine(int cores, long budget, int maxThreads = 0) => new(maxThreads, cores, budget);
+
+    // --- Happy path ---
+
+    [Theory]
+    [InlineData(false, 2)]
+    [InlineData(false, 9)]
+    [InlineData(true, 2)]
+    [InlineData(true, 9)]
+    public void ForChunks_CheapLevels_TakeEveryCore(bool zstd, int level) =>
+        CompressionThreads.ForChunks(zstd ? ChunkCodec.Zstandard : ChunkCodec.Gzip, level, Machine(cores: 12, budget: 2 * GiB)).Should().Be(12);
+
+    [Fact]
+    public void ForChunks_Zstd19_IsHeldByTheBudget() =>
+        CompressionThreads.ForChunks(ChunkCodec.Zstandard, 19, Machine(cores: 12, budget: GiB)).Should().Be(6);
+
+    [Fact]
+    public void ForChunks_MaxThreads_Caps() =>
+        CompressionThreads.ForChunks(ChunkCodec.Gzip, 9, Machine(cores: 12, budget: 4 * GiB, maxThreads: 3)).Should().Be(3);
+
+    [Theory]
+    [InlineData(CompressionLevel.NoCompression, 0)]
+    [InlineData(CompressionLevel.Fastest, 2)]
+    [InlineData(CompressionLevel.Optimal, 4)]
+    [InlineData(CompressionLevel.SmallestSize, 9)]
+    public void GzipLevels_AreTheMeasuredOnes(CompressionLevel level, int expected) =>
+        TarSandboxedService.ChunkChoice(ArchiveContainerFormat.TarGz, level).Should().Be((ChunkCodec.Gzip, expected));
+
+    // zstd has no stored level; NoCompression is libzstd's default, 3, as tar.exe's level 0 was.
+    [Theory]
+    [InlineData(CompressionLevel.NoCompression, 3)]
+    [InlineData(CompressionLevel.Fastest, 2)]
+    [InlineData(CompressionLevel.Optimal, 9)]
+    [InlineData(CompressionLevel.SmallestSize, 19)]
+    public void ZstdLevels_AreTheMeasuredOnes(CompressionLevel level, int expected) =>
+        TarSandboxedService.ChunkChoice(ArchiveContainerFormat.TarZst, level).Should().Be((ChunkCodec.Zstandard, expected));
+
+    [Fact]
+    public void ABareGzip_IsGzipChunks() =>
+        TarSandboxedService.ChunkChoice(ArchiveContainerFormat.GZip, CompressionLevel.Optimal).Should().Be((ChunkCodec.Gzip, 4));
+
+    [Fact]
+    public void APlainTar_HasNoCodec() =>
+        TarSandboxedService.ChunkChoice(ArchiveContainerFormat.Tar, CompressionLevel.Optimal).Should().BeNull();
+
+    // --- Security & Boundary ---
+
+    [Fact]
+    public void ForChunks_NoBudget_StillOne() =>
+        CompressionThreads.ForChunks(ChunkCodec.Zstandard, 19, Machine(cores: 12, budget: 0)).Should().Be(1);
+
+    [Fact]
+    public void ForChunks_NoCores_StillOne() =>
+        CompressionThreads.ForChunks(ChunkCodec.Gzip, 4, Machine(cores: 0, budget: GiB)).Should().Be(1);
+
+    // --- Misuse & Fool ---
+
+    [Theory]
+    [InlineData(ArchiveContainerFormat.Zip)]
+    [InlineData(ArchiveContainerFormat.TarXz)]
+    [InlineData(ArchiveContainerFormat.SevenZip)]
+    public void FormatsDotNetDoesNotWrite_AreRefused(ArchiveContainerFormat format)
+    {
+        Action choose = () => TarSandboxedService.ChunkChoice(format, CompressionLevel.Optimal);
+
+        choose.Should().Throw<ArgumentOutOfRangeException>();
+    }
+}

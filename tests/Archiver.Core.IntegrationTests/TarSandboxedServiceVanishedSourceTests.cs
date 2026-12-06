@@ -92,7 +92,10 @@ public sealed class TarSandboxedServiceVanishedSourceTests : IDisposable
         var sut = new TarSandboxedService(
             new GroupPolicyOptions(),
             () => Task.FromResult(new TarCapabilities()),
-            beforeCreationLaunch: () => Directory.Delete(vanishing, recursive: true));
+            beforeCreationLaunch: () => Directory.Delete(vanishing, recursive: true))
+        {
+            InProcessWriting = false, // T-F579: tar.exe's stderr lines; .NET's feed reports only what it reads
+        };
         var currentFiles = new List<string?>();
 
         await sut.CompressAsync(new ArchiveOptions
