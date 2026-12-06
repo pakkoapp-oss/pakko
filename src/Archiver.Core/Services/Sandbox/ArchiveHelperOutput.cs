@@ -379,7 +379,7 @@ internal sealed class ArchiveHelperOutput
     }
 
     // "-" null, "." empty, else uppercase hex, four digits per UTF-16 code unit. A lone surrogate is
-    // kept as it is: the reader's scan refuses such a name (HelperReader), the parser only reads it.
+    // kept as it is: the reader's scan refuses such a name (IndexedCatalog), the parser only reads it.
     private static string? Hex16(string s)
     {
         if (s == "-")

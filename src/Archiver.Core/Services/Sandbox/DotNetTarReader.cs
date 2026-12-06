@@ -1,0 +1,582 @@
+using System.Diagnostics;
+using System.Formats.Tar;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+using Archiver.Core.IO;
+using Archiver.Core.Models;
+using Archiver.Core.Text;
+using static Archiver.Core.Services.TarSandboxedService;
+
+namespace Archiver.Core.Services.Sandbox;
+
+/// <summary>
+/// T-F579: tar, tar.gz and tar.zst read in Pakko's process through System.Formats.Tar, as ZIP is
+/// (the user's choice, 2026-12-05). Entries are addressed by index and written as out\&lt;index&gt;
+/// in a work folder next to the destination, so a name never becomes a path before the move phase
+/// places it; the scan's checks are the archive helper's (<see cref="CatalogScanChecks"/>).
+/// The archive is held open against writes for the whole session, and every pass after the first
+/// must list the same entries (a digest of each entry's index, type, names and size).
+/// The first pass, in <see cref="TryOpenAsync"/>, decides whether .NET reads the archive at all: a
+/// name .NET cannot decode exactly, a header it ignores, a sparse entry, a zstd window above
+/// 2^<see cref="MaxWindowLog2"/> or anything it cannot parse leave the archive to the archive helper
+/// or tar.exe, which then read it from the start.
+/// </summary>
+internal sealed class DotNetTarReader : ISandboxedArchiveReader
+{
+    /// <summary>libzstd's default bound on a frame's window; a larger one is read by the helper, not in memory here.</summary>
+    internal const int MaxWindowLog2 = 27;
+
+    private const int CopyBufferSize = 1 << 20;
+    private const string ScanFirst = "ScanAsync comes first.";
+    private const string Utf8Charset = "ISO-IR 10646 2000 UTF-8";
+    private static readonly long ProgressTicks = Stopwatch.Frequency / 10;
+    private static readonly HashSet<string> HarmlessGlobalKeys = ["comment", "mtime", "atime", "ctime"];
+
+    private readonly FileStream _archive;
+    private readonly ArchiveFormat _codec;
+    private readonly string _workNear;
+    private readonly byte[] _digest;
+    private readonly long _count;
+    private CatalogScanChecks? _firstChecks;
+    private CatalogEntry[]? _entries;
+    private int[]? _selected;
+    private WorkRoot? _work;
+
+    private DotNetTarReader(FileStream archive, ArchiveFormat codec, string workNear, byte[] digest, long count, CatalogScanChecks? firstChecks)
+    {
+        _archive = archive;
+        _codec = codec;
+        _workNear = workNear;
+        _digest = digest;
+        _count = count;
+        _firstChecks = firstChecks;
+    }
+
+    /// <summary>What the first pass found: a reader, or why .NET leaves the archive to another backend.</summary>
+    /// <param name="Reader">The reader, when .NET reads the archive.</param>
+    /// <param name="Damage">When .NET could not parse it: what failed, for when no other backend can read it.</param>
+    internal sealed record Opening(DotNetTarReader? Reader, CoreText? Damage);
+
+    /// <summary>Whether <paramref name="format"/>, read from the bytes, is one .NET may read.</summary>
+    internal static bool Reads(ArchiveFormat format) => format is ArchiveFormat.Tar or ArchiveFormat.GZip or ArchiveFormat.Zstd;
+
+    /// <summary>
+    /// Opens the archive against writes and walks it once without its data. <paramref name="keepCatalog"/>
+    /// keeps the scan's checks of this pass for the scan an extraction runs next.
+    /// <paramref name="workNear"/> is where the work folder of an extraction goes (its destination).
+    /// </summary>
+    internal static async Task<Opening> TryOpenAsync(
+        string archivePath, ArchiveFormat format, string workNear, bool keepCatalog, CancellationToken cancellationToken,
+        int entryLimit = ArchiveLimits.MaxEntries, long nameCharLimit = ArchiveLimits.MaxCatalogNameChars)
+    {
+        if (!Reads(format) || (format == ArchiveFormat.GZip && !BareGzip.HoldsTarOrCpio(archivePath)))
+            return new Opening(null, null);
+        var archive = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.SequentialScan);
+        try
+        {
+            CatalogScanChecks? checks = keepCatalog ? new CatalogScanChecks(refuseEncrypted: true) : null;
+            FirstPass pass = await Task.Run(() => First(archive, format, checks, entryLimit, nameCharLimit, cancellationToken), cancellationToken)
+                .ConfigureAwait(false);
+            if (!pass.Reads)
+            {
+                await archive.DisposeAsync().ConfigureAwait(false);
+                return new Opening(null, pass.Damage);
+            }
+            return new Opening(new DotNetTarReader(archive, format, workNear, pass.Digest, pass.Count, checks), null);
+        }
+        catch
+        {
+            await archive.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    public void Dispose()
+    {
+        _archive.Dispose();
+        _work?.Dispose();
+    }
+
+    // --- The first pass ---
+
+    private readonly record struct FirstPass(bool Reads, CoreText? Damage, byte[] Digest, long Count);
+
+    private static FirstPass First(
+        FileStream archive, ArchiveFormat codec, CatalogScanChecks? checks, int entryLimit, long nameCharLimit, CancellationToken cancellationToken)
+    {
+        long nameChars = 0;
+        long index = 0;
+        using var digest = new EntryDigest();
+        using Stream data = Decompressed(archive, codec);
+        try
+        {
+            using var reader = new TarReader(data, leaveOpen: true);
+            while (reader.GetNextEntry(copyData: false) is { } entry)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                // The limit first: the entry past it is never kept (ArchiveHelperOutput's order).
+                if (index >= entryLimit)
+                    throw ArchiveLimits.TooManyEntries(entryLimit);
+                nameChars = ArchiveLimits.CountName(nameChars, entry.Name.Length + entry.LinkName.Length, nameCharLimit);
+                // A decline anywhere wins over a refusal: names .NET may have decoded wrongly are not judged.
+                if (IsForeign(entry))
+                    return new FirstPass(false, null, [], 0);
+                digest.Add(index, entry);
+                if (checks is not null && Listed(index, entry) is { } listed)
+                    checks.Take(listed);
+                index++;
+            }
+        }
+        catch (Exception ex) when (IsDamage(ex))
+        {
+            // Headers .NET could not parse: another backend may read them.
+            return new FirstPass(false, CoreMessages.Wrap(MessageCode.CannotReadArchive, ex), [], 0);
+        }
+        // Past the archive's end: a gzip CRC, a zstd checksum. libarchive checks no gzip CRC (measured,
+        // DECISIONS T-F579 step A), so damage found here is final, never left to it. (A cut tar fails
+        // above: TarReader's seek past the file's end throws.)
+        EnsureWhole(data, cancellationToken);
+        return new FirstPass(true, null, digest.Finish(), index);
+    }
+
+    // The stream read to its end: a gzip member's CRC and a zstd frame's checksum are checked only then.
+    private static void EnsureWhole(Stream data, CancellationToken cancellationToken)
+    {
+        try
+        {
+            Drain(data, cancellationToken);
+        }
+        catch (Exception ex) when (IsDamage(ex))
+        {
+            throw Damaged(ex);
+        }
+    }
+
+    // What .NET reads differently from libarchive, or not at all: the archive goes to another backend.
+    private static bool IsForeign(TarEntry entry)
+    {
+        // TarReader decodes every name as UTF-8 with replacement: a name in another page loses its bytes.
+        if (entry.Name.Contains('�', StringComparison.Ordinal) || entry.LinkName.Contains('�', StringComparison.Ordinal))
+            return true;
+        // A ustar prefix ending in '/' is joined with another '/' (libarchive joins it as stored).
+        if (entry.Name.Contains("//", StringComparison.Ordinal))
+            return true;
+        switch (entry)
+        {
+            case PaxGlobalExtendedAttributesTarEntry global:
+                return global.GlobalExtendedAttributes.Keys.Any(key => !HarmlessGlobalKeys.Contains(key));
+            case PaxTarEntry pax:
+                if (pax.ExtendedAttributes.TryGetValue("hdrcharset", out string? charset) && charset != Utf8Charset)
+                    return true;
+                if (pax.ExtendedAttributes.Keys.Any(key => key.StartsWith("GNU.sparse", StringComparison.Ordinal)))
+                    return true;
+                break;
+        }
+        return KindOf(entry.EntryType) is null;
+    }
+
+    // The entry types the scan judges; null for one .NET does not read as libarchive does.
+    private static (ListedKind Kind, bool IsLink)? KindOf(TarEntryType type) => type switch
+    {
+        TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile => (ListedKind.File, false),
+        TarEntryType.Directory => (ListedKind.Folder, false),
+        TarEntryType.SymbolicLink or TarEntryType.HardLink => (ListedKind.File, true),
+        TarEntryType.CharacterDevice or TarEntryType.BlockDevice or TarEntryType.Fifo => (ListedKind.Other, false),
+        TarEntryType.GlobalExtendedAttributes => (ListedKind.Other, false),
+        _ => null,
+    };
+
+    // One entry as the scan judges it; null for a global header, which names no file.
+    private static ListedEntry? Listed(long index, TarEntry entry)
+    {
+        if (entry.EntryType == TarEntryType.GlobalExtendedAttributes || KindOf(entry.EntryType) is not { } kind)
+            return null;
+        return new ListedEntry(index, entry.Name, kind.Kind, kind.IsLink, kind.Kind == ListedKind.File ? entry.Length : 0,
+            Sparse: false, Encrypted: false, ModifiedUtc(entry));
+    }
+
+    private static DateTime? ModifiedUtc(TarEntry entry) =>
+        entry.ModificationTime == default ? null : entry.ModificationTime.UtcDateTime;
+
+    // TarReader's failures on a damaged or unknown archive (DECISIONS, T-F579 step A): bad headers and
+    // checksums, a cut stream, a gzip or zstd decoder's refusal (a window past the bound included), a
+    // sparse entry, a size past what a stream can hold.
+    private static bool IsDamage(Exception ex) =>
+        ex is InvalidDataException or IOException or FormatException or NotSupportedException or ArgumentOutOfRangeException or OverflowException
+        && ex is not CoreTextIOException;
+
+    // --- Passes ---
+
+    private Stream OpenPass()
+    {
+        _archive.Position = 0;
+        return Decompressed(_archive, _codec);
+    }
+
+    private static Stream Decompressed(FileStream archive, ArchiveFormat codec) => codec switch
+    {
+        ArchiveFormat.GZip => new GZipStream(archive, CompressionMode.Decompress, leaveOpen: true),
+        ArchiveFormat.Zstd => new ZstandardStream(archive, new ZstandardDecompressionOptions { MaxWindowLog2 = MaxWindowLog2 }, leaveOpen: true),
+        _ => new NonClosingStream(archive),
+    };
+
+    private static void Drain(Stream data, CancellationToken cancellationToken)
+    {
+        byte[] buffer = new byte[64 * 1024];
+        while (data.Read(buffer) > 0)
+            cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    // A later pass: each entry goes to onEntry with its index; the pass must list exactly what the
+    // first one did. Damage throws CoreTextIOException; what onEntry throws reaches the caller as thrown.
+    private void Walk(Action<long, TarEntry> onEntry, CancellationToken cancellationToken)
+    {
+        using var digest = new EntryDigest();
+        Stream data;
+        try
+        {
+            data = OpenPass();
+        }
+        catch (Exception ex) when (IsDamage(ex))
+        {
+            throw Damaged(ex);
+        }
+        using (data)
+        {
+            using var reader = new TarReader(data, leaveOpen: true);
+            long index = 0;
+            while (Next(reader) is { } entry)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (index >= _count)
+                    throw Inconsistent();
+                digest.Add(index, entry);
+                onEntry(index, entry);
+                index++;
+            }
+            EnsureWhole(data, cancellationToken);
+            if (index != _count || !digest.Finish().AsSpan().SequenceEqual(_digest))
+                throw Inconsistent();
+        }
+    }
+
+    private static TarEntry? Next(TarReader reader)
+    {
+        try
+        {
+            return reader.GetNextEntry(copyData: false);
+        }
+        catch (Exception ex) when (IsDamage(ex))
+        {
+            throw Damaged(ex);
+        }
+    }
+
+    private static CoreTextIOException Damaged(Exception ex) => new CoreTextIOException(CoreMessages.Wrap(MessageCode.CannotReadArchive, ex), ex);
+
+    private static TarArchiveRejectedException Inconsistent() => new TarArchiveRejectedException(CoreMessages.Text(MessageCode.TarListingInconsistent));
+
+    // --- ISandboxedArchiveReader ---
+
+    public async Task<ArchiveListSummary> ListAsync(Action<ArchiveEntryInfo> onEntry, CancellationToken cancellationToken)
+    {
+        long passed = 0;
+        void Pass(long index, TarEntry entry)
+        {
+            if (entry.EntryType == TarEntryType.GlobalExtendedAttributes)
+                return;
+            string path = EntryDiskName.StripLeadingDotSlash(entry.Name).TrimEnd('/');
+            if (path.Length == 0)
+                return;
+            bool folder = entry.EntryType == TarEntryType.Directory;
+            onEntry(new ArchiveEntryInfo
+            {
+                Path = path,
+                Size = KindOf(entry.EntryType) is (ListedKind.File, false) ? entry.Length : 0,
+                Modified = ModifiedUtc(entry)?.ToLocalTime(),
+                IsDirectory = folder,
+            });
+            passed++;
+        }
+
+        try
+        {
+            await Task.Run(() => Walk(Pass, cancellationToken), cancellationToken).ConfigureAwait(false);
+        }
+        catch (CoreTextIOException failed)
+        {
+            return CoreMessages.Summary(CoreMessages.ListFailure(failed.Text));
+        }
+        catch (TarArchiveRejectedException rejected)
+        {
+            return CoreMessages.Summary(CoreMessages.ListFailure(rejected.Text));
+        }
+        return new ArchiveListSummary { Success = true, Count = passed };
+    }
+
+    public async Task<ReaderCatalog> ScanAsync(bool sendsNamesBack, CancellationToken cancellationToken)
+    {
+        CatalogEntry[] entries = await CatalogAsync(refuseEncrypted: true, cancellationToken).ConfigureAwait(false);
+        return new ReaderCatalog(
+            entries.Where(e => !e.IsFolder).Sum(e => e.Size),
+            entries.Select(e => e.Name),
+            entries.Where(e => !e.IsFolder).Select(e => e.Name));
+    }
+
+    // The first pass's checks when it kept them, else a pass of its own.
+    private async Task<CatalogEntry[]> CatalogAsync(bool refuseEncrypted, CancellationToken cancellationToken)
+    {
+        if (_entries is { } known)
+            return known;
+        CatalogScanChecks checks;
+        if (_firstChecks is { } kept)
+        {
+            checks = kept;
+            _firstChecks = null;
+        }
+        else
+        {
+            checks = new CatalogScanChecks(refuseEncrypted);
+            await Task.Run(() => Walk((index, entry) =>
+            {
+                if (Listed(index, entry) is { } listed)
+                    checks.Take(listed);
+            }, cancellationToken), cancellationToken).ConfigureAwait(false);
+        }
+        _entries = checks.Finish();
+        return _entries;
+    }
+
+    private CatalogEntry[] Catalog() => _entries ?? throw new InvalidOperationException(ScanFirst);
+
+    public Task<SelectionOutcome> SelectForExtractAsync(
+        IReadOnlyList<string>? selectedEntryPaths, Func<string, bool, bool>? entryFilter, CancellationToken cancellationToken)
+    {
+        CatalogEntry[] entries = Catalog();
+        int[] candidates = selectedEntryPaths is { Count: > 0 } ? IndexedCatalog.Expand(entries, selectedEntryPaths) : IndexedCatalog.All(entries);
+        if (selectedEntryPaths is { Count: > 0 } && candidates.Length == 0)
+            return Task.FromResult(new SelectionOutcome(SelectionKind.EmptySelection, 0, 0));
+        if (entryFilter is not null)
+        {
+            candidates = [.. candidates.Where(i => entryFilter(entries[i].Name, entries[i].IsFolder))];
+            if (candidates.Length == 0)
+                return Task.FromResult(new SelectionOutcome(SelectionKind.NothingPassesFilter, 0, 0));
+        }
+        _selected = candidates;
+        int[] files = IndexedCatalog.FilesAmong(entries, candidates);
+        return Task.FromResult(new SelectionOutcome(SelectionKind.Entries, IndexedCatalog.SizeOf(entries, files), files.Length));
+    }
+
+    public async Task<IQuarantinedEntries> ExtractAsync(ExtractionPoll? poll, List<SkippedFile> skippedFiles, CancellationToken cancellationToken)
+    {
+        CatalogEntry[] entries = Catalog();
+        int[] selected = _selected ?? throw new InvalidOperationException("SelectForExtractAsync comes first.");
+        int[] files = IndexedCatalog.FilesAmong(entries, selected);
+        string outDir = files.Length > 0 ? OutDir() : string.Empty;
+        if (files.Length > 0)
+        {
+            IProgress<ProgressReport>? progress = poll is { } p ? new IndexedProgress(p.Progress, entries, files) : null;
+            await Task.Run(() => WriteFiles(entries, files, outDir, progress, poll, cancellationToken), cancellationToken).ConfigureAwait(false);
+        }
+        return new IndexedQuarantine(outDir, entries, files, [.. selected.Where(i => entries[i].IsFolder)]);
+    }
+
+    public async Task<ScanQuarantine> ExtractForScanAsync(IReadOnlyList<string>? selectedEntryPaths, CancellationToken cancellationToken)
+    {
+        CatalogEntry[] entries = Catalog();
+        int[] files = IndexedCatalog.FilesAmong(entries, selectedEntryPaths is { Count: > 0 }
+            ? IndexedCatalog.Expand(entries, selectedEntryPaths) : IndexedCatalog.All(entries));
+        if (files.Length == 0)
+            return new ScanQuarantine(null, [], 0, 0, false);
+        string outDir = OutDir();
+        try
+        {
+            await Task.Run(() => WriteFiles(entries, files, outDir, null, null, cancellationToken), cancellationToken).ConfigureAwait(false);
+        }
+        catch (CoreTextIOException failed)
+        {
+            return new ScanQuarantine(failed.Text, [], files.Length, files.Length, false);
+        }
+        return new ScanQuarantine(null, files.Select(i => new ScanFile(Path.Combine(outDir, IndexedCatalog.IndexName(entries[i].Index)), entries[i].Name)),
+            files.Length, files.Length, false);
+    }
+
+    public Task<FirstCopiesForScan> ExtractFirstCopiesForScanAsync(CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(".NET's reader extracts every copy in its one pass.");
+
+    public async Task<TestOutcome> TestAsync(
+        IProgress<ProgressReport>? progress, Func<string, bool, bool>? entryFilter, CancellationToken cancellationToken)
+    {
+        CatalogEntry[] entries = await CatalogAsync(refuseEncrypted: false, cancellationToken).ConfigureAwait(false);
+        int[] files = [.. Enumerable.Range(0, entries.Length).Where(i => !entries[i].IsFolder && (entryFilter is null || entryFilter(entries[i].Name, false)))];
+        if (entryFilter is not null)
+        {
+            // T-F410: every name is asked, folders too, as on extraction.
+            foreach (CatalogEntry folder in entries.Where(e => e.IsFolder))
+                entryFilter(folder.Name, true);
+        }
+        if (files.Length == 0)
+            return new TestOutcome(null, 0, NothingRead: true);
+        long declared = IndexedCatalog.SizeOf(entries, files);
+        Action<int> onBytes = ContentProgress(progress, declared);
+        try
+        {
+            await Task.Run(() => ReadFiles(entries, files, null, (_, bytes) => onBytes(bytes), cancellationToken), cancellationToken).ConfigureAwait(false);
+        }
+        catch (CoreTextIOException failed)
+        {
+            return new TestOutcome(failed.Text, declared, false);
+        }
+        catch (TarArchiveRejectedException rejected)
+        {
+            return new TestOutcome(rejected.Text, declared, false);
+        }
+        // Every gzip member's CRC-32 was compared (the stream read to its end), which tar.exe does not do.
+        return new TestOutcome(null, declared, false, ContentsChecked: _codec == ArchiveFormat.GZip);
+    }
+
+    // --- Reading entries' data ---
+
+    private string OutDir()
+    {
+        _work ??= WorkRoot.Near(_workNear);
+        return _work.Folder("q");
+    }
+
+    // Every selected file into outDir as its index, each exactly its declared size, with its time.
+    private void WriteFiles(CatalogEntry[] entries, int[] files, string outDir, IProgress<ProgressReport>? progress, ExtractionPoll? poll, CancellationToken cancellationToken)
+    {
+        long total = IndexedCatalog.SizeOf(entries, files);
+        long done = 0;
+        long lastReport = 0;
+        void Copied(long index, int bytes)
+        {
+            done += bytes;
+            long now = Stopwatch.GetTimestamp();
+            if (progress is null || poll is null || now - lastReport < ProgressTicks)
+                return;
+            lastReport = now;
+            progress.Report(new ProgressReport
+            {
+                Percent = total > 0 ? (int)Math.Min(poll.ExtractionEnd, done * poll.ExtractionEnd / total) : 0,
+                BytesTransferred = Math.Min(done, total),
+                TotalBytes = total,
+                CurrentFile = IndexedCatalog.IndexName(index),
+            });
+        }
+        ReadFiles(entries, files, outDir, Copied, cancellationToken);
+    }
+
+    // One pass over the archive: each selected file's data read in full (into outDir when given),
+    // checked against its declared size; every other entry's data skipped by the reader.
+    private void ReadFiles(CatalogEntry[] entries, int[] files, string? outDir, Action<long, int> onBytes, CancellationToken cancellationToken)
+    {
+        int next = 0;
+        byte[] buffer = new byte[CopyBufferSize];
+        Walk((index, entry) =>
+        {
+            if (next >= files.Length || entries[files[next]].Index != index)
+                return;
+            CatalogEntry wanted = entries[files[next]];
+            next++;
+            if (outDir is null)
+            {
+                Copy(entry, wanted, null, buffer, bytes => onBytes(index, bytes), cancellationToken);
+                return;
+            }
+            string target = Path.Combine(outDir, IndexedCatalog.IndexName(index));
+            using var file = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.SequentialScan);
+            Copy(entry, wanted, file, buffer, bytes => onBytes(index, bytes), cancellationToken);
+            file.Flush();
+            if (wanted.ModifiedUtc is { } utc)
+                File.SetLastWriteTimeUtc(file.SafeFileHandle, utc);
+        }, cancellationToken);
+        if (next != files.Length)
+            throw Inconsistent();
+    }
+
+    // Exactly the declared size: fewer bytes are a cut archive, more cannot come from the reader's
+    // sub-stream (T-F561's bound by construction), and a read past them is checked anyway.
+    private static void Copy(TarEntry entry, CatalogEntry wanted, Stream? target, byte[] buffer, Action<int> onBytes, CancellationToken cancellationToken)
+    {
+        if (entry.Length != wanted.Size)
+            throw Inconsistent();
+        Stream? source = entry.DataStream;
+        long left = wanted.Size;
+        while (left > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (source is null)
+                throw Damaged(new EndOfStreamException());
+            int read = ReadSome(source, buffer.AsSpan(0, (int)Math.Min(buffer.Length, left)));
+            if (read == 0)
+                throw Damaged(new EndOfStreamException());
+            target?.Write(buffer, 0, read);
+            left -= read;
+            onBytes(read);
+        }
+        if (source is not null && ReadSome(source, buffer.AsSpan(0, 1)) != 0)
+            throw new CoreTextIOException(CoreMessages.Text(MessageCode.ContentLargerThanDeclared, wanted.Size.ToString(System.Globalization.CultureInfo.CurrentCulture)));
+    }
+
+    private static int ReadSome(Stream source, Span<byte> buffer)
+    {
+        try
+        {
+            return source.Read(buffer);
+        }
+        catch (Exception ex) when (IsDamage(ex))
+        {
+            throw Damaged(ex);
+        }
+    }
+
+    // Each entry's index, type, names and size, in order: what a later pass must list again.
+    private sealed class EntryDigest : IDisposable
+    {
+        private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+
+        public void Add(long index, TarEntry entry)
+        {
+            Span<byte> fixedPart = stackalloc byte[17];
+            BitConverter.TryWriteBytes(fixedPart, index);
+            fixedPart[8] = (byte)entry.EntryType;
+            BitConverter.TryWriteBytes(fixedPart[9..], entry.Length);
+            _hash.AppendData(fixedPart);
+            AppendString(entry.Name);
+            AppendString(entry.LinkName);
+        }
+
+        private void AppendString(string value)
+        {
+            Span<byte> length = stackalloc byte[4];
+            BitConverter.TryWriteBytes(length, value.Length);
+            _hash.AppendData(length);
+            _hash.AppendData(Encoding.UTF8.GetBytes(value));
+        }
+
+        public byte[] Finish() => _hash.GetHashAndReset();
+
+        public void Dispose() => _hash.Dispose();
+    }
+
+    // The plain tar's own file stream, which a pass must not close.
+    private sealed class NonClosingStream(Stream inner) : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => inner.CanSeek;
+        public override bool CanWrite => false;
+        public override long Length => inner.Length;
+        public override long Position { get => inner.Position; set => inner.Position = value; }
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+        public override int Read(Span<byte> buffer) => inner.Read(buffer);
+        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+        public override void Flush()
+        {
+            // read-only
+        }
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+}

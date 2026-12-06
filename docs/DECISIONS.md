@@ -15051,6 +15051,9 @@ step C ("Yes, at step C"). The agent's decisions in it:
   (or tar.exe) wherever either writes zstd; .NET creates it only where neither does (Windows 10, no
   usable tar.exe), at 2, 9 and 19. Reading tar.zst goes through .NET everywhere. tar, tar.gz and a
   bare .gz are created by .NET everywhere, gzip at 2, 4 and 9 (NoCompression stays 0).
+  **Revisit:** if .NET's `ZstandardCompressionOptions` gains a worker count (libzstd's
+  `ZSTD_c_nbWorkers`: one frame, context kept across jobs), measure again at equal size and move
+  tar.zst creation to .NET if it no longer loses.
 
 ## T-F579 - tar, gzip and Zstandard through .NET 11: research (2026-12-05)
 

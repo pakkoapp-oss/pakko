@@ -292,21 +292,21 @@ public sealed class ArchiveHelperOutputTests
     public void TheScan_RefusesANameWithALoneSurrogate(string before, int unit, string after)
     {
         string name = before + (char)unit + after;
-        HelperReader.IsUnsafeName(name).Should().BeTrue();
-        HelperReader.IsUnsafeName("ok.txt").Should().BeFalse();
+        IndexedCatalog.IsUnsafeName(name).Should().BeTrue();
+        IndexedCatalog.IsUnsafeName("ok.txt").Should().BeFalse();
     }
 
     [Fact]
     public void TheScan_RefusesAPairInTheWrongOrder()
     {
         string name = "" + (char)0xDC00 + (char)0xD800;
-        HelperReader.IsUnsafeName(name).Should().BeTrue();
-        HelperReader.IsUnsafeName("ok.txt").Should().BeFalse();
+        IndexedCatalog.IsUnsafeName(name).Should().BeTrue();
+        IndexedCatalog.IsUnsafeName("ok.txt").Should().BeFalse();
     }
 
     [Fact]
     public void TheScan_TakesASurrogatePair()
-        => HelperReader.IsUnsafeName("\U0001F600.txt").Should().BeFalse();
+        => IndexedCatalog.IsUnsafeName("\U0001F600.txt").Should().BeFalse();
 
     // T-F542: a run given onEntry passes each entry on and keeps none; its count and digest are the
     // ones a run that keeps them has, and the digest follows the entries' order.

@@ -28,13 +28,10 @@ internal sealed class HelperReader : ISandboxedArchiveReader
     private Listing? _listing;
     private int[]? _selected;
 
-    // One listed entry: its index, its name without "./" (a folder ends in '/'), its declared size.
-    private readonly record struct Entry(long Index, string Name, bool IsFolder, long Size, bool Sparse, bool Encrypted, DateTime? ModifiedUtc);
-
     // T-F542: what the scan keeps of the helper's listing - one compact entry each, the archive's root
     // left out - and the listing's digest and length, which every later run's own listing must match.
     // Steps after the scan hold positions in Entries, never copies of them.
-    private sealed record Listing(Entry[] Entries, byte[] Digest, long Count);
+    private sealed record Listing(CatalogEntry[] Entries, byte[] Digest, long Count);
 
     private HelperReader(TarSandboxScope scope, IReadOnlyList<string> formatArguments)
     {
@@ -112,7 +109,7 @@ internal sealed class HelperReader : ISandboxedArchiveReader
     // The helper's selection goes by index, never back to tar.exe as names.
     public async Task<ReaderCatalog> ScanAsync(bool sendsNamesBack, CancellationToken cancellationToken)
     {
-        Entry[] entries = await ScanEntriesAsync(refuseEncrypted: true, cancellationToken).ConfigureAwait(false);
+        CatalogEntry[] entries = await ScanEntriesAsync(refuseEncrypted: true, cancellationToken).ConfigureAwait(false);
         return new ReaderCatalog(
             entries.Where(e => !e.IsFolder).Sum(e => e.Size),
             entries.Select(e => e.Name),
@@ -122,8 +119,8 @@ internal sealed class HelperReader : ISandboxedArchiveReader
     public Task<SelectionOutcome> SelectForExtractAsync(
         IReadOnlyList<string>? selectedEntryPaths, Func<string, bool, bool>? entryFilter, CancellationToken cancellationToken)
     {
-        Entry[] entries = Listed();
-        int[] candidates = selectedEntryPaths is { Count: > 0 } ? Expand(entries, selectedEntryPaths) : All(entries);
+        CatalogEntry[] entries = Catalog();
+        int[] candidates = selectedEntryPaths is { Count: > 0 } ? IndexedCatalog.Expand(entries, selectedEntryPaths) : IndexedCatalog.All(entries);
         if (selectedEntryPaths is { Count: > 0 } && candidates.Length == 0)
             return Task.FromResult(new SelectionOutcome(SelectionKind.EmptySelection, 0, 0));
         if (entryFilter is not null)
@@ -133,16 +130,16 @@ internal sealed class HelperReader : ISandboxedArchiveReader
                 return Task.FromResult(new SelectionOutcome(SelectionKind.NothingPassesFilter, 0, 0));
         }
         _selected = candidates;
-        int[] files = FilesAmong(entries, candidates);
-        return Task.FromResult(new SelectionOutcome(SelectionKind.Entries, SizeOf(entries, files), files.Length));
+        int[] files = IndexedCatalog.FilesAmong(entries, candidates);
+        return Task.FromResult(new SelectionOutcome(SelectionKind.Entries, IndexedCatalog.SizeOf(entries, files), files.Length));
     }
 
     public async Task<IQuarantinedEntries> ExtractAsync(
         ExtractionPoll? poll, List<SkippedFile> skippedFiles, CancellationToken cancellationToken)
     {
-        Entry[] entries = Listed();
+        CatalogEntry[] entries = Catalog();
         int[] selected = _selected ?? throw new InvalidOperationException("SelectForExtractAsync comes first.");
-        int[] files = FilesAmong(entries, selected);
+        int[] files = IndexedCatalog.FilesAmong(entries, selected);
         if (files.Length > 0)
         {
             ArchiveHelperOutput output;
@@ -158,15 +155,15 @@ internal sealed class HelperReader : ISandboxedArchiveReader
             }
             EnsureOutDirHoldsExactly(entries, files, output);
         }
-        return new HelperQuarantine(_scope.OutputDirectory!, entries, files, [.. selected.Where(i => entries[i].IsFolder)]);
+        return new IndexedQuarantine(_scope.OutputDirectory!, entries, files, [.. selected.Where(i => entries[i].IsFolder)]);
     }
 
-    private async Task<ArchiveHelperOutput> ExtractPolledAsync(Entry[] entries, int[] files, ExtractionPoll? poll, CancellationToken cancellationToken)
+    private async Task<ArchiveHelperOutput> ExtractPolledAsync(CatalogEntry[] entries, int[] files, ExtractionPoll? poll, CancellationToken cancellationToken)
     {
         Task<ArchiveHelperOutput> run = ExtractFilesAsync(entries, files, cancellationToken);
         if (poll is { } p)
         {
-            await PollExtractionProgressAsync(_scope.OutputDirectory!, p.TotalBytes, new NamedProgress(p.Progress, entries, files), run, cancellationToken, p.ExtractionEnd)
+            await PollExtractionProgressAsync(_scope.OutputDirectory!, p.TotalBytes, new IndexedProgress(p.Progress, entries, files), run, cancellationToken, p.ExtractionEnd)
                 .ConfigureAwait(false);
         }
         return await run.ConfigureAwait(false);
@@ -174,8 +171,8 @@ internal sealed class HelperReader : ISandboxedArchiveReader
 
     public async Task<ScanQuarantine> ExtractForScanAsync(IReadOnlyList<string>? selectedEntryPaths, CancellationToken cancellationToken)
     {
-        Entry[] entries = Listed();
-        int[] files = FilesAmong(entries, selectedEntryPaths is { Count: > 0 } ? Expand(entries, selectedEntryPaths) : All(entries));
+        CatalogEntry[] entries = Catalog();
+        int[] files = IndexedCatalog.FilesAmong(entries, selectedEntryPaths is { Count: > 0 } ? IndexedCatalog.Expand(entries, selectedEntryPaths) : IndexedCatalog.All(entries));
         if (files.Length == 0)
             return new ScanQuarantine(null, [], 0, 0, false);
         ArchiveHelperOutput output;
@@ -189,7 +186,7 @@ internal sealed class HelperReader : ISandboxedArchiveReader
         }
         EnsureOutDirHoldsExactly(entries, files, output);
         string outDir = _scope.OutputDirectory!;
-        return new ScanQuarantine(null, files.Select(i => new ScanFile(Path.Combine(outDir, IndexName(entries[i].Index)), entries[i].Name)),
+        return new ScanQuarantine(null, files.Select(i => new ScanFile(Path.Combine(outDir, IndexedCatalog.IndexName(entries[i].Index)), entries[i].Name)),
             files.Length, files.Length, false);
     }
 
@@ -199,17 +196,17 @@ internal sealed class HelperReader : ISandboxedArchiveReader
     public async Task<TestOutcome> TestAsync(
         IProgress<ProgressReport>? progress, Func<string, bool, bool>? entryFilter, CancellationToken cancellationToken)
     {
-        Entry[] entries = await ScanEntriesAsync(refuseEncrypted: false, cancellationToken).ConfigureAwait(false);
+        CatalogEntry[] entries = await ScanEntriesAsync(refuseEncrypted: false, cancellationToken).ConfigureAwait(false);
         int[] files = [.. Enumerable.Range(0, entries.Length).Where(i => !entries[i].IsFolder && (entryFilter is null || entryFilter(entries[i].Name, false)))];
         if (entryFilter is not null)
         {
             // T-F410: every name is asked, folders too, as on extraction.
-            foreach (Entry folder in entries.Where(e => e.IsFolder))
+            foreach (CatalogEntry folder in entries.Where(e => e.IsFolder))
                 entryFilter(folder.Name, true);
         }
         if (files.Length == 0)
             return new TestOutcome(null, 0, NothingRead: true);
-        long declared = SizeOf(entries, files);
+        long declared = IndexedCatalog.SizeOf(entries, files);
         if (files.Any(i => entries[i].Encrypted))
             return new TestOutcome(CoreMessages.Text(MessageCode.PasswordProtectedFormatNotSupported), declared, false);
 
@@ -237,15 +234,9 @@ internal sealed class HelperReader : ISandboxedArchiveReader
         return new TestOutcome(null, declared, false);
     }
 
-    private Entry[] Listed() => _listing?.Entries ?? throw new InvalidOperationException(ScanFirst);
+    private CatalogEntry[] Catalog() => _listing?.Entries ?? throw new InvalidOperationException(ScanFirst);
 
-    private static int[] All(Entry[] entries) => [.. Enumerable.Range(0, entries.Length)];
-
-    private static int[] FilesAmong(Entry[] entries, int[] positions) => [.. positions.Where(i => !entries[i].IsFolder)];
-
-    private static long SizeOf(Entry[] entries, int[] positions) => positions.Sum(i => entries[i].Size);
-
-    private static long[] IndicesOf(Entry[] entries, int[] positions) => [.. positions.Select(i => entries[i].Index)];
+    private static long[] IndicesOf(CatalogEntry[] entries, int[] positions) => [.. positions.Select(i => entries[i].Index)];
 
     // A later run's entries: checked by the listing's digest, not kept.
     private static void Discard(ArchiveHelperEntry entry)
@@ -306,127 +297,29 @@ internal sealed class HelperReader : ISandboxedArchiveReader
         return (output, anyNameless, anyReplacement);
     }
 
+    // One entry of the helper's listing as the shared scan judges it (T-F579).
+    private static ListedEntry Listed(ArchiveHelperEntry e) =>
+        new ListedEntry(e.Index, e.Name!, e.FileType switch { RegularFile => ListedKind.File, FolderType => ListedKind.Folder, _ => ListedKind.Other },
+            e.Link is not null, e.Size, e.SparseCount > 0, e.Encrypted == true, ModifiedTimeOf(e));
+
     // The whole archive, checked as tar.exe's scan checks it (T-F49, T-F420): a link or a special
     // entry, an unsafe name, an 8.3 alias of another name refuse it.
-    private async Task<Entry[]> ScanEntriesAsync(bool refuseEncrypted, CancellationToken cancellationToken)
+    private async Task<CatalogEntry[]> ScanEntriesAsync(bool refuseEncrypted, CancellationToken cancellationToken)
     {
-        var scan = new ScanChecks(refuseEncrypted);
-        ArchiveHelperOutput output = await ListWithCharsetAsync(scan.Take, scan.Restart, cancellationToken).ConfigureAwait(false)
+        var scan = new CatalogScanChecks(refuseEncrypted);
+        ArchiveHelperOutput output = await ListWithCharsetAsync(e => scan.Take(Listed(e)), scan.Restart, cancellationToken).ConfigureAwait(false)
             ?? throw new TarArchiveRejectedException(CoreMessages.Text(MessageCode.TarListingInconsistent));
-        Entry[] entries = scan.Finish();
+        CatalogEntry[] entries = scan.Finish();
         _listing = new Listing(entries, output.ListingDigest.ToArray(), output.EntryCount);
         return entries;
     }
 
-    // T-F542: the scan's checks as the entries arrive, refused in the order a whole listing was: an
-    // unsafe name among all of them first, an alias of another name next, then the first entry the
-    // scan does not take. The listing's own names are held only until Finish, for the alias check.
-    private sealed class ScanChecks(bool refuseEncrypted)
-    {
-        private List<Entry> _entries = [];
-        private List<string> _rawNames = [];
-        private string? _firstUnsafe;
-        private Exception? _firstRefusal;
-
-        public void Take(ArchiveHelperEntry e)
-        {
-            string raw = e.Name!;
-            _rawNames.Add(raw);
-            if (_firstUnsafe is null && IsUnsafeName(raw))
-                _firstUnsafe = raw;
-            if (_firstRefusal is null && Checked(e, refuseEncrypted, out _firstRefusal) is { } entry)
-                _entries.Add(entry);
-        }
-
-        public void Restart()
-        {
-            _entries.Clear();
-            _rawNames.Clear();
-            _firstUnsafe = null;
-            _firstRefusal = null;
-        }
-
-        public Entry[] Finish()
-        {
-            string? unsafeName = _firstUnsafe ?? EntryDiskName.ShortNameAliasOfAnother(_rawNames);
-            if (unsafeName != null)
-                throw new TarArchiveRejectedException(CoreMessages.Text(MessageCode.TarUnsafeEntryPath, unsafeName));
-            if (_firstRefusal is { } refusal)
-                throw refusal;
-            Entry[] entries = [.. _entries];
-            // Let go of the growing lists at once, not when whatever still holds these checks does.
-            _entries = [];
-            _rawNames = [];
-            return entries;
-        }
-
-        // One listed entry as the scan takes it; null for the archive's root itself, or with the refusal
-        // the entry earns (not thrown: the scan's other checks come first).
-        private static Entry? Checked(ArchiveHelperEntry e, bool refuseEncrypted, out Exception? refusal)
-        {
-            refusal = null;
-            if (e.Link is not null || e.FileType is not (RegularFile or FolderType))
-            {
-                refusal = new TarArchiveRejectedException(CoreMessages.Text(MessageCode.TarSpecialEntry));
-                return null;
-            }
-            if (refuseEncrypted && e.Encrypted == true)
-            {
-                refusal = new CoreTextIOException(CoreMessages.Text(MessageCode.PasswordProtectedFormatNotSupported));
-                return null;
-            }
-            bool isFolder = e.FileType == FolderType;
-            string name = EntryDiskName.StripLeadingDotSlash(e.Name!);
-            // T-F455: a folder stored without its '/' is still a folder.
-            if (isFolder && !name.EndsWith('/'))
-                name += "/";
-            if (name.TrimEnd('/').Length == 0)
-                return null;
-            if (!isFolder && e.Size is null)
-            {
-                refusal = new TarArchiveRejectedException(CoreMessages.Text(MessageCode.TarListingInconsistent));
-                return null;
-            }
-            return new Entry(e.Index, name, isFolder, isFolder ? 0 : e.Size!.Value, e.SparseCount > 0, e.Encrypted == true, ModifiedTimeOf(e));
-        }
-    }
-
-    // tar.exe's scan rules (T-F49, T-F420), and a name with an unpaired surrogate: no file name a
-    // reader of it can rely on (tar.exe's listing could never carry one).
-    internal static bool IsUnsafeName(string rawName) => IsDangerousEntryName(rawName) || HasLoneSurrogate(rawName);
-
-    private static bool HasLoneSurrogate(string name)
-    {
-        ReadOnlySpan<char> rest = name;
-        while (!rest.IsEmpty)
-        {
-            if (System.Text.Rune.DecodeFromUtf16(rest, out _, out int used) != System.Buffers.OperationStatus.Done)
-                return true;
-            rest = rest[used..];
-        }
-        return false;
-    }
-
-    // ExpandSelection's rule (T-F05) by name: an entry named as requested, and everything below it.
-    private static int[] Expand(Entry[] entries, IReadOnlyList<string> requested)
-    {
-        bool[] picked = new bool[entries.Length];
-        foreach (string path in requested)
-        {
-            string exact = path.TrimEnd('/');
-            string folder = exact + "/";
-            for (int i = 0; i < entries.Length; i++)
-                picked[i] |= entries[i].Name.TrimEnd('/') == exact || entries[i].Name.StartsWith(folder, StringComparison.Ordinal);
-        }
-        return [.. Enumerable.Range(0, entries.Length).Where(i => picked[i])];
-    }
-
     // --- Runs and their checks ---
 
-    private async Task<ArchiveHelperOutput> ExtractFilesAsync(Entry[] entries, int[] files, CancellationToken cancellationToken)
+    private async Task<ArchiveHelperOutput> ExtractFilesAsync(CatalogEntry[] entries, int[] files, CancellationToken cancellationToken)
     {
         var output = new ArchiveHelperOutput(ArchiveHelperMode.Extract, onEntry: Discard);
-        long maxTotal = SizeOf(entries, files);
+        long maxTotal = IndexedCatalog.SizeOf(entries, files);
         await RunAsync(ArchiveHelperMode.Extract, _charset, IndicesOf(entries, files), output, cancellationToken,
             ["--max-total", maxTotal.ToString(CultureInfo.InvariantCulture)]).ConfigureAwait(false);
         return output;
@@ -461,14 +354,14 @@ internal sealed class HelperReader : ISandboxedArchiveReader
     private static string Detail(ArchiveHelperExit exit, string limitHit, ArchiveHelperOutput output) =>
         limitHit.Length > 0 ? limitHit : output.Failure?.Message ?? "exit " + ((int)exit).ToString(CultureInfo.InvariantCulture);
 
-    private void EnsureListingAndReadsAgree(Entry[] entries, int[] files, ArchiveHelperOutput output)
+    private void EnsureListingAndReadsAgree(CatalogEntry[] entries, int[] files, ArchiveHelperOutput output)
     {
         Listing listing = _listing ?? throw new InvalidOperationException(ScanFirst);
         EnsureListingAndReadsAgree(listing.Digest, listing.Count,
             [.. files.Select(i => (entries[i].Index, entries[i].Size, entries[i].Sparse))], output);
     }
 
-    private void EnsureOutDirHoldsExactly(Entry[] entries, int[] files, ArchiveHelperOutput output)
+    private void EnsureOutDirHoldsExactly(CatalogEntry[] entries, int[] files, ArchiveHelperOutput output)
     {
         EnsureListingAndReadsAgree(entries, files, output);
         EnsureOutDirHoldsExactly(_scope.OutputDirectory!, output);
@@ -514,103 +407,13 @@ internal sealed class HelperReader : ISandboxedArchiveReader
     // T-F542: where out\'s file of this name is among the reads (the parser keeps them in increasing
     // index order), by its index - no table of every name; -1 for a name that is no index.
     private static int PositionOf(IReadOnlyList<(long Index, long Bytes)> read, string name) =>
-        Find(read.Count, at => read[at].Index, name);
-
-    // The position among count increasing indices (indexAt) of the one an out\ file name spells; -1 if none.
-    private static int Find(int count, Func<int, long> indexAt, string indexName)
-    {
-        if (!long.TryParse(indexName, NumberStyles.None, CultureInfo.InvariantCulture, out long index) || IndexName(index) != indexName)
-            return -1;
-        int low = 0;
-        int high = count - 1;
-        while (low <= high)
-        {
-            int middle = low + ((high - low) / 2);
-            long found = indexAt(middle);
-            if (found == index)
-                return middle;
-            if (found < index)
-                low = middle + 1;
-            else
-                high = middle - 1;
-        }
-        return -1;
-    }
-
-    private static string IndexName(long index) => index.ToString(CultureInfo.InvariantCulture);
+        IndexedCatalog.Find(read.Count, at => read[at].Index, name);
 
     private static DateTime? ModifiedTimeOf(ArchiveHelperEntry e) =>
         e.MtimeSeconds is { } seconds && seconds >= -62135596800L && seconds <= 253402300799L
             ? DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime.AddTicks(e.MtimeNanoseconds / 100)
             : null;
 
-    // The byte poll names the newest file in out\, an index; the user sees the entry's name, found
-    // among the files by that index (T-F542: no table of names).
-    private sealed class NamedProgress(IProgress<ProgressReport> inner, Entry[] entries, int[] files) : IProgress<ProgressReport>
-    {
-        public void Report(ProgressReport value) =>
-            inner.Report(new ProgressReport
-            {
-                Percent = value.Percent,
-                BytesTransferred = value.BytesTransferred,
-                TotalBytes = value.TotalBytes,
-                Phase = value.Phase,
-                CurrentFile = value.CurrentFile is { } f ? NameOf(f) : null,
-            });
-
-        private string? NameOf(string indexName) =>
-            Find(files.Length, at => entries[files[at]].Index, indexName) is int at and >= 0 ? entries[files[at]].Name : null;
-    }
-
-    // What an extraction left in out\: the files by index, placed under their entries' names.
-    private sealed class HelperQuarantine(string outDir, Entry[] entries, int[] files, int[] folders) : IQuarantinedEntries
-    {
-        public int ExpectedMoves => files.Length;
-
-        public IEnumerable<QuarantinedFile> Files() =>
-            files.Select(i => entries[i]).Select(e => new QuarantinedFile(
-                Path.Combine(outDir, IndexName(e.Index)),
-                EntryDiskName.AsPakkoWrites(e.Name).Replace('/', Path.DirectorySeparatorChar),
-                EntryDiskName.Renames(e.Name),
-                EntryDiskName.Trims(e.Name)));
-
-        // The helper names each entry exactly, so the listing's root is the root on disk.
-        public bool HoldsOneRoot() => true;
-
-        // Every file was checked present in out\ before this quarantine was made.
-        public void EnsureNoneMissing()
-        {
-            // nothing left to count: EnsureOutDirHoldsExactly accounted for every file
-        }
-
-        public void RecordFolderTimesInto(FolderPlacement placement)
-        {
-            foreach (Entry folder in folders.Select(i => entries[i]))
-            {
-                if (folder.ModifiedUtc is { } utc && Placed(folder.Name, placement.StripRootPrefix) is { } relative)
-                    placement.Staging.RecordFolderTime(relative, utc);
-            }
-        }
-
-        public IEnumerable<string> FolderEntryPaths(FolderPlacement placement)
-        {
-            foreach (Entry folder in folders.Select(i => entries[i]))
-            {
-                if (Placed(folder.Name, placement.StripRootPrefix) is { Length: > 0 } relative)
-                    yield return relative;
-            }
-        }
-
-        // Where a folder entry lands below the destination; "" is the stripped root.
-        private static string? Placed(string name, bool stripRootPrefix)
-        {
-            string relative = EntryDiskName.AsPakkoWrites(name).Replace('/', Path.DirectorySeparatorChar);
-            if (!stripRootPrefix)
-                return relative;
-            int sep = relative.IndexOf(Path.DirectorySeparatorChar);
-            return sep < 0 ? string.Empty : relative[(sep + 1)..];
-        }
-    }
 }
 
 /// <summary>

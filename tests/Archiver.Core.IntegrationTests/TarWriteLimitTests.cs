@@ -17,7 +17,8 @@ public sealed class TarWriteLimitTests : IDisposable
 {
     private const int BombMiB = 64;
 
-    private readonly TarSandboxedService _sut = new(new GroupPolicyOptions());
+    // T-F579: what these tests pin is tar.exe's own handling; .NET reads tar and gzip first in production.
+    private readonly TarSandboxedService _sut = new(new GroupPolicyOptions()) { InProcessReading = false };
     private readonly TempDirectory _temp = new();
 
     public void Dispose() => _temp.Dispose();

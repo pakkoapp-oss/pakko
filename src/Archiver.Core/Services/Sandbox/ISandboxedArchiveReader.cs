@@ -14,24 +14,44 @@ namespace Archiver.Core.Services.Sandbox;
 internal interface ISandboxedArchiveReader : IDisposable
 {
     /// <summary>
-    /// Opens the backend this process reads with, on the archive: the archive helper when
-    /// <paramref name="helper"/> is given, or <paramref name="gate"/> chose it, and it reads the
-    /// archive's format; tar.exe otherwise. The one place the gate's decision is asked for.
+    /// Opens the backend this process reads with, on the archive. T-F579: with <paramref name="inProcess"/>,
+    /// .NET first, for tar, tar.gz and tar.zst (<see cref="DotNetTarReader"/>); an archive it leaves goes
+    /// to the archive helper when <paramref name="helper"/> is given, or <paramref name="gate"/> chose
+    /// it, and it reads the archive's format; tar.exe otherwise. The one place the gate's decision is
+    /// asked for, and only once .NET left the archive.
     /// T-F524: an extraction passes its <paramref name="destination"/>, and its quarantine goes next to
-    /// it where <see cref="QuarantineLocation"/> allows.
+    /// it where <see cref="QuarantineLocation"/> allows (.NET's work folder: next to it always).
     /// </summary>
     static async Task<ISandboxedArchiveReader> OpenAsync(
         string archivePath, bool needsOutputDir, Encoding? outputEncoding, CancellationToken cancellationToken,
-        HelperSetup? helper = null, ArchiveintGate? gate = null, string? destination = null)
+        HelperSetup? helper = null, ArchiveintGate? gate = null, string? destination = null, bool inProcess = false)
     {
+        CoreText? damage = null;
+        if (inProcess)
+        {
+            DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
+                    archivePath, ArchiveFormatDetector.Detect(archivePath), destination ?? Path.GetTempPath(), keepCatalog: needsOutputDir, cancellationToken)
+                .ConfigureAwait(false);
+            if (opening.Reader is { } reader)
+                return reader;
+            damage = opening.Damage;
+        }
         if (helper is null && gate is not null)
             helper = await gate.HelperAsync(cancellationToken).ConfigureAwait(false);
         string? nearFolder = destination is null || !OperatingSystem.IsWindows() || QuarantineLocation.VolumesKeptInTemp is not { } keptInTemp
             ? null
             : QuarantineLocation.NearDestination(destination, byHelper: helper is not null, new Win32RegistryReader(), keptInTemp);
-        return helper is null
-            ? await TarExeReader.OpenAsync(archivePath, needsOutputDir, outputEncoding, cancellationToken, nearFolder).ConfigureAwait(false)
-            : await HelperReader.OpenAsync(archivePath, needsOutputDir, outputEncoding, helper, cancellationToken, nearFolder).ConfigureAwait(false);
+        try
+        {
+            return helper is null
+                ? await TarExeReader.OpenAsync(archivePath, needsOutputDir, outputEncoding, cancellationToken, nearFolder).ConfigureAwait(false)
+                : await HelperReader.OpenAsync(archivePath, needsOutputDir, outputEncoding, helper, cancellationToken, nearFolder).ConfigureAwait(false);
+        }
+        catch (TarSignatureVerificationException) when (damage is not null)
+        {
+            // T-F579: .NET could not parse the archive and no other backend can read it: its damage is the answer.
+            throw new CoreTextIOException(damage);
+        }
     }
 
     /// <summary>
@@ -144,5 +164,6 @@ internal sealed record ScanFile(string Path, string Name);
 /// <param name="CreditedCopies">After the scan: the first copies that may count beside the main pass's files (T-F462).</param>
 internal sealed record FirstCopiesForScan(IEnumerable<ScanFile> Files, CoreText? Failure, Func<int> CreditedCopies);
 
-/// <summary>A test's result: why it failed, or null; the bytes read; whether the filter passed nothing (T-F410).</summary>
-internal sealed record TestOutcome(CoreText? Failure, long DeclaredSize, bool NothingRead);
+/// <summary>A test's result: why it failed, or null; the bytes read; whether the filter passed nothing (T-F410);
+/// T-F579: whether the backend checked what the files hold beyond what <see cref="TarTestCoverage"/> says of the format.</summary>
+internal sealed record TestOutcome(CoreText? Failure, long DeclaredSize, bool NothingRead, bool ContentsChecked = false);

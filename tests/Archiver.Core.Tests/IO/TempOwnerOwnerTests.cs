@@ -21,6 +21,7 @@ public sealed partial class TempOwnerOwnerTests
         ("Archiver.Core/Services/Sandbox/ArchiveintGate.cs", "GetTempPath", 2, "where the probe file is named and swept by TempOwner"),
         ("Archiver.Core/Services/Sandbox/HelperWriterProbe.cs", "GetTempPath", 2, "where the writer probe's file is named and swept by the gate's TempOwner names (T-F576)"),
         ("Archiver.Core/Services/Sandbox/QuarantineLocation.cs", "GetTempPath", 1, "only its volume is asked, no name (T-F524)"),
+        ("Archiver.Core/Services/Sandbox/ISandboxedArchiveReader.cs", "GetTempPath", 1, ".NET's work folder for a read with no destination (the antivirus scan): a WorkRoot next to it, named and swept by TempOwner (T-F579)"),
         ("Archiver.Core/Services/Sandbox/TarSandboxScope.cs", "GetTempPath", 1, "a fixed root for the sandbox folders"),
         ("Archiver.Core/Services/TarCollisionStaging.cs", "GetTempPath", 1, "where its folders are swept by TempOwner"),
         ("Archiver.Core/Services/TarSandboxedService.cs", "GetTempPath", 1, "where TarCollisionStaging names its folder by TempOwner"),

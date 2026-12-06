@@ -41,6 +41,9 @@ public sealed partial class TarSandboxedService : ITarService
     // T-F470: the archive helper this service reads with (tests); null leaves the choice to the gate.
     internal Sandbox.HelperSetup? Helper { get; init; }
 
+    // T-F579: tar, tar.gz and tar.zst read by .NET first; false only in tests that pin the helper or tar.exe.
+    internal bool InProcessReading { get; init; } = true;
+
     // T-F470: the process's one gate; null reads with tar.exe.
     private readonly Sandbox.ArchiveintGate? _gate;
     // The --version probe as the 7z writer question runs it: with the writer probe's patience.
@@ -433,7 +436,7 @@ public sealed partial class TarSandboxedService : ITarService
             var context = new TarExtractionContext(
                 conflictResolver, sink.SkippedFiles, options.ConfirmCompressionBombExtraction, _policy.EffectiveMotwMode(options.ApplyDownloadMark), archiveProgress, sink.Errors,
                 options.EliminateDuplicateRootFolder, options.OnItemExtracted, options.EntryFilter, options.DuplicateRootName,
-                sink.Names, ForcedTarOutputEncoding, Helper, _gate);
+                sink.Names, ForcedTarOutputEncoding, Helper, _gate, InProcessReading);
             (string? actualDest, bool anyExtracted) = await ExtractSingleArchiveAsync(
                 archivePath, destDir, alreadyIsolated, options.DestinationFolder, options.SelectedEntryPaths, context, cancellationToken)
                 .ConfigureAwait(false);
@@ -510,7 +513,7 @@ public sealed partial class TarSandboxedService : ITarService
         IProgress<ProgressReport>? progress = context.Progress;
 
         using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-                archivePath, needsOutputDir: true, context.TarOutputEncoding, cancellationToken, context.Helper, context.Gate, destination: unisolatedDestDir)
+                archivePath, needsOutputDir: true, context.TarOutputEncoding, cancellationToken, context.Helper, context.Gate, destination: unisolatedDestDir, inProcess: context.InProcess)
             .ConfigureAwait(false);
 
         // T-F05: the whole-archive pre-scan below runs unconditionally, exactly as it did before
@@ -804,7 +807,9 @@ public sealed partial class TarSandboxedService : ITarService
         System.Text.Encoding? TarOutputEncoding = null,
         // T-F470: TarSandboxedService.Helper and its gate.
         HelperSetup? Helper = null,
-        ArchiveintGate? Gate = null);
+        ArchiveintGate? Gate = null,
+        // T-F579: TarSandboxedService.InProcessReading.
+        bool InProcess = false);
 
     // One file of ExtractSingleArchiveAsync's move-phase loop (quarantine "out\" -> staging, then
     // committed) — conflict-resolve, move, propagate MOTW. Returns whether the file was
@@ -1103,7 +1108,7 @@ public sealed partial class TarSandboxedService : ITarService
     {
         try
         {
-            using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: false, ForcedTarOutputEncoding, cancellationToken, Helper, _gate)
+            using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: false, ForcedTarOutputEncoding, cancellationToken, Helper, _gate, inProcess: InProcessReading)
                 .ConfigureAwait(false);
             ArchiveListSummary listed = await reader.ListAsync(onEntry, cancellationToken).ConfigureAwait(false);
             // T-F537: the caller resumes on a fresh stack, not on the frames that finished the listing -
@@ -1147,7 +1152,7 @@ public sealed partial class TarSandboxedService : ITarService
             string archivePath = archivePaths[i];
             int errorsBefore = errors.Count;
             // As ExtractAsync: bytes within the archive for one, a step for each of several.
-            TestRun run = await TestOneArchiveAsync(archivePath, total == 1 ? progress : null, entryFilter, errors, (ForcedTarOutputEncoding, Helper, _gate), cancellationToken).ConfigureAwait(false);
+            TestRun run = await TestOneArchiveAsync(archivePath, total == 1 ? progress : null, entryFilter, errors, (ForcedTarOutputEncoding, Helper, _gate, InProcessReading), cancellationToken).ConfigureAwait(false);
             if (run != TestRun.NoFile)
             {
                 bool passed = errors.Count == errorsBefore;
@@ -1171,6 +1176,8 @@ public sealed partial class TarSandboxedService : ITarService
         NoFile,
         // tar.exe read the archive, or it was refused or failed (errors says which).
         Read,
+        // T-F579: read by a backend that checked what the files hold (.NET compares gzip's CRC-32).
+        ReadAndChecked,
         // T-F410: the filter passed no entry; tar.exe did not run.
         NothingPassed,
     }
@@ -1178,7 +1185,7 @@ public sealed partial class TarSandboxedService : ITarService
     // One archive of TestAsync's loop. Every outcome but a cancel (T-F260) ends up in errors.
     private static async Task<TestRun> TestOneArchiveAsync(
         string archivePath, IProgress<ProgressReport>? progress, Func<string, bool, bool>? entryFilter,
-        List<ArchiveError> errors, (System.Text.Encoding? Encoding, HelperSetup? Helper, ArchiveintGate? Gate) readWith, CancellationToken cancellationToken)
+        List<ArchiveError> errors, (System.Text.Encoding? Encoding, HelperSetup? Helper, ArchiveintGate? Gate, bool InProcess) readWith, CancellationToken cancellationToken)
     {
         // T-F509: "x.tar " opens a twin "x.tar"; its test then counted the twin done.
         if (InputPaths.Problem(archivePath) is { } pathProblem)
@@ -1199,12 +1206,13 @@ public sealed partial class TarSandboxedService : ITarService
         }
 
         bool nothingRead = false;
+        bool contentsChecked = false;
         try
         {
-            using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: false, readWith.Encoding, cancellationToken, readWith.Helper, readWith.Gate)
+            using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: false, readWith.Encoding, cancellationToken, readWith.Helper, readWith.Gate, inProcess: readWith.InProcess)
                 .ConfigureAwait(false);
 
-            (CoreText? failure, long declaredSize, nothingRead) = await reader.TestAsync(progress, entryFilter, cancellationToken)
+            (CoreText? failure, long declaredSize, nothingRead, contentsChecked) = await reader.TestAsync(progress, entryFilter, cancellationToken)
                 .ConfigureAwait(false);
             if (failure is not null)
             {
@@ -1239,7 +1247,7 @@ public sealed partial class TarSandboxedService : ITarService
             errors.Add(CoreMessages.Error(archivePath, CoreMessages.Text(MessageCode.CannotOpenArchive, CoreMessages.Detail(ex)), ex));
         }
 
-        return nothingRead ? TestRun.NothingPassed : TestRun.Read;
+        return nothingRead ? TestRun.NothingPassed : contentsChecked ? TestRun.ReadAndChecked : TestRun.Read;
     }
 
     // TestOneArchiveAsync's counter of the bytes tar.exe writes to stdout, as percents of the
