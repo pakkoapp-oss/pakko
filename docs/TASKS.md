@@ -72,7 +72,9 @@ After batch 4b (the user's OK, 2026-12-05):
 1. The rest of T-F578: Explorer's operation window, Test, and the archive browser's extract buttons (code in a3a04441; its device checks wait for the release).
 2. T-F580 (done 2026-12-05, `docs/TASKS_DONE.md`).
 3. T-F579's research and plan.
-4. T-F576's stage C, as a batch of its own.
+4. T-F583 (pause for Test of an archive .NET reads; the user, 2026-12-06: in this wave), after T-F579's
+   steps, as it builds on its reader.
+5. T-F576's stage C, as a batch of its own.
 
 The device checks wait for the release, in one run.
 
@@ -942,7 +944,7 @@ re-measured with T-F346's script before and after.
 
 ### T-F583 - Pause for Test of an archive .NET reads (P3, agent, 2026-12-06)
 
-- [ ] **Status:** open.
+- [ ] **Status:** open; in the wave after v1.12.0 (the user, 2026-12-06), after T-F579.
 - **Seen:** T-F579's `DotNetTarReader` copies the bytes itself and awaits a `PauseGate` while it
   extracts, but `ITarService.TestAsync` takes no gate, so Test of a tar, tar.gz or tar.zst read by
   .NET does not pause. Its reports say `CanPause` false, so no Pause button stops nothing.
