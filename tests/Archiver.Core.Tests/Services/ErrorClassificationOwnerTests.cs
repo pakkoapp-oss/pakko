@@ -35,7 +35,7 @@ public sealed partial class ErrorClassificationOwnerTests
         ("Archiver.Core/Services/FileTimes.cs", 3, "a time from an archive entry Windows cannot store (DateTime out of FILETIME range): best-effort metadata"),
         ("Archiver.Core/Services/ArchiveCreationRouter.cs", 1, "the archive's time from its sources: best-effort metadata"),
         ("Archiver.Core/Services/ExtractionRouter.cs", 1, "the total for progress only: an unknown length counts 0"),
-        ("Archiver.Core/Services/BareGzip.cs", 2, "a probe of whether a .gz is a bare gzip: an unreadable one is left to the reader, which reports it"),
+        ("Archiver.Core/Services/BareGzip.cs", 3, "a probe of whether a .gz or .zst is a bare stream, and of its codec for the name inside (T-F579): an unreadable one is left to the reader, which reports it"),
         ("Archiver.Core/IO/DiskSeekPenalty.cs", 1, "a hint for the writer's parallelism: unknown is null"),
         ("Archiver.Core/IO/TempOwner.cs", 1, "Process.GetProcessById's documented 'no process has this id'"),
         ("Archiver.Core/Services/DirectoryJunction.cs", 1, "DriveInfo's documented 'not a drive' for a root it cannot name"),

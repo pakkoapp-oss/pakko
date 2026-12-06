@@ -602,7 +602,7 @@ public sealed class AntivirusScanService : IAntivirusScanService
         ISandboxedArchiveReader? reader = null;
         try
         {
-            reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: true, readWith.Encoding, cancellationToken, readWith.Helper, readWith.Gate, inProcess: readWith.InProcess)
+            reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: true, readWith.Encoding, inProcess: readWith.InProcess, cancellationToken, readWith.Helper, readWith.Gate)
                 .ConfigureAwait(false);
             _ = await reader.ScanAsync(selectedEntryPaths is { Count: > 0 }, cancellationToken).ConfigureAwait(false);
 

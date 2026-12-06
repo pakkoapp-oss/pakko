@@ -264,7 +264,7 @@ public sealed class DotNetTarReaderTests : IDisposable
     public async Task TheArchive_CannotBeRewritten_WhileASessionHoldsIt()
     {
         string archive = Write(ArchiveFormat.Tar, w => w.WriteEntry(Entry("a.txt", "A")));
-        using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archive, true, null, CancellationToken.None, destination: _temp.Path, inProcess: true);
+        using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archive, true, null, inProcess: true, CancellationToken.None, destination: _temp.Path);
         await reader.ScanAsync(CancellationToken.None);
 
         Action rewrite = () => File.WriteAllText(archive, "replaced");
@@ -305,7 +305,7 @@ public sealed class DotNetTarReaderTests : IDisposable
     {
         string archive = Damaged(damage);
 
-        Func<Task> open = () => ISandboxedArchiveReader.OpenAsync(archive, true, null, CancellationToken.None, destination: _temp.Path, inProcess: true);
+        Func<Task> open = () => ISandboxedArchiveReader.OpenAsync(archive, true, null, inProcess: true, CancellationToken.None, destination: _temp.Path);
 
         await open.Should().ThrowAsync<IOException>();
     }
@@ -341,6 +341,63 @@ public sealed class DotNetTarReaderTests : IDisposable
         progress.Cancelled.Should().BeTrue("the cancel came while the entry was being copied");
         (Directory.Exists(dest) ? Directory.GetFiles(dest, "*", SearchOption.AllDirectories) : []).Should().BeEmpty();
         Directory.GetDirectories(_temp.Path, Archiver.Core.IO.WorkRoot.Prefix + "*", SearchOption.AllDirectories).Should().BeEmpty();
+    }
+
+    // T-F578's gate, as ZIP's extraction awaits it: the copy stops between chunks, the report says
+    // it can pause while bytes move, and the run resumes to the whole file.
+    [Fact]
+    public async Task Extract_PausedMidEntry_StopsCopying_ThenResumesToTheWholeFile()
+    {
+        byte[] data = Pattern(64 << 20);
+        string archive = Write(ArchiveFormat.Zstd, w => w.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "big.bin") { DataStream = new MemoryStream(data) }));
+        string dest = Path.Combine(_temp.Path, "dest");
+        var gate = new PauseGate();
+        var progress = new PauseOnFirstBytes(gate);
+
+        Task<ArchiveResult> extract = Service(DotNet).ExtractAsync(new ExtractOptions
+        {
+            ArchivePaths = [archive], DestinationFolder = dest, Mode = ExtractMode.SingleFolder, Pause = gate,
+        }, progress);
+        await WaitForWaiterAsync(gate);
+        long bytesWhenPaused = progress.Bytes;
+        extract.IsCompleted.Should().BeFalse("the copy waits on the gate");
+        gate.Resume();
+        ArchiveResult result = await extract;
+
+        result.Errors.Should().BeEmpty();
+        progress.SawCanPause.Should().BeTrue("bytes were moving under a gate the reader awaits");
+        bytesWhenPaused.Should().BeLessThan(data.Length);
+        File.ReadAllBytes(Path.Combine(dest, "big.bin")).Should().Equal(data);
+    }
+
+    [Fact]
+    public async Task Extract_PausedThenCancelled_Throws_NothingLands()
+    {
+        string archive = Write(ArchiveFormat.Zstd, w => w.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "big.bin") { DataStream = new MemoryStream(Pattern(64 << 20)) }));
+        string dest = Path.Combine(_temp.Path, "dest");
+        var gate = new PauseGate();
+        using var cancel = new CancellationTokenSource();
+
+        Task<ArchiveResult> extract = Service(DotNet).ExtractAsync(new ExtractOptions
+        {
+            ArchivePaths = [archive], DestinationFolder = dest, Mode = ExtractMode.SingleFolder, Pause = gate,
+        }, new PauseOnFirstBytes(gate), cancel.Token);
+        await WaitForWaiterAsync(gate);
+        await cancel.CancelAsync();
+
+        Func<Task> wait = () => extract;
+        await wait.Should().ThrowAsync<OperationCanceledException>();
+        (Directory.Exists(dest) ? Directory.GetFiles(dest, "*", SearchOption.AllDirectories) : []).Should().BeEmpty();
+    }
+
+    private static async Task WaitForWaiterAsync(PauseGate gate)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        while (gate.WaitingCount < 1)
+        {
+            deadline.Token.ThrowIfCancellationRequested();
+            await Task.Delay(10, deadline.Token);
+        }
     }
 
     // --- Availability: offered on any Windows, Group Policy still first ---
@@ -465,7 +522,7 @@ public sealed class DotNetTarReaderTests : IDisposable
     private static async Task ShouldNotBeReadByDotNetAsync(string archive)
     {
         using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-            archive, needsOutputDir: false, null, CancellationToken.None, inProcess: true);
+            archive, needsOutputDir: false, null, inProcess: true, CancellationToken.None);
         reader.Should().NotBeOfType<DotNetTarReader>();
     }
 
@@ -477,6 +534,20 @@ public sealed class DotNetTarReaderTests : IDisposable
             ArchivePaths = [archive], DestinationFolder = dest, Mode = ExtractMode.SingleFolder,
         });
         return (result, dest);
+    }
+
+    private sealed class PauseOnFirstBytes(PauseGate gate) : IProgress<ProgressReport>
+    {
+        public bool SawCanPause { get; private set; }
+        public long Bytes { get; private set; }
+
+        public void Report(ProgressReport value)
+        {
+            SawCanPause |= value.CanPause;
+            Bytes = Math.Max(Bytes, value.BytesTransferred);
+            if (value.BytesTransferred > 0 && value.BytesTransferred < value.TotalBytes)
+                gate.Pause();
+        }
     }
 
     private sealed class CancelOnFirstBytes(CancellationTokenSource cancel) : IProgress<ProgressReport>

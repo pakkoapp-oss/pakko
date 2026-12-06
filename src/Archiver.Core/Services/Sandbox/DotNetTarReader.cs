@@ -19,14 +19,11 @@ namespace Archiver.Core.Services.Sandbox;
 /// must list the same entries (a digest of each entry's index, type, names and size).
 /// The first pass, in <see cref="TryOpenAsync"/>, decides whether .NET reads the archive at all: a
 /// name .NET cannot decode exactly, a header it ignores, a sparse entry, a zstd window above
-/// 2^<see cref="MaxWindowLog2"/> or anything it cannot parse leave the archive to the archive helper
+/// 2^<see cref="ZstdFrames.MaxWindowLog2"/> or anything it cannot parse leave the archive to the archive helper
 /// or tar.exe, which then read it from the start.
 /// </summary>
 internal sealed class DotNetTarReader : ISandboxedArchiveReader
 {
-    /// <summary>libzstd's default bound on a frame's window; a larger one is read by the helper, not in memory here.</summary>
-    internal const int MaxWindowLog2 = 27;
-
     private const int CopyBufferSize = 1 << 20;
     private const string ScanFirst = "ScanAsync comes first.";
     private const string Utf8Charset = "ISO-IR 10646 2000 UTF-8";
@@ -70,7 +67,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         string archivePath, ArchiveFormat format, string workNear, bool keepCatalog, CancellationToken cancellationToken,
         int entryLimit = ArchiveLimits.MaxEntries, long nameCharLimit = ArchiveLimits.MaxCatalogNameChars)
     {
-        if (!Reads(format) || (format == ArchiveFormat.GZip && !BareGzip.HoldsTarOrCpio(archivePath)))
+        if (!Reads(format) || (format is ArchiveFormat.GZip or ArchiveFormat.Zstd && !BareGzip.HoldsTarOrCpio(archivePath)))
             return new Opening(null, null);
         var archive = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.SequentialScan);
         try
@@ -217,7 +214,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     private static Stream Decompressed(FileStream archive, ArchiveFormat codec) => codec switch
     {
         ArchiveFormat.GZip => new GZipStream(archive, CompressionMode.Decompress, leaveOpen: true),
-        ArchiveFormat.Zstd => new ZstandardStream(archive, new ZstandardDecompressionOptions { MaxWindowLog2 = MaxWindowLog2 }, leaveOpen: true),
+        ArchiveFormat.Zstd => ZstdFrames.Decompressing(archive),
         _ => new NonClosingStream(archive),
     };
 
@@ -368,7 +365,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         return Task.FromResult(new SelectionOutcome(SelectionKind.Entries, IndexedCatalog.SizeOf(entries, files), files.Length));
     }
 
-    public async Task<IQuarantinedEntries> ExtractAsync(ExtractionPoll? poll, List<SkippedFile> skippedFiles, CancellationToken cancellationToken)
+    public async Task<IQuarantinedEntries> ExtractAsync(ExtractionPoll? poll, PauseGate? pause, List<SkippedFile> skippedFiles, CancellationToken cancellationToken)
     {
         CatalogEntry[] entries = Catalog();
         int[] selected = _selected ?? throw new InvalidOperationException("SelectForExtractAsync comes first.");
@@ -376,8 +373,8 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         string outDir = files.Length > 0 ? OutDir() : string.Empty;
         if (files.Length > 0)
         {
-            IProgress<ProgressReport>? progress = poll is { } p ? new IndexedProgress(p.Progress, entries, files) : null;
-            await Task.Run(() => WriteFiles(entries, files, outDir, progress, poll, cancellationToken), cancellationToken).ConfigureAwait(false);
+            IProgress<ProgressReport>? progress = poll is { } p ? new IndexedProgress(PausableProgress.For(pause, p.Progress)!, entries, files) : null;
+            await Task.Run(() => WriteFiles(entries, files, outDir, (progress, poll, pause), cancellationToken), cancellationToken).ConfigureAwait(false);
         }
         return new IndexedQuarantine(outDir, entries, files, [.. selected.Where(i => entries[i].IsFolder)]);
     }
@@ -392,7 +389,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         string outDir = OutDir();
         try
         {
-            await Task.Run(() => WriteFiles(entries, files, outDir, null, null, cancellationToken), cancellationToken).ConfigureAwait(false);
+            await Task.Run(() => WriteFiles(entries, files, outDir, (null, null, null), cancellationToken), cancellationToken).ConfigureAwait(false);
         }
         catch (CoreTextIOException failed)
         {
@@ -422,7 +419,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         Action<int> onBytes = ContentProgress(progress, declared);
         try
         {
-            await Task.Run(() => ReadFiles(entries, files, null, (_, bytes) => onBytes(bytes), cancellationToken), cancellationToken).ConfigureAwait(false);
+            await Task.Run(() => ReadFiles(entries, files, null, ((_, bytes) => onBytes(bytes), null), cancellationToken), cancellationToken).ConfigureAwait(false);
         }
         catch (CoreTextIOException failed)
         {
@@ -445,8 +442,10 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     }
 
     // Every selected file into outDir as its index, each exactly its declared size, with its time.
-    private void WriteFiles(CatalogEntry[] entries, int[] files, string outDir, IProgress<ProgressReport>? progress, ExtractionPoll? poll, CancellationToken cancellationToken)
+    private void WriteFiles(CatalogEntry[] entries, int[] files, string outDir,
+        (IProgress<ProgressReport>? Progress, ExtractionPoll? Poll, PauseGate? Pause) run, CancellationToken cancellationToken)
     {
+        (IProgress<ProgressReport>? progress, ExtractionPoll? poll, PauseGate? pause) = run;
         long total = IndexedCatalog.SizeOf(entries, files);
         long done = 0;
         long lastReport = 0;
@@ -465,13 +464,15 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
                 CurrentFile = IndexedCatalog.IndexName(index),
             });
         }
-        ReadFiles(entries, files, outDir, Copied, cancellationToken);
+        ReadFiles(entries, files, outDir, (Copied, pause), cancellationToken);
     }
 
     // One pass over the archive: each selected file's data read in full (into outDir when given),
     // checked against its declared size; every other entry's data skipped by the reader.
-    private void ReadFiles(CatalogEntry[] entries, int[] files, string? outDir, Action<long, int> onBytes, CancellationToken cancellationToken)
+    private void ReadFiles(CatalogEntry[] entries, int[] files, string? outDir,
+        (Action<long, int> OnBytes, PauseGate? Pause) run, CancellationToken cancellationToken)
     {
+        (Action<long, int> onBytes, PauseGate? pause) = run;
         int next = 0;
         byte[] buffer = new byte[CopyBufferSize];
         Walk((index, entry) =>
@@ -482,12 +483,12 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
             next++;
             if (outDir is null)
             {
-                Copy(entry, wanted, null, buffer, bytes => onBytes(index, bytes), cancellationToken);
+                Copy(entry, wanted, null, buffer, (bytes => onBytes(index, bytes), pause), cancellationToken);
                 return;
             }
             string target = Path.Combine(outDir, IndexedCatalog.IndexName(index));
             using var file = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.SequentialScan);
-            Copy(entry, wanted, file, buffer, bytes => onBytes(index, bytes), cancellationToken);
+            Copy(entry, wanted, file, buffer, (bytes => onBytes(index, bytes), pause), cancellationToken);
             file.Flush();
             if (wanted.ModifiedUtc is { } utc)
                 File.SetLastWriteTimeUtc(file.SafeFileHandle, utc);
@@ -497,9 +498,12 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     }
 
     // Exactly the declared size: fewer bytes are a cut archive, more cannot come from the reader's
-    // sub-stream (T-F561's bound by construction), and a read past them is checked anyway.
-    private static void Copy(TarEntry entry, CatalogEntry wanted, Stream? target, byte[] buffer, Action<int> onBytes, CancellationToken cancellationToken)
+    // sub-stream (T-F561's bound by construction), and a read past them is checked anyway. Between
+    // chunks it waits while the run's gate is paused (T-F578).
+    private static void Copy(TarEntry entry, CatalogEntry wanted, Stream? target, byte[] buffer,
+        (Action<int> OnBytes, PauseGate? Pause) run, CancellationToken cancellationToken)
     {
+        (Action<int> onBytes, PauseGate? pause) = run;
         if (entry.Length != wanted.Size)
             throw Inconsistent();
         Stream? source = entry.DataStream;
@@ -515,6 +519,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
             target?.Write(buffer, 0, read);
             left -= read;
             onBytes(read);
+            pause?.Wait(cancellationToken);
         }
         if (source is not null && ReadSome(source, buffer.AsSpan(0, 1)) != 0)
             throw new CoreTextIOException(CoreMessages.Text(MessageCode.ContentLargerThanDeclared, wanted.Size.ToString(System.Globalization.CultureInfo.CurrentCulture)));

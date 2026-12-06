@@ -436,7 +436,7 @@ public sealed partial class TarSandboxedService : ITarService
             var context = new TarExtractionContext(
                 conflictResolver, sink.SkippedFiles, options.ConfirmCompressionBombExtraction, _policy.EffectiveMotwMode(options.ApplyDownloadMark), archiveProgress, sink.Errors,
                 options.EliminateDuplicateRootFolder, options.OnItemExtracted, options.EntryFilter, options.DuplicateRootName,
-                sink.Names, ForcedTarOutputEncoding, Helper, _gate, InProcessReading);
+                sink.Names, ForcedTarOutputEncoding, Helper, _gate, InProcessReading, options.Pause);
             (string? actualDest, bool anyExtracted) = await ExtractSingleArchiveAsync(
                 archivePath, destDir, alreadyIsolated, options.DestinationFolder, options.SelectedEntryPaths, context, cancellationToken)
                 .ConfigureAwait(false);
@@ -513,7 +513,7 @@ public sealed partial class TarSandboxedService : ITarService
         IProgress<ProgressReport>? progress = context.Progress;
 
         using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-                archivePath, needsOutputDir: true, context.TarOutputEncoding, cancellationToken, context.Helper, context.Gate, destination: unisolatedDestDir, inProcess: context.InProcess)
+                archivePath, needsOutputDir: true, context.TarOutputEncoding, inProcess: context.InProcess, cancellationToken, context.Helper, context.Gate, destination: unisolatedDestDir)
             .ConfigureAwait(false);
 
         // T-F05: the whole-archive pre-scan below runs unconditionally, exactly as it did before
@@ -620,7 +620,7 @@ public sealed partial class TarSandboxedService : ITarService
         // no second tar.exe listing pass is needed.
         IQuarantinedEntries quarantine = await reader.ExtractAsync(
             progress != null && progressTotalBytes > 0 ? new ExtractionPoll(progress, progressTotalBytes, split.ExtractionEnd) : null,
-            skippedFiles, cancellationToken)
+            context.Pause, skippedFiles, cancellationToken)
             .ConfigureAwait(false);
         // T-F453: two true roots listed by one best-fit name are two roots: neither is dropped.
         stripRootPrefix = stripRootPrefix && quarantine.HoldsOneRoot();
@@ -809,7 +809,9 @@ public sealed partial class TarSandboxedService : ITarService
         HelperSetup? Helper = null,
         ArchiveintGate? Gate = null,
         // T-F579: TarSandboxedService.InProcessReading.
-        bool InProcess = false);
+        bool InProcess = false,
+        // T-F579: ExtractOptions.Pause, which the .NET reader awaits.
+        PauseGate? Pause = null);
 
     // One file of ExtractSingleArchiveAsync's move-phase loop (quarantine "out\" -> staging, then
     // committed) — conflict-resolve, move, propagate MOTW. Returns whether the file was
@@ -1108,7 +1110,7 @@ public sealed partial class TarSandboxedService : ITarService
     {
         try
         {
-            using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: false, ForcedTarOutputEncoding, cancellationToken, Helper, _gate, inProcess: InProcessReading)
+            using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: false, ForcedTarOutputEncoding, inProcess: InProcessReading, cancellationToken, Helper, _gate)
                 .ConfigureAwait(false);
             ArchiveListSummary listed = await reader.ListAsync(onEntry, cancellationToken).ConfigureAwait(false);
             // T-F537: the caller resumes on a fresh stack, not on the frames that finished the listing -
@@ -1209,7 +1211,7 @@ public sealed partial class TarSandboxedService : ITarService
         bool contentsChecked = false;
         try
         {
-            using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: false, readWith.Encoding, cancellationToken, readWith.Helper, readWith.Gate, inProcess: readWith.InProcess)
+            using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: false, readWith.Encoding, inProcess: readWith.InProcess, cancellationToken, readWith.Helper, readWith.Gate)
                 .ConfigureAwait(false);
 
             (CoreText? failure, long declaredSize, nothingRead, contentsChecked) = await reader.TestAsync(progress, entryFilter, cancellationToken)

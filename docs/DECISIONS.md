@@ -15055,6 +15055,61 @@ step C ("Yes, at step C"). The agent's decisions in it:
   `ZSTD_c_nbWorkers`: one frame, context kept across jobs), measure again at equal size and move
   tar.zst creation to .NET if it no longer loses.
 
+**Step A, reading, built 2026-12-06** (commits `de798825` and the one after it).
+- **Measured before the final-damage rule:** libarchive does not compare gzip's CRC-32 on either
+  build. On Windows 11 (3.8.9) and on PakkoW10 (3.5.2), a tgz with a flipped content byte gives
+  exit 0 for both `tar -tf` and `tar -xOf`. A decline would hand that damage to a backend that
+  passes it, so damage found after the tar's end is final. That covers a gzip member's CRC and a
+  zstd frame's checksum, which .NET checks only when the stream is read to its end. A header .NET
+  cannot parse, or a cut tar (`TarReader` throws there), still declines to the helper or tar.exe.
+- **A known gap:** .NET's `GZipStream` reports nothing when a gzip's last member is cut inside its
+  8-byte trailer and the tar inside is whole. Neither does libarchive. The bare-gzip reader
+  (`BareGzip`) checks trailers by hand. For a tar.gz the gap is the same as before T-F579.
+- **Declines restart the whole session**, on the helper or tar.exe. This applies to foreign names
+  (U+FFFD, a `//` from a ustar prefix ending in `/`), foreign headers, sparse entries, a zstd window
+  above 2^27 and a header parse failure. After a decline the archive is read exactly as before
+  T-F579, so the tar.exe double test of those paths is the one already on record. Step A adds no
+  new tar.exe behaviour to measure beyond the CRC above. .NET itself ran on PakkoW10 in step 0.
+- **With no other backend after a decline** (the helper absent and tar.exe failing its signature
+  check), `OpenAsync` throws .NET's own damage text as an `IOException`, which every service turns
+  into an `ArchiveError`. No test forces this: tar.exe's signature check has no seam, and adding one
+  only for this test would be speculative. Code review covers it.
+- **`DisableTarExtraction` blocks .NET's reading too.** The policy names the tar engine, and .NET
+  is now one of its backends. `ArchiveFormatPolicy.IsReadable` is consulted only after Group Policy.
+- **Behaviour that changed on purpose:**
+  - Test on a tar.gz compares the CRC, so it no longer warns "only the structure was checked"
+    (`TestOutcome.ContentsChecked`). A filtered test also reads the whole stream, so it does not
+    warn either.
+  - An NFD name lands as stored, as it does in ZIP and 7-Zip. libarchive composes it into NFC
+    (T-F466). The NFC and NFD forms of one name are two names, and both land.
+  - Copies with the same name land in archive order under the conflict rule, as with the helper.
+    tar.exe's first-and-last pass (`TarDuplicateCopiesNotExtracted`) is now only what tar.exe does.
+  - A listing gives an old entry's time to the second, where tar.exe's verbose listing gives only
+    the date.
+- **Tests pinned to tar.exe** (`InProcessReading = false`): best-fit, unshowable names, NFD,
+  duplicate copies, the write limit, the verbose listing, and the recovery test that stands on
+  tar.exe not checking gzip's CRC. Each of these keeps a .NET counterpart where the behaviour
+  differs. The helper-only tests now run on both readers by index.
+- **`inProcess` is a required parameter of `OpenAsync`.** A text guard test would only fail after
+  someone forgot to pass it. A required parameter makes the compiler refuse a call that leaves it out.
+- **Pause:** the .NET reader awaits `ExtractOptions.Pause` between 1 MiB chunks, and its reports
+  carry `CanPause` (`PausableProgress`). `ITarService.TestAsync` takes no gate, so Test of a tar
+  through .NET does not pause yet. Its reports say `CanPause` false, so the App offers no Pause
+  button there.
+- **Bare .zst (`ZstdFrames`, `BareGzip`):**
+  - .NET's `ZstandardStream` reports cut frames and bad checksums. It ends without a word on bytes
+    after the last frame, whether garbage or zeros (measured on .NET 11). `ZstdFrames.EndWithTheFile`
+    walks the frame and block headers without decoding, and requires them to end at the file's end.
+  - Names follow 7-Zip's zstd handler: `zst` drops the extension, `tzst` becomes `.tar`.
+  - A Zstandard stream carries no time of its own.
+  - A window above the bound cannot be looked inside, so it stays on the tar route, where the
+    helper reads windows up to 2^31.
+- **The catalog's memory:** a .NET extraction holds 116 B per entry while its filter decides, the
+  same as the helper. The budget is 140 B (`CatalogMemoryBudgetTests`).
+- **Fuzz:** `DotNetTarFuzzTests` mutates a tar, a tgz, a tzst and a bare zst. Each one runs every
+  reader step and checks that only the exceptions the services catch escape, and that the reader
+  leaves no file outside its work folder. 300 iterations per seed passed.
+
 ## T-F579 - tar, gzip and Zstandard through .NET 11: research (2026-12-05)
 
 **The user's decisions (2026-12-05).** Backends in this order: .NET where it has the format, the

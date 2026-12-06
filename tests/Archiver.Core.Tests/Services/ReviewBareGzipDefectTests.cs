@@ -93,7 +93,7 @@ public sealed class ReviewBareGzipDefectTests : IDisposable
         byte[] tarGz = [.. BareGzipTests.Member([]), .. BareGzipTests.Member(tar.ToArray())];
         string path = Write("x.tar.gz", tarGz);
 
-        BareGzip.IsBareGzip(path).Should().BeFalse("bsdtar reads every member: this is a tar.gz");
+        BareGzip.IsBareStream(path).Should().BeFalse("bsdtar reads every member: this is a tar.gz");
     }
 }
 

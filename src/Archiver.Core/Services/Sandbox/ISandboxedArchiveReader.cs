@@ -23,8 +23,8 @@ internal interface ISandboxedArchiveReader : IDisposable
     /// it where <see cref="QuarantineLocation"/> allows (.NET's work folder: next to it always).
     /// </summary>
     static async Task<ISandboxedArchiveReader> OpenAsync(
-        string archivePath, bool needsOutputDir, Encoding? outputEncoding, CancellationToken cancellationToken,
-        HelperSetup? helper = null, ArchiveintGate? gate = null, string? destination = null, bool inProcess = false)
+        string archivePath, bool needsOutputDir, Encoding? outputEncoding, bool inProcess, CancellationToken cancellationToken,
+        HelperSetup? helper = null, ArchiveintGate? gate = null, string? destination = null)
     {
         CoreText? damage = null;
         if (inProcess)
@@ -73,8 +73,10 @@ internal interface ISandboxedArchiveReader : IDisposable
     Task<SelectionOutcome> SelectForExtractAsync(
         IReadOnlyList<string>? selectedEntryPaths, Func<string, bool, bool>? entryFilter, CancellationToken cancellationToken);
 
-    /// <summary>Extracts the selection into the quarantine; copies not extracted are reported into <paramref name="skippedFiles"/>.</summary>
-    Task<IQuarantinedEntries> ExtractAsync(ExtractionPoll? poll, List<SkippedFile> skippedFiles, CancellationToken cancellationToken);
+    /// <summary>Extracts the selection into the quarantine; copies not extracted are reported into <paramref name="skippedFiles"/>.
+    /// T-F579: a reader that copies the bytes itself awaits <paramref name="pause"/> between chunks and
+    /// says so in its reports (<see cref="IO.PausableProgress"/>); tar.exe and the helper ignore it.</summary>
+    Task<IQuarantinedEntries> ExtractAsync(ExtractionPoll? poll, PauseGate? pause, List<SkippedFile> skippedFiles, CancellationToken cancellationToken);
 
     /// <summary>Extracts a selection (or everything) into the quarantine for the antivirus scan.</summary>
     Task<ScanQuarantine> ExtractForScanAsync(IReadOnlyList<string>? selectedEntryPaths, CancellationToken cancellationToken);

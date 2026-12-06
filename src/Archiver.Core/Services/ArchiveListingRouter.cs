@@ -65,7 +65,7 @@ public sealed class ArchiveListingRouter : IArchiveListingRouter
         if (classification.ZipPaths.Count > 0)
             return await _archiveService.ListEntriesAsync(archivePath, onEntry, cancellationToken).ConfigureAwait(false);
         // T-F413: a gzip of one file, which tar.exe cannot read; its one entry is listed whole.
-        if (BareGzip.IsBareGzip(archivePath))
+        if (BareGzip.IsBareStream(archivePath))
         {
             return await ListingCallback.RunAsync(onEntry, async guarded =>
                 ArchiveListSummary.Replay(await BareGzipEngine.ListAsync(archivePath, cancellationToken).ConfigureAwait(false), guarded),
