@@ -944,6 +944,19 @@ re-measured with T-F346's script before and after.
   built with the gate from the start.
 - **Reported by:** the user, 2026-12-04.
 
+### T-F586 - ZIP creation's progress can step back (P3, agent, 2026-12-06)
+
+- [ ] **Status:** open.
+- **Seen:** `ZipArchiveServiceWriterChoiceTests.ArchiveAsync_LargeFiles_ProgressNeverGoesBackAndEndsAtOneHundred`
+  failed once in the 2026-12-06 quiet suite (a loaded machine): the percents went back at index 43. The
+  test's progress is synchronous, so the reports themselves came out of order, likely two compressing
+  threads computing a percent and reporting it outside one lock. Not reproduced alone yet.
+- **Invariant:** the percent a run reports never decreases.
+- **Direction:** find where the ZIP writer computes and reports the percent; compute and report under
+  one owner (as `ProgressSpeedSampler` does for bytes), then a test that interleaves two writers'
+  reports deterministically.
+- **Reported by:** the agent, 2026-12-06, during T-F579's closing suite.
+
 ### T-F585 - A real Recycle Bin call leaves the test process alive (P3, agent, 2026-12-06)
 
 - [ ] **Status:** open.
@@ -1013,7 +1026,9 @@ re-measured with T-F346's script before and after.
   "Step B, creation"; the process id in pax header names fixed the same day; open: the 3.5.2 check,
   waiting for the VM's disk); step C, the docs, done 2026-12-06 (SECURITY.md's "tar, tar.gz and tar.zst
   through .NET", CLAUDE.md, ARCHITECTURE's owners, diagram 9, README and the site, CLI.md's `-mmt`,
-  SMOKE CLI-079). Graduates after the 3.5.2 check; the CHANGELOG lines go with the release.
+  SMOKE CLI-079). Graduates after the 3.5.2 check; the CHANGELOG lines go with the release. At the
+  3.5.2 check: CLI-078's tar.exe leg now asks for tar.xz, which a zlib-only tar.exe refuses for the
+  format, not the name; the leg needs a tar.gz there.
 - **The user (2026-12-05):** move tar and the other formats .NET 11 supports to .NET, written as ZIP
   is: in chunks, on several threads, with everything built for ZIP (pause, progress, bounded memory).
   Why: .NET always carries what it needs, while `archiveint.dll` depends on the Windows build. Order
