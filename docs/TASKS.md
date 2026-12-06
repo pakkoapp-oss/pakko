@@ -959,7 +959,8 @@ re-measured with T-F346's script before and after.
 
 ### T-F586 - ZIP creation's progress can step back (P3, agent, 2026-12-06)
 
-- [ ] **Status:** open.
+- [ ] **Status:** open; in the wave after v1.12.0 (the user, 2026-12-06), after T-F585, before T-F576
+  stage C.
 - **Seen:** `ZipArchiveServiceWriterChoiceTests.ArchiveAsync_LargeFiles_ProgressNeverGoesBackAndEndsAtOneHundred`
   failed once in the 2026-12-06 quiet suite (a loaded machine): the percents went back at index 43. The
   test's progress is synchronous, so the reports themselves came out of order, likely two compressing
@@ -972,7 +973,7 @@ re-measured with T-F346's script before and after.
 
 ### T-F585 - A real Recycle Bin call leaves the test process alive (P3, agent, 2026-12-06)
 
-- [ ] **Status:** open.
+- [ ] **Status:** open; in the wave after v1.12.0 (the user, 2026-12-06), after T-F584.
 - **Seen:** after the 2026-12-06 Slow run, the App.Core testhost stayed after
   `SourceRecyclerAdversarialTests.JunctionAsSource_RealRecycle_TargetContentSurvives`, the only test
   that calls the real `SHFileOperationW` (`Win32SourceDeleteOperations`). It locked the project's
