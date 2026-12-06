@@ -56,7 +56,8 @@ internal static class DotNetTarWriter
 
     private static async Task WriteTarAsync(Stream output, IEnumerable<HelperWriter.FeedItem> items, SourceReading reading, CancellationToken cancellationToken)
     {
-        var writer = new TarWriter(output, TarEntryFormat.Pax, leaveOpen: true);
+        var renaming = new PaxHeaderNameStream(output);
+        var writer = new TarWriter(renaming, TarEntryFormat.Pax, leaveOpen: true);
         await using (writer.ConfigureAwait(false))
         {
             foreach (HelperWriter.FeedItem item in items)
@@ -64,8 +65,9 @@ internal static class DotNetTarWriter
                 cancellationToken.ThrowIfCancellationRequested();
                 if (item.FilePath is null)
                 {
-                    await writer.WriteEntryAsync(Entry(TarEntryType.Directory, item.EntryName.EndsWith('/') ? item.EntryName : item.EntryName + "/", item), cancellationToken)
-                        .ConfigureAwait(false);
+                    string folder = item.EntryName.EndsWith('/') ? item.EntryName : item.EntryName + "/";
+                    renaming.Expect(folder);
+                    await writer.WriteEntryAsync(Entry(TarEntryType.Directory, folder, item), cancellationToken).ConfigureAwait(false);
                     continue;
                 }
                 if (Open(item, reading) is not { } source)
@@ -74,6 +76,7 @@ internal static class DotNetTarWriter
                 {
                     PaxTarEntry entry = Entry(TarEntryType.RegularFile, item.EntryName, item);
                     entry.DataStream = source;
+                    renaming.Expect(item.EntryName);
                     await writer.WriteEntryAsync(entry, cancellationToken).ConfigureAwait(false);
                 }
             }

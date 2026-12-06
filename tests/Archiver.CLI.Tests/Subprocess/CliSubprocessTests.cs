@@ -1162,6 +1162,22 @@ public sealed class CliSubprocessTests
         tarStdOut.Should().Contain("a.txt").And.Contain("b.txt");
     }
 
+    // T-F579: an archive's bytes are the files', not the process's - .NET's TarWriter names each pax
+    // header after the process id, and only a second process can show it.
+    [Theory]
+    [InlineData("-ttar", "out.tar")]
+    [InlineData("-ttgz", "out.tar.gz")]
+    public void Archive_TheSameFilesTwice_AreTheSameBytes(string type, string name)
+    {
+        string first = Path.Combine(CliFixtureFiles.CreateScratchDir(), name);
+        string second = Path.Combine(CliFixtureFiles.CreateScratchDir(), name);
+
+        CliProcessRunner.Run("a", type, first, CliFixtureFiles.SourceFileA, CliFixtureFiles.SourceFileB).ExitCode.Should().Be(0);
+        CliProcessRunner.Run("a", type, second, CliFixtureFiles.SourceFileA, CliFixtureFiles.SourceFileB).ExitCode.Should().Be(0);
+
+        File.ReadAllBytes(second).Should().Equal(File.ReadAllBytes(first));
+    }
+
     // --- l: happy path ---
 
     [Fact]

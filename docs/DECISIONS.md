@@ -15204,8 +15204,23 @@ Peak working set after: 230-370 MiB for the compressed cases, 22 MiB for tar. Be
   `<dir>/PaxHeaders.<process id>/<name>` (`GenerateExtendedAttributeName`, `TarHeader.Write.cs`),
   so two runs over the same files differ, where the helper's and tar.exe's plain tars are identical
   (checked: two `pakko a -ttar` on 1.12.0.13, two `tar.exe -cf`). The test of 1 against 12 threads
-  ran in one process and could not see it. Fixed in the next commit of this wave.
+  ran in one process and could not see it. Fixed in the next commit of this wave (below).
 - The 3.5.2 check on PakkoW10, run with that fix.
+
+**The process id out of the archive (2026-12-06).** Read from the runtime's source (release/11.0,
+`TarHeader.Write.cs`): `GenerateExtendedAttributeName` returns
+`$"{dirName}/PaxHeaders.{Environment.ProcessId}/{fileName}"`, and `WriteAsPax` writes such a header
+before every pax entry; nothing in `TarWriter`'s API names it otherwise. Two runs over the same files
+differed only there and in the checksum (about six bytes per entry). `PaxHeaderNameStream`, between
+`TarWriter` and the output, holds the 512 bytes after `DotNetTarWriter` says an entry comes, checks
+they are a pax extended header (type `x`, magic `ustar\0`; anything else fails the archive, so a
+runtime that writes otherwise cannot get a block renamed by mistake), writes libarchive's name
+`<dir>/PaxHeader/<name>` cut to 100 bytes at a whole character, and the checksum as `TarWriter` does
+(six octal digits, NUL, space). Readers take an entry's name from its `path` record, never from this
+one. The test runs `pakko a -ttar` and `-ttgz` twice in two processes and compares the bytes: red before
+the fix, green after. It covers every tar .NET writes, tar.zst too; a bare .gz has no tar header.
+Rejected: GNU format (no pax, but no charset either: libarchive on Windows reads
+its names in the ANSI code page), ustar where a name fits (the pax entries would still carry the id).
 
 ## T-F579 - tar, gzip and Zstandard through .NET 11: research (2026-12-05)
 
