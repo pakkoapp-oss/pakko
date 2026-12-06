@@ -34,8 +34,15 @@ internal static class Par2Oracle
             RedirectStandardError = true,
             CreateNoWindow = true,
         };
-        foreach (string argument in arguments)
-            start.ArgumentList.Add(argument);
+        for (int i = 0; i < arguments.Length; i++)
+        {
+            start.ArgumentList.Add(arguments[i]);
+            // par2cmdline 1.4.0's OpenMP threads spin while they wait: on a loaded machine (the quiet
+            // suite, 2026-12-06) a 500 KB create took 12-16 s of CPU against 0.5 s with one thread, and a
+            // repair passed the 2-minute timeout. turbo does not spin.
+            if (i == 0 && tool == Par2cmdline)
+                start.ArgumentList.Add("-t1");
+        }
         using Process process = Process.Start(start)!;
         Task<string> stdout = process.StandardOutput.ReadToEndAsync();
         Task<string> stderr = process.StandardError.ReadToEndAsync();
