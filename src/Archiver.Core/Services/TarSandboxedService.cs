@@ -1905,8 +1905,11 @@ public sealed partial class TarSandboxedService : ITarService
         if (unopened.Count > 0)
             return CoreMessages.Error(sourcePath,
                 unopened[0].Kind == WalkEntryKind.DeviceName ? MessageCode.SourceNotFound : MessageCode.SourceNameTrimmed, unopened[0].Info.FullName);
-        return unrepresentable is null
-            ? null
+        if (unrepresentable is null)
+            return null;
+        // T-F584: a name inside the source no archive can hold; the source's own name is refused before.
+        return unrepresentable != sourcePath && InputPaths.HoldsHalfCharacter(Path.GetFileName(unrepresentable))
+            ? CoreMessages.Error(sourcePath, MessageCode.SourceNameNotUnicode, unrepresentable)
             : CoreMessages.Error(sourcePath, TarArgumentEncodingException.Describe(unrepresentable, TarCommandLineEncoding.AnsiCodePage));
     }
 

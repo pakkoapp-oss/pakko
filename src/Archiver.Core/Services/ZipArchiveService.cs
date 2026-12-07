@@ -2405,10 +2405,10 @@ public sealed class ZipArchiveService : IArchiveService
                         context.ReportSkipped(CoreMessages.Skip(context.RootDir, MessageCode.NothingToArchive, context.RootDir));
                         break;
                     }
-                    if (ZipEntryWriter.NameFitsHeader(emptyEntryName))
-                        archive.CreateEntry(emptyEntryName);
+                    if (ZipEntryWriter.NameProblem(emptyEntryName, entry.Info.FullName) is { } emptyNameProblem)
+                        context.ReportError(CoreMessages.Error(entry.Info.FullName, emptyNameProblem));
                     else
-                        context.ReportError(CoreMessages.Error(entry.Info.FullName, ZipEntryWriter.NameTooLong(emptyEntryName)));
+                        archive.CreateEntry(emptyEntryName);
                     break;
                 case WalkEntryKind.File:
                     startOffset = await AddFileFromWalkAsync(archive, (FileInfo)entry.Info, context, startOffset, cancellationToken)
@@ -2447,9 +2447,9 @@ public sealed class ZipArchiveService : IArchiveService
         string entryName = EntryNameUnder(context.EntryPrefix, relativePath);
 
         // T-F243 item 6: ZipArchive.CreateEntry throws on a name over 65,535 UTF-8 bytes.
-        if (!ZipEntryWriter.NameFitsHeader(entryName))
+        if (ZipEntryWriter.NameProblem(entryName, filePath) is { } nameProblem)
         {
-            context.ReportError(CoreMessages.Error(filePath, ZipEntryWriter.NameTooLong(entryName)));
+            context.ReportError(CoreMessages.Error(filePath, nameProblem));
             return startOffset + fileSize;
         }
 
@@ -2497,6 +2497,9 @@ public sealed class ZipArchiveService : IArchiveService
 
     // T-F559: as T-F558 refuses such a path given to Core, "not found": by it Windows opens no file.
     internal static ArchiveError DeviceNameError(string path) => CoreMessages.Error(path, MessageCode.SourceNotFound, path);
+
+    // T-F584: an entry name UTF-8 cannot hold (ZipEntryWriter.NameProblem for the other writers).
+    internal static ArchiveError HalfCharacterNameError(string path) => CoreMessages.Error(path, MessageCode.SourceNameNotUnicode, path);
 
     // T-F236: a subfolder that cannot be listed — one error; the rest of the tree is archived.
     internal static ArchiveError UnreadableDirectoryError(string directory, Exception ex) =>

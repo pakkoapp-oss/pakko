@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>Elementet „{0}“ er beskadiget: dets lokale header og det centrale bibliotek er uenige om kryptering eller komprimeringsmetode, så andre programmer kan læse andet indhold fra det.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>„{0}“ indeholder et halvt tegn (et uparret surrogat), som intet arkiv kan gemme; det blev ikke arkiveret. Omdøb det.</value>
+  </data>
 </root>

@@ -10,6 +10,8 @@ namespace Archiver.Core.Services;
 /// <see cref="Path.GetFullPath(string)"/> trims, and before the entry names are claimed. T-F531: ZIP
 /// takes the <c>\\?\</c> form, which names the file itself and keeps that spelling all the way
 /// (<see cref="InputPaths.SpelledProblem"/>); tar.exe cannot read such a name, so tar refuses it too.
+/// T-F584: so is a source whose name in the archive holds half a surrogate pair, which no archive can
+/// store; a folder above it, outside that name, is no reason.
 /// </summary>
 internal static class TrimmedSourceNames
 {
@@ -27,6 +29,13 @@ internal static class TrimmedSourceNames
             if ((spelledAllowed ? InputPaths.SpelledProblem(path) : InputPaths.Problem(path)) is { Code: MessageCode.SourceNameTrimmed } trimmed)
             {
                 errors.Add(CoreMessages.Error(path, trimmed));
+                sources.Add(new SourceResult { Path = path, Outcome = SourceOutcome.NotProcessed });
+                continue;
+            }
+            int parts = options.SourceNameParts is { } given && i < given.Count ? given[i] : 1;
+            if (SourceEntryNames.TailName(path, parts) is { } entryName && InputPaths.HoldsHalfCharacter(entryName))
+            {
+                errors.Add(ZipArchiveService.HalfCharacterNameError(path));
                 sources.Add(new SourceResult { Path = path, Outcome = SourceOutcome.NotProcessed });
                 continue;
             }

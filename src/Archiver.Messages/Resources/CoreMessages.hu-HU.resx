@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>A(z) „{0}” elem sérült: a helyi fejléce és a központi könyvtár eltér a titkosításban vagy a tömörítési módszerben, így más programok eltérő tartalmat olvashatnak ki belőle.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>„{0}” egy fél karaktert (párosítatlan helyettesítő kódot) tartalmaz, amelyet egyetlen archívum sem tud tárolni; nem lett archiválva. Nevezze át.</value>
+  </data>
 </root>

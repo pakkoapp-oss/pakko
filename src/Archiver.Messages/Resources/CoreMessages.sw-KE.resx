@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>Kipengee "{0}" kimeharibika: kichwa chake cha ndani na saraka kuu vinatofautiana kuhusu usimbaji fiche au mbinu ya kubana, hivyo programu nyingine zinaweza kusoma maudhui tofauti kutoka kwake.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>"{0}" ina nusu ya herufi (surrogate isiyo na jozi) ambayo hakuna kumbukumbu inayoweza kuhifadhi; haikuwekwa kwenye kumbukumbu. Ibadilishe jina.</value>
+  </data>
 </root>

@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>Entri "{0}" rusak: header lokalnya dan direktori pusat tidak sesuai dalam enkripsi atau metode kompresinya, sehingga program lain mungkin membaca konten yang berbeda darinya.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>"{0}" berisi setengah karakter (surrogate tanpa pasangan) yang tidak dapat disimpan arsip mana pun; tidak diarsipkan. Ganti namanya.</value>
+  </data>
 </root>

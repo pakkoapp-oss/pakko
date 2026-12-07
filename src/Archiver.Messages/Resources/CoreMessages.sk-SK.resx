@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>Položka „{0}“ je poškodená: jej miestna hlavička a centrálny adresár sa líšia v šifrovaní alebo metóde kompresie, takže iné programy z nej môžu prečítať iný obsah.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>„{0}“ obsahuje polovicu znaku (nepárový surogát), ktorú žiadny archív neuloží; nebol archivovaný. Premenujte ho.</value>
+  </data>
 </root>

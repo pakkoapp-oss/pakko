@@ -1301,6 +1301,33 @@ Add-SmokeStep 'CLI-079' {
     'damaged tar.gz refused'
 }
 
+# T-F584: a name with half a surrogate pair (NTFS keeps it, UTF-8 cannot) went into every archive as U+FFFD,
+# exit 0. Now each engine refuses it by name, exit 2, and the rest goes in under its own names.
+Add-SmokeStep 'CLI-080' {
+    $folder = Get-StepFolder 'cli080'
+    $source = Join-Path $folder 'src'
+    $null = [System.IO.Directory]::CreateDirectory($source)
+    [System.IO.File]::WriteAllText((Join-Path $source ('a' + [char]0xD800 + '.txt')), 'HALF')
+    [System.IO.File]::WriteAllText((Join-Path $source 'ok.txt'), 'OK')
+    $results = foreach ($case in @(@{ Name = 'h.zip'; Args = @('a') }, @{ Name = 'h.tar.gz'; Args = @('a', '-ttgz') }, @{ Name = 'h.7z'; Args = @('a', '-t7z') })) {
+        $archive = Join-Path $folder $case.Name
+        $run = Invoke-Pakko ($case.Args + @($archive, $source))
+        Assert-Smoke ($run.ExitCode -eq 2 -and $run.Text -match 'surrogate') "pakko $($case.Args -join ' ') $($case.Name): exit $($run.ExitCode) $($run.Text)"
+        # 7za lists a tar.gz as the gzip around it; tar.exe lists its entries.
+        $listed = if ($case.Name -like '*.tar.gz') {
+            Invoke-Tool -Exe (Join-Path $env:SystemRoot 'System32\tar.exe') -Arguments @('-tf', $archive)
+        } elseif (Test-Path -LiteralPath $Smoke.SevenZip) {
+            Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('l', '-slt', $archive)
+        }
+        if ($listed) {
+            Assert-Smoke ($listed.Text -match 'src[\\/]ok\.txt') "$($case.Name): ok.txt not listed: $($listed.Text)"
+            Assert-Smoke (-not $listed.Text.Contains([string][char]0xFFFD) -and $listed.Text -notmatch 'src[\\/]a') "$($case.Name): the half name went in: $($listed.Text)"
+        }
+        "$($case.Name): refused by name, exit 2"
+    }
+    $results -join '; '
+}
+
 Add-SmokeStep 'CLI-057' {
     $folder = Get-StepFolder 'cli057'
     $source = Join-Path $folder 'cs'

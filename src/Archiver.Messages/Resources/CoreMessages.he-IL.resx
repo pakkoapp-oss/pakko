@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>הפריט "{0}" פגום: הכותרת המקומית שלו והספרייה המרכזית חלוקות לגבי ההצפנה או שיטת הדחיסה שלו, ולכן תוכנות אחרות עשויות לקרוא ממנו תוכן שונה.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>"{0}" מכיל חצי תו (ממלא מקום ללא זוג) שאף ארכיון אינו יכול לאחסן; הוא לא הועבר לארכיון. שנה את שמו.</value>
+  </data>
 </root>

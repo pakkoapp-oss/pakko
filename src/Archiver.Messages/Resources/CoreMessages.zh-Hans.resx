@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>条目“{0}”已损坏：其本地文件头与中央目录在加密或压缩方法上不一致，因此其他程序可能会从中读取到不同的内容。</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>“{0}” 包含半个字符(未配对的代理项)，任何压缩包都无法存储；未将其放入压缩包。请重命名。</value>
+  </data>
 </root>

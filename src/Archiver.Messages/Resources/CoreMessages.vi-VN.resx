@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>Mục "{0}" bị hỏng: tiêu đề cục bộ và thư mục trung tâm của mục này không khớp về mã hóa hoặc phương thức nén, vì vậy các chương trình khác có thể đọc ra nội dung khác từ mục này.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>"{0}" chứa nửa ký tự (một surrogate không ghép cặp) mà không tệp nén nào lưu được; mục này chưa được đưa vào tệp nén. Hãy đổi tên.</value>
+  </data>
 </root>

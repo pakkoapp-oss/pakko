@@ -202,4 +202,7 @@ public enum MessageCode
 
     // T-F571: a ZIP entry whose two headers disagree on encryption or method
     EntryHeadersDisagree,
+
+    // T-F584: a name with half a surrogate pair, which no archive's UTF-8 can hold
+    SourceNameNotUnicode,
 }

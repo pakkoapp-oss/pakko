@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>Item ‘{0}’ is beschadigd: de lokale header en de centrale map verschillen in versleuteling of compressiemethode, dus andere programma's kunnen er andere inhoud uit lezen.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>‘{0}’ bevat een half teken (een ongepaard surrogaat) dat geen enkel archief kan opslaan; het is niet gearchiveerd. Wijzig de naam.</value>
+  </data>
 </root>

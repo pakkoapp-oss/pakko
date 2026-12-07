@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>Vnos »{0}« je poškodovan: njegova lokalna glava in centralni imenik se razlikujeta v šifriranju ali načinu stiskanja, zato lahko drugi programi iz njega preberejo drugačno vsebino.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>»{0}« vsebuje pol znaka (neparni nadomestni znak), ki ga noben arhiv ne more shraniti; ni bil arhiviran. Preimenujte ga.</value>
+  </data>
 </root>

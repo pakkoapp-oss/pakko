@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>Kohde ”{0}” on vioittunut: sen paikallinen otsake ja keskushakemisto eroavat salauksen tai pakkausmenetelmän osalta, joten muut ohjelmat voivat lukea siitä eri sisällön.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>”{0}” sisältää puolikkaan merkin (pariton korvausmerkki), jota mikään arkisto ei voi tallentaa; sitä ei arkistoitu. Nimeä se uudelleen.</value>
+  </data>
 </root>

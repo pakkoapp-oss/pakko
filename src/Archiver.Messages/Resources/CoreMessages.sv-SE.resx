@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>Posten ”{0}” är skadad: dess lokala huvud och den centrala katalogen är oense om kryptering eller komprimeringsmetod, så andra program kan läsa annat innehåll ur den.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>”{0}” innehåller ett halvt tecken (ett oparat surrogat) som inget arkiv kan lagra; det arkiverades inte. Byt namn på det.</value>
+  </data>
 </root>

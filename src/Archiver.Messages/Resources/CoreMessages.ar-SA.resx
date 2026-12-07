@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>العنصر "{0}" تالف: رأسه المحلي والدليل المركزي مختلفان في تشفيره أو طريقة ضغطه، لذا قد تقرأ برامج أخرى منه محتوى مختلفًا.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>يحتوي "{0}" على نصف حرف (بديل غير مقترن) لا يمكن لأي أرشيف تخزينه؛ لم تتم أرشفته. أعد تسميته.</value>
+  </data>
 </root>

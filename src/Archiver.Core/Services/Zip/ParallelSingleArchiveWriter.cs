@@ -361,9 +361,9 @@ internal static class ParallelSingleArchiveWriter
                     if (cancellationToken.IsCancellationRequested) break;
 
                     Task<WorkResult> resultTask;
-                    if (!ZipEntryWriter.NameFitsHeader(item.EntryName))
+                    if (ZipEntryWriter.NameProblem(item.EntryName, item.SourcePath) is { } nameProblem)
                     {
-                        resultTask = Task.FromResult(WorkResult.ForError(item.SourcePath, ZipEntryWriter.NameTooLong(item.EntryName), null));
+                        resultTask = Task.FromResult(WorkResult.ForError(item.SourcePath, nameProblem, null));
                     }
                     else if (item.Kind == FileWorkKind.DirectoryPlaceholder)
                     {

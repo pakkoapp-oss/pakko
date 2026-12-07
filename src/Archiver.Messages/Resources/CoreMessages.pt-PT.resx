@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>A entrada «{0}» está danificada: o cabeçalho local e o diretório central divergem na encriptação ou no método de compressão, pelo que outros programas podem ler dela um conteúdo diferente.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>«{0}» contém meio caráter (um substituto sem par) que nenhum arquivo pode guardar; não foi arquivado. Mude-lhe o nome.</value>
+  </data>
 </root>
