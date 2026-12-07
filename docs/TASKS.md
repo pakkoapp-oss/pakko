@@ -965,7 +965,14 @@ re-measured with T-F346's script before and after.
   rows pass on Windows 11 (3.8.9). Making the BZip2/Xz single-file rows claim a read-back fails 4 rows
   (helper and tar.exe), so the matrix sees the gap it found: Pakko writes a single `.bz2`/`.xz` that
   nothing of it reads ("Unrecognized archive format", measured on 1.12.0.16); README said it read them
-  and now says what it does. Open: the PakkoW10 (3.5.2) run, once Hyper-V reaches the VM again.
+  and now says what it does. The same rows through `pakko` are smoke row CLI-081
+  (`scripts/smoke/tools/FormatMatrix.ps1`, also runnable where there is no dotnet): 26 rows ok on Windows 11
+  (1.12.0.16) and on PakkoW10 (3.5.2, this branch's `pakko`) with and without the helper, 0 failed. There
+  every codec 3.5.2 lacks (bzip2, xz, lzma, lzip) is refused with nothing written, tar.zst comes from
+  .NET, and the LZMA `valid.7z` is refused naming the codec, as recorded for 3.5.2. The matrix holds on a
+  zlib-only libarchive (canary-server2022's): a codec this tar.exe cannot write gives no sample and may
+  not be claimed, the LZMA 7z is refused naming the codec, and the helper's every-format check asks only
+  for formats whose library `tar --version` names.
 
 ### T-F586 - ZIP creation's progress can step back (P3, agent, 2026-12-06)
 

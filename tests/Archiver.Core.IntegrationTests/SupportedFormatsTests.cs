@@ -82,18 +82,36 @@ public sealed class SupportedFormatsTests : IDisposable
     [HelperWriterTheory, MemberData(nameof(HelperReads))]
     public Task Read_Helper(ArchiveFormat format) => ReadRowAsync(format, "helper");
 
-    // Where the helper's writer is trusted (Windows 11 x64, libarchive 3.8) Pakko claims every format:
-    // a row there can never pass by claiming less.
+    // Where the helper's writer is trusted (libarchive 3.8 on x64) Pakko claims every format whose codec
+    // this libarchive has (tar.exe's --version names its libraries: windows-2022's has zlib only), so a
+    // row there can never pass by claiming less.
     [HelperWriterFact]
-    public async Task OnTheHelper_EveryFormatIsClaimed()
+    public async Task OnTheHelper_EveryFormatItsCodecsAllowIsClaimed()
     {
         TarSandboxedService service = Service("helper");
         TarCapabilities caps = await service.DetectCapabilitiesAsync();
         bool sevenZip = await service.CanCreateSevenZipAsync();
+        string version = TarVersion();
+        bool lzma = version.Contains("liblzma/", StringComparison.Ordinal);
+        bool bzip2 = version.Contains("bz2lib/", StringComparison.Ordinal);
 
-        Enum.GetValues<ArchiveContainerFormat>().Where(f => !Creates(f, caps, sevenZip)).Should().BeEmpty();
+        Enum.GetValues<ArchiveContainerFormat>()
+            .Where(f => (lzma || f is not (ArchiveContainerFormat.TarXz or ArchiveContainerFormat.TarLzma or ArchiveContainerFormat.Xz))
+                && (bzip2 || f is not (ArchiveContainerFormat.TarBz2 or ArchiveContainerFormat.BZip2)))
+            .Where(f => !Creates(f, caps, sevenZip)).Should().BeEmpty();
         Enum.GetValues<ArchiveFormat>().Where(f => f is not (ArchiveFormat.Unknown or ArchiveFormat.Udf))
+            .Where(f => (lzma || f is not (ArchiveFormat.Xz or ArchiveFormat.Lzma or ArchiveFormat.Lzip)) && (bzip2 || f != ArchiveFormat.Bz2))
             .Where(f => ArchiveFormatPolicy.GetRefusalReason(f, caps, Policy) is not null).Should().BeEmpty();
+    }
+
+    private static string TarVersion()
+    {
+        var start = new System.Diagnostics.ProcessStartInfo(TarExe, "--version") { UseShellExecute = false, RedirectStandardOutput = true };
+        using System.Diagnostics.Process process = System.Diagnostics.Process.Start(start)!;
+        string output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        process.ExitCode.Should().Be(0, output);
+        return output;
     }
 
     // --- writing ---
@@ -109,6 +127,7 @@ public sealed class SupportedFormatsTests : IDisposable
             SourcePaths = [single ? Path.Combine(source, "b.bin") : source],
             DestinationFolder = Path.Combine(_temp.Path, "out-" + engine + "-" + format),
             Format = format,
+            SevenZipMethod = SevenZipMethodFor(await tar.DetectCapabilitiesAsync()),
         };
         bool claimed = format == ArchiveContainerFormat.Zip
             || Creates(format, await tar.DetectCapabilitiesAsync(), await tar.CanCreateSevenZipAsync());
@@ -141,8 +160,15 @@ public sealed class SupportedFormatsTests : IDisposable
 
     private static bool Creates(ArchiveContainerFormat format, TarCapabilities caps, bool sevenZipWriter) =>
         format == ArchiveContainerFormat.Zip
-        || (ArchiveFormatPolicy.GetTarCreationRefusalReason(format, SevenZipMethod.Lzma2, caps) is null
+        || (ArchiveFormatPolicy.GetTarCreationRefusalReason(format, SevenZipMethodFor(caps), caps) is null
             && (format != ArchiveContainerFormat.SevenZip || sevenZipWriter));
+
+    // LZMA2, or what this libarchive's codecs make (zlib only: Deflate, as Windows 10's).
+    private static SevenZipMethod SevenZipMethodFor(TarCapabilities caps)
+    {
+        IReadOnlyList<SevenZipMethod> methods = ArchiveFormatPolicy.CreatableSevenZipMethods(caps);
+        return methods.Contains(SevenZipMethod.Lzma2) || methods.Count == 0 ? SevenZipMethod.Lzma2 : methods[0];
+    }
 
     private static bool ReadsBack(ArchiveContainerFormat format) =>
         format is not (ArchiveContainerFormat.BZip2 or ArchiveContainerFormat.Xz);
@@ -154,8 +180,8 @@ public sealed class SupportedFormatsTests : IDisposable
         TarSandboxedService tar = Service(engine);
         var services = PakkoServices.Create(Policy, new ZipArchiveService(Policy), tar);
         (string? archive, Dictionary<string, byte[]> expected) = await SampleAsync(format);
-        bool claimed = format == ArchiveFormat.Zip
-            || ArchiveFormatPolicy.GetRefusalReason(format, await tar.DetectCapabilitiesAsync(), Policy) is null;
+        TarCapabilities caps = await tar.DetectCapabilitiesAsync();
+        bool claimed = format == ArchiveFormat.Zip || ArchiveFormatPolicy.GetRefusalReason(format, caps, Policy) is null;
 
         if (archive is null)
         {
@@ -170,6 +196,19 @@ public sealed class SupportedFormatsTests : IDisposable
                 ArchivePaths = [archive], DestinationFolder = destination, Mode = ExtractMode.SingleFolder,
             });
             (refused.Errors.Count + refused.SkippedFiles.Count).Should().BePositive("{0} is not claimed through {1}", format, engine);
+            Directory.Exists(destination).Should().BeFalse();
+            return;
+        }
+        if (format == ArchiveFormat.SevenZip && !caps.SupportsXz)
+        {
+            // The 7z container reads, but the fixture is LZMA and this libarchive has no liblzma (zlib only:
+            // Windows 10, windows-2022): refused per archive with the codec named, nothing written.
+            string destination = Path.Combine(_temp.Path, "x-" + engine + "-lzma7z");
+            ArchiveResult refused = await (await services.CreateExtractionRouterAsync()).ExtractAsync(new ExtractOptions
+            {
+                ArchivePaths = [archive], DestinationFolder = destination, Mode = ExtractMode.SingleFolder,
+            });
+            Errors(refused).Should().Contain("LZMA");
             Directory.Exists(destination).Should().BeFalse();
             return;
         }
@@ -197,7 +236,8 @@ public sealed class SupportedFormatsTests : IDisposable
             (int exit, _) = ReadOnlyTarFormatsTests.Run(TarExe, source, [.. tarFlags, archive, "a.txt", "b.bin"]);
             if (exit == 0)
                 return (archive, plain);
-            format.Should().Be(ArchiveFormat.Zstd, "this tar.exe writes every other tar codec");
+            if (format != ArchiveFormat.Zstd)
+                return (null, plain);
             ArchiveResult byDotNet = await new TarSandboxedService(Policy, () => Task.FromResult(NoZstd)).CompressAsync(new ArchiveOptions
             {
                 SourcePaths = [Path.Combine(source, "a.txt"), Path.Combine(source, "b.bin")],
