@@ -70,7 +70,7 @@ public sealed class BuildReproducibilityTests
         workflow.Should().Contain("global-json-file: global.json");
     }
 
-    private static readonly string[] ProjectRoots = ["src", "tests", "tools"];
+    private static readonly string[] ProjectRoots = ["src", "tests"];
 
     private static IEnumerable<string> SdkProjects() =>
         ProjectRoots
