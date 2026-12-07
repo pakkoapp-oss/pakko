@@ -50,7 +50,7 @@ internal static class BareGzip
             byte[] head = new byte[TarBlock];
             if (ReadStart(file, head) is not { } read)
                 return false;
-            if (!OpensAsAnArchive(head.AsSpan(0, read)))
+            if (Classify(head.AsSpan(0, read)) == StreamContent.Bare)
                 return true;
             return read == TarBlock && !head.AsSpan().ContainsAnyExcept((byte)0) && HoldsDiscImage(file);
         }
@@ -74,9 +74,7 @@ internal static class BareGzip
             byte[] head = new byte[TarBlock];
             if (ReadStart(file, head) is not { } read)
                 return false;
-            ReadOnlySpan<byte> start = head.AsSpan(0, read);
-            return (read == TarBlock && (IsTarHeader(start) || !start.ContainsAnyExcept((byte)0)))
-                || start.StartsWith("070707"u8) || start.StartsWith("070701"u8) || start.StartsWith("070702"u8);
+            return Classify(head.AsSpan(0, read)) == StreamContent.TarOrCpio;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
             or ArgumentException or NotSupportedException)
@@ -89,8 +87,34 @@ internal static class BareGzip
     private static bool HoldsDiscImage(FileStream file)
     {
         byte[] start = new byte[ArchiveFormatDetector.DiscImageStartLength];
-        return ReadStart(file, start) is { } read
-            && ArchiveFormatDetector.DetectDiscImage(start.AsSpan(0, read)) != Models.ArchiveFormat.Unknown;
+        return ReadStart(file, start) is { } read && Classify(start.AsSpan(0, read)) == StreamContent.Bare;
+    }
+
+    /// <summary>What the start of a compressed stream holds (T-F576 stage C).</summary>
+    internal enum StreamContent
+    {
+        /// <summary>A tar (a header whose checksum holds, or an empty one's zero block) or an ASCII cpio.</summary>
+        TarOrCpio,
+        /// <summary>Another format or compressed stream libarchive knows by its first bytes.</summary>
+        OtherArchive,
+        /// <summary>One file: no archive's start, or an ISO 9660 or UDF image past its zero system area (T-F457).</summary>
+        Bare,
+    }
+
+    /// <summary>
+    /// T-F576 stage C: the one rule for what a compressed stream's <paramref name="start"/> holds, for
+    /// gzip here and for the archive helper's head of a bzip2, xz or lzip stream. An image is found
+    /// only when the start reaches its descriptors (<see cref="ArchiveFormatDetector.DiscImageStartLength"/>).
+    /// </summary>
+    internal static StreamContent Classify(ReadOnlySpan<byte> start)
+    {
+        ReadOnlySpan<byte> head = start[..Math.Min(start.Length, TarBlock)];
+        bool zeroBlock = head.Length == TarBlock && !head.ContainsAnyExcept((byte)0);
+        if (!OpensAsAnArchive(head) || (zeroBlock && ArchiveFormatDetector.DetectDiscImage(start) != Models.ArchiveFormat.Unknown))
+            return StreamContent.Bare;
+        bool tarOrCpio = (head.Length == TarBlock && (zeroBlock || IsTarHeader(head)))
+            || head.StartsWith("070707"u8) || head.StartsWith("070701"u8) || head.StartsWith("070702"u8);
+        return tarOrCpio ? StreamContent.TarOrCpio : StreamContent.OtherArchive;
     }
 
     // The start of what the stream decompresses to, from the file's start: gzip (past the first
@@ -258,10 +282,27 @@ internal static class BareGzip
     /// its last dot part, else the name with "~" added. The header's own FNAME is not used (7-Zip
     /// reads it as a path; see DECISIONS.md T-F413).
     /// </summary>
-    public static string OutputName(string archivePath)
+    public static string OutputName(string archivePath) =>
+        OutputName(archivePath, IsZstd(archivePath) ? ZstdExtensions : Extensions);
+
+    /// <summary>
+    /// T-F576 stage C: the name of the one file in a bzip2, xz or lzip stream, by the same rule with
+    /// 7-Zip's bzip2 handler's "bz2 bzip2 tbz2 tbz" -> "* * .tar .tar" and xz handler's "xz txz" ->
+    /// "* .tar" (Bz2Handler.cpp, XzHandler.cpp); 7-Zip has no lzip handler, so lzip(1)'s own: "lz" and
+    /// "tlz" -> ".tar".
+    /// </summary>
+    public static string OutputName(string archivePath, Models.ArchiveFormat format) => format switch
+    {
+        Models.ArchiveFormat.Bz2 => OutputName(archivePath, Bzip2Extensions),
+        Models.ArchiveFormat.Xz => OutputName(archivePath, XzExtensions),
+        Models.ArchiveFormat.Lzip => OutputName(archivePath, LzipExtensions),
+        _ => OutputName(archivePath),
+    };
+
+    private static string OutputName(string archivePath, (string Extension, string Added)[] extensions)
     {
         string name = Path.GetFileName(archivePath);
-        foreach ((string extension, string added) in IsZstd(archivePath) ? ZstdExtensions : Extensions)
+        foreach ((string extension, string added) in extensions)
         {
             if (name.Length > extension.Length + 1 && name[^(extension.Length + 1)] == '.'
                 && name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
@@ -281,6 +322,13 @@ internal static class BareGzip
         [("gz", ""), ("gzip", ""), ("tgz", ".tar"), ("tpz", ".tar"), ("apk", ".tar")];
 
     private static readonly (string Extension, string Added)[] ZstdExtensions = [("zst", ""), ("tzst", ".tar")];
+
+    private static readonly (string Extension, string Added)[] Bzip2Extensions =
+        [("bz2", ""), ("bzip2", ""), ("tbz2", ".tar"), ("tbz", ".tar")];
+
+    private static readonly (string Extension, string Added)[] XzExtensions = [("xz", ""), ("txz", ".tar")];
+
+    private static readonly (string Extension, string Added)[] LzipExtensions = [("lz", ""), ("tlz", ".tar")];
 
     /// <summary>
     /// Decompresses every member of <paramref name="path"/> into <paramref name="destination"/>

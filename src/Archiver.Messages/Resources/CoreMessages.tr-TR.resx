@@ -411,4 +411,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>“{0}” hiçbir arşivin saklayamayacağı yarım bir karakter (eşlenmemiş vekil) içeriyor; arşivlenmedi. Yeniden adlandırın.</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>'{0}', sağlama toplamı olmayan bir biçim olan {1} ile sıkıştırılmış tek bir dosyadır: içindeki hasar fark edilemez, bu yüzden Pakko onu açmaz.</value>
+  </data>
 </root>

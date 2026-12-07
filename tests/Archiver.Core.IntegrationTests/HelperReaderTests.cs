@@ -436,8 +436,15 @@ public sealed class HelperReaderTests : IDisposable
         HelperFormats.ArgumentsFor(ArchiveFormat.Tar, all).Should().Equal("--format", "tar");
         HelperFormats.ArgumentsFor(ArchiveFormat.Rar, all).Should().Equal("--format", "rar,rar5");
         HelperFormats.ArgumentsFor(ArchiveFormat.GZip, all).Should().Equal("--format", "tar,cpio", "--filter", "gzip");
-        foreach (ArchiveFormat refused in new[] { ArchiveFormat.Iso, ArchiveFormat.Ar, ArchiveFormat.Udf, ArchiveFormat.Zip, ArchiveFormat.Unknown })
+        // T-F576 stage C: ISO 9660 and ar through the helper, their names by the C runtime's locale.
+        HelperFormats.ArgumentsFor(ArchiveFormat.Iso, all).Should().Equal("--format", "iso9660");
+        HelperFormats.ArgumentsFor(ArchiveFormat.Ar, all).Should().Equal("--format", "ar");
+        HelperFormats.NamesSetBy(["--format", "iso9660"]).Should().Be(HelperFormats.NameSetting.Locale);
+        HelperFormats.NamesSetBy(["--format", "raw", "--filter", "xz"]).Should().Be(HelperFormats.NameSetting.None);
+        foreach (ArchiveFormat refused in new[] { ArchiveFormat.Udf, ArchiveFormat.Zip, ArchiveFormat.Unknown })
             HelperFormats.ArgumentsFor(refused, all).Should().BeNull();
+        HelperFormats.RawArgumentsFor(ArchiveFormat.Compress, all).Should().BeNull("a .Z carries no checksum");
+        HelperFormats.RawArgumentsFor(ArchiveFormat.Lzma, all).Should().BeNull("nor does an LZMA stream");
 
         var noXz = all.ToDictionary(p => p.Key, p => p.Key == "xz" ? -20 : p.Value);
         HelperFormats.ArgumentsFor(ArchiveFormat.Xz, noXz).Should().BeNull();

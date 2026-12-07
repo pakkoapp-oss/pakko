@@ -64,7 +64,7 @@ public sealed class ArchiveHelperOutputTests
     // T-F576: the reader's support calls, then the writer's formats and filters.
     private static readonly string[] ProbeNames =
     [
-        "tar", "cpio", "7zip", "rar", "rar5", "cab", "gzip", "bzip2", "compress", "xz", "lzma", "lzip", "zstd",
+        "tar", "cpio", "7zip", "rar", "rar5", "cab", "iso9660", "ar", "raw", "gzip", "bzip2", "compress", "xz", "lzma", "lzip", "zstd",
         "w-pax_restricted", "w-7zip", "w-raw", "w-gzip", "w-bzip2", "w-xz", "w-lzma", "w-zstd",
     ];
 
@@ -79,13 +79,36 @@ public sealed class ArchiveHelperOutputTests
         Parse(ArchiveHelperMode.Create, V, "F 0 .").Finish(7).Should().Be(ArchiveHelperExit.Capability);
     }
 
+    // T-F576 stage C: the start of a stream, for Pakko to judge what it holds.
+    [Fact]
+    public void Head_ReadsTheStreamsStart()
+    {
+        ArchiveHelperOutput run = Parse(ArchiveHelperMode.Head, V, "H 0102FF", "D");
+
+        run.Head.Should().Equal(0x01, 0x02, 0xFF);
+        run.Finish(0).Should().Be(ArchiveHelperExit.Done);
+        Parse(ArchiveHelperMode.Head, V, "H .", "D").Head.Should().BeEmpty();
+    }
+
+    // raw's one entry: its length comes as "K" in the list, the only list that may carry one.
+    [Fact]
+    public void List_OfAStreamWhole_TakesItsLength()
+    {
+        var run = new ArchiveHelperOutput(ArchiveHelperMode.List, readsLengths: true);
+        Feed(run, V, "E 0 32768 - - 0 0 0 0064006100740061 -", "K 0 300000", "D");
+
+        run.Read.Should().Equal((0L, 300000L));
+        run.Finish(0).Should().Be(ArchiveHelperExit.Done);
+    }
+
     [Fact]
     public void Probe_ReadsEverySupportCall_AndTheMissingExports()
     {
         ArchiveHelperOutput run = Parse(ArchiveHelperMode.Probe,
-            [V, .. ProbeNames.Select((n, i) => i == 7 ? $"C {n} -20" : i == 12 || i == 14 ? $"C {n} -" : $"C {n} 0"), "D"]);
+            [V, .. ProbeNames.Select((n, i) => i == 10 ? $"C {n} -20" : i == 15 || i == 17 ? $"C {n} -" : $"C {n} 0"), "D"]);
 
         run.Capabilities["tar"].Should().Be(0);
+        run.Capabilities["raw"].Should().Be(0);
         run.Capabilities["bzip2"].Should().Be(-20);
         run.Capabilities["zstd"].Should().BeNull();
         run.Capabilities["w-pax_restricted"].Should().Be(0);
@@ -215,11 +238,20 @@ public sealed class ArchiveHelperOutputTests
         { "Probe", [V, Plain] },                                 // an entry in probe
         { "Probe", [V, "C cpio 0"] },                            // support calls out of order
         { "Probe", [V, "C tar 0", "D"] },                        // a probe missing calls
-        { "Probe", [V, .. ProbeNames.Take(13).Select(n => $"C {n} 0"), "D"] }, // T-F576: a probe without the writer
+        { "Probe", [V, .. ProbeNames.Take(16).Select(n => $"C {n} 0"), "D"] }, // T-F576: a probe without the writer
         { "Create", [V, Plain] },                                // T-F576: an entry in create
         { "Create", [V, "K 0 5"] },                              // a read in create
         { "Create", [V, "C tar 0"] },                            // a probe line in create
-        { "List", [V, Plain, "K 0 5"] },                         // a read in list
+        { "List", [V, Plain, "K 0 5"] },
+        { "Head", [V, Plain] },                                  // T-F576 stage C: an entry in head
+        { "Head", [V, "D"] },                                    // head done without its bytes
+        { "Head", [V, "H 01", "H 01"] },                         // two heads
+        { "Head", [V, "H 0"] },                                  // half a byte
+        { "Head", [V, "H 0g"] },                                 // not hex
+        { "Head", [V, "H " + new string('0', 2 * 65536 + 2)] }, // more than the head's bytes
+        { "Head", [V, "H 01", "K 0 5"] },                        // a read in head
+        { "List", [V, "H 01"] },                                 // a head in list
+        { "Extract", [V, "H 01"] },                              // a head in extract                         // a read in list
         { "Extract", [V, Plain, "K 1 5"] },                      // a read of an entry not listed
         { "Extract", [V, Plain, "E 1 32768 5 - 0 0 0 0062 -", "K 1 5", "K 0 5"] }, // reads out of order
         { "Extract", [V, Plain, "K 0 5", "K 0 5"] },             // a read twice

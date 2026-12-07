@@ -2370,12 +2370,17 @@ held open (read-share only) from its hash until the helper ends.
 | Mode | Switches |
 |---|---|
 | `probe` | none |
-| `list` | `--format <names>` (required), `--filter <names>`, `--hdrcharset <CHARSET>` |
+| `list` | `--format <names>` (required), `--filter <names>`, `--hdrcharset <CHARSET>` or `--locale utf8\|acp`; with `--format raw`, `--max-total <bytes>` too |
+| `head` | `--format raw --filter <name>` only (T-F576 stage C) |
 | `test` | as `list`, plus `--select list\<file>` |
 | `extract` | as `test`, plus `--max-total <bytes>` |
 | `create` | `--format pax_restricted\|7zip\|raw` (required), `--filter gzip\|bzip2\|xz\|zstd\|lzma`, `--options <string>` (1-255 of `[0-9A-Za-z:=,!_-]`); no reader switch (T-F576) |
 
-`--format` takes a comma list from `tar, cpio, 7zip, rar, rar5, cab`, `--filter` one from `gzip, bzip2,
+`--format` takes a comma list from `tar, cpio, 7zip, rar, rar5, cab, iso9660, ar`, or `raw` alone with exactly
+one filter and no `--hdrcharset`; `--locale` (the C runtime's `.UTF8` or `.ACP` for `LC_CTYPE`) only when
+every format is `iso9660` or `ar`, whose names have no charset of their own, never with `--hdrcharset`.
+raw takes any stream as one entry, so Pakko runs it only on a stream `head` showed to hold no archive
+(`docs/DECISIONS.md`, T-F576 stage C). `--filter` takes one from `gzip, bzip2,
 compress, xz, lzma, lzip, zstd` (a name of the other kind, or an empty list, is exit 2); only these are enabled, never `support_*_all` (that
 adds mtree and filters that start an external program). Any name whose `support_*` export is missing or does not
 return `ARCHIVE_OK` stops the run with exit 7. `<CHARSET>` is 1-16 of `[0-9A-Z-]` and
@@ -2404,14 +2409,16 @@ the profile's temporary folder, which `TarSandboxScope.SpoolIn` makes a junction
 | `W <index> <errno> <hex8>` | `archive_read_next_header` returned `ARCHIVE_WARN` for this entry; any status but `ARCHIVE_OK`, `ARCHIVE_WARN` and `ARCHIVE_EOF` (`ARCHIVE_RETRY` included) is an `F`. On an entry's data (`archive_read_data_block`) a warning is an `F` too: it is how libarchive reports a 7z or RAR CRC mismatch |
 | `E <index> <filetype> <size\|-> <mtime\|-> <nsec> <encrypted\|-> <sparse> <name hex16> <link hex16>` | one entry; the link is the symlink target, else the hard-link target. A size is at most `long.MaxValue / 4,000,000` (about 2 TiB), so a sum over every entry fits a long; a name with an unpaired surrogate refuses the archive at the scan |
 | `P <index> <bytes>` | `test` only (T-F479): the selected entry under way has been read to this logical end, written each time it grew by 1 MiB; growing, and the same entry's `K` follows, no shorter. Each `P` and `K` of a `test` is written through at once |
-| `K <index> <bytes>` | a selected entry read in full (and written, in `extract`); bytes bounded as an `E` size |
+| `K <index> <bytes>` | a selected entry read in full (and written, in `extract`); bytes bounded as an `E` size. A raw `list` reads its one entry whole and writes its `K` too |
+| `H <hex\|.>` | `head` only: the first 65,536 bytes the stream decompresses to, fewer when it is shorter or damaged after them; then `D` |
 | `F <code> <hex8>` | the run failed: a libarchive status with its error string, or one of the helper's own codes below |
 | `D` | the run completed; absent on any failure |
 
 A hard link lists with `filetype` 0 and a link target; Pakko treats any entry with a link target as
 special. Own failure codes: `-1` negative or overflowing data offset, `-2` data past the declared
 size, `-3` past `--max-total` (counted by each entry's logical end, holes included), `-4` `hdrcharset` refused, `-5` a selected entry is not a plain file,
-`-6` the selection names an index past the last entry (exit 5), `-7` `archive_read_new` returned NULL; `F 0` is a format or filter that failed its
+`-6` the selection names an index past the last entry (exit 5), `-7` `archive_read_new` returned NULL, `-12` no format
+given recognizes the archive (with libarchive's text), `-13` the C runtime refused `--locale`; `F 0` is a format or filter that failed its
 `support_*` call.
 
 **Exit codes:** 0 done, 1 archive (an `F` line), 2 usage, 3 `archiveint.dll` did not load, 4 missing

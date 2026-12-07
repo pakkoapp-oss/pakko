@@ -411,4 +411,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>"{0}" מכיל חצי תו (ממלא מקום ללא זוג) שאף ארכיון אינו יכול לאחסן; הוא לא הועבר לארכיון. שנה את שמו.</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>'{0}' הוא קובץ יחיד שנדחס ב-{1}, תבנית ללא סכום ביקורת: לא ניתן היה לזהות בו נזק, ולכן Pakko אינו פותח אותו.</value>
+  </data>
 </root>

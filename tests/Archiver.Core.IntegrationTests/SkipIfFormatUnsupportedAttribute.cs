@@ -40,6 +40,7 @@ internal static class TarFormatSupport
             "xz" => capabilities.SupportsXz,
             "lzma" => capabilities.SupportsLzma,
             "bz2" => capabilities.SupportsBz2,
+            "lzip" => capabilities.SupportsLzip,
             _ => throw new ArgumentException($"Unknown format '{format}'.", nameof(format)),
         };
 

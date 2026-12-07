@@ -43,6 +43,8 @@ function Claimed([string]$label) {
     return [bool]($line -and $line -match '\(supported\)')
 }
 $sevenZipCreates = [bool](($info -split "`n") | Where-Object { $_ -match '^\s+7z\s+create.*\(supported\)' })
+# T-F576 stage C: one file in bzip2 or xz reads through the helper's raw only; tar.exe has no reader for it.
+$helperReads = [bool](($info -split "`n") | Where-Object { $_ -match '^tar-family reader: archive helper' })
 
 function Hashes([string]$root) {
     $h = @{}
@@ -94,8 +96,8 @@ $writes = @(
     @{ T = @('-ttar.lzma'); File = 'w.tar.lzma'; Label = 'tar.lzma'; Single = $false },
     @{ T = $sevenZipArgs; File = 'w.7z'; Label = '7z'; Single = $false },
     @{ T = @('-tgzip'); File = 'b.bin.gz'; Label = 'tar.gz'; Single = $true; ReadsBack = $true },
-    @{ T = @('-tbzip2'); File = 'b.bin.bz2'; Label = 'tar.bz2'; Single = $true; ReadsBack = $false },
-    @{ T = @('-txz'); File = 'b.bin.xz'; Label = 'tar.xz'; Single = $true; ReadsBack = $false }
+    @{ T = @('-tbzip2'); File = 'b.bin.bz2'; Label = 'tar.bz2'; Single = $true; ReadsBack = $helperReads },
+    @{ T = @('-txz'); File = 'b.bin.xz'; Label = 'tar.xz'; Single = $true; ReadsBack = $helperReads }
 )
 foreach ($w in $writes) {
     $out = Join-Path $Work ('w-' + [System.IO.Path]::GetRandomFileName())
@@ -113,8 +115,8 @@ foreach ($w in $writes) {
     if ($r.Exit -ne 0) { Fail "$($w.File) a: exit $($r.Exit) $($r.Text)"; continue }
     if ($w.Single -and -not $w.ReadsBack) {
         $t = Run $Pakko @('t', $archive) $Work
-        if ($t.Exit -eq 0) { Fail "$($w.File): read back now passes - the T-F576 stage C gap closed, flip this row" }
-        else { "  ok $($w.File) written; not read back yet (T-F576 stage C): exit $($t.Exit)" }
+        if ($t.Exit -eq 0) { Fail "$($w.File): tar.exe reads it back now - flip this row" }
+        else { "  ok $($w.File) written; tar.exe does not read one file back (T-F576 stage C): exit $($t.Exit)" }
         continue
     }
     if ($w.Single) { ReadsAsExpected -archive $archive -expected @{ 'b.bin' = $tree['b.bin'] } -label $w.File } else { ReadsAsExpected -archive $archive -expected $treeAsSrc -label $w.File }

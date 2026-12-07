@@ -411,4 +411,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>«{0}» contiene mezzo carattere (un surrogato spaiato) che nessun archivio può memorizzare; non è stato archiviato. Rinominalo.</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>'{0}' è un singolo file compresso con {1}, un formato senza checksum: un danno non sarebbe rilevabile, quindi Pakko non lo apre.</value>
+  </data>
 </root>

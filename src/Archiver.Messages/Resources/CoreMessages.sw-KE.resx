@@ -411,4 +411,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>"{0}" ina nusu ya herufi (surrogate isiyo na jozi) ambayo hakuna kumbukumbu inayoweza kuhifadhi; haikuwekwa kwenye kumbukumbu. Ibadilishe jina.</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>'{0}' ni faili moja lililobanwa kwa {1}, umbizo lisilo na checksum: uharibifu ndani yake usingeweza kugunduliwa, kwa hivyo Pakko halifungui.</value>
+  </data>
 </root>

@@ -411,4 +411,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>„{0}“ yra pusė simbolio (nesuporuotas pakaitinis simbolis), kurios negali išsaugoti joks archyvas; jis neįtrauktas į archyvą. Pervardykite jį.</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>„{0}“ yra vienas failas, suspaustas {1} formatu, kuris neturi kontrolinės sumos: pažeidimo nepavyktų aptikti, todėl Pakko jo neatidaro.</value>
+  </data>
 </root>

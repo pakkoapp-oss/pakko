@@ -411,4 +411,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>«{0}» contiene medio carácter (un suplente sin pareja) que ningún archivo comprimido puede guardar; no se archivó. Cámbiele el nombre.</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>'{0}' es un único archivo comprimido con {1}, un formato sin suma de comprobación: no se podrían detectar daños, así que Pakko no lo abre.</value>
+  </data>
 </root>

@@ -58,6 +58,8 @@ public static class MessageTemplates
             "'{0}' ends in a space or a dot, which Windows drops when it opens the name; it was not used.",
         [MessageCode.SourceNameNotUnicode] =
             "'{0}' holds half of a character (an unpaired surrogate), which no archive can store; it was not archived. Rename it.",
+        [MessageCode.SingleStreamWithoutChecksum] =
+            "'{0}' is a single file compressed with {1}, a format without a checksum: damage to it could not be detected, so Pakko does not open it.",
         [MessageCode.TarSignatureInvalid] = "tar.exe failed Authenticode signature verification; refusing to run it.",
         [MessageCode.TarSignatureVerificationFailed] = "'{0}' failed Authenticode signature verification.",
 

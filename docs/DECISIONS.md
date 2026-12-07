@@ -14983,6 +14983,77 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F576 stage C - ISO, ar and one file in bzip2, xz or lzip through the helper (2026-12-07)
+
+**What.** The archive helper reads ISO 9660 and ar (`.deb`), so tar.exe reads them only where the helper
+does not run. It also reads a bzip2, xz or lzip stream that holds one file rather than a tar. Pakko has
+written such a stream since v1.9.0 (`pakko a -tbzip2`/`-txz`) but could not open it (T-F588 found the gap).
+A single `.Z` or `.lzma` stays refused, now with its own message (`SingleStreamWithoutChecksum`): the
+format carries no checksum, so damage could not be detected.
+
+**Measured (Windows 11, libarchive 3.8.9; PakkoW10, 3.5.2, ANSI code page 1252), the helper itself:**
+- **Names in ISO and ar.** Neither format has an `hdrcharset`. libarchive sets Rock Ridge, level-1 and
+  ar names with `archive_entry_set_pathname`/`archive_entry_copy_pathname` (multibyte, the C runtime's
+  locale; `archive_read_support_format_iso9660.c` line 1340, `_ar.c` lines 256-414, tag v3.8.1). Joliet
+  goes through `archive_entry_copy_pathname_l` with a UTF-16BE converter (line 1312), so it is right
+  under any locale. Under the helper's former locale "C", a cp1251 Rock Ridge or ar name came back as
+  Latin-1 mojibake. Under `.UTF8` a name that is not UTF-8 comes back NULL on 3.8.9 and with U+FFFD on
+  3.5.2. Under `.ACP` it matches tar.exe. Hence the T-F540 pattern: `--locale utf8` first, then
+  `--locale acp` when a name is NULL or holds U+FFFD.
+- **raw.** `archive_read_format_raw_bid`: "Bid 1 if this is a non-empty file. Anyone who can really
+  support this should outbid us" (`_format_raw.c` line 89). raw takes anything, a tar.xz included, as one
+  entry named "data". So it never runs beside the containers. First, a `head` run (raw over the filter,
+  the first 65,536 bytes) decides what the stream holds, with the same predicate as a bare gzip
+  (`BareGzip.Classify`). A tar or cpio start goes to the containers. A start that opens as an archive
+  the containers read (7z, RAR, CAB, binary cpio) goes to the containers too. Any other archive (zip,
+  LHA) goes to tar.exe, as a zip in a gzip does. Anything else is one file, read through raw.
+- **Damage, raw on 3.8.9:**
+
+  | Codec | Cut | Flipped byte | Trailing junk |
+  |---|---|---|---|
+  | xz | caught | caught | caught |
+  | bzip2 | caught | caught | passes |
+  | lzip | caught | caught | passes |
+  | lzma | caught | caught | passes |
+  | gzip | caught | passes | passes |
+  | .Z | passes (182,227 bytes read) | passes | caught |
+
+  Junk after bzip2 passes because, at `BZ_STREAM_END`, the filter asks whether another bzip2 stream
+  follows. When none does, it ends silently (`archive_read_support_filter_bzip2.c` lines 235-241).
+  The contents read are covered by the stream's CRC, and bzip2(1) itself only warns. So Test passes
+  such a file, and no decoder of Pakko's own is written for it. A cut .Z reads short without an error,
+  which is the reason for the refusal above. gzip stays with .NET (T-F579), which checks the CRC.
+- **3.5.2.** The probe returns `-20` (an external program, unusable) for bzip2, xz, lzma and lzip, and 0
+  for iso9660, ar and raw. So PakkoW10 reads ISO and ar through the helper, but no single stream.
+
+**Decisions.**
+- `head` runs for every bzip2, xz, lzip, .Z and LZMA archive before its reader is chosen. The plan had
+  it only after the containers failed; but the route to tar.exe has to be known before a reader exists.
+  The cost is one helper launch and 64 KiB decompressed per open, measured below.
+- One file's name is the archive's without its extension, as 7-Zip names it (`Bz2Handler.cpp`:
+  `"bz2 bzip2 tbz2 tbz", "* * .tar .tar"`; `XzHandler.cpp`: `"xz txz", "* .tar"`). For lzip, which
+  7-Zip lacks, lzip(1)'s rule applies (`lz` stripped, `tlz` to `.tar`): `BareGzip.OutputName(path, format)`.
+- raw declares no size. A list reads the stream whole and reports its length (`K`), so a list catches
+  damage, and the preflight and progress see the real size. Every raw run is bounded by the archive's
+  length times `MaxCompressionRatio` (`TarSandboxScope.DecompressedBound`), and the bound test fails
+  without it.
+- A container the helper does not recognize fails with `F -12` and libarchive's own text, so Pakko's
+  report reads as before.
+- zip and LHA inside a compressed stream stay with tar.exe: they are rare, and each would need a reader
+  of its own.
+
+**The head run's cost** (`scripts/Measure-Comparison.ps1` covers zip, tar and 7z only, so `pakko` was
+built twice, Release, with and without the head run, Windows 11 3.8.9; median of 7, ms):
+
+| Archive | `l` without / with | `t` without / with |
+|---|---|---|
+| tar.xz, 200 files, 40 MB | 2,253 / 2,264 | 2,244 / 2,375 |
+| tar.bz2, the same | 13,811 / 13,033 | 11,147 / 11,240 |
+| tar.xz, one file | 1,108 / 1,169 | 1,187 / 1,246 |
+
+About 60 ms per open: one more helper launch in the same sandbox. It is fixed, not proportional to
+the archive, and below the noise on the larger ones, so the head run stays unconditional.
+
 ## T-F584 - half a surrogate pair is refused by the writers, not by the walk (2026-12-07)
 
 **Measured first** (`LoneSurrogateNameTests`, before the fix): ZIP, .NET's tar.gz and the archive helper

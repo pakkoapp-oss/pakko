@@ -411,4 +411,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>"{0}" میں آدھا حرف (بغیر جوڑے کا سروگیٹ) ہے جسے کوئی آرکائیو محفوظ نہیں کر سکتا؛ اسے آرکائیو نہیں کیا گیا۔ اس کا نام بدلیں۔</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>'{0}' ایک واحد فائل ہے جو {1} سے کمپریس کی گئی ہے، ایسا فارمیٹ جس میں چیک سم نہیں ہوتا: اس میں خرابی کا پتا نہیں چل سکتا، اس لیے Pakko اسے نہیں کھولتا۔</value>
+  </data>
 </root>

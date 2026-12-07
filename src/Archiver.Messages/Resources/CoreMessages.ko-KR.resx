@@ -411,4 +411,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>"{0}"에 어떤 압축 파일에도 저장할 수 없는 반쪽 문자(짝이 없는 서로게이트)가 있어 압축 파일에 넣지 않았습니다. 이름을 바꾸세요.</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>'{0}'은(는) {1}(으)로 압축된 단일 파일이며, 이 형식에는 체크섬이 없습니다. 손상을 감지할 수 없으므로 Pakko는 이 파일을 열지 않습니다.</value>
+  </data>
 </root>

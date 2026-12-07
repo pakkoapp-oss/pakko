@@ -411,4 +411,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>‘{0}’ bevat een half teken (een ongepaard surrogaat) dat geen enkel archief kan opslaan; het is niet gearchiveerd. Wijzig de naam.</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>'{0}' is één bestand gecomprimeerd met {1}, een formaat zonder controlesom: schade zou niet te zien zijn, dus Pakko opent het niet.</value>
+  </data>
 </root>

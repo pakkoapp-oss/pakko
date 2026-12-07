@@ -205,4 +205,7 @@ public enum MessageCode
 
     // T-F584: a name with half a surrogate pair, which no archive's UTF-8 can hold
     SourceNameNotUnicode,
+
+    // T-F576 stage C: a .Z or LZMA stream of one file, which Pakko does not open (no checksum)
+    SingleStreamWithoutChecksum,
 }

@@ -411,4 +411,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>„{0}“ indeholder et halvt tegn (et uparret surrogat), som intet arkiv kan gemme; det blev ikke arkiveret. Omdøb det.</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>'{0}' er en enkelt fil komprimeret med {1}, et format uden kontrolsum: skader ville ikke kunne opdages, så Pakko åbner den ikke.</value>
+  </data>
 </root>

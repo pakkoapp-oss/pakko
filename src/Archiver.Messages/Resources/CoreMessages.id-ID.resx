@@ -411,4 +411,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>"{0}" berisi setengah karakter (surrogate tanpa pasangan) yang tidak dapat disimpan arsip mana pun; tidak diarsipkan. Ganti namanya.</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>'{0}' adalah satu file yang dikompres dengan {1}, format tanpa checksum: kerusakan di dalamnya tidak dapat dideteksi, jadi Pakko tidak membukanya.</value>
+  </data>
 </root>

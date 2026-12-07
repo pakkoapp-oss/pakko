@@ -234,6 +234,45 @@ public sealed class BareGzipTests : IDisposable
     public void OutputName_IsSevenZipsDefaultName(string archive, string expected) =>
         BareGzip.OutputName(Path.Combine(_temp.Path, archive)).Should().Be(expected);
 
+    // T-F576 stage C: 7-Zip's bzip2 and xz handlers' extensions, lzip(1)'s for lzip.
+    [Theory]
+    [InlineData("a.txt.bz2", Archiver.Core.Models.ArchiveFormat.Bz2, "a.txt")]
+    [InlineData("a.bzip2", Archiver.Core.Models.ArchiveFormat.Bz2, "a")]
+    [InlineData("x.tbz2", Archiver.Core.Models.ArchiveFormat.Bz2, "x.tar")]
+    [InlineData("x.tbz", Archiver.Core.Models.ArchiveFormat.Bz2, "x.tar")]
+    [InlineData("a.txt.xz", Archiver.Core.Models.ArchiveFormat.Xz, "a.txt")]
+    [InlineData("x.txz", Archiver.Core.Models.ArchiveFormat.Xz, "x.tar")]
+    [InlineData("a.txt.lz", Archiver.Core.Models.ArchiveFormat.Lzip, "a.txt")]
+    [InlineData("x.tlz", Archiver.Core.Models.ArchiveFormat.Lzip, "x.tar")]
+    [InlineData("x.gz", Archiver.Core.Models.ArchiveFormat.Xz, "x")]
+    [InlineData("noext", Archiver.Core.Models.ArchiveFormat.Bz2, "noext~")]
+    [InlineData("...xz", Archiver.Core.Models.ArchiveFormat.Xz, "_")]
+    public void OutputName_OfABzip2XzOrLzipStream(string archive, Archiver.Core.Models.ArchiveFormat format, string expected) =>
+        BareGzip.OutputName(Path.Combine(_temp.Path, archive), format).Should().Be(expected);
+
+    // --- T-F576 stage C: one rule for what a stream's start holds ---
+
+    public static TheoryData<string, byte[], string> Starts => new()
+    {
+        { "a tar", Tar(), nameof(BareGzip.StreamContent.TarOrCpio) },
+        { "an empty tar", new byte[1024], nameof(BareGzip.StreamContent.TarOrCpio) },
+        { "an ASCII cpio", [.. "070701"u8, .. Text], nameof(BareGzip.StreamContent.TarOrCpio) },
+        { "a binary cpio", [0xC7, 0x71, .. Text], nameof(BareGzip.StreamContent.OtherArchive) },
+        { "a zip", [.. "PK\u0003\u0004"u8, .. Text], nameof(BareGzip.StreamContent.OtherArchive) },
+        { "a 7z", [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, .. Text], nameof(BareGzip.StreamContent.OtherArchive) },
+        { "a gzip inside", Member(Text), nameof(BareGzip.StreamContent.OtherArchive) },
+        { "text", Text, nameof(BareGzip.StreamContent.Bare) },
+        { "nothing", [], nameof(BareGzip.StreamContent.Bare) },
+        { "an ISO image", DiscImage(80 * Sector, "CD001"), nameof(BareGzip.StreamContent.Bare) },
+        { "a UDF image", DiscImage(80 * Sector, "CD001", "BEA01", "NSR02", "TEA01"), nameof(BareGzip.StreamContent.Bare) },
+        { "zeros short of the descriptors", new byte[16 * Sector + 3], nameof(BareGzip.StreamContent.TarOrCpio) },
+    };
+
+    [Theory]
+    [MemberData(nameof(Starts))]
+    public void Classify_TellsWhatAStreamsStartHolds(string what, byte[] start, string expected) =>
+        BareGzip.Classify(start).ToString().Should().Be(expected, what);
+
     // --- Reading ---
 
     [Fact]

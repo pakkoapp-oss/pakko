@@ -41,6 +41,17 @@ typedef int(__cdecl *support_fn)(void *);
 #define FAIL_SHORT_INPUT (-9)
 #define FAIL_SHORT_WRITE (-10)
 #define FAIL_NO_WRITER (-11)
+/* T-F576 stage C: no format Pakko named recognised the data (libarchive's ARCHIVE_ERRNO_FILE_FORMAT at
+   open), told apart from damage; and a --locale the C runtime would not take. */
+#define FAIL_UNRECOGNIZED (-12)
+#define FAIL_LOCALE (-13)
+
+/* archive.h's ARCHIVE_ERRNO_FILE_FORMAT where there is no EFTYPE: EILSEQ, 42 in the Windows CRT. */
+#define ARCHIVE_ERRNO_FILE_FORMAT 42
+
+/* T-F576 stage C: what head gives of a stream's start: far enough for an ISO 9660 or UDF image's
+   volume descriptors (sector 16 and the 15 after it, 2048 bytes each), which Pakko reads. */
+#define HEAD_BYTES 65536
 
 #define AE_IFDIR 0040000u
 #define MAX_NAME_UNITS 32767u
@@ -232,6 +243,9 @@ static struct support g_supports[] = {
     { "rar", "archive_read_support_format_rar", KIND_FORMAT, NULL },
     { "rar5", "archive_read_support_format_rar5", KIND_FORMAT, NULL },
     { "cab", "archive_read_support_format_cab", KIND_FORMAT, NULL },
+    { "iso9660", "archive_read_support_format_iso9660", KIND_FORMAT, NULL },
+    { "ar", "archive_read_support_format_ar", KIND_FORMAT, NULL },
+    { "raw", "archive_read_support_format_raw", KIND_FORMAT, NULL },
     { "gzip", "archive_read_support_filter_gzip", KIND_FILTER, NULL },
     { "bzip2", "archive_read_support_filter_bzip2", KIND_FILTER, NULL },
     { "compress", "archive_read_support_filter_compress", KIND_FILTER, NULL },
@@ -828,13 +842,17 @@ static int write_frame(void *ar, void *e, unsigned char kind)
    and needs none of it. ucrtbase.dll is already loaded with the DLL; nothing is loaded here. Without
    the export, or if it refuses, the locale stays "C" and the gate's round trip keeps creation on
    tar.exe. */
-static void use_utf8_names(void)
+static const char *set_names_locale(const char *locale)
 {
     typedef char *(__cdecl *setlocale_fn)(int, const char *);
     const HMODULE crt = GetModuleHandleW(L"ucrtbase.dll");
     const setlocale_fn set = crt != NULL ? (setlocale_fn)(void *)GetProcAddress(crt, "_o_setlocale") : NULL;
-    if (set != NULL)
-        (void)set(LC_CTYPE, ".UTF8"); /* checked by the round trip, not here: see above */
+    return set != NULL ? set(LC_CTYPE, locale) : NULL;
+}
+
+static void use_utf8_names(void)
+{
+    (void)set_names_locale(".UTF8"); /* checked by the round trip, not here: see above */
 }
 
 /* Writes every frame up to the end frame; EXIT_DONE only when nothing follows it. */
@@ -884,13 +902,40 @@ static int create(void *ar, int format, int filter, const char *options)
     return r == ARCHIVE_OK ? EXIT_DONE : report_failure(ar, r);
 }
 
-static int run(void *ar, int extract, int test, const unsigned __int64 *selected, DWORD selectedCount, unsigned __int64 maxTotal)
+/* T-F576 stage C: raw's one entry is read whole in a list too, so Pakko learns its length (raw has
+   none) and a damaged stream fails the list; the total bounds what it decompresses to. */
+static int count_entry(void *ar, void *e, unsigned __int64 index, unsigned __int64 *total, unsigned __int64 maxTotal)
+{
+    unsigned __int64 bytes = 0;
+    const int r = copy_entry(ar, e, NULL, INVALID_HANDLE_VALUE, total, maxTotal, &bytes);
+    if (r != EXIT_DONE)
+        return r;
+    put_str("K ");
+    put_u64(index);
+    put_str(" ");
+    put_u64(bytes);
+    put_str("\n");
+    return EXIT_DONE;
+}
+
+static int open_archive(void *ar, int raw)
+{
+    const int r = la.read_open(ar, NULL, NULL, on_read, NULL);
+    if (r == ARCHIVE_OK)
+        return EXIT_DONE;
+    /* With libarchive's own words, which Pakko reports as before. */
+    if (!raw && la.errno_(ar) == ARCHIVE_ERRNO_FILE_FORMAT)
+        return report_failure(ar, FAIL_UNRECOGNIZED);
+    return report_failure(ar, r);
+}
+
+static int run(void *ar, int extract, int test, int raw, const unsigned __int64 *selected, DWORD selectedCount, unsigned __int64 maxTotal)
 {
     unsigned __int64 total = 0;
     DWORD next = 0;
-    int r = la.read_open(ar, NULL, NULL, on_read, NULL);
-    if (r != ARCHIVE_OK)
-        return report_failure(ar, r);
+    int r = open_archive(ar, raw);
+    if (r != EXIT_DONE)
+        return r;
     for (unsigned __int64 index = 0;; index++) {
         void *e = NULL;
         r = la.next_header(ar, &e);
@@ -913,6 +958,10 @@ static int run(void *ar, int extract, int test, const unsigned __int64 *selected
             r = extract_one(ar, e, index, extract, test, &total, maxTotal);
             if (r != EXIT_DONE)
                 return r;
+        } else if (raw) {
+            r = count_entry(ar, e, index, &total, maxTotal);
+            if (r != EXIT_DONE)
+                return r;
         } else {
             r = la.data_skip(ar);
             if (r != ARCHIVE_OK && r != ARCHIVE_WARN)
@@ -929,6 +978,7 @@ static int run(void *ar, int extract, int test, const unsigned __int64 *selected
 struct args {
     const char *mode;
     const char *charset;
+    const char *locale;
     const char *selectPath;
     const char *formats;
     const char *filters;
@@ -940,6 +990,8 @@ struct args {
     int writeFilter;
     int extract;
     int test;
+    int head;
+    int raw;
     int wanted[SUPPORT_COUNT];
 };
 
@@ -957,6 +1009,8 @@ static const char **slot_for(struct args *a, const char *name)
 {
     if (lstrcmpA(name, "--hdrcharset") == 0)
         return &a->charset;
+    if (lstrcmpA(name, "--locale") == 0)
+        return &a->locale;
     if (lstrcmpA(name, "--select") == 0)
         return &a->selectPath;
     if (lstrcmpA(name, "--format") == 0)
@@ -977,7 +1031,37 @@ static int create_args_ok(struct args *a)
     a->writeFilter = a->filters != NULL ? find_writer(a->filters, KIND_FILTER) : -1;
     return a->writeFormat >= 0 && (a->filters == NULL || a->writeFilter >= 0)
         && (a->options == NULL || valid_options(a->options))
-        && a->charset == NULL && a->selectPath == NULL && a->maxTotal == NULL;
+        && a->charset == NULL && a->locale == NULL && a->selectPath == NULL && a->maxTotal == NULL;
+}
+
+static int wanted_count(const struct args *a, int kind)
+{
+    int n = 0;
+    for (int i = 0; i < SUPPORT_COUNT; i++)
+        n += a->wanted[i] && g_supports[i].kind == kind;
+    return n;
+}
+
+static int wanted_named(const struct args *a, const char *name)
+{
+    const int i = find_support(name, lstrlenA(name), KIND_FORMAT);
+    return i >= 0 && a->wanted[i];
+}
+
+/* T-F576 stage C: raw reads anything as one file, so it runs alone, through exactly one filter; and
+   --locale only for the formats whose names have no charset of their own (ISO 9660 and ar). */
+static int stage_c_args_ok(const struct args *a)
+{
+    const int formats = wanted_count(a, KIND_FORMAT);
+    if (a->raw && (formats != 1 || wanted_count(a, KIND_FILTER) != 1 || a->charset != NULL))
+        return 0;
+    if (a->head && !a->raw)
+        return 0;
+    if (a->locale == NULL)
+        return 1;
+    if (a->charset != NULL || formats != wanted_named(a, "iso9660") + wanted_named(a, "ar"))
+        return 0;
+    return lstrcmpA(a->locale, "utf8") == 0 || lstrcmpA(a->locale, "acp") == 0;
 }
 
 /* list, extract and test: the reader's formats and filters, a selection exactly when entries are read,
@@ -988,15 +1072,21 @@ static int reader_args_ok(struct args *a)
         return 0;
     a->extract = lstrcmpA(a->mode, "extract") == 0;
     a->test = lstrcmpA(a->mode, "test") == 0;
+    a->head = lstrcmpA(a->mode, "head") == 0;
     const int extract = a->extract;
     const int test = a->test;
-    if (lstrcmpA(a->mode, "list") != 0 && !extract && !test)
+    if (lstrcmpA(a->mode, "list") != 0 && !extract && !test && !a->head)
         return 0;
     if (a->formats == NULL || !parse_supports(a->formats, KIND_FORMAT, a->wanted))
         return 0;
     if (a->filters != NULL && !parse_supports(a->filters, KIND_FILTER, a->wanted))
         return 0;
-    if ((extract || test) != (a->selectPath != NULL) || extract != (a->maxTotal != NULL))
+    a->raw = wanted_named(a, "raw");
+    /* raw is bounded in every mode but head, which stops at HEAD_BYTES itself. */
+    const int bounded = extract || (a->raw && !a->head);
+    if ((extract || test) != (a->selectPath != NULL) || bounded != (a->maxTotal != NULL))
+        return 0;
+    if (!stage_c_args_ok(a))
         return 0;
     return a->charset == NULL || valid_charset(a->charset);
 }
@@ -1040,6 +1130,9 @@ static int prepare_reader(void *ar, const struct args *a)
         if (la.set_options(ar, option) != ARCHIVE_OK)
             return report_failure(ar, FAIL_OPTION);
     }
+    /* Never left at "C" when asked: there a name past ASCII comes out as Latin-1, silently. */
+    if (a->locale != NULL && set_names_locale(lstrcmpA(a->locale, "utf8") == 0 ? ".UTF8" : ".ACP") == NULL)
+        return report_own_failure(FAIL_LOCALE);
     const int r = la.set_seek_callback(ar, on_seek);
     return r == ARCHIVE_OK ? EXIT_DONE : report_failure(ar, r);
 }
@@ -1077,7 +1170,55 @@ static int run_create(const struct args *a, void **ar)
     return result;
 }
 
-/* list, extract or test; *ar is the reader and *selected the selection, both freed by main. */
+static unsigned char g_head[HEAD_BYTES];
+
+static void put_hex_bytes(const unsigned char *p, DWORD n)
+{
+    if (n == 0) { put(".", 1); return; }
+    for (DWORD i = 0; i < n; i++) {
+        const char t[2] = { HEX[p[i] >> 4], HEX[p[i] & 15] };
+        put(t, 2);
+    }
+}
+
+/* T-F576 stage C: "H" and the first HEAD_BYTES the stream decompresses to (fewer when it is shorter, or
+   damaged further on: what came before the damage counts, as BareGzip reads a gzip's start). */
+static int run_head(void *ar)
+{
+    void *e = NULL;
+    DWORD got = 0;
+    int r = open_archive(ar, 1);
+    if (r != EXIT_DONE)
+        return r;
+    r = la.next_header(ar, &e);
+    if (r != ARCHIVE_EOF && r != ARCHIVE_OK && r != ARCHIVE_WARN)
+        return report_failure(ar, r);
+    while (r != ARCHIVE_EOF && got < HEAD_BYTES) {
+        const void *block = NULL;
+        size_t length = 0;
+        la_int64_t offset = 0;
+        r = la.data_block(ar, &block, &length, &offset);
+        if (r != ARCHIVE_OK && r != ARCHIVE_EOF) {
+            if (got == 0)
+                return report_failure(ar, r);
+            break;
+        }
+        /* raw's blocks come in order; one that does not start where the last ended ends the head. */
+        if (r == ARCHIVE_OK && (offset < 0 || (unsigned __int64)offset != got))
+            break;
+        if (r == ARCHIVE_OK) {
+            const DWORD take = length < (size_t)(HEAD_BYTES - got) ? (DWORD)length : HEAD_BYTES - got;
+            CopyMemory(g_head + got, block, take);
+            got += take;
+        }
+    }
+    put_str("H ");
+    put_hex_bytes(g_head, got);
+    put_str("\n");
+    return EXIT_DONE;
+}
+
+/* list, extract, test or head; *ar is the reader and *selected the selection, both freed by main. */
 static int run_read(const struct args *a, unsigned __int64 maxTotal, void **ar, unsigned __int64 **selected, DWORD *selectedCount)
 {
     int result;
@@ -1092,7 +1233,7 @@ static int run_read(const struct args *a, unsigned __int64 maxTotal, void **ar, 
     result = prepare_reader(*ar, a);
     if (result != EXIT_DONE)
         return result;
-    result = run(*ar, a->extract, a->test, *selected, *selectedCount, maxTotal);
+    result = a->head ? run_head(*ar) : run(*ar, a->extract, a->test, a->raw, *selected, *selectedCount, maxTotal);
     if (result == EXIT_DONE)
         put_str("D\n");
     return result;

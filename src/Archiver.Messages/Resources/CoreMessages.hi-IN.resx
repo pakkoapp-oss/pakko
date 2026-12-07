@@ -411,4 +411,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>"{0}" में आधा वर्ण (बिना जोड़ी का सरोगेट) है, जिसे कोई संग्रह संग्रहीत नहीं कर सकता; इसे संग्रहीत नहीं किया गया। इसका नाम बदलें।</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>'{0}' {1} से संपीड़ित एक अकेली फ़ाइल है, जिस फ़ॉर्मेट में चेकसम नहीं होता: इसमें क्षति का पता नहीं चल सकता, इसलिए Pakko इसे नहीं खोलता।</value>
+  </data>
 </root>

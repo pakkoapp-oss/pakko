@@ -8,7 +8,7 @@ namespace Archiver.Core.Services;
 /// T-F413: extraction, test and listing of a gzip of one file (<see cref="BareGzip"/>), for the
 /// routers, which hand it the gzip paths <see cref="BareGzip.IsBareStream"/> picks from the tar
 /// route after Group Policy and tar.exe's capabilities have allowed the format. The one file is
-/// named by <see cref="BareGzip.OutputName"/> and lands in the destination folder itself, as a
+/// named by <see cref="BareGzip.OutputName(string)"/> and lands in the destination folder itself, as a
 /// single-file archive does (T-F154). The rules every engine keeps: the shared conflict resolver
 /// and name registry (an automatic keep is <see cref="MessageCode.FileExistsAtDestination"/>, or
 /// <see cref="MessageCode.FileWrittenEarlierInThisRun"/> when this run wrote the path), the whole

@@ -76,7 +76,7 @@ After batch 4b (the user's OK, 2026-12-05):
    steps, as it builds on its reader.
 5. T-F584 (a name with half a surrogate pair refused by every writer, not stored as U+FFFD; the user,
    2026-12-06: in this wave), after T-F583: it needs T-F579's .NET writer in place.
-6. T-F576's stage C, as a batch of its own.
+6. T-F576's stage C, as a batch of its own (in code 2026-12-07).
 
 The device checks wait for the release, in one run.
 
@@ -812,8 +812,11 @@ re-measured with T-F346's script before and after.
   - What `pakko i`, the App and the menu offer comes from the helper's probe.
   - A 7z opens wherever its container reads.
   - Recorded in `docs/DECISIONS.md`, "T-F576 batch 4b".
-  - Open: stage C (ISO, ar, raw and zip in gzip through the helper, research first), and the site's
-    format note at release.
+  - Stage C in code 2026-12-07 (the plan approved the same day): ISO 9660 and ar through the helper,
+    names UTF-8 first, then the ANSI page; one file in bzip2, xz or lzip read through raw after a
+    `head` run; a single `.Z` or `.lzma` refused naming why; zip and LHA in a stream stay with tar.exe
+    (`docs/DECISIONS.md`, "T-F576 stage C"). Open: the site's format note at release, the opus review of
+    the sandbox boundary on the user's OK, `SECURITY.md` on the user's OK.
   - ARM64: creation through the helper is now enabled (the AMD64 condition is gone) but unmeasured.
     Measure the 7z spool junction, the job's memory split and `_o_setlocale` on ARM64's ucrtbase.
     This replaces the "ARM64's writer stays open" above.

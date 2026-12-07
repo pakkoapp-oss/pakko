@@ -411,4 +411,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>"{0}" chứa nửa ký tự (một surrogate không ghép cặp) mà không tệp nén nào lưu được; mục này chưa được đưa vào tệp nén. Hãy đổi tên.</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>'{0}' là một tệp duy nhất được nén bằng {1}, định dạng không có tổng kiểm tra: không thể phát hiện hư hỏng trong đó, nên Pakko không mở nó.</value>
+  </data>
 </root>
