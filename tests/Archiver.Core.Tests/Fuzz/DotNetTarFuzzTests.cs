@@ -113,7 +113,7 @@ public sealed class DotNetTarFuzzTests : IDisposable
                     if (!File.Exists(file.Path))
                         throw new FuzzViolation($"{file.Path} was named but not written");
                 }
-                await reader.TestAsync(null, null, CancellationToken.None);
+                await reader.TestAsync(null, null, null, CancellationToken.None);
             }
         }
         catch (Exception ex) when (ex is IOException or TarSandboxedService.TarArchiveRejectedException)

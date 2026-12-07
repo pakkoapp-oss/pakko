@@ -194,7 +194,7 @@ internal sealed class HelperReader : ISandboxedArchiveReader
         throw new InvalidOperationException("The archive helper extracts every copy in its one pass.");
 
     public async Task<TestOutcome> TestAsync(
-        IProgress<ProgressReport>? progress, Func<string, bool, bool>? entryFilter, CancellationToken cancellationToken)
+        IProgress<ProgressReport>? progress, Func<string, bool, bool>? entryFilter, PauseGate? pause, CancellationToken cancellationToken)
     {
         CatalogEntry[] entries = await ScanEntriesAsync(refuseEncrypted: false, cancellationToken).ConfigureAwait(false);
         int[] files = [.. Enumerable.Range(0, entries.Length).Where(i => !entries[i].IsFolder && (entryFilter is null || entryFilter(entries[i].Name, false)))];

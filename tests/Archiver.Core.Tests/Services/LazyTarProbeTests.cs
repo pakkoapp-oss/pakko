@@ -29,7 +29,7 @@ file sealed class QuietZipService : IArchiveService
 // Counts the tar.exe --version probe; the engine calls succeed without starting anything.
 file sealed class CountingTarService : ITarService
 {
-    public Task<ArchiveResult> TestAsync(IReadOnlyList<string> archivePaths, IProgress<ProgressReport>? progress = null, Func<string, bool, bool>? entryFilter = null, CancellationToken cancellationToken = default)
+    public Task<ArchiveResult> TestAsync(IReadOnlyList<string> archivePaths, IProgress<ProgressReport>? progress = null, Func<string, bool, bool>? entryFilter = null, PauseGate? pause = null, CancellationToken cancellationToken = default)
         => Task.FromResult(new ArchiveResult());
 
     public int ProbeCalls;

@@ -274,7 +274,7 @@ internal sealed class TarExeReader : ISandboxedArchiveReader
         QuarantineFiles.EnumerateFiles(directory).Select(f => QuarantineFiles.Relative(directory, f).Replace('\\', '/'));
 
     public async Task<TestOutcome> TestAsync(
-        IProgress<ProgressReport>? progress, Func<string, bool, bool>? entryFilter, CancellationToken cancellationToken)
+        IProgress<ProgressReport>? progress, Func<string, bool, bool>? entryFilter, PauseGate? pause, CancellationToken cancellationToken)
     {
         (int exitCode, string stdErr, long declaredSize, bool nothingRead) = await ScanAndTestAsync(_scope, progress, entryFilter, cancellationToken)
             .ConfigureAwait(false);

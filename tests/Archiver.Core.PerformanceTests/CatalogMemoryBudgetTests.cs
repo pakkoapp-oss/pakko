@@ -122,7 +122,7 @@ public sealed class CatalogMemoryBudgetTests(ITestOutputHelper output) : IDispos
         var service = new TarSandboxedService(new GroupPolicyOptions()) { InProcessReading = false };
         var probe = new HalfwayProbe(Entries, pass: false);
 
-        await service.TestAsync([tar], null, probe.Filter, CancellationToken.None);
+        await service.TestAsync([tar], null, probe.Filter, cancellationToken: CancellationToken.None);
 
         probe.Halfway.Should().BeGreaterThan(0, "the filter saw the names' middle");
         Report(probe.Before, probe.Halfway).Should().BeLessThanOrEqualTo(140, "measured 117 B: the names and sizes (92 B in an extraction) and each name's printed line");

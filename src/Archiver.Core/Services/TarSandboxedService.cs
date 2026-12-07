@@ -1140,6 +1140,7 @@ public sealed partial class TarSandboxedService : ITarService
         IReadOnlyList<string> archivePaths,
         IProgress<ProgressReport>? progress = null,
         Func<string, bool, bool>? entryFilter = null,
+        PauseGate? pause = null,
         CancellationToken cancellationToken = default)
     {
         if (_policy.DisableTarExtraction)
@@ -1156,7 +1157,7 @@ public sealed partial class TarSandboxedService : ITarService
             string archivePath = archivePaths[i];
             int errorsBefore = errors.Count;
             // As ExtractAsync: bytes within the archive for one, a step for each of several.
-            TestRun run = await TestOneArchiveAsync(archivePath, total == 1 ? progress : null, entryFilter, errors, (ForcedTarOutputEncoding, Helper, _gate, ReadsInProcess), cancellationToken).ConfigureAwait(false);
+            TestRun run = await TestOneArchiveAsync(archivePath, (total == 1 ? progress : null, pause), entryFilter, errors, (ForcedTarOutputEncoding, Helper, _gate, ReadsInProcess), cancellationToken).ConfigureAwait(false);
             if (run != TestRun.NoFile)
             {
                 bool passed = errors.Count == errorsBefore;
@@ -1188,7 +1189,7 @@ public sealed partial class TarSandboxedService : ITarService
 
     // One archive of TestAsync's loop. Every outcome but a cancel (T-F260) ends up in errors.
     private static async Task<TestRun> TestOneArchiveAsync(
-        string archivePath, IProgress<ProgressReport>? progress, Func<string, bool, bool>? entryFilter,
+        string archivePath, (IProgress<ProgressReport>? Progress, PauseGate? Pause) run, Func<string, bool, bool>? entryFilter,
         List<ArchiveError> errors, (System.Text.Encoding? Encoding, HelperSetup? Helper, ArchiveintGate? Gate, Func<Task<TarCapabilities>>? InProcess) readWith, CancellationToken cancellationToken)
     {
         // T-F509: "x.tar " opens a twin "x.tar"; its test then counted the twin done.
@@ -1209,6 +1210,7 @@ public sealed partial class TarSandboxedService : ITarService
             return TestRun.Read;
         }
 
+        (IProgress<ProgressReport>? progress, PauseGate? pause) = run;
         bool nothingRead = false;
         bool contentsChecked = false;
         try
@@ -1216,7 +1218,7 @@ public sealed partial class TarSandboxedService : ITarService
             using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: false, readWith.Encoding, inProcess: readWith.InProcess, cancellationToken, readWith.Helper, readWith.Gate)
                 .ConfigureAwait(false);
 
-            (CoreText? failure, long declaredSize, nothingRead, contentsChecked) = await reader.TestAsync(progress, entryFilter, cancellationToken)
+            (CoreText? failure, long declaredSize, nothingRead, contentsChecked) = await reader.TestAsync(progress, entryFilter, pause, cancellationToken)
                 .ConfigureAwait(false);
             if (failure is not null)
             {
