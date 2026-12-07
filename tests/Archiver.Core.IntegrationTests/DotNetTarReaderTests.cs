@@ -228,8 +228,9 @@ public sealed class DotNetTarReaderTests : IDisposable
         await ShouldNotBeReadByDotNetAsync(archive);
     }
 
-    // A zstd frame whose window is past libzstd's default bound is read by the helper, not in memory here.
-    [Fact]
+    // A zstd frame whose window is past libzstd's default bound is read by the helper, not in memory here;
+    // where no other backend reads zstd (windows-2022) it is refused, as ArchiveFormatPolicy says.
+    [SkipIfFormatUnsupported("zstd")]
     public async Task AZstdWindowPastTheBound_GoesToAnotherBackend()
     {
         string tar = Write(ArchiveFormat.Tar, w => w.WriteEntry(Entry("a.txt", "A")));

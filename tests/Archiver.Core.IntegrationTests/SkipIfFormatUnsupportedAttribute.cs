@@ -6,7 +6,9 @@ namespace Archiver.Core.IntegrationTests;
 /// <summary>
 /// Marks a test as requiring a tar.exe build that supports the named format ("rar", "7z",
 /// "zstd", "xz", "lzma", "bz2"). Skips if tar.exe is absent, or if DetectCapabilitiesAsync
-/// reports the format unsupported (e.g. RAR5/7z require Windows 11 23H2+).
+/// reports the format unsupported (e.g. RAR5/7z require Windows 11 23H2+). "7z-lzma": a 7z
+/// whose method is LZMA or LZMA2, which also needs liblzma (a zlib-only libarchive, windows-2022's
+/// 3.8.9, reads a 7z's container since T-F576 batch 4b, not its LZMA).
 /// </summary>
 public sealed class SkipIfFormatUnsupportedAttribute : FactAttribute
 {
@@ -36,6 +38,7 @@ internal static class TarFormatSupport
         {
             "rar" or "rar5" => capabilities.SupportsRar,
             "7z" => capabilities.Supports7z,
+            "7z-lzma" => capabilities.Supports7z && capabilities.SupportsXz,
             "zstd" or "zst" => capabilities.SupportsZstd,
             "xz" => capabilities.SupportsXz,
             "lzma" => capabilities.SupportsLzma,
