@@ -35,7 +35,7 @@ $bin = New-Object byte[] 40000
 [System.IO.File]::WriteAllBytes((Join-Path $src 'b.bin'), $bin)
 [System.IO.File]::WriteAllText((Join-Path $src 'sub\c.txt'), 'gamma')
 
-$info = (Run $Pakko @('i') $Work).Text
+$info = (Run -exe $Pakko -arguments @('i') -cwd $Work).Text
 "--- pakko i"
 $info
 function Claimed([string]$label) {
@@ -61,15 +61,15 @@ function TestPassed($t) {
 
 function ReadsAsExpected([string]$archive, [hashtable]$expected, [string]$label) {
     $x = Join-Path $Work ('x-' + [System.IO.Path]::GetRandomFileName())
-    $r = Run $Pakko @('x', $archive, ('-o' + $x), '-y') $Work
+    $r = Run -exe $Pakko -arguments @('x', $archive, ('-o' + $x), '-y') -cwd $Work
     if ($r.Exit -ne 0) { Fail "$label x: exit $($r.Exit) $($r.Text)"; return }
     $got = Hashes $x
     $missing = @($expected.Keys | Where-Object { $got[$_] -ne $expected[$_] })
     $extra = @($got.Keys | Where-Object { -not $expected.ContainsKey($_) })
     if ($missing.Count -or $extra.Count) { Fail "$label x: differs (wrong/missing: $($missing -join ','); extra: $($extra -join ','))"; return }
-    $t = Run $Pakko @('t', $archive) $Work
+    $t = Run -exe $Pakko -arguments @('t', $archive) -cwd $Work
     if (-not (TestPassed $t)) { Fail "$label t: exit $($t.Exit) $($t.Text)"; return }
-    $l = Run $Pakko @('l', $archive) $Work
+    $l = Run -exe $Pakko -arguments @('l', $archive) -cwd $Work
     if ($l.Exit -ne 0) { Fail "$label l: exit $($l.Exit) $($l.Text)"; return }
     foreach ($k in $expected.Keys) {
         $leaf = ($k -split '/')[-1]
@@ -106,7 +106,7 @@ foreach ($w in $writes) {
     $claimed = if ($w.Label -eq '7z') { $sevenZipCreates } elseif ($w.Label -eq 'zip') { $true } else { Claimed $w.Label }
     if ($w.Single -and $w.Label -eq 'tar.gz') { $claimed = $true }
     $what = if ($w.Single) { Join-Path $src 'b.bin' } else { $src }
-    $r = Run $Pakko (@('a') + $w.T + @($archive, $what)) $Work
+    $r = Run -exe $Pakko -arguments (@('a') + $w.T + @($archive, $what)) -cwd $Work
     if (-not $claimed) {
         if ($r.Exit -eq 0 -or (Test-Path -LiteralPath $archive)) { Fail "$($w.File): not claimed, yet exit $($r.Exit), written: $(Test-Path -LiteralPath $archive)" }
         else { "  ok $($w.File) refused as not claimed (exit $($r.Exit))" }
@@ -114,7 +114,7 @@ foreach ($w in $writes) {
     }
     if ($r.Exit -ne 0) { Fail "$($w.File) a: exit $($r.Exit) $($r.Text)"; continue }
     if ($w.Single -and -not $w.ReadsBack) {
-        $t = Run $Pakko @('t', $archive) $Work
+        $t = Run -exe $Pakko -arguments @('t', $archive) -cwd $Work
         if ($t.Exit -eq 0) { Fail "$($w.File): tar.exe reads it back now - flip this row" }
         else { "  ok $($w.File) written; tar.exe does not read one file back (T-F576 stage C): exit $($t.Exit)" }
         continue
@@ -124,21 +124,21 @@ foreach ($w in $writes) {
 
 "--- reads"
 $samples = @(
-    @{ Label = 'tar'; File = 'r.tar'; Make = { Run $tar @('-cf', $args[0], 'a.txt', 'b.bin') $src } },
-    @{ Label = 'tar.gz'; File = 'r.tar.gz'; Make = { Run $tar @('-czf', $args[0], 'a.txt', 'b.bin') $src } },
-    @{ Label = 'tar.bz2'; File = 'r.tar.bz2'; Make = { Run $tar @('-cjf', $args[0], 'a.txt', 'b.bin') $src } },
-    @{ Label = 'tar.xz'; File = 'r.tar.xz'; Make = { Run $tar @('-cJf', $args[0], 'a.txt', 'b.bin') $src } },
-    @{ Label = 'tar.zst'; File = 'r.tar.zst'; Make = { Run $tar @('--zstd', '-cf', $args[0], 'a.txt', 'b.bin') $src } },
-    @{ Label = 'tar.lzma'; File = 'r.tar.lzma'; Make = { Run $tar @('--lzma', '-cf', $args[0], 'a.txt', 'b.bin') $src } },
-    @{ Label = 'iso'; File = 'r.iso'; Make = { Run $tar @('--format=iso9660', '-cf', $args[0], 'a.txt', 'b.bin') $src } },
-    @{ Label = 'cpio'; File = 'r.cpio'; Make = { Run $tar @('--format=newc', '-cf', $args[0], 'a.txt', 'b.bin') $src } },
-    @{ Label = 'ar (.deb)'; File = 'r.deb'; Make = { Run $tar @('--format=ar', '-cf', $args[0], 'a.txt', 'b.bin') $src } },
-    @{ Label = 'tar.Z'; File = 'r.tar.Z'; Make = { Run $tar @('-cZf', $args[0], 'a.txt', 'b.bin') $src } },
-    @{ Label = 'tar.lz'; File = 'r.tar.lz'; Make = { Run $tar @('--lzip', '-cf', $args[0], 'a.txt', 'b.bin') $src } },
+    @{ Label = 'tar'; File = 'r.tar'; Make = { Run -exe $tar -arguments @('-cf', $args[0], 'a.txt', 'b.bin') -cwd $src } },
+    @{ Label = 'tar.gz'; File = 'r.tar.gz'; Make = { Run -exe $tar -arguments @('-czf', $args[0], 'a.txt', 'b.bin') -cwd $src } },
+    @{ Label = 'tar.bz2'; File = 'r.tar.bz2'; Make = { Run -exe $tar -arguments @('-cjf', $args[0], 'a.txt', 'b.bin') -cwd $src } },
+    @{ Label = 'tar.xz'; File = 'r.tar.xz'; Make = { Run -exe $tar -arguments @('-cJf', $args[0], 'a.txt', 'b.bin') -cwd $src } },
+    @{ Label = 'tar.zst'; File = 'r.tar.zst'; Make = { Run -exe $tar -arguments @('--zstd', '-cf', $args[0], 'a.txt', 'b.bin') -cwd $src } },
+    @{ Label = 'tar.lzma'; File = 'r.tar.lzma'; Make = { Run -exe $tar -arguments @('--lzma', '-cf', $args[0], 'a.txt', 'b.bin') -cwd $src } },
+    @{ Label = 'iso'; File = 'r.iso'; Make = { Run -exe $tar -arguments @('--format=iso9660', '-cf', $args[0], 'a.txt', 'b.bin') -cwd $src } },
+    @{ Label = 'cpio'; File = 'r.cpio'; Make = { Run -exe $tar -arguments @('--format=newc', '-cf', $args[0], 'a.txt', 'b.bin') -cwd $src } },
+    @{ Label = 'ar (.deb)'; File = 'r.deb'; Make = { Run -exe $tar -arguments @('--format=ar', '-cf', $args[0], 'a.txt', 'b.bin') -cwd $src } },
+    @{ Label = 'tar.Z'; File = 'r.tar.Z'; Make = { Run -exe $tar -arguments @('-cZf', $args[0], 'a.txt', 'b.bin') -cwd $src } },
+    @{ Label = 'tar.lz'; File = 'r.tar.lz'; Make = { Run -exe $tar -arguments @('--lzip', '-cf', $args[0], 'a.txt', 'b.bin') -cwd $src } },
     @{ Label = 'cab'; File = 'r.cab'; Make = {
         $ddf = Join-Path $src 'cab.ddf'
         [System.IO.File]::WriteAllLines($ddf, @(('.Set CabinetNameTemplate=' + (Split-Path -Leaf $args[0])), ('.Set DiskDirectoryTemplate=' + (Split-Path $args[0])), '.Set InfFileName=NUL', '.Set RptFileName=NUL', '"a.txt" "a.txt"', '"b.bin" "b.bin"'))
-        $r = Run $makecab @('/F', $ddf) $src
+        $r = Run -exe $makecab -arguments @('/F', $ddf) -cwd $src
         Remove-Item -LiteralPath $ddf
         $r } }
 )
@@ -156,7 +156,7 @@ foreach ($s in $samples) {
     }
     if (-not $claimed) {
         $x = Join-Path $Work ('x-' + [System.IO.Path]::GetRandomFileName())
-        $r = Run $Pakko @('x', $archive, ('-o' + $x), '-y') $Work
+        $r = Run -exe $Pakko -arguments @('x', $archive, ('-o' + $x), '-y') -cwd $Work
         if ($r.Exit -eq 0 -or (Test-Path -LiteralPath $x)) { Fail "$($s.File): not claimed, yet exit $($r.Exit), written: $(Test-Path -LiteralPath $x)" }
         else { "  ok $($s.File) refused as not claimed (exit $($r.Exit))" }
         continue
@@ -177,13 +177,13 @@ foreach ($id in 'BEA01', 'NSR02', 'TEA01') {
 }
 [System.IO.File]::WriteAllBytes($udf, $bytes)
 $xu = Join-Path $Work 'x-udf'
-$r = Run $Pakko @('x', $udf, ('-o' + $xu), '-y') $Work
+$r = Run -exe $Pakko -arguments @('x', $udf, ('-o' + $xu), '-y') -cwd $Work
 if ($r.Exit -eq 0 -or (Test-Path -LiteralPath $xu) -or $r.Text -notmatch 'UDF') { Fail "udf: exit $($r.Exit), written: $(Test-Path -LiteralPath $xu), $($r.Text)" } else { "  ok udf refused naming UDF (exit $($r.Exit))" }
 foreach ($f in @(@{ File = 'valid.7z'; Label = '7z'; Expected = @{ 'seven.txt' = $null } }, @{ File = 'valid.rar'; Label = 'rar'; Expected = @{ 'rar.txt' = $null } })) {
     $archive = Join-Path $Fixtures $f.File
     $claimed = Claimed $f.Label
     $x = Join-Path $Work ('x-' + $f.File)
-    $r = Run $Pakko @('x', $archive, ('-o' + $x), '-y') $Work
+    $r = Run -exe $Pakko -arguments @('x', $archive, ('-o' + $x), '-y') -cwd $Work
     if (-not $claimed) {
         if ($r.Exit -eq 0) { Fail "$($f.File): not claimed, yet extracted" } else { "  ok $($f.File) refused as not claimed" }
         continue
@@ -196,8 +196,8 @@ foreach ($f in @(@{ File = 'valid.7z'; Label = '7z'; Expected = @{ 'seven.txt' =
     }
     $content = Join-Path $x ($f.Expected.Keys | Select-Object -First 1)
     if ($r.Exit -ne 0 -or -not (Test-Path -LiteralPath $content) -or (Get-Content -LiteralPath $content -Raw) -notmatch '^hello from a real') { Fail "$($f.File) x: exit $($r.Exit) $($r.Text)"; continue }
-    $t = Run $Pakko @('t', $archive) $Work
-    $l = Run $Pakko @('l', $archive) $Work
+    $t = Run -exe $Pakko -arguments @('t', $archive) -cwd $Work
+    $l = Run -exe $Pakko -arguments @('l', $archive) -cwd $Work
     if (-not (TestPassed $t) -or $l.Exit -ne 0) { Fail "$($f.File) t/l: exit $($t.Exit)/$($l.Exit) $($t.Text)"; continue }
     "  ok $($f.File) (x, t, l)"
 }
