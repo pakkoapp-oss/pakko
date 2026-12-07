@@ -959,8 +959,13 @@ re-measured with T-F346's script before and after.
 
 ### T-F586 - ZIP creation's progress can step back (P3, agent, 2026-12-06)
 
-- [ ] **Status:** open; in the wave after v1.12.0 (the user, 2026-12-06), after T-F585, before T-F576
-  stage C.
+- [x] **Status:** done 2026-12-07. `ParallelSingleArchiveWriter.ProgressTracker` claimed the bytes to
+  report by a compare-exchange and called `Report` after it, outside any lock: a worker held between the
+  two let a later one report more first. The claim and the report now share one `Lock` (reached at most
+  once per throttle window). `ProgressTracker_TwoWorkers_NeverReportAtOnce_AndNeverStepBack` holds the
+  first report until a second starts: two at once before the fix, red; one after.
+  Siblings: a run's percent never decreases; reporters from several threads: 2 hits = fixed 1 + holds 1
+  (`AggregateProgressTracker` reports under its lock).
 - **Seen:** `ZipArchiveServiceWriterChoiceTests.ArchiveAsync_LargeFiles_ProgressNeverGoesBackAndEndsAtOneHundred`
   failed once in the 2026-12-06 quiet suite (a loaded machine): the percents went back at index 43. The
   test's progress is synchronous, so the reports themselves came out of order, likely two compressing
@@ -973,7 +978,8 @@ re-measured with T-F346's script before and after.
 
 ### T-F585 - A real Recycle Bin call leaves the test process alive (P3, agent, 2026-12-06)
 
-- [ ] **Status:** open; in the wave after v1.12.0 (the user, 2026-12-06), after T-F584. 2026-12-07: not
+- [x] **Status:** closed 2026-12-07, not a Pakko defect as far as can be told; reopened if a host stays
+  again with the disk stable (it moved from a USB 3.0 port to USB-C the same day). Not
   reproduced. The test alone (6 runs) and App.Core's whole Slow category leave no host. The orphan was gone
   by the time E: came back. On 2026-12-06 at 21:01:30 the external disk E: dropped with "Delayed Write
   Failed" (System log, Ntfs 50/140); it dropped again on 2026-12-07 at 14:32 on a "Power source change".
