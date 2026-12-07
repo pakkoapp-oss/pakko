@@ -154,7 +154,11 @@ public sealed class PauseGateTests
     [Fact]
     public void Wait_NotPaused_ReturnsAtOnce()
     {
-        new PauseGate().Wait(CancellationToken.None);
+        var gate = new PauseGate();
+
+        gate.Wait(CancellationToken.None);
+
+        gate.WaitingCount.Should().Be(0);
     }
 
     internal static async Task WaitForWaitersAsync(PauseGate gate, int count)

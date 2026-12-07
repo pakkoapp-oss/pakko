@@ -142,7 +142,12 @@ public sealed class OperationWindowModel
     /// <summary>Shell's status line; while paused, with the paused word after it (as the App's status line).</summary>
     public string? Status
     {
-        get => IsPaused ? (field is null ? Text(WindowStrings.Paused) : field + "  ·  " + Text(WindowStrings.Paused)) : field;
+        get
+        {
+            if (!IsPaused)
+                return field;
+            return field is null ? Text(WindowStrings.Paused) : field + "  ·  " + Text(WindowStrings.Paused);
+        }
         private set;
     }
 

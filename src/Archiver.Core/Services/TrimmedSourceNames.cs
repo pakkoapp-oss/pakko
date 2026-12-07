@@ -26,16 +26,10 @@ internal static class TrimmedSourceNames
         for (int i = 0; i < options.SourcePaths.Count; i++)
         {
             string path = options.SourcePaths[i];
-            if ((spelledAllowed ? InputPaths.SpelledProblem(path) : InputPaths.Problem(path)) is { Code: MessageCode.SourceNameTrimmed } trimmed)
-            {
-                errors.Add(CoreMessages.Error(path, trimmed));
-                sources.Add(new SourceResult { Path = path, Outcome = SourceOutcome.NotProcessed });
-                continue;
-            }
             int parts = options.SourceNameParts is { } given && i < given.Count ? given[i] : 1;
-            if (SourceEntryNames.TailName(path, parts) is { } entryName && InputPaths.HoldsHalfCharacter(entryName))
+            if (Refusal(path, parts, spelledAllowed) is { } refusal)
             {
-                errors.Add(ZipArchiveService.HalfCharacterNameError(path));
+                errors.Add(refusal);
                 sources.Add(new SourceResult { Path = path, Outcome = SourceOutcome.NotProcessed });
                 continue;
             }
@@ -52,6 +46,16 @@ internal static class TrimmedSourceNames
         // The run is not a success, so its folder is not opened as if it were.
         return (options with { SourcePaths = keptPaths, SourceNameParts = keptParts, ArchiveName = archiveName, OpenDestinationFolder = false },
             new ArchiveResult { Errors = errors, Sources = sources });
+    }
+
+    // Why a source is refused: a name Windows trims, or a name in the archive with half a surrogate pair.
+    private static ArchiveError? Refusal(string path, int parts, bool spelledAllowed)
+    {
+        if ((spelledAllowed ? InputPaths.SpelledProblem(path) : InputPaths.Problem(path)) is { Code: MessageCode.SourceNameTrimmed } trimmed)
+            return CoreMessages.Error(path, trimmed);
+        return SourceEntryNames.TailName(path, parts) is { } entryName && InputPaths.HoldsHalfCharacter(entryName)
+            ? ZipArchiveService.HalfCharacterNameError(path)
+            : null;
     }
 
     /// <summary>The engine's result for the kept sources, with the refused ones added.</summary>

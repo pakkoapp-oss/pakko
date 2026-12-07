@@ -85,7 +85,8 @@ internal sealed class ArchiveHelperOutput
     ];
 
     private readonly ArchiveHelperMode _mode;
-    private readonly bool _readsLengths;
+    // Modes whose data is read ("K").
+    private readonly bool _readsData;
     private readonly int _entryLimit;
     private readonly int _nameCharLimit;
     private long _nameChars;
@@ -120,7 +121,7 @@ internal sealed class ArchiveHelperOutput
         int entryLimit = ArchiveLimits.MaxEntries, int nameCharLimit = ArchiveLimits.MaxCatalogNameChars,
         Action<ArchiveHelperEntry>? onEntry = null, bool readsLengths = false)
     {
-        _readsLengths = readsLengths;
+        _readsData = mode is ArchiveHelperMode.Test or ArchiveHelperMode.Extract || (mode == ArchiveHelperMode.List && readsLengths);
         _onEntry = onEntry;
         _entryLimit = entryLimit;
         _nameCharLimit = nameCharLimit;
@@ -222,18 +223,17 @@ internal sealed class ArchiveHelperOutput
             case "C" when _mode == ArchiveHelperMode.Probe && fields.Length == 3:
                 TakeCapability(fields[1], fields[2]);
                 break;
-            case "W" when _mode is not (ArchiveHelperMode.Probe or ArchiveHelperMode.Create or ArchiveHelperMode.Head) && fields.Length == 4:
+            case "W" when ListsEntries && fields.Length == 4:
                 TakeWarning(fields);
                 break;
-            case "E" when _mode is not (ArchiveHelperMode.Probe or ArchiveHelperMode.Create or ArchiveHelperMode.Head) && fields.Length == 10:
+            case "E" when ListsEntries && fields.Length == 10:
                 TakeEntry(fields);
                 break;
-            case "K" when (_mode is ArchiveHelperMode.Test or ArchiveHelperMode.Extract || (_mode == ArchiveHelperMode.List && _readsLengths)) && fields.Length == 3:
+            case "K" when _readsData && fields.Length == 3:
                 TakeRead(fields);
                 break;
-            case "H" when _mode == ArchiveHelperMode.Head && Head is null && fields.Length == 3 && fields[2] is "0" or "1":
-                Head = fields[1] == "." ? [] : HexBytes(fields[1], MaxHeadBytes);
-                HeadEnded = fields[2] == "1";
+            case "H" when _mode == ArchiveHelperMode.Head && Head is null && fields.Length == 3:
+                TakeHead(fields);
                 break;
             case "P" when _mode == ArchiveHelperMode.Test && fields.Length == 3:
                 TakeReading(fields);
@@ -243,18 +243,34 @@ internal sealed class ArchiveHelperOutput
                 _ended = true;
                 break;
             case "D" when fields.Length == 1:
-                if (_mode == ArchiveHelperMode.Probe && _capabilities.Count != SupportNames.Length)
-                    throw Broken("a probe that did not report every support call");
-                if (_mode == ArchiveHelperMode.Head && Head is null)
-                    throw Broken("a head done without its bytes");
-                if (_readingIndex >= 0)
-                    throw Broken("done with a read under way");
-                Done = true;
-                _ended = true;
+                TakeDone();
                 break;
             default:
                 throw Broken("a line the protocol does not have here");
         }
+    }
+
+    // Modes that list entries ("W", "E").
+    private bool ListsEntries => _mode is not (ArchiveHelperMode.Probe or ArchiveHelperMode.Create or ArchiveHelperMode.Head);
+
+    private void TakeHead(string[] fields)
+    {
+        if (fields[2] is not ("0" or "1"))
+            throw Broken("a line the protocol does not have here");
+        Head = fields[1] == "." ? [] : HexBytes(fields[1], MaxHeadBytes);
+        HeadEnded = fields[2] == "1";
+    }
+
+    private void TakeDone()
+    {
+        if (_mode == ArchiveHelperMode.Probe && _capabilities.Count != SupportNames.Length)
+            throw Broken("a probe that did not report every support call");
+        if (_mode == ArchiveHelperMode.Head && Head is null)
+            throw Broken("a head done without its bytes");
+        if (_readingIndex >= 0)
+            throw Broken("done with a read under way");
+        Done = true;
+        _ended = true;
     }
 
     /// <summary>

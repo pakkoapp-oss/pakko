@@ -119,6 +119,7 @@ public sealed partial class HelperOperationUiTests
         await _helper.SendAsync(new WindowClosed());
 
         await WaitUntilAsync(() => !session.Pause!.IsPaused);
+        session.Pause!.IsPaused.Should().BeFalse();
     }
 
     // Cancel while paused ends the run as Cancel does now: the gate wakes on the token.
@@ -133,5 +134,6 @@ public sealed partial class HelperOperationUiTests
         await _helper.SendAsync(new CancelRequested());
 
         await WaitUntilAsync(() => session.Cancellation.IsCancellationRequested);
+        session.Cancellation.IsCancellationRequested.Should().BeTrue();
     }
 }

@@ -159,7 +159,7 @@ internal static class ParallelSingleArchiveWriter
             if (currentFile != null) _currentFile = currentFile;
             if (_progress == null || _totalBytes <= 0 || delta == 0) return;
 
-            long processed = Interlocked.Add(ref _processedBytes, delta);
+            Interlocked.Add(ref _processedBytes, delta);
 
             long now = Stopwatch.GetTimestamp();
             long lastReport = Volatile.Read(ref _lastReportTimestamp);
@@ -170,7 +170,7 @@ internal static class ParallelSingleArchiveWriter
             // At most one report per throttle window reaches the lock, so it is rarely contended.
             lock (_reporting)
             {
-                processed = Volatile.Read(ref _processedBytes);
+                long processed = Volatile.Read(ref _processedBytes);
                 if (processed <= _lastReportedBytes)
                     return;
                 _lastReportedBytes = processed;

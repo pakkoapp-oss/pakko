@@ -72,11 +72,25 @@ internal static class ZstdFrames
         int descriptor = file.ReadByte();
         if (descriptor < 0 || (descriptor & ReservedBit) != 0)
             return null;
+        if (BlocksEnd(file, start + HeaderLength(descriptor), length) is not { } position)
+            return null;
+        if ((descriptor & ChecksumFlag) != 0)
+            position += ChecksumLength;
+        return position <= length ? position : null;
+    }
+
+    // The frame header's length from its descriptor: magic, descriptor, window, dictionary id, content size.
+    private static long HeaderLength(int descriptor)
+    {
         bool singleSegment = (descriptor & SingleSegmentFlag) != 0;
         int dictionaryIdLength = (descriptor & 0x03) switch { 0 => 0, 1 => 1, 2 => 2, _ => 4 };
         int contentSizeLength = (descriptor >> 6) switch { 0 => singleSegment ? 1 : 0, 1 => 2, 2 => 4, _ => 8 };
-        long position = start + MagicLength + 1 + (singleSegment ? 0 : 1) + dictionaryIdLength + contentSizeLength;
+        return MagicLength + 1 + (singleSegment ? 0 : 1) + dictionaryIdLength + contentSizeLength;
+    }
 
+    // Past the frame's last block, its blocks starting at position; null when one is reserved or runs past the file.
+    private static long? BlocksEnd(Stream file, long position, long length)
+    {
         Span<byte> header = stackalloc byte[BlockHeaderLength];
         bool last;
         do
@@ -94,9 +108,6 @@ internal static class ZstdFrames
                 return null;
         }
         while (!last);
-
-        if ((descriptor & ChecksumFlag) != 0)
-            position += ChecksumLength;
-        return position <= length ? position : null;
+        return position;
     }
 }

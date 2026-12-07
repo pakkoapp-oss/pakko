@@ -186,13 +186,7 @@ public sealed class AntivirusScanService : IAntivirusScanService
         // T-F448: the same holds when the only providers are ones measured to answer Clean for
         // known test threats - their Clean is no verdict, so nothing is scanned.
         if (ProviderRefusal(_providerState()) is { } providerReason)
-        {
-            foreach (string path in classification.ZipPaths.Concat(classification.TarPaths))
-            {
-                findings.Add(CoreMessages.Inconclusive(path, null, CoreMessages.Text(providerReason)));
-            }
-            return BuildResult(findings);
-        }
+            return AllInconclusive(classification, findings, CoreMessages.Text(providerReason));
 
         // One AMSI session for the whole operation (matches AMSI's own "a session groups related
         // scans" semantics) — never scanned concurrently (advisor: AMSI session thread-safety is
@@ -208,11 +202,7 @@ public sealed class AntivirusScanService : IAntivirusScanService
         }
         catch (Exception ex) when (ex is InvalidOperationException)
         {
-            foreach (string path in classification.ZipPaths.Concat(classification.TarPaths))
-            {
-                findings.Add(CoreMessages.Inconclusive(path, null, CoreMessages.Text(MessageCode.ScanSessionFailed, CoreMessages.Detail(ex))));
-            }
-            return BuildResult(findings);
+            return AllInconclusive(classification, findings, CoreMessages.Text(MessageCode.ScanSessionFailed, CoreMessages.Detail(ex)));
         }
 
         using (scanner)
@@ -267,7 +257,7 @@ public sealed class AntivirusScanService : IAntivirusScanService
                 cancellationToken.ThrowIfCancellationRequested();
                 await ScanTarArchiveAsync(
                     archivePath, options.SelectedEntryPaths, scanner, findings,
-                    (entry, done, total) => ReportProgress(archivePath, entry, done, total), (ForcedTarOutputEncoding, Helper, _gate, InProcessReading ? _tarCapabilities : null), cancellationToken)
+                    (entry, done, total) => ReportProgress(archivePath, entry, done, total), new ReaderChoice(ForcedTarOutputEncoding, InProcessReading ? _tarCapabilities : null, Helper, _gate), cancellationToken)
                     .ConfigureAwait(false);
                 // T-F544, as T-F537: the frames that read the archive (its reader, its names) unwind
                 // before the next archive, or a caller without a context, runs on them.
@@ -287,6 +277,16 @@ public sealed class AntivirusScanService : IAntivirusScanService
         AmsiProviderState.OnlyNonReporting => MessageCode.ScanProviderDoesNotReport,
         _ => MessageCode.NoAntivirusRegistered,
     };
+
+    // Every archive the classification would scan, reported Inconclusive for one reason.
+    private static ThreatScanResult AllInconclusive(ArchiveFormatPolicy.Classification classification, ScanFindings findings, CoreText reason)
+    {
+        foreach (string path in classification.ZipPaths.Concat(classification.TarPaths))
+        {
+            findings.Add(CoreMessages.Inconclusive(path, null, reason));
+        }
+        return BuildResult(findings);
+    }
 
     private static ThreatScanResult BuildResult(ScanFindings findings)
     {
@@ -596,13 +596,13 @@ public sealed class AntivirusScanService : IAntivirusScanService
         IAmsiScanner scanner,
         ScanFindings findings,
         Action<string?, int, int> reportProgress,
-        (System.Text.Encoding? Encoding, HelperSetup? Helper, ArchiveintGate? Gate, Func<Task<TarCapabilities>>? InProcess) readWith,
+        ReaderChoice readWith,
         CancellationToken cancellationToken)
     {
         ISandboxedArchiveReader? reader = null;
         try
         {
-            reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: true, readWith.Encoding, inProcess: readWith.InProcess, cancellationToken, readWith.Helper, readWith.Gate)
+            reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: true, readWith, cancellationToken)
                 .ConfigureAwait(false);
             _ = await reader.ScanAsync(selectedEntryPaths is { Count: > 0 }, cancellationToken).ConfigureAwait(false);
 

@@ -75,7 +75,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
             CatalogScanChecks? checks = keepCatalog ? new CatalogScanChecks(refuseEncrypted: true) : null;
             FirstPass pass = await Task.Run(() => First(archive, format, checks, entryLimit, nameCharLimit, cancellationToken), cancellationToken)
                 .ConfigureAwait(false);
-            if (!pass.Reads)
+            if (!pass.Parsed)
             {
                 await archive.DisposeAsync().ConfigureAwait(false);
                 return new Opening(null, pass.Damage);
@@ -97,7 +97,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
 
     // --- The first pass ---
 
-    private readonly record struct FirstPass(bool Reads, CoreText? Damage, byte[] Digest, long Count);
+    private readonly record struct FirstPass(bool Parsed, CoreText? Damage, byte[] Digest, long Count);
 
     private static FirstPass First(
         FileStream archive, ArchiveFormat codec, CatalogScanChecks? checks, int entryLimit, long nameCharLimit, CancellationToken cancellationToken)

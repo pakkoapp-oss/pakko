@@ -312,7 +312,7 @@ public sealed class DotNetTarReaderTests : IDisposable
     public async Task TheArchive_CannotBeRewritten_WhileASessionHoldsIt()
     {
         string archive = Write(ArchiveFormat.Tar, w => w.WriteEntry(Entry("a.txt", "A")));
-        using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archive, true, null, inProcess: ThisTarExe, CancellationToken.None, destination: _temp.Path);
+        using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archive, true, new ReaderChoice(null, ThisTarExe), CancellationToken.None, destination: _temp.Path);
         await reader.ScanAsync(CancellationToken.None);
 
         Action rewrite = () => File.WriteAllText(archive, "replaced");
@@ -354,7 +354,7 @@ public sealed class DotNetTarReaderTests : IDisposable
     {
         string archive = Damaged(damage);
 
-        Func<Task> open = () => ISandboxedArchiveReader.OpenAsync(archive, true, null, inProcess: ThisTarExe, CancellationToken.None, destination: _temp.Path);
+        Func<Task> open = () => ISandboxedArchiveReader.OpenAsync(archive, true, new ReaderChoice(null, ThisTarExe), CancellationToken.None, destination: _temp.Path);
 
         await open.Should().ThrowAsync<IOException>();
     }
@@ -663,7 +663,7 @@ public sealed class DotNetTarReaderTests : IDisposable
     private static async Task ShouldNotBeReadByDotNetAsync(string archive)
     {
         using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-            archive, needsOutputDir: false, null, inProcess: ThisTarExe, CancellationToken.None);
+            archive, needsOutputDir: false, new ReaderChoice(null, ThisTarExe), CancellationToken.None);
         reader.Should().NotBeOfType<DotNetTarReader>();
     }
 
