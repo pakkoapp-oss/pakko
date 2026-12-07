@@ -1,6 +1,7 @@
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Text;
+using Archiver.Core.Interfaces;
 using Archiver.Core.Models;
 using Archiver.Core.Services;
 using Archiver.Core.Services.Sandbox;
@@ -465,6 +466,45 @@ public sealed class DotNetTarReaderTests : IDisposable
         Func<Task> wait = () => extract;
         await wait.Should().ThrowAsync<OperationCanceledException>();
         (Directory.Exists(dest) ? Directory.GetFiles(dest, "*", SearchOption.AllDirectories) : []).Should().BeEmpty();
+    }
+
+    // T-F583: Test of an archive .NET reads awaits the gate as extraction does, through the router the
+    // App and Explorer call.
+    [Fact]
+    public async Task Test_PausedMidEntry_StopsReading_ThenResumesAndPasses()
+    {
+        byte[] data = Pattern(64 << 20);
+        string archive = Write(ArchiveFormat.Zstd, w => w.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "big.bin") { DataStream = new MemoryStream(data) }));
+        var gate = new PauseGate();
+        var progress = new PauseOnFirstBytes(gate);
+        IExtractionRouter router = await PakkoServices.Create(new GroupPolicyOptions()).CreateExtractionRouterAsync();
+
+        Task<ArchiveResult> test = router.TestAsync([archive], progress, pause: gate);
+        await WaitForWaiterAsync(gate);
+        long bytesWhenPaused = progress.Bytes;
+        test.IsCompleted.Should().BeFalse("the read waits on the gate");
+        gate.Resume();
+        ArchiveResult result = await test.WaitAsync(TimeSpan.FromMinutes(2));
+
+        result.Errors.Should().BeEmpty();
+        progress.SawCanPause.Should().BeTrue("bytes were read under a gate the reader awaits");
+        bytesWhenPaused.Should().BeLessThan(data.Length);
+    }
+
+    [Fact]
+    public async Task Test_PausedThenCancelled_Throws()
+    {
+        string archive = Write(ArchiveFormat.Zstd, w => w.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "big.bin") { DataStream = new MemoryStream(Pattern(64 << 20)) }));
+        var gate = new PauseGate();
+        using var cancel = new CancellationTokenSource();
+        IExtractionRouter router = await PakkoServices.Create(new GroupPolicyOptions()).CreateExtractionRouterAsync();
+
+        Task<ArchiveResult> test = router.TestAsync([archive], new PauseOnFirstBytes(gate), pause: gate, cancellationToken: cancel.Token);
+        await WaitForWaiterAsync(gate);
+        await cancel.CancelAsync();
+
+        Func<Task> wait = () => test;
+        await wait.Should().ThrowAsync<OperationCanceledException>();
     }
 
     private static async Task WaitForWaiterAsync(PauseGate gate)

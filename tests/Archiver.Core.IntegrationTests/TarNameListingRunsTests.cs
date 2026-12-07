@@ -51,7 +51,7 @@ public sealed class TarNameListingRunsTests : IDisposable
         using TarSandboxScope scope = await TarSandboxScope.CreateAsync(Archive(), needsOutputDir: false, CancellationToken.None);
         ISandboxedArchiveReader reader = TarExeReader.On(scope);
 
-        TestOutcome outcome = await reader.TestAsync(null, (name, _) => name == "b.txt", CancellationToken.None);
+        TestOutcome outcome = await reader.TestAsync(null, (name, _) => name == "b.txt", null, CancellationToken.None);
 
         outcome.Failure.Should().BeNull();
         scope.NameListingRuns.Should().Be(1);

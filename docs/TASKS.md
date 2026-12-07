@@ -1000,7 +1000,9 @@ re-measured with T-F346's script before and after.
 
 ### T-F583 - Pause for Test of an archive .NET reads (P3, agent, 2026-12-06)
 
-- [ ] **Status:** open; in the wave after v1.12.0 (the user, 2026-12-06), after T-F579.
+- [~] **Status:** code done 2026-12-07, the device rows wait for the release's checks: `ITarService.TestAsync` and the reader's Test take the run's gate; the
+  router passes it, as it did ZIP's (`Test_PausedMidEntry_...`, `Test_PausedThenCancelled_Throws`, red first).
+  Device rows APP-041 and OPW-007 extended; they run with the release's checks.
 - **Seen:** T-F579's `DotNetTarReader` copies the bytes itself and awaits a `PauseGate` while it
   extracts, but `ITarService.TestAsync` takes no gate, so Test of a tar, tar.gz or tar.zst read by
   .NET does not pause. Its reports say `CanPause` false, so no Pause button stops nothing.

@@ -168,7 +168,7 @@ public sealed class ExtractionRouter : IExtractionRouter
             ? await _archiveService.TestAsync(zipPaths, zipProgress, resolvePasswordAsync, entryFilter, pause, cancellationToken).ConfigureAwait(false)
             : EmptyResult();
         ArchiveResult tarResult = tarPaths.Count > 0
-            ? await _tarService.TestAsync(tarPaths, tarProgress, entryFilter, cancellationToken).ConfigureAwait(false)
+            ? await _tarService.TestAsync(tarPaths, tarProgress, entryFilter, pause, cancellationToken).ConfigureAwait(false)
             : EmptyResult();
         ArchiveResult bareResult = barePaths.Count > 0
             ? await BareGzipEngine.TestAsync(barePaths, entryFilter, cancellationToken).ConfigureAwait(false)

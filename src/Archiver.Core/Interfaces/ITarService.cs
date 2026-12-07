@@ -70,11 +70,14 @@ public interface ITarService
     /// (asked as <see cref="Models.ExtractOptions.EntryFilter"/> is); the unsafe-entry pre-scan
     /// still covers the whole archive. When nothing passes, tar.exe does not run and the archive is
     /// reported clean, without the structure-only warning.
+    /// T-F583: <paramref name="pause"/> stops the reading between buffers where .NET reads the archive
+    /// (T-F579), whose progress then offers Pause; tar.exe and the archive helper await no gate.
     /// </summary>
     Task<ArchiveResult> TestAsync(
         IReadOnlyList<string> archivePaths,
         IProgress<ProgressReport>? progress = null,
         Func<string, bool, bool>? entryFilter = null,
+        PauseGate? pause = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>

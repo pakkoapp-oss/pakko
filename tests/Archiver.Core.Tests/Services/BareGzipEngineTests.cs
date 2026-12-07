@@ -24,7 +24,7 @@ internal sealed class BareGzipRecordingTar : ITarService
         return Task.FromResult(new ArchiveResult());
     }
 
-    public Task<ArchiveResult> TestAsync(IReadOnlyList<string> archivePaths, IProgress<ProgressReport>? progress = null, Func<string, bool, bool>? entryFilter = null, CancellationToken cancellationToken = default)
+    public Task<ArchiveResult> TestAsync(IReadOnlyList<string> archivePaths, IProgress<ProgressReport>? progress = null, Func<string, bool, bool>? entryFilter = null, PauseGate? pause = null, CancellationToken cancellationToken = default)
     {
         Tested.AddRange(archivePaths);
         return Task.FromResult(new ArchiveResult());

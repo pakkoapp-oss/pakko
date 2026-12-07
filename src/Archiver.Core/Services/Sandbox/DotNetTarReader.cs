@@ -421,7 +421,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         throw new InvalidOperationException(".NET's reader extracts every copy in its one pass.");
 
     public async Task<TestOutcome> TestAsync(
-        IProgress<ProgressReport>? progress, Func<string, bool, bool>? entryFilter, CancellationToken cancellationToken)
+        IProgress<ProgressReport>? progress, Func<string, bool, bool>? entryFilter, PauseGate? pause, CancellationToken cancellationToken)
     {
         CatalogEntry[] entries = await CatalogAsync(refuseEncrypted: false, cancellationToken).ConfigureAwait(false);
         int[] files = [.. Enumerable.Range(0, entries.Length).Where(i => !entries[i].IsFolder && (entryFilter is null || entryFilter(entries[i].Name, false)))];
@@ -434,10 +434,10 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         if (files.Length == 0)
             return new TestOutcome(null, 0, NothingRead: true);
         long declared = IndexedCatalog.SizeOf(entries, files);
-        Action<int> onBytes = ContentProgress(progress, declared);
+        Action<int> onBytes = ContentProgress(PausableProgress.For(pause, progress), declared);
         try
         {
-            await Task.Run(() => ReadFiles(entries, files, null, ((_, bytes) => onBytes(bytes), null), cancellationToken), cancellationToken).ConfigureAwait(false);
+            await Task.Run(() => ReadFiles(entries, files, null, ((_, bytes) => onBytes(bytes), pause), cancellationToken), cancellationToken).ConfigureAwait(false);
         }
         catch (CoreTextIOException failed)
         {

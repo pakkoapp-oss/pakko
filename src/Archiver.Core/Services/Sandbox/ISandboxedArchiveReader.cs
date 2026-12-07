@@ -90,8 +90,10 @@ internal interface ISandboxedArchiveReader : IDisposable
     /// <summary>After the main pass is scanned: the first of several same-named copies, for the scan too (T-F171).</summary>
     Task<FirstCopiesForScan> ExtractFirstCopiesForScanAsync(CancellationToken cancellationToken);
 
-    /// <summary>Scans, then reads every entry the filter passes without writing it.</summary>
-    Task<TestOutcome> TestAsync(IProgress<ProgressReport>? progress, Func<string, bool, bool>? entryFilter, CancellationToken cancellationToken);
+    /// <summary>Scans, then reads every entry the filter passes without writing it. T-F583: a reader that
+    /// reads the bytes itself awaits <paramref name="pause"/> as <see cref="ExtractAsync"/> does; tar.exe and
+    /// the helper ignore it.</summary>
+    Task<TestOutcome> TestAsync(IProgress<ProgressReport>? progress, Func<string, bool, bool>? entryFilter, PauseGate? pause, CancellationToken cancellationToken);
 }
 
 /// <summary>T-F470: the archive helper a process reads with, and its probe's <c>support_*</c> results by name.</summary>

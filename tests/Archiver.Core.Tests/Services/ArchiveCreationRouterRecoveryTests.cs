@@ -11,7 +11,7 @@ namespace Archiver.Core.Tests.Services;
 // T-F275 step 2: an engine that writes real archive files, so the router's PAR2 step runs for real.
 internal sealed class RecoveryWritingEngine : IArchiveService, ITarService
 {
-    public Task<ArchiveResult> TestAsync(IReadOnlyList<string> archivePaths, IProgress<ProgressReport>? progress = null, Func<string, bool, bool>? entryFilter = null, CancellationToken cancellationToken = default)
+    public Task<ArchiveResult> TestAsync(IReadOnlyList<string> archivePaths, IProgress<ProgressReport>? progress = null, Func<string, bool, bool>? entryFilter = null, PauseGate? pause = null, CancellationToken cancellationToken = default)
         => throw new NotImplementedException();
 
     public Func<ArchiveOptions, IProgress<ProgressReport>?, ArchiveResult> Produce = (_, _) => new ArchiveResult();
