@@ -48,14 +48,14 @@ public sealed class ReadOnlyTarFormatsTests : IDisposable
         return source;
     }
 
-    private static byte[] RandomBytes(int length, int seed)
+    internal static byte[] RandomBytes(int length, int seed)
     {
         byte[] bytes = new byte[length];
         new Random(seed).NextBytes(bytes);
         return bytes;
     }
 
-    private static (int ExitCode, string StdErr) Run(string exe, string workingDirectory, params string[] arguments)
+    internal static (int ExitCode, string StdErr) Run(string exe, string workingDirectory, params string[] arguments)
     {
         var start = new ProcessStartInfo(exe) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, WorkingDirectory = workingDirectory };
         foreach (string argument in arguments)
@@ -74,20 +74,42 @@ public sealed class ReadOnlyTarFormatsTests : IDisposable
     {
         string source = Source();
         string archive = Path.Combine(_temp.Path, "sample." + format);
-        (int exit, string err) = format switch
-        {
-            "cab" => MakeCabinet(source, archive, [("a.txt", "a.txt"), ("b.bin", "b.bin")]),
-            "compress" => Run(TarExe, source, "-cZf", archive, "a.txt", "b.bin"),
-            "lzip" => Run(TarExe, source, "--lzip", "-cf", archive, "a.txt", "b.bin"),
-            "iso" => Run(TarExe, source, "--format=iso9660", "-cf", archive, "a.txt", "b.bin"),
-            _ => Run(TarExe, source, "--format=" + format, "-cf", archive, "a.txt", "b.bin"),
-        };
+        (int exit, string err) = WriteSample(format, source, archive);
         if (exit != 0)
         {
             format.Should().Be("lzip", err);
             return null;
         }
         return archive;
+    }
+
+    /// <summary>Writes <paramref name="source"/>'s a.txt and b.bin as <paramref name="format"/> (as
+    /// <see cref="Formats"/> names them) with this system's tar.exe, or makecab for CAB.</summary>
+    internal static (int ExitCode, string StdErr) WriteSample(string format, string source, string archive) => format switch
+    {
+        "cab" => MakeCabinet(source, archive, [("a.txt", "a.txt"), ("b.bin", "b.bin")]),
+        "compress" => Run(TarExe, source, "-cZf", archive, "a.txt", "b.bin"),
+        "lzip" => Run(TarExe, source, "--lzip", "-cf", archive, "a.txt", "b.bin"),
+        "iso" => Run(TarExe, source, "--format=iso9660", "-cf", archive, "a.txt", "b.bin"),
+        _ => Run(TarExe, source, "--format=" + format, "-cf", archive, "a.txt", "b.bin"),
+    };
+
+    /// <summary>Turns tar.exe's ISO at <paramref name="iso"/> into a UDF image: UDF's volume recognition
+    /// sequence after the ISO 9660 descriptors, as a Windows install ISO has.</summary>
+    internal static void MakeUdf(string iso)
+    {
+        byte[] bytes = File.ReadAllBytes(iso);
+        int sector = 16;
+        while (Encoding.ASCII.GetString(bytes, sector * 2048 + 1, 5) == "CD001")
+            sector++;
+        foreach (string id in (string[])["BEA01", "NSR02", "TEA01"])
+        {
+            Array.Clear(bytes, sector * 2048, 2048);
+            Encoding.ASCII.GetBytes(id).CopyTo(bytes, sector * 2048 + 1);
+            bytes[sector * 2048 + 6] = 1;
+            sector++;
+        }
+        File.WriteAllBytes(iso, bytes);
     }
 
     private static (int, string) MakeCabinet(string workingDirectory, string archive, (string From, string Name)[] files)
@@ -280,18 +302,7 @@ public sealed class ReadOnlyTarFormatsTests : IDisposable
     public async Task Extract_UdfImage_RefusedNamingUdf()
     {
         string archive = Sample("iso")!;
-        byte[] bytes = File.ReadAllBytes(archive);
-        int sector = 16;
-        while (Encoding.ASCII.GetString(bytes, sector * 2048 + 1, 5) == "CD001")
-            sector++;
-        foreach (string id in (string[])["BEA01", "NSR02", "TEA01"])
-        {
-            Array.Clear(bytes, sector * 2048, 2048);
-            Encoding.ASCII.GetBytes(id).CopyTo(bytes, sector * 2048 + 1);
-            bytes[sector * 2048 + 6] = 1;
-            sector++;
-        }
-        File.WriteAllBytes(archive, bytes);
+        MakeUdf(archive);
         string destination = NewDestination();
 
         ArchiveResult result = await ExtractAsync(archive, destination);

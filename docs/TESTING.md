@@ -956,6 +956,17 @@ rather than a prebuilt corpus; T-F50 still owns the full multi-format fixture se
 `TarSandboxedServiceCompressedFormatsTests.cs` and `TarSandboxedServiceExternalFormatsTests.cs`
 were renamed the same way.
 
+**T-F588, every listed format read and written (`SupportedFormatsTests.cs`).** Rows come from the two
+lists themselves: each `ArchiveContainerFormat` is created and read back, each `ArchiveFormat` read,
+through every backend that handles it ("zip", "dotnet" for tar, tar.gz, tar.zst and a bare .gz,
+"tarexe", and "helper" where its writer is trusted). A row follows what Pakko claims on the machine
+(`ArchiveFormatPolicy` over that route's capabilities, as `pakko i` prints): a claimed format must
+extract byte for byte, test and list; an unclaimed one must be refused with nothing written. Where the
+helper's writer is trusted every format must be claimed, so no row passes by claiming less. A value
+added to either enum gets its rows at once; a read format without a sample fails until one is added.
+A single `.bz2` or `.xz` is written but not yet read (T-F576 stage C): its rows assert that, and flip
+when stage C lands. Run on both tar builds.
+
 **T-F442, the read-only formats (`ReadOnlyTarFormatsTests.cs`, in both test projects).** The unit
 class covers detection (each signature and its near misses), the capabilities each format needs
 and the policy names. The integration class writes each sample at test time with this system's

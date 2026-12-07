@@ -957,6 +957,16 @@ re-measured with T-F346's script before and after.
   report `ContentsChecked` only then; the same end check for a tar.zst.
 - **Reported by:** the opus review of T-F579, 2026-12-06.
 
+### T-F588 - A read and write test for every listed format (P2, user, 2026-12-07)
+
+- [x] **Status:** done 2026-12-07. The user: every format Pakko supports gets a read and a write test,
+  straight from the list. `SupportedFormatsTests` (described in `docs/TESTING.md`) builds its rows from
+  `ArchiveContainerFormat` and `ArchiveFormat` and runs each through every backend that handles it; 60
+  rows pass on Windows 11 (3.8.9). Making the BZip2/Xz single-file rows claim a read-back fails 4 rows
+  (helper and tar.exe), so the matrix sees the gap it found: Pakko writes a single `.bz2`/`.xz` that
+  nothing of it reads ("Unrecognized archive format", measured on 1.12.0.16); README said it read them
+  and now says what it does. Open: the PakkoW10 (3.5.2) run, once Hyper-V reaches the VM again.
+
 ### T-F586 - ZIP creation's progress can step back (P3, agent, 2026-12-06)
 
 - [x] **Status:** done 2026-12-07. `ParallelSingleArchiveWriter.ProgressTracker` claimed the bytes to

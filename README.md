@@ -64,7 +64,7 @@ fixed upstream.
 |--------|--------|---------|
 | ZIP | ✅ read and create | `System.IO.Compression` (.NET) |
 | Password-protected ZIP | ✅ read (ZipCrypto, WinZip AES) and create (AES-256 only; file names inside stay visible) | `System.IO.Compression` + .NET cryptography |
-| tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lzma | ✅ read and create; single `.gz`/`.bz2`/`.xz` files too (v1.9.0) | `System.Formats.Tar` (.NET; next release: read tar, tar.gz, tar.zst, create tar, tar.gz, a single `.gz`), `archiveint.dll` (read the rest; create where the helper may, next release), `tar.exe` (create elsewhere) |
+| tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lzma | ✅ read and create; a single `.gz`, `.bz2` or `.xz` file is created too (v1.9.0), and a single `.gz` or `.zst` read | `System.Formats.Tar` (.NET; next release: read tar, tar.gz, tar.zst, create tar, tar.gz, a single `.gz`), `archiveint.dll` (read the rest; create where the helper may, next release), `tar.exe` (create elsewhere) |
 | 7z | ✅ read; create without a password, through the helper or where `tar.exe` has the 7z writer | `archiveint.dll` (read; create where the helper may, next release), `tar.exe` (create elsewhere) |
 | RAR | ✅ read only — libarchive has no RAR writer | `archiveint.dll` |
 | Encrypted 7z/RAR | ❌ recognized and refused with a clear message | — |
