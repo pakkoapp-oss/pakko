@@ -14983,6 +14983,50 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## v1.13.0 - the release record (2026-12-08)
+
+- **Release commit.** 57ec2050 on `release-v1.13.0` (Identity 1.13.0.0, `CHANGELOG.md` dated
+  2026-12-08, the Store listing's "What's new" in 37 languages, README/README.uk latest release, SPEC
+  released). The canary on that commit (run 47937691029): every job `result=success failed=false`,
+  `canary-failed-day` skipped, `canary-fuzz` success; `canary-slow` runs `Category=Slow`.
+- **PakkoW10** (Windows 10 19045, tar.exe 3.5.2), the CI CLI: `FormatMatrix.ps1` `--- 0 failed` with
+  the helper and without it; the ISO and ar names listed and extracted. Without the helper a single
+  `.Z` exits 2 without the "no checksum" text; CLI-082 describes the helper's path, so it stands.
+- **Device rows** on the dev package 1.13.0.1 (`Deploy.ps1`, built 2026-12-08 00:49 from 57ec2050),
+  Windows 11 26300, a folder of 4 x 1 GiB random files, `big.zip` and a `big.tar.gz` (.NET's pax):
+  - `APP-041`: ZIP create ("Normal" and "No compression") and tar.gz create: Pause shows "Paused",
+    the process's CPU stops and the output stands still; Resume goes on with the speed and time left;
+    Pause then Cancel leaves no archive and no `.pakko-w-*` folder. ZIP with recovery data (5 %):
+    Pause through the archive's writing, none while the PAR2 set is written. Test of `big.tar.gz`
+    in the App pauses, resumes and cancels.
+  - `APP-042`: the archive browser's Extract All, Extract Selected and Test on `big.zip`, each
+    paused, resumed and cancelled; the other buttons disabled while it runs, enabled after.
+  - `OPW-007`: Explorer's operation window (`Archiver.Shell.exe --archive`, `--extract-folder`,
+    `--test`) on the folder, `big.zip` and `big.tar.gz`: Pause, Resume, Pause, Cancel each; the
+    window closes on Cancel. Extracting `big.zip` and `big.tar.gz` together paused at CPU 0 and
+    finished with both archives.
+  - `EXP-018`: `a.tbz`, `a.lzip` (tar.exe `--lzip`) and `libx.a` (`--format=ar`), each holding
+    `a.txt`: Explorer's Pakko submenu, "Extract to" the archive's folder, `a.txt` intact each time.
+    Pakko is among the Open With handlers of `.tbz` and `.lzip` (another archiver is `.tbz`'s
+    default on this machine), not of `.a`.
+- **A false alarm, recorded so it is not chased again.** Halfway through, the monitor went off from
+  idle: the App's window stopped presenting, a screenshot showed the run's first frame, and the first
+  UI Automation query after a click answered only when the run ended (110 s). It looked like the App
+  froze while writing an archive with recovery data. After waking the display the same run showed
+  Pause at once. Check the taskbar clock against `Get-Date` before reading any UI state
+  (`reference_idle_monitor_black_window`, the agent's memory; `.claude/rules/device-verification.md`).
+- **Found and filed, not release blockers:** T-F590 (two silent stretches show a stale status: PAR2's
+  first percent on a 4 GiB archive took about 10 s, during which the archive's last speed stays; Test
+  of a tar.gz reads the whole stream once before its first report, about 5 s on 4 GiB, and its first
+  speed reads "1 KB/s").
+- **Docs at release:** README, `docs/index.html` and `docs/uk/index.html` said "from the next
+  release" of what 1.13.0 ships; now in the present tense with the version. `README.uk.md`'s format
+  table still says tar.exe creates the tar family, as it did before this wave (not this release's
+  change; a gap older than this wave, left as found).
+- **Not done here:** the taskbar's and the tray's paused state, sign-out during a run, UAC and
+  drag-drop: the user's checks before the tag. ARM64 creation through the helper stays unmeasured
+  (T-F576 open, the changelog's known issue).
+
 ## T-F576 stage C - ISO, ar and one file in bzip2, xz or lzip through the helper (2026-12-07)
 
 **What.** The archive helper reads ISO 9660 and ar (`.deb`), so tar.exe reads them only where the helper

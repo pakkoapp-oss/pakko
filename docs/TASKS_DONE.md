@@ -17664,3 +17664,239 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
 - **Docs:** `SECURITY.md` (on the user's OK), `docs/ARCHITECTURE.md` (the helper's startup),
   `docs/DECISIONS.md`.
 - **Reported by:** the user, 2026-12-05.
+
+### T-F577 - ZIP's bar stands still while the writer copies a file, then jumps (P2, user, 2026-12-04)
+
+- [x] **Status:** done 2026-12-08: the bar, bytes, file name and time left moved on the device (1.13.0.1, a 4 GiB folder, ZIP "No compression" and "Normal", the App and Explorer's window; `docs/DECISIONS.md`, "v1.13.0 - the release record")
+  Before: part 1 done 2026-12-04 (the wave's batch 1; deployed 1.12.0.4, the device check
+  open); part 2, one read per stored file, measured 2026-12-05 and not kept: built and tested (the
+  CRC computed by the copy, written back into the local header; 7za and .NET read it, Zip64
+  included), then timed against batch 1's build on 5 x 4 GiB stored files (the CLI, `a -tzip -mx0`):
+  E: to E: (USB) 1,887.6 s before and 1,903.2 s after; C: (NTFS SSD) 121.5/129.3 s and 90.1/81.7 s.
+  No win: the second read comes from the file cache (each file far below the 30 GB of RAM) and the
+  write bounds the run. Revisit only for a file larger than the free RAM, unmeasured. Before: open. The user (App, ZIP, "No compression", 409 GB from E: to E:): the bar moves
+  only when a file is done, with stretches where nothing moves; disk or code? Code: with Stored and
+  no password the worker reads each file only for its CRC (`CopyWithCrcAsync` into `Stream.Null`,
+  `src/Archiver.Core/Services/Zip/ParallelSingleArchiveWriter.cs:640`), and that read is all the
+  progress there is; the copy into the archive (`ZipEntryWriter.WriteStoredEntryFromSourceAsync`,
+  `src/Archiver.Core/Services/Zip/ZipEntryWriter.cs:145`) reports nothing, nor does the copy of a
+  chunk file (`WriteCompressedEntryFromStreamAsync`, :124). The CRC reads run a window ahead, then
+  wait for the writer; the bar stands while it copies a large file. Each Stored file is also read twice.
+- **Direction (part 2):** progress from the bytes the writer has written (or the two passes as two halves of
+  the bar), never ahead of it; measure one pass for Stored (the CRC while copying, written back into
+  the local header by a seek: the archive is a file).
+- **Reported by:** the user, 2026-12-04.
+
+### T-F578 - Pause and resume a running operation in the App (P2, user, 2026-12-04)
+
+- [x] **Status:** done 2026-12-08: APP-041, APP-042 and OPW-007 passed on the device (1.13.0.1): Pause, Resume and Cancel while paused on ZIP and tar.gz create, extract and Test, in the App, the archive browser and Explorer's window; no Pause while PAR2 is written (`docs/DECISIONS.md`, "v1.13.0 - the release record"); the taskbar's paused state is left to the user's checks
+  Before: partial. Steps 1-5 done in 5c773400 and its follow-up commit (Pause turns off at
+  100 %, and the App drops it once the engine returns, before the summary and the cleanup); deployed as
+  1.12.0.6, device check APP-041 open. T-F576's `create` awaits the gate (batch 4b). 2026-12-05:
+  Explorer's operation window (protocol 3: `PauseRequested`/`PauseState`, Shell owns the state through
+  `OperationPause`, now in Core; a lost window resumes the run), ZIP's Test (a synchronous wait between
+  buffers, progress by bytes inside an archive) and the archive browser's Extract Selected/All and Test
+  buttons. Device checks APP-041, APP-042 and OPW-007 wait for the release run.
+  The user (409 GB ZIP in the App): there is no pause, only Cancel. While an
+  operation runs, the busy main button ("Compress..." / "Extract...") could become "Pause", then
+  "Resume", by the operation and its state.
+- **Preliminary research (2026-12-04, code read only):**
+  - **App.** The busy buttons' text comes from `IsBusy` and `_lastOperation`
+    (`MainViewModel.ArchiveButtonText`/`ExtractButtonText`, `src/Archiver.App/ViewModels/MainViewModel.cs:147`);
+    Cancel is its own button and command (`MainWindow.xaml:851`). Pause takes the busy button's place:
+    a command that toggles, its text "Pause"/"Resume", Cancel stays enabled while paused.
+  - **Explorer's operations** run in `Archiver.Shell`, their window in `Archiver.OperationUi`
+    (`OperationWindow.cs`), joined by `ShellPipe.cs`: pause there is a new message on that pipe and
+    a button in that window, or Explorer's operations stay without pause in this task.
+  - **Core: one gate per run, beside the cancellation token.** 55 cancellation checks in 24 files;
+    the pause gate goes only into the loops that move bytes, not every check: the ZIP pipeline's
+    producer, its workers' chunk loop (`ZipEntryWriter.CopyWithCrcAsync`) and the writer's copies
+    (`WriteStoredEntryFromSourceAsync`, `WriteCompressedEntryFromStreamAsync`); ZIP extraction's entry
+    loop; the move out of the quarantine; the hash and PAR2 loops. A paused run holds its file handles
+    and the work root: Cancel while paused ends it as Cancel does now (the gate also wakes on the token).
+  - **Child processes.** tar.exe and the archive helper are separate processes; a gate in Pakko does
+    not stop them. Sandboxed runs sit in a job (`SandboxJobObject`) whose limits do not suffer from a
+    pause: the CPU-time cap counts CPU used (`TarSandboxScope.CpuTimeLimitFor`), `JobWriteLimit`
+    counts bytes written, and the launcher waits with no wall-clock timeout
+    (`SandboxedProcessLauncher.WaitForExitAsync`, `Timeout.InfiniteTimeSpan`); only the helper's
+    probe has one (30 s, `ArchiveintGate`), before any operation. tar.exe's creation runs in no job.
+    Windows has no documented call that suspends a process or a job: `SuspendThread` on every thread
+    (Toolhelp32; a thread made meanwhile escapes) or the undocumented `NtSuspendProcess` / job freeze
+    (`JobObjectFreezeInformation`). Decide: suspend children that way, or offer pause only where Pakko
+    moves the bytes itself (ZIP; T-F576's `create`, whose data Pakko feeds through a pipe: stopping
+    the feed pauses the helper by backpressure, no suspend needed).
+  - **Display.** The time left (`ProgressText.Remaining`, `ProgressTimeEstimate`) and the speed
+    (`ProgressSpeedSampler`) take elapsed time: the paused time must be left out, and the speed
+    sampler restarted on resume. The taskbar and tray progress show the paused state (the paused
+    colour of `ITaskbarList3`, T-F432 where it applies).
+  - **Not in scope:** `pakko` (a console has Ctrl+C only); sleep and sign-out while paused are
+    checked, not designed for.
+- **Plan (2026-12-05, the wave's batch 5):**
+  1. Core: a public `PauseGate` (`Pause`, `Resume`, `IsPaused`; an internal `WaitAsync` that
+     returns at once when not paused, wakes on resume or on the token, and resumes its waiters off
+     the caller's thread: `RunContinuationsAsynchronously`). It reaches the engine as
+     `ArchiveOptions.Pause` / `ExtractOptions.Pause` (null: no pause).
+  2. One owner says when Pause works: `ProgressReport.CanPause`, set only by `ZipArchiveService`
+     around the progress it hands its own loops when the options carry a gate. tar.exe's formats,
+     a mixed selection's tar part and the PAR2 tail report it false, so the button is unavailable there.
+  3. The gate is awaited where ZIP moves bytes: the parallel writer's worker reads, its writer's
+     copies and its drain between entries (small in-memory entries stop by backpressure, at most 16),
+     the sequential writer's file copy, and extraction's entry copy. It is not added to the other
+     cancellation checks. Cancel while paused ends the run as Cancel does now.
+  4. App: while a run reports `CanPause`, the busy button reads "Pause"/"Resume" and toggles the gate.
+     `OperationIndicator` gets a paused input apart from prompts (yellow). The elapsed time behind the
+     time left stops while paused, and the speed sampler restarts on resume.
+  5. Tests without timing: the gate's waiter count; Cancel while paused releases every source;
+     each create/extract path either stops or reports `CanPause` false. Then `docs/SMOKE.md` (the new
+     App command), `docs/DIAGRAMS.md` (operation lifecycle, a paused state), `docs/ARCHITECTURE.md`,
+     37 locales for the two strings, and a device check on the deployed package.
+  6. Explorer's operation window (OperationUi, a pipe message) and Test: follow-ups, not this batch.
+- **Order:** the wave's batch 5, after T-F577 and before T-F576's implementation, so `create` is
+  built with the gate from the start.
+- **Reported by:** the user, 2026-12-04.
+
+### T-F583 - Pause for Test of an archive .NET reads (P3, agent, 2026-12-06)
+
+- [x] **Status:** done 2026-12-08: Test of a 4 GiB tar.gz pauses, resumes and cancels in the App and in Explorer's window (1.13.0.1; `docs/DECISIONS.md`, "v1.13.0 - the release record")
+  Before: code done 2026-12-07, the device rows wait for the release's checks: `ITarService.TestAsync` and the reader's Test take the run's gate; the
+  router passes it, as it did ZIP's (`Test_PausedMidEntry_...`, `Test_PausedThenCancelled_Throws`, red first).
+  Device rows APP-041 and OPW-007 extended; they run with the release's checks.
+- **Seen:** T-F579's `DotNetTarReader` copies the bytes itself and awaits a `PauseGate` while it
+  extracts, but `ITarService.TestAsync` takes no gate, so Test of a tar, tar.gz or tar.zst read by
+  .NET does not pause. Its reports say `CanPause` false, so no Pause button stops nothing.
+- **Direction:** a gate on `ITarService.TestAsync` (15 implementers) and through the router, as
+  T-F578 left Test for a follow-up.
+- **Reported by:** the agent, 2026-12-06, during T-F579 step A.
+
+### T-F589 - `.tbz`, `.lzip` and `.a` recognized (P3, user, 2026-12-07)
+
+- [x] **Status:** done 2026-12-08: EXP-018 passed on the device (1.13.0.1): `a.tbz`, `a.lzip` and `libx.a` extract through Explorer's Pakko submenu with `a.txt` intact; Pakko is among `.tbz`'s and `.lzip`'s Open With handlers, not `.a`'s (`docs/DECISIONS.md`, "v1.13.0 - the release record")
+  Before: in code 2026-12-07; open: the device check (EXP-018), with the release's. The user
+  asked for the three after stage C. `ArchiveFormatDetector`
+  maps `.tbz` to bzip2, `.lzip` to lzip and `.a` to ar (T-F442 had left `.a` out as a static library's
+  extension; the user: a static library is an ar archive). `ShellExtUtils.cpp` and the manifest follow,
+  checked by `FormatListConsistencyTests`. `.tbz` and `.lzip` are file types of the package. `.a` is in
+  the Explorer menu only, as `.iso` and `.cab` are: a double-click on a static library should not open
+  Pakko (the user: a specific extension may stay out, as ISO does). One file in a `.lzip` lands without
+  the extension.
+
+### T-F579 - tar, gzip and Zstandard through .NET 11, as ZIP is (P2, user, 2026-12-05)
+
+- [x] **Status:** done 2026-12-07. Research done 2026-12-05 (`docs/DECISIONS.md`, "T-F579 - ... research"): the user
+  chose reading in-process as ZIP; `TarWriter`'s pax is read by the helper, 7za and tar.exe 3.5.2;
+  chunked gzip members and zstd frames beat tar.exe on 12 cores. Plan approved 2026-12-06
+  (`docs/DECISIONS.md`, "T-F579 - the plan"); step 0 done 2026-12-06 (Native AOT works on
+  x64 and Windows 10; levels at equal size: tar.zst stays on the helper where it writes zstd, the
+  user's choice); step A, reading, done 2026-12-06 (`docs/DECISIONS.md`, "Step A, reading";
+  bare .zst, pause of extraction, fuzz); step B, creation, built 2026-12-06 (`docs/DECISIONS.md`,
+  "Step B, creation"; the process id in pax header names fixed the same day; the 3.5.2 check done
+  2026-12-07, "T-F579 - the 3.5.2 check on PakkoW10"); step C, the docs, done 2026-12-06 (SECURITY.md's "tar, tar.gz and tar.zst
+  through .NET", CLAUDE.md, ARCHITECTURE's owners, diagram 9, README and the site, CLI.md's `-mmt`,
+  SMOKE CLI-079). The CHANGELOG lines go with the release. CLI-078's
+  tar.exe leg (2026-12-07): it asks for tar.xz, which a zlib-only tar.exe refuses for the format, and
+  there .NET writes every format tar.exe makes; the leg now runs only where tar.exe makes tar.xz, and
+  asks for the code-page reason.
+- **The user (2026-12-05):** move tar and the other formats .NET 11 supports to .NET, written as ZIP
+  is: in chunks, on several threads, with everything built for ZIP (pause, progress, bounded memory).
+  Why: .NET always carries what it needs, while `archiveint.dll` depends on the Windows build. Order
+  of backends: .NET where it has the format, the archive helper over `archiveint.dll` for the rest,
+  tar.exe only as the last resort (the user knows of no case where the other two fail and it works).
+- **What .NET 11 has** (read from the SDK's reference assemblies, 11.0.100, 2026-12-05):
+  `System.Formats.Tar` (`TarReader`, `TarWriter`, `TarFile`, `TarWriterOptions`, `TarExtractOptions`),
+  `GZipStream`/`GZipEncoder`, `ZLibStream`, `DeflateStream`, `ZstandardStream`/`ZstandardEncoder`/
+  `ZstandardDecoder` and Brotli. Not there: xz, bzip2, lzma, lzip, .Z, 7z, RAR, CAB, ISO, cpio, ar -
+  those stay on the helper.
+- **So the .NET side covers:** tar, tar.gz, tar.zst, and a single `.gz` (and `.zst`) file, both
+  creating and reading.
+- **Open questions for the research (decide and record in `docs/DECISIONS.md` before code):**
+  - Reading in-process. `CLAUDE.md`'s "Do Not" says tar is never read in-process, only in a sandboxed
+    subprocess; that rule was written for libarchive's C code. A managed `TarReader` is memory-safe,
+    as the ZIP reader is, but the rule and `SECURITY.md` change only on the user's explicit OK.
+    Creating in-process is as ZIP does it (the sources are the user's own files).
+  - What `TarWriter` writes: pax for names outside ASCII, long names, times, a folder entry, a
+    hard-link pair; byte comparison with the helper's pax_restricted, read back by tar.exe 3.5.2 and
+    3.8.9, the helper and 7-Zip.
+  - Threads: gzip has no parallel encoder in .NET; independent gzip members per chunk (as pigz) or
+    one stream. Zstandard: whether `ZstandardCompressionOptions` takes workers, else chunked frames.
+    Measured against the helper at equal size (T-F565's data), never at equal level only.
+  - Reading checks the helper path applies now (names, links, sizes, the quarantine, T-F457/T-F561's
+    limits): which move to Core's own owners, which `TarReader` already gives.
+- **Reported by:** the user, 2026-12-05.
+
+### T-F584 - A name with half a surrogate pair is archived under another name (P3, agent, 2026-12-06)
+
+- [x] **Status:** done 2026-12-07; CLI-080 passed on the deployed 1.12.0.16 (ZIP, tar.gz, 7z), and its
+  case on PakkoW10 (3.5.2) with and without the helper: exit 2 naming the file for ZIP, tar, tar.gz, 7z
+  (without the helper 7z is not made there, as `pakko i` says). One predicate,
+  `InputPaths.HoldsHalfCharacter`; a source whose name in the archive holds it is refused by
+  `TrimmedSourceNames`, an entry below a source by `ZipEntryWriter.NameProblem` (both ZIP writers; an
+  empty folder's work item now carries its path) and by the feed the helper and .NET share; tar.exe refuses
+  the source as before, now with `SourceNameNotUnicode` instead of "use ZIP". A folder above a source, outside
+  its name, is no reason (tar.exe still refuses it: its command line cannot carry the path, T-F266).
+  `LoneSurrogateNameTests` (red first in every engine) stands for the path matrix's rows: the matrix checks
+  twins and escapes, not that a name comes back, so a row there would pass with U+FFFD.
+- **Seen:** NTFS holds a name with an unpaired surrogate. The helper and tar.exe write it as U+FFFD
+  without an error (measured in T-F576, 3.8.9 and 3.5.2); T-F579's `DotNetTarWriter` does the same,
+  as .NET's UTF-8 encoder replaces it; ZIP's writer was not checked. The archive then holds a name
+  that is not the file's, and Pakko's readers refuse or decline it on the way back.
+- **Invariant:** an entry's name is the source's name; a name UTF-8 cannot hold is refused with an
+  error naming the file, never replaced.
+- **Direction:** one owner every writer asks (the walk, or `SourceEntryNames`), a message in 37
+  locales, rows in `PathMatrix`'s "lone-surrogate" shape for creation by ZIP, the helper, tar.exe and
+  .NET.
+- **Reported by:** the agent, 2026-12-06, during T-F579 step B (named by the advisor before its code).
+
+### T-F585 - A real Recycle Bin call leaves the test process alive (P3, agent, 2026-12-06)
+
+- [x] **Status:** closed 2026-12-07, not a Pakko defect as far as can be told; reopened if a host stays
+  again with the disk stable (it moved from a USB 3.0 port to USB-C the same day). Not
+  reproduced. The test alone (6 runs) and App.Core's whole Slow category leave no host. The orphan was gone
+  by the time E: came back. On 2026-12-06 at 21:01:30 the external disk E: dropped with "Delayed Write
+  Failed" (System log, Ntfs 50/140); it dropped again on 2026-12-07 at 14:32 on a "Power source change".
+  A process `taskkill /F` cannot end waits in the kernel, likely on that disk, not on the shell. `pakko`
+  never recycles (`-sdel` deletes for good), so the CLI has no such call to try.
+- **Seen:** after the 2026-12-06 Slow run, the App.Core testhost stayed after
+  `SourceRecyclerAdversarialTests.JunctionAsSource_RealRecycle_TargetContentSurvives`, the only test
+  that calls the real `SHFileOperationW` (`Win32SourceDeleteOperations`). It locked the project's
+  `bin`, and `Stop-Process` and `taskkill /F` did not end it.
+- **Unknown:** whether `pakko a -sdel` with the Recycle Bin, or the App, keep running the same way
+  after recycling; the shell may leave threads the process waits on.
+- **Direction:** reproduce with `pakko` first; then run the real-recycle test in a child process with
+  a timeout, so a stuck shell call fails one test instead of keeping the run's host.
+- **Reported by:** the agent, 2026-12-06 ("Failures CI showed and nobody saw", `docs/DECISIONS.md`).
+
+### T-F586 - ZIP creation's progress can step back (P3, agent, 2026-12-06)
+
+- [x] **Status:** done 2026-12-07. `ParallelSingleArchiveWriter.ProgressTracker` claimed the bytes to
+  report by a compare-exchange and called `Report` after it, outside any lock: a worker held between the
+  two let a later one report more first. The claim and the report now share one `Lock` (reached at most
+  once per throttle window). `ProgressTracker_TwoWorkers_NeverReportAtOnce_AndNeverStepBack` holds the
+  first report until a second starts: two at once before the fix, red; one after.
+  Siblings: a run's percent never decreases; reporters from several threads: 2 hits = fixed 1 + holds 1
+  (`AggregateProgressTracker` reports under its lock).
+- **Seen:** `ZipArchiveServiceWriterChoiceTests.ArchiveAsync_LargeFiles_ProgressNeverGoesBackAndEndsAtOneHundred`
+  failed once in the 2026-12-06 quiet suite (a loaded machine): the percents went back at index 43. The
+  test's progress is synchronous, so the reports themselves came out of order, likely two compressing
+  threads computing a percent and reporting it outside one lock. Not reproduced alone yet.
+- **Invariant:** the percent a run reports never decreases.
+- **Direction:** find where the ZIP writer computes and reports the percent; compute and report under
+  one owner (as `ProgressSpeedSampler` does for bytes), then a test that interleaves two writers'
+  reports deterministically.
+- **Reported by:** the agent, 2026-12-06, during T-F579's closing suite.
+
+### T-F588 - A read and write test for every listed format (P2, user, 2026-12-07)
+
+- [x] **Status:** done 2026-12-07. The user: every format Pakko supports gets a read and a write test,
+  straight from the list. `SupportedFormatsTests` (described in `docs/TESTING.md`) builds its rows from
+  `ArchiveContainerFormat` and `ArchiveFormat` and runs each through every backend that handles it; 60
+  rows pass on Windows 11 (3.8.9). Making the BZip2/Xz single-file rows claim a read-back fails 4 rows
+  (helper and tar.exe), so the matrix sees the gap it found: Pakko writes a single `.bz2`/`.xz` that
+  nothing of it reads ("Unrecognized archive format", measured on 1.12.0.16); README said it read them
+  and now says what it does. The same rows through `pakko` are smoke row CLI-081
+  (`scripts/smoke/tools/FormatMatrix.ps1`, also runnable where there is no dotnet): 26 rows ok on Windows 11
+  (1.12.0.16) and on PakkoW10 (3.5.2, this branch's `pakko`) with and without the helper, 0 failed. There
+  every codec 3.5.2 lacks (bzip2, xz, lzma, lzip) is refused with nothing written, tar.zst comes from
+  .NET, and the LZMA `valid.7z` is refused naming the codec, as recorded for 3.5.2. The matrix holds on a
+  zlib-only libarchive (canary-server2022's): a codec this tar.exe cannot write gives no sample and may
+  not be claimed, the LZMA 7z is refused naming the codec, and the helper's every-format check asks only
+  for formats whose library `tar --version` names.
