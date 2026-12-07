@@ -15054,6 +15054,11 @@ built twice, Release, with and without the head run, Windows 11 3.8.9; median of
 About 60 ms per open: one more helper launch in the same sandbox. It is fixed, not proportional to
 the archive, and below the noise on the larger ones, so the head run stays unconditional.
 
+**Checked.** Smoke CLI-081 (26 rows) and CLI-082 pass on Windows 11 (ACP 1251, `Жук.txt`), with a
+`pakko` built from this branch. On PakkoW10 (3.5.2, ACP 1252) the published `pakko` passed both
+FormatMatrix runs with `--- 0 failed`, with the helper and without it. `café.txt` in an ISO and in an
+ar listed and extracted right through the helper and through tar.exe.
+
 ## T-F584 - half a surrogate pair is refused by the writers, not by the walk (2026-12-07)
 
 **Measured first** (`LoneSurrogateNameTests`, before the fix): ZIP, .NET's tar.gz and the archive helper
