@@ -35,10 +35,10 @@ zip salasanalla
 avoin lähdekoodi
 
 [What's new in this version]
-• Purkaminen on nopeampaa: uudet kansiot siirtyvät kohteeseensa yhdellä kertaa.
-• TAR.XZ- ja TAR.ZST-arkistot luodaan monta kertaa nopeammin, useilla suoritinytimillä.
-• Uusi asetus ”Säilytä vioittuneen tiedoston sisältö (ZIP)”: tarkistuksessa epäonnistuva tiedosto tallennetaan niillä tavuilla, jotka voitiin lukea.
-• Korjattu: arkisto, joka ilmoittaa kokonsa liian pieneksi, ei voi enää täyttää levyä purettaessa.
-• Korjattu: ZIP-arkisto, jonka kohteiden otsakkeet ovat ristiriidassa, hylätään kuten 7-Zipissä.
-• Korjattu: tehtäväpalkki näyttää keltaisen ja punaisen myös 0 %:ssa, ja tiedostoluettelon jokaisella rivillä on oma poistopainike.
-• Korjattu: katkennut teksti espanjaksi ja kreikaksi.
+• Uutta: käynnissä olevan pakkaamisen, purkamisen tai testin voi keskeyttää ja jatkaa, sovelluksessa ja Resurssienhallinnan edistymisikkunassa.
+• Edistymispalkki liikkuu, kun suurta tiedostoa lisätään ZIP-arkistoon, eikä hyppää vasta tiedoston valmistuttua.
+• TAR-, TAR.GZ- ja TAR.ZST-arkistot lukee ja luo nyt .NET itse.
+• TAR-perheen ja 7-Zip-arkistot säilyttävät tiedostonimet millä tahansa kielellä, myös emojit, kuten ZIP.
+• ISO- ja ar-arkistot sekä yksittäiset .bz2-, .xz- ja .lz-tiedostot luetaan eristetyssä ympäristössä; .tbz-, .lzip- ja .a-tiedostot tunnistetaan.
+• Korjattu: tiedosto, jonka nimessä on rikkinäinen merkki, hylätään sen sijaan, että se arkistoitaisiin toisella nimellä.
+• Korjattu: ZIP-arkiston luomisen edistyminen ei enää palaa taaksepäin.

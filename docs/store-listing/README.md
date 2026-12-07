@@ -4,7 +4,7 @@ The text of Pakko's Store listing (Partner Center, "Store listings"), one file p
 2026-10-05 this text lived only in Partner Center; it is kept here so that a change is reviewed,
 diffed and pasted from a file, not from a chat window or a terminal.
 
-The files hold the text **for the v1.12.0 submission** (v1.8.0 and v1.8.1 were never submitted): the PAR2
+The files hold the text **for the v1.13.0 submission** (v1.8.0 and v1.8.1 were never submitted): the PAR2
 feature line is from 2026-10-10, the 7-Zip line and the sentence on creating 7-Zip and TAR in the
 description from 2026-10-15 (T-F342), the rest of the features is the v1.7.0 text. "What's new"
 covers v1.8.0, v1.8.1 and v1.9.0 together, because the Store serves 1.7.2: 7-Zip creation, Test for every
@@ -20,7 +20,10 @@ faster, a sandbox per operation, names Windows trims, damaged encrypted archives
 commands' language and Enter). For v1.12.0 (2026-11-23): "What's new" is replaced by seven lines
 on v1.12.0 (faster extraction, tar.xz and tar.zst on threads, the option to keep a damaged file named
 as the App names it, the declared-size cap, ZIP headers that disagree, the taskbar at 0 % and the
-list's remove buttons, the es/el layout). What is live in the Store can be read
+list's remove buttons, the es/el layout). For v1.13.0 (2026-12-08): "What's new" is replaced by seven lines on
+v1.13.0 (pause and resume, ZIP's bar, tar, tar.gz and tar.zst through .NET, names in tar and 7z, ISO, ar and
+single streams in the sandbox with three new extensions, the half-character name, ZIP's progress). The
+description and the TAR feature line still say tar.exe creates the tar family. What is live in the Store can be read
 without signing in:
 `https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=9P5MW010D8PR&market=CZ&languages=cs-CZ`
 (`ProductDescription`, `ShortDescription`, `SearchTitles`, and `Features` under the SKU).

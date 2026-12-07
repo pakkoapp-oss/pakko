@@ -35,10 +35,10 @@ zip com palavra-passe
 código aberto
 
 [What's new in this version]
-• A extração é mais rápida: as novas pastas chegam ao destino num único passo.
-• Os arquivos TAR.XZ e TAR.ZST são criados várias vezes mais depressa, em vários núcleos do processador.
-• Nova opção «Guardar o conteúdo de um ficheiro danificado (ZIP)»: um ficheiro que falha a verificação é guardado com os bytes que foi possível ler.
-• Corrigido: um arquivo que declara um tamanho inferior já não pode encher o disco ao ser extraído.
-• Corrigido: um arquivo ZIP cujos cabeçalhos de entrada se contradizem é recusado, tal como no 7-Zip.
-• Corrigido: a barra de tarefas mostra amarelo e vermelho mesmo a 0 %, e cada linha da lista de ficheiros tem o seu próprio botão de remoção.
-• Corrigido: texto cortado em espanhol e grego.
+• Novidade: uma compressão, extração ou teste em curso pode ser pausado e retomado, na aplicação e na janela de progresso do Explorador de Ficheiros.
+• A barra de progresso avança enquanto um ficheiro grande é adicionado a um arquivo ZIP, em vez de saltar quando o ficheiro termina.
+• Os arquivos TAR, TAR.GZ e TAR.ZST são agora lidos e criados pelo próprio .NET.
+• Os arquivos da família TAR e 7-Zip mantêm os nomes de ficheiros em qualquer idioma, incluindo emojis, como o ZIP.
+• Os arquivos ISO e ar e os ficheiros .bz2, .xz e .lz isolados são lidos dentro da sandbox; os ficheiros .tbz, .lzip e .a são reconhecidos.
+• Corrigido: um ficheiro cujo nome contém um carácter danificado é recusado em vez de ser arquivado com outro nome.
+• Corrigido: o progresso da criação de um ZIP já não recua.

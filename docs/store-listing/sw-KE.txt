@@ -35,10 +35,10 @@ zip yenye nenosiri
 chanzo huria
 
 [What's new in this version]
-• Kutoa ni haraka zaidi: folda mpya hufika mahali zinapoelekea kwa hatua moja.
-• Kumbukumbu za TAR.XZ na TAR.ZST huundwa mara kadhaa haraka zaidi, kwenye viini kadhaa vya kichakataji.
-• Chaguo jipya “Hifadhi kilichomo kwenye faili iliyoharibika (ZIP)”: faili linaloshindwa ukaguzi huhifadhiwa pamoja na baiti zilizoweza kusomwa.
-• Imerekebishwa: kumbukumbu inayotaja ukubwa mdogo kuliko halisi haiwezi tena kujaza diski inapotolewa.
-• Imerekebishwa: kumbukumbu ya ZIP ambayo vichwa vya vipengee vyake vinapingana hukataliwa, kama 7-Zip inavyofanya.
-• Imerekebishwa: upau wa kazi huonyesha manjano na nyekundu hata kwenye 0 %, na kila safu ya orodha ya faili ina kitufe chake cha kuondoa.
-• Imerekebishwa: maandishi yaliyokatika kwa Kihispania na Kigiriki.
+• Mpya: ukandamizaji, utoaji au jaribio linaloendelea linaweza kusitishwa na kuendelezwa, katika programu na katika dirisha la maendeleo la File Explorer.
+• Upau wa maendeleo unasonga wakati faili kubwa linaongezwa kwenye kumbukumbu ya ZIP, badala ya kuruka faili linapokamilika.
+• Kumbukumbu za TAR, TAR.GZ na TAR.ZST sasa husomwa na kuundwa na .NET yenyewe.
+• Kumbukumbu za familia ya TAR na za 7-Zip huhifadhi majina ya faili katika lugha yoyote, pamoja na emoji, kama ZIP.
+• Kumbukumbu za ISO na ar na faili moja moja za .bz2, .xz na .lz husomwa ndani ya sanduku la mchanga; faili za .tbz, .lzip na .a zinatambuliwa.
+• Imerekebishwa: faili ambalo jina lake lina herufi iliyoharibika hukataliwa badala ya kuhifadhiwa kwa jina jingine.
+• Imerekebishwa: maendeleo ya kuunda ZIP hayarudi nyuma tena.

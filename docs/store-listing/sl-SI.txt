@@ -35,10 +35,10 @@ zip z geslom
 odprta koda
 
 [What's new in this version]
-• Razširjanje je hitrejše: nove mape pridejo na cilj v enem koraku.
-• Arhivi TAR.XZ in TAR.ZST se ustvarijo nekajkrat hitreje, na več jedrih procesorja.
-• Nova možnost „Ohrani vsebino poškodovane datoteke (ZIP)“: datoteka, ki ne prestane preverjanja, se shrani z bajti, ki jih je bilo mogoče prebrati.
-• Popravljeno: arhiv, ki navaja manjšo velikost, pri razširjanju ne more več napolniti diska.
-• Popravljeno: arhiv ZIP, katerega glave elementov si nasprotujejo, je zavrnjen, kot to stori 7-Zip.
-• Popravljeno: opravilna vrstica prikaže rumeno in rdečo tudi pri 0 %, vsaka vrstica seznama datotek pa ima svoj gumb za odstranitev.
-• Popravljeno: odrezano besedilo v španščini in grščini.
+• Novo: stiskanje, razširjanje ali preizkus, ki poteka, lahko začasno ustavite in nadaljujete, v aplikaciji in v oknu poteka Raziskovalca.
+• Vrstica napredka se premika, medtem ko se velika datoteka dodaja v arhiv ZIP, namesto da bi skočila, ko je datoteka končana.
+• Arhive TAR, TAR.GZ in TAR.ZST zdaj bere in ustvarja kar .NET sam.
+• Arhivi družine TAR in 7-Zip ohranijo imena datotek v katerem koli jeziku, tudi z emodžiji, tako kot ZIP.
+• Arhivi ISO in ar ter posamezne datoteke .bz2, .xz in .lz se berejo v peskovniku; datoteke .tbz, .lzip in .a so prepoznane.
+• Popravljeno: datoteka, katere ime vsebuje poškodovan znak, je zavrnjena, namesto da bi bila arhivirana pod drugim imenom.
+• Popravljeno: napredek ustvarjanja arhiva ZIP ne gre več nazaj.

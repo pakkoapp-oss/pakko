@@ -35,10 +35,10 @@ zip ar paroli
 atvērtais pirmkods
 
 [What's new in this version]
-• Izvilkšana ir ātrāka: jaunās mapes nonāk galamērķī vienā solī.
-• TAR.XZ un TAR.ZST arhīvi tiek izveidoti vairākas reizes ātrāk, izmantojot vairākus procesora kodolus.
-• Jauna opcija „Saglabāt bojāta faila saturu (ZIP)”: fails, kas neiztur pārbaudi, tiek saglabāts ar baitiem, kurus izdevās nolasīt.
-• Labots: arhīvs, kas norāda mazāku izmēru, izvilkšanas laikā vairs nevar piepildīt disku.
-• Labots: ZIP arhīvs, kura vienumu galvenes ir pretrunā viena ar otru, tiek noraidīts, kā to dara 7-Zip.
-• Labots: uzdevumjosla rāda dzelteno un sarkano pat pie 0 %, un katrai failu saraksta rindai ir sava noņemšanas poga.
-• Labots: nogriezts teksts spāņu un grieķu valodā.
+• Jauns: notiekošu saspiešanu, izvilkšanu vai pārbaudi var pauzēt un turpināt gan lietotnē, gan File Explorer norises logā.
+• Norises josla kustas, kamēr liels fails tiek pievienots ZIP arhīvam, nevis pārlec, kad fails ir pabeigts.
+• TAR, TAR.GZ un TAR.ZST arhīvus tagad lasa un izveido pats .NET.
+• TAR saimes un 7-Zip arhīvi saglabā failu nosaukumus jebkurā valodā, arī emocijzīmes, tāpat kā ZIP.
+• ISO un ar arhīvi un atsevišķi .bz2, .xz un .lz faili tiek lasīti smilškastē; .tbz, .lzip un .a faili tiek atpazīti.
+• Labots: fails, kura nosaukumā ir bojāta rakstzīme, tiek noraidīts, nevis arhivēts ar citu nosaukumu.
+• Labots: ZIP izveides norise vairs neiet atpakaļ.

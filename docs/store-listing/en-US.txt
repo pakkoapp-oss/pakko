@@ -35,10 +35,10 @@ sandboxed archive extraction
 open source
 
 [What's new in this version]
-• Extraction is faster: new folders reach their destination in a single step.
-• TAR.XZ and TAR.ZST archives are created several times faster, on several processor cores.
-• New option “Keep what a damaged file holds (ZIP)”: a file that fails its check is saved with the bytes that could be read.
-• Fixed: an archive that understates its size can no longer fill the disk when extracted.
-• Fixed: a ZIP archive whose entry headers contradict each other is refused, as 7-Zip does.
-• Fixed: the taskbar shows yellow and red even at 0 %, and each row of the file list has its own remove button.
-• Fixed: cut-off text in Spanish and Greek.
+• New: pause and resume a running compression, extraction or test, in the app and in File Explorer's progress window.
+• The progress bar moves while a large file is added to a ZIP archive, instead of jumping when the file is done.
+• TAR, TAR.GZ and TAR.ZST archives are now read and created by .NET itself.
+• TAR-family and 7-Zip archives keep file names in any language, emoji included, as ZIP does.
+• ISO and ar archives and single .bz2, .xz and .lz files are read inside the sandbox; .tbz, .lzip and .a files are recognized.
+• Fixed: a file whose name holds a broken character is refused instead of being archived under another name.
+• Fixed: the progress of ZIP creation no longer steps back.

@@ -35,10 +35,10 @@ parolalı zip
 açık kaynak
 
 [What's new in this version]
-• Ayıklama daha hızlı: yeni klasörler hedeflerine tek adımda ulaşıyor.
-• TAR.XZ ve TAR.ZST arşivleri birden çok işlemci çekirdeğinde birkaç kat daha hızlı oluşturuluyor.
-• Yeni seçenek “Hasarlı bir dosyanın içeriğini sakla (ZIP)”: denetimden geçemeyen bir dosya, okunabilen baytlarla kaydedilir.
-• Düzeltildi: boyutunu olduğundan küçük bildiren bir arşiv ayıklanırken artık diski dolduramaz.
-• Düzeltildi: öğe başlıkları birbiriyle çelişen bir ZIP arşivi, 7-Zip'te olduğu gibi reddedilir.
-• Düzeltildi: görev çubuğu %0'da bile sarı ve kırmızı gösteriyor ve dosya listesinin her satırının kendi kaldırma düğmesi var.
-• Düzeltildi: İspanyolca ve Yunancada kesilen metin.
+• Yeni: devam eden bir sıkıştırma, ayıklama veya test duraklatılıp sürdürülebilir; hem uygulamada hem de Dosya Gezgini'nin ilerleme penceresinde.
+• Büyük bir dosya ZIP arşivine eklenirken ilerleme çubuğu, dosya bitince sıçramak yerine ilerler.
+• TAR, TAR.GZ ve TAR.ZST arşivleri artık doğrudan .NET tarafından okunur ve oluşturulur.
+• TAR ailesi ve 7-Zip arşivleri, ZIP gibi, emoji dahil her dildeki dosya adlarını korur.
+• ISO ve ar arşivleri ile tek başına .bz2, .xz ve .lz dosyaları korumalı alanda okunur; .tbz, .lzip ve .a dosyaları tanınır.
+• Düzeltildi: adında bozuk bir karakter bulunan dosya, başka bir adla arşivlenmek yerine reddedilir.
+• Düzeltildi: ZIP oluşturmanın ilerlemesi artık geri gitmiyor.

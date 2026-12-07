@@ -35,10 +35,10 @@ zip cu parolă
 open source
 
 [What's new in this version]
-• Extragerea este mai rapidă: folderele noi ajung la destinație într-un singur pas.
-• Arhivele TAR.XZ și TAR.ZST se creează de câteva ori mai repede, pe mai multe nuclee ale procesorului.
-• Opțiune nouă „Păstrează conținutul unui fișier deteriorat (ZIP)”: un fișier care nu trece verificarea este salvat cu octeții care au putut fi citiți.
-• Remediat: o arhivă care își declară o dimensiune mai mică nu mai poate umple discul la extragere.
-• Remediat: o arhivă ZIP ale cărei antete de intrare se contrazic este refuzată, așa cum face 7-Zip.
-• Remediat: bara de activități arată galben și roșu chiar și la 0 %, iar fiecare rând din lista de fișiere are propriul buton de eliminare.
-• Remediat: text tăiat în spaniolă și greacă.
+• Nou: o comprimare, extragere sau testare în curs poate fi întreruptă și reluată, în aplicație și în fereastra de progres din Explorer.
+• Bara de progres avansează în timp ce un fișier mare este adăugat într-o arhivă ZIP, în loc să sară când fișierul s-a terminat.
+• Arhivele TAR, TAR.GZ și TAR.ZST sunt acum citite și create chiar de .NET.
+• Arhivele din familia TAR și arhivele 7-Zip păstrează numele fișierelor în orice limbă, inclusiv emoji, ca ZIP.
+• Arhivele ISO și ar și fișierele .bz2, .xz și .lz singure sunt citite în mediul izolat; fișierele .tbz, .lzip și .a sunt recunoscute.
+• Remediat: un fișier al cărui nume conține un caracter deteriorat este refuzat, în loc să fie arhivat sub alt nume.
+• Remediat: progresul creării unei arhive ZIP nu mai dă înapoi.

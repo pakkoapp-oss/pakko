@@ -35,10 +35,10 @@ tar gz
 jelszavas zip
 
 [What's new in this version]
-• A kibontás gyorsabb: az új mappák egyetlen lépésben jutnak a céljukba.
-• A TAR.XZ és TAR.ZST archívumok többszörösen gyorsabban készülnek, több processzormagon.
-• Új beállítás: „Sérült fájl tartalmának megtartása (ZIP)” – az ellenőrzésen elbukó fájl a beolvasható bájtokkal együtt mentésre kerül.
-• Javítva: a méretét kisebbnek feltüntető archívum kibontáskor már nem töltheti meg a lemezt.
-• Javítva: az olyan ZIP-archívumot, amelynek elemfejlécei ellentmondanak egymásnak, a 7-Ziphez hasonlóan elutasítja.
-• Javítva: a tálca 0 %-nál is sárgát és pirosat mutat, és a fájllista minden sorának saját eltávolítás gombja van.
-• Javítva: levágott szöveg spanyol és görög nyelven.
+• Új: a folyamatban lévő tömörítés, kibontás vagy tesztelés szüneteltethető és folytatható, az alkalmazásban és a Fájlkezelő folyamatablakában is.
+• A folyamatjelző sáv halad, amíg egy nagy fájl egy ZIP-archívumba kerül, ahelyett, hogy a fájl végén ugrana.
+• A TAR, TAR.GZ és TAR.ZST archívumokat mostantól maga a .NET olvassa és hozza létre.
+• A TAR-család és a 7-Zip archívumai bármilyen nyelvű fájlnevet megőriznek, az emojikat is, ahogy a ZIP.
+• Az ISO és ar archívumok, valamint az önálló .bz2, .xz és .lz fájlok a védőfalon belül kerülnek beolvasásra; a .tbz, .lzip és .a fájlokat felismeri.
+• Javítva: a sérült karaktert tartalmazó nevű fájl elutasításra kerül, ahelyett, hogy más néven archiválódna.
+• Javítva: a ZIP létrehozásának folyamata már nem lép vissza.

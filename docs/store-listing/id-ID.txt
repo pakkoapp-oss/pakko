@@ -35,10 +35,10 @@ zip dengan kata sandi
 sumber terbuka
 
 [What's new in this version]
-• Ekstraksi lebih cepat: folder baru mencapai tujuannya dalam satu langkah.
-• Arsip TAR.XZ dan TAR.ZST dibuat beberapa kali lebih cepat, pada beberapa inti prosesor.
-• Opsi baru “Simpan isi file yang rusak (ZIP)”: file yang gagal diperiksa disimpan dengan byte yang dapat dibaca.
-• Diperbaiki: arsip yang menyatakan ukurannya lebih kecil tidak lagi dapat memenuhi disk saat diekstrak.
-• Diperbaiki: arsip ZIP yang header entrinya saling bertentangan ditolak, seperti yang dilakukan 7-Zip.
-• Diperbaiki: bilah tugas menampilkan kuning dan merah bahkan pada 0 %, dan setiap baris daftar file memiliki tombol hapus sendiri.
-• Diperbaiki: teks terpotong dalam bahasa Spanyol dan Yunani.
+• Baru: kompresi, ekstraksi, atau pengujian yang sedang berjalan dapat dijeda dan dilanjutkan, di aplikasi dan di jendela kemajuan File Explorer.
+• Bilah kemajuan bergerak saat file besar ditambahkan ke arsip ZIP, alih-alih melompat ketika file selesai.
+• Arsip TAR, TAR.GZ, dan TAR.ZST kini dibaca dan dibuat oleh .NET sendiri.
+• Arsip keluarga TAR dan 7-Zip mempertahankan nama file dalam bahasa apa pun, termasuk emoji, seperti ZIP.
+• Arsip ISO dan ar serta file .bz2, .xz, dan .lz tunggal dibaca di dalam sandbox; file .tbz, .lzip, dan .a dikenali.
+• Diperbaiki: file yang namanya berisi karakter rusak ditolak alih-alih diarsipkan dengan nama lain.
+• Diperbaiki: kemajuan pembuatan ZIP tidak lagi mundur.

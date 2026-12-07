@@ -35,10 +35,10 @@ zip med lösenord
 7zip-alternativ
 
 [What's new in this version]
-• Extrahering går snabbare: nya mappar når sitt mål i ett enda steg.
-• TAR.XZ- och TAR.ZST-arkiv skapas flera gånger snabbare, på flera processorkärnor.
-• Nytt alternativ ”Behåll innehållet i en skadad fil (ZIP)”: en fil som inte klarar kontrollen sparas med de byte som kunde läsas.
-• Åtgärdat: ett arkiv som anger en för liten storlek kan inte längre fylla disken vid extrahering.
-• Åtgärdat: ett ZIP-arkiv vars posthuvuden motsäger varandra avvisas, som 7-Zip gör.
-• Åtgärdat: aktivitetsfältet visar gult och rött även vid 0 %, och varje rad i fillistan har en egen ta bort-knapp.
-• Åtgärdat: avklippt text på spanska och grekiska.
+• Nytt: en pågående komprimering, extrahering eller test kan pausas och återupptas, i appen och i Utforskarens förloppsfönster.
+• Förloppsindikatorn rör sig medan en stor fil läggs till i ett ZIP-arkiv, i stället för att hoppa när filen är klar.
+• TAR-, TAR.GZ- och TAR.ZST-arkiv läses och skapas nu av .NET självt.
+• Arkiv i TAR-familjen och 7-Zip-arkiv behåller filnamn på alla språk, även emojier, precis som ZIP.
+• ISO- och ar-arkiv och enskilda .bz2-, .xz- och .lz-filer läses i sandlådan; .tbz-, .lzip- och .a-filer känns igen.
+• Åtgärdat: en fil vars namn innehåller ett trasigt tecken avvisas i stället för att arkiveras under ett annat namn.
+• Åtgärdat: förloppet när ett ZIP-arkiv skapas går inte längre bakåt.
