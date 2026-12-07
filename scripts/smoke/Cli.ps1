@@ -1367,7 +1367,7 @@ Add-SmokeStep 'CLI-082' {
         $archive = Join-Path $folder $case.File
         $made = Invoke-Tool -Exe $tar -Arguments @($case.Format, '-cf', $archive, '-C', $source, $name, 'plain.txt')
         Assert-Smoke ($made.ExitCode -eq 0) "tar $($case.Format): exit $($made.ExitCode) $($made.Text)"
-        $listed = Invoke-Pakko @('l', $archive)
+        $listed = Invoke-Pakko @('l', '-sccUTF-8', $archive)
         Assert-Smoke ($listed.ExitCode -eq 0 -and $listed.Text.Contains($name)) "pakko l $($case.File): exit $($listed.ExitCode) $($listed.Text)"
         $out = Join-Path $folder ($case.File + '-out')
         $x = Invoke-Pakko @('x', $archive, "-o$out")
