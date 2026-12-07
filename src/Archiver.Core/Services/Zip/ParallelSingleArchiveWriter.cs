@@ -129,6 +129,9 @@ internal static class ParallelSingleArchiveWriter
 
         private readonly IProgress<ProgressReport>? _progress;
         private readonly long _totalBytes;
+        // T-F586: the bytes last reported and the report itself, one at a time: a worker that won the
+        // right to report could still be on its way to Report while a later one reported more.
+        private readonly Lock _reporting = new();
         private long _processedBytes;
         private long _lastReportedBytes;
 
@@ -164,21 +167,20 @@ internal static class ParallelSingleArchiveWriter
             if (Interlocked.CompareExchange(ref _lastReportTimestamp, now, lastReport) != lastReport) return;
 
             // Gated on new bytes, not a new percent: on a 409 GB source one percent is 4 GB of work.
-            long previousBytes = Volatile.Read(ref _lastReportedBytes);
-            while (processed > previousBytes)
+            // At most one report per throttle window reaches the lock, so it is rarely contended.
+            lock (_reporting)
             {
-                if (Interlocked.CompareExchange(ref _lastReportedBytes, processed, previousBytes) == previousBytes)
+                processed = Volatile.Read(ref _processedBytes);
+                if (processed <= _lastReportedBytes)
+                    return;
+                _lastReportedBytes = processed;
+                _progress.Report(new ProgressReport
                 {
-                    _progress.Report(new ProgressReport
-                    {
-                        Percent = (int)Math.Min(99, processed * 100L / _totalBytes),
-                        BytesTransferred = Math.Min(processed, _totalBytes),
-                        TotalBytes = _totalBytes,
-                        CurrentFile = _currentFile,
-                    });
-                    break;
-                }
-                previousBytes = Volatile.Read(ref _lastReportedBytes);
+                    Percent = (int)Math.Min(99, processed * 100L / _totalBytes),
+                    BytesTransferred = Math.Min(processed, _totalBytes),
+                    TotalBytes = _totalBytes,
+                    CurrentFile = _currentFile,
+                });
             }
         }
     }

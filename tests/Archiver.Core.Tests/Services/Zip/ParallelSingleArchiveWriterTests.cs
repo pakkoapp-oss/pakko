@@ -927,6 +927,40 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
         reports[^1].CurrentFile.Should().Be("second");
     }
 
+    // T-F586: two workers' reports. A worker that took the bytes to report could still be on its way to
+    // Report while a later one reported more, so the percent stepped back (seen once in a loaded quiet
+    // suite). The sink holds the first report until a second one starts, or 2 s pass: reports that can
+    // overlap can arrive in any order.
+    [Fact]
+    public async Task ProgressTracker_TwoWorkers_NeverReportAtOnce_AndNeverStepBack()
+    {
+        var reports = new List<long>();
+        int inside = 0;
+        int mostInside = 0;
+        using var secondStarted = new ManualResetEventSlim();
+        var sink = new InlineProgress(r =>
+        {
+            int now = Interlocked.Increment(ref inside);
+            InterlockedMax(ref mostInside, now);
+            lock (reports)
+                reports.Add(r.BytesTransferred);
+            if (now > 1)
+                secondStarted.Set();
+            else if (reports.Count == 1)
+                secondStarted.Wait(TimeSpan.FromSeconds(2));
+            Interlocked.Decrement(ref inside);
+        });
+        var tracker = new ParallelSingleArchiveWriter.ProgressTracker(sink, totalBytes: 1_000_000);
+
+        var first = Task.Run(() => tracker.ReportBytes(100_000, "a"));
+        await Task.Delay(250); // past the throttle window, while the first report is held
+        var second = Task.Run(() => tracker.ReportBytes(500_000, "b"));
+        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(10));
+
+        mostInside.Should().Be(1, "one owner reports at a time");
+        reports.Should().BeInAscendingOrder().And.HaveCount(2);
+    }
+
     // Fast, deterministic companion to the Slow "OneLargeFile" test above — proves the in-memory
     // small-file path (CompressEligibleFileAsync) also reports its entry name, not only the
     // temp-file path exercised there.
