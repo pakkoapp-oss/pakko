@@ -1342,6 +1342,15 @@ Add-SmokeStep 'CLI-080' {
     $results -join '; '
 }
 
+Add-SmokeStep 'CLI-081' {
+    $folder = Get-StepFolder 'cli081'
+    $fixtures = Join-Path $Smoke.Repo 'tests\Archiver.Core.IntegrationTests\Fixtures'
+    $lines = @(& (Join-Path $Smoke.Repo 'scripts\smoke\tools\FormatMatrix.ps1') -Pakko $Smoke.Pakko -Work (Join-Path $folder 'm') -Fixtures $fixtures)
+    $failed = @($lines | Where-Object { $_ -match '^\s+FAIL ' })
+    Assert-Smoke ($lines[-1] -eq '--- 0 failed') "last line '$($lines[-1])'; $($failed -join '; ')"
+    "$(@($lines | Where-Object { $_ -match '^\s+ok ' }).Count) rows ok"
+}
+
 Add-SmokeStep 'CLI-057' {
     $folder = Get-StepFolder 'cli057'
     $source = Join-Path $folder 'cs'

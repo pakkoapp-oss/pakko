@@ -10,8 +10,9 @@ public sealed partial class DevOpsHygieneTests
 {
     private static readonly string RepoRoot = FindRepoRoot();
 
-    // End-user remediation for T-F233 (linked from SECURITY.md): a stock Windows has only 5.1.
-    private static readonly string[] EndUserScripts = ["Find-PakkoSandboxAce.ps1", "Repair-PakkoSandboxAce.ps1"];
+    // End-user remediation for T-F233 (linked from SECURITY.md), and CLI-081's format matrix, run by hand
+    // on the PakkoW10 VM (T-F588): a stock Windows has only 5.1.
+    private static readonly string[] EndUserScripts = ["Find-PakkoSandboxAce.ps1", "Repair-PakkoSandboxAce.ps1", "FormatMatrix.ps1"];
 
     [Fact]
     public void EveryDevScript_RequiresPwsh7_AndEndUserScriptsStayOn51()
