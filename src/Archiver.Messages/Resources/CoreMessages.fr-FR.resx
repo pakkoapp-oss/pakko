@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>L’entrée « {0} » est endommagée : son en-tête local et le répertoire central divergent sur son chiffrement ou sa méthode de compression, d’autres programmes peuvent donc en lire un contenu différent.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>« {0} » contient la moitié d'un caractère (un substitut isolé) qu'aucune archive ne peut stocker ; il n'a pas été archivé. Renommez-le.</value>
+  </data>
 </root>

@@ -43,19 +43,7 @@ internal static class IndexedCatalog
 {
     // tar.exe's scan rules (T-F49, T-F420), and a name with an unpaired surrogate: no file name a
     // reader of it can rely on (tar.exe's listing could never carry one).
-    internal static bool IsUnsafeName(string rawName) => IsDangerousEntryName(rawName) || HasLoneSurrogate(rawName);
-
-    private static bool HasLoneSurrogate(string name)
-    {
-        ReadOnlySpan<char> rest = name;
-        while (!rest.IsEmpty)
-        {
-            if (System.Text.Rune.DecodeFromUtf16(rest, out _, out int used) != System.Buffers.OperationStatus.Done)
-                return true;
-            rest = rest[used..];
-        }
-        return false;
-    }
+    internal static bool IsUnsafeName(string rawName) => IsDangerousEntryName(rawName) || InputPaths.HoldsHalfCharacter(rawName);
 
     internal static int[] All(CatalogEntry[] entries) => [.. Enumerable.Range(0, entries.Length)];
 

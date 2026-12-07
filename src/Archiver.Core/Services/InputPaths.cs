@@ -52,6 +52,21 @@ public static class InputPaths
     /// of a path: the consumers of a walk open and delete each entry, a folder included, by its own path.</summary>
     internal static bool OwnNameTrimmed(string name) => PartTrimmed(name, last: true);
 
+    /// <summary>T-F584: whether <paramref name="name"/> holds half of a surrogate pair. NTFS keeps such a
+    /// name; UTF-8, which every archive format stores names in, cannot, and an encoder puts U+FFFD in its
+    /// place. Nothing then names the file, and no reader can rely on the name (T-F470).</summary>
+    internal static bool HoldsHalfCharacter(string name)
+    {
+        ReadOnlySpan<char> rest = name;
+        while (!rest.IsEmpty)
+        {
+            if (System.Text.Rune.DecodeFromUtf16(rest, out _, out int used) != System.Buffers.OperationStatus.Done)
+                return true;
+            rest = rest[used..];
+        }
+        return false;
+    }
+
     private static bool PartTrimmed(string part, bool last)
     {
         // A NUL makes GetFullPath throw; such a path is refused by Problem as unparsable.

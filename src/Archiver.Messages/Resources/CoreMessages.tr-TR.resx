@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>“{0}” girdisi hasarlı: yerel üst bilgisi ile merkezi dizin şifreleme veya sıkıştırma yöntemi konusunda uyuşmuyor; bu nedenle diğer programlar ondan farklı bir içerik okuyabilir.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>“{0}” hiçbir arşivin saklayamayacağı yarım bir karakter (eşlenmemiş vekil) içeriyor; arşivlenmedi. Yeniden adlandırın.</value>
+  </data>
 </root>

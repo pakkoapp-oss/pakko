@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>항목 "{0}"이(가) 손상되었습니다. 로컬 헤더와 중앙 디렉터리의 암호화 또는 압축 방식이 일치하지 않으므로 다른 프로그램은 다른 내용을 읽을 수 있습니다.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>"{0}"에 어떤 압축 파일에도 저장할 수 없는 반쪽 문자(짝이 없는 서로게이트)가 있어 압축 파일에 넣지 않았습니다. 이름을 바꾸세요.</value>
+  </data>
 </root>

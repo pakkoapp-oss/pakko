@@ -80,7 +80,7 @@ internal static class WorkItemEnumerator
                 case WalkEntryKind.Directory when entry.IsEmptyDirectory:
                     string emptyEntryName = ZipArchiveService.EmptyDirectoryEntryName(rootDir, entry.Info.FullName, entryPrefix);
                     if (emptyEntryName.Length > 0)
-                        yield return new FileWorkItem(string.Empty, emptyEntryName, FileWorkKind.DirectoryPlaceholder, 0, DateTime.Now);
+                        yield return new FileWorkItem(entry.Info.FullName, emptyEntryName, FileWorkKind.DirectoryPlaceholder, 0, DateTime.Now);
                     else
                         reportSkipped(CoreMessages.Skip(rootDir, MessageCode.NothingToArchive, rootDir));
                     break;

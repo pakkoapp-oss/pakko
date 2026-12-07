@@ -14983,6 +14983,34 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F584 - half a surrogate pair is refused by the writers, not by the walk (2026-12-07)
+
+**Measured first** (`LoneSurrogateNameTests`, before the fix): ZIP, .NET's tar.gz and the archive helper
+wrote `a<U+D800>.txt` as `a<U+FFFD>.txt` with no error, for a file inside a source and for a source itself.
+tar.exe already refused the source whole, through T-F266's code-page check, but said "use ZIP", which
+wrote the wrong name.
+
+**Rejected: a new `WalkEntryKind`.** `TrimmedName` and `DeviceName` are walk kinds because opening the plain
+path gets another file. A name with half a pair opens the right file: hash, "delete after"
+(`SourceTree`), the temp sweep, `FolderTotals`, `NewestSourceTime` and the CLI's selection all handle it
+correctly. A kind every T-F572 switch must take would have made hash refuse a file it can read and left
+such a source never deleted. The rule is about a name *in an archive*, so it lives where the names are
+written.
+
+**Chosen:** one predicate, `InputPaths.HoldsHalfCharacter` (`IndexedCatalog`'s scan check moved there).
+It is asked where each writer already decides a name:
+- `TrimmedSourceNames.Split` for a source's own name in the archive (the `SourceNameParts` tail, so a
+  folder above the source is no reason);
+- ZIP's `ZipEntryWriter.NameProblem`, which already owned the 65,535-byte limit, at both writers' three
+  call sites (the parallel writer's empty-folder item now carries its path, so the error names the
+  folder; a too-long name of such a folder had named nothing);
+- the feed the helper's and .NET's writers share;
+- tar.exe's walk, whose refusal now says `SourceNameNotUnicode` for such a name inside the source.
+
+**Not added:** rows in the path matrix. Its checks are twins and escapes; a "lone-surrogate" row
+already passed with U+FFFD in the archive. The engine theory in `LoneSurrogateNameTests` asserts the
+name instead.
+
 ## T-F579 - the opus review (2026-12-06)
 
 A read-only opus reviewer, given the repository and `ce22d756..4a4e6d28` (the user's yes, 2026-12-06), with

@@ -56,6 +56,8 @@ public static class MessageTemplates
             "Run the operation on the whole archive, without a selection or a filter.",
         [MessageCode.SourceNameTrimmed] =
             "'{0}' ends in a space or a dot, which Windows drops when it opens the name; it was not used.",
+        [MessageCode.SourceNameNotUnicode] =
+            "'{0}' holds half of a character (an unpaired surrogate), which no archive can store; it was not archived. Rename it.",
         [MessageCode.TarSignatureInvalid] = "tar.exe failed Authenticode signature verification; refusing to run it.",
         [MessageCode.TarSignatureVerificationFailed] = "'{0}' failed Authenticode signature verification.",
 

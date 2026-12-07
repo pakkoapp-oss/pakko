@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>Element „{0}” jest uszkodzony: jego nagłówek lokalny i katalog centralny różnią się szyfrowaniem lub metodą kompresji, więc inne programy mogą odczytać z niego inną zawartość.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>„{0}” zawiera połowę znaku (niesparowany surogat), której żadne archiwum nie może przechować; nie został zarchiwizowany. Zmień jego nazwę.</value>
+  </data>
 </root>

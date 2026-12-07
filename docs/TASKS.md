@@ -986,7 +986,14 @@ re-measured with T-F346's script before and after.
 
 ### T-F584 - A name with half a surrogate pair is archived under another name (P3, agent, 2026-12-06)
 
-- [ ] **Status:** open; in the wave after v1.12.0 (the user, 2026-12-06), after T-F583.
+- [x] **Status:** done 2026-12-07; CLI-080 passed on the deployed 1.12.0.16 (ZIP, tar.gz, 7z). One predicate,
+  `InputPaths.HoldsHalfCharacter`; a source whose name in the archive holds it is refused by
+  `TrimmedSourceNames`, an entry below a source by `ZipEntryWriter.NameProblem` (both ZIP writers; an
+  empty folder's work item now carries its path) and by the feed the helper and .NET share; tar.exe refuses
+  the source as before, now with `SourceNameNotUnicode` instead of "use ZIP". A folder above a source, outside
+  its name, is no reason (tar.exe still refuses it: its command line cannot carry the path, T-F266).
+  `LoneSurrogateNameTests` (red first in every engine) stands for the path matrix's rows: the matrix checks
+  twins and escapes, not that a name comes back, so a row there would pass with U+FFFD.
 - **Seen:** NTFS holds a name with an unpaired surrogate. The helper and tar.exe write it as U+FFFD
   without an error (measured in T-F576, 3.8.9 and 3.5.2); T-F579's `DotNetTarWriter` does the same,
   as .NET's UTF-8 encoder replaces it; ZIP's writer was not checked. The archive then holds a name

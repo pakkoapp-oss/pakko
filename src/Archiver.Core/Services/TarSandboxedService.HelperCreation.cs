@@ -296,6 +296,10 @@ public sealed partial class TarSandboxedService
                 string entryName = relative == "." ? source.EntryName : ZipArchiveService.EntryNameUnder(source.EntryName, relative);
                 switch (entry.Kind)
                 {
+                    // T-F584: the writers would put U+FFFD in its place; below such a folder every name holds it.
+                    case WalkEntryKind.Directory or WalkEntryKind.File when InputPaths.HoldsHalfCharacter(entryName):
+                        errors.Add(ZipArchiveService.HalfCharacterNameError(entry.Info.FullName));
+                        break;
                     case WalkEntryKind.Directory:
                         fed.Items++;
                         yield return new HelperWriter.FeedItem(entryName, null, entry.Info.LastWriteTimeUtc, source.SourcePath);

@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>Stavka „{0}” je oštećena: njezino lokalno zaglavlje i središnji direktorij razlikuju se u šifriranju ili metodi komprimiranja, pa drugi programi iz nje mogu pročitati drukčiji sadržaj.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>„{0}” sadrži pola znaka (nespareni surogat) koji nijedna arhiva ne može pohraniti; nije arhivirano. Preimenujte ga.</value>
+  </data>
 </root>

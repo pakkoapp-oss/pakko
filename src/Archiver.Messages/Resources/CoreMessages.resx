@@ -435,4 +435,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>Entry '{0}' is damaged: its local header and the central directory disagree on its encryption or compression method, so other programs may read other content from it.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>'{0}' holds half of a character (an unpaired surrogate), which no archive can store; it was not archived. Rename it.</value>
+  </data>
 </root>

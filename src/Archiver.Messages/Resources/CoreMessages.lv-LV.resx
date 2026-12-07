@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>Vienums “{0}” ir bojāts: tā lokālā galvene un centrālais direktorijs atšķiras šifrēšanā vai saspiešanas metodē, tāpēc citas programmas no tā var nolasīt citu saturu.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>“{0}” satur pusi rakstzīmes (nesapārotu aizstājējzīmi), ko nevar saglabāt neviens arhīvs; tas netika arhivēts. Pārdēvējiet to.</value>
+  </data>
 </root>

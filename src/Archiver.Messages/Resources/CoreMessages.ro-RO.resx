@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>Elementul „{0}” este deteriorat: antetul său local și directorul central diferă în privința criptării sau a metodei de comprimare, așa că alte programe pot citi din el alt conținut.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>„{0}” conține o jumătate de caracter (un surogat nepereche) pe care nicio arhivă nu o poate stoca; nu a fost arhivat. Redenumiți-l.</value>
+  </data>
 </root>

@@ -108,7 +108,7 @@ internal sealed class SourceEntryNames
         return folder;
     }
 
-    private static string? TailName(string sourcePath, int count)
+    internal static string? TailName(string sourcePath, int count)
     {
         if (count < 1)
             return null;

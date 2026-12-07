@@ -55,9 +55,15 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     // not-yet-fully-known entry (T-F35 follow-up: compress-to-temp-file path, no size limit).
     internal const ushort StoredMethod = 0;
 
-    // T-F243 item 6: the name-length field is 16-bit; a longer name used to be written with a
-    // truncated length, corrupting the archive.
-    internal static bool NameFitsHeader(string entryName) => Encoding.UTF8.GetByteCount(entryName) <= ushort.MaxValue;
+    // Why an entry name cannot be written, or null. T-F243 item 6: the name-length field is 16-bit; a
+    // longer name used to be written with a truncated length, corrupting the archive. T-F584: half a
+    // surrogate pair became U+FFFD, a name that was not the file's.
+    internal static CoreText? NameProblem(string entryName, string sourcePath)
+    {
+        if (InputPaths.HoldsHalfCharacter(entryName))
+            return CoreMessages.Text(MessageCode.SourceNameNotUnicode, sourcePath);
+        return Encoding.UTF8.GetByteCount(entryName) <= ushort.MaxValue ? null : NameTooLong(entryName);
+    }
 
     internal static CoreText NameTooLong(string entryName) =>
         CoreMessages.Text(MessageCode.EntryNameTooLong, Encoding.UTF8.GetByteCount(entryName).ToString("N0"), ushort.MaxValue.ToString("N0"));
@@ -227,9 +233,9 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
         string entryName, DateTime lastWriteTime, uint crc32, long compressedSize, long uncompressedSize,
         EntryMethod method, bool needsZip64)
     {
+        if (NameProblem(entryName, entryName) is { } problem)
+            throw new InvalidDataException(problem.English);
         byte[] nameBytes = Encoding.UTF8.GetBytes(entryName);
-        if (nameBytes.Length > ushort.MaxValue)
-            throw new InvalidDataException(NameTooLong(entryName).English);
         ushort flags = (ushort)((IsAsciiOnly(entryName) ? 0 : 0x0800) | method.Flags); // bit 11 = UTF-8 name/comment
         ushort versionNeeded = method.VersionNeeded(needsZip64);
         uint dosDateTime = DosDateTime.Encode(lastWriteTime);

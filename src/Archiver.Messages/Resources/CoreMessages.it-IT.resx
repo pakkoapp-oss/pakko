@@ -408,4 +408,7 @@
   <data name="EntryHeadersDisagree" xml:space="preserve">
     <value>La voce «{0}» è danneggiata: la sua intestazione locale e la directory centrale non concordano sulla crittografia o sul metodo di compressione, quindi altri programmi potrebbero leggerne un contenuto diverso.</value>
   </data>
+  <data name="SourceNameNotUnicode" xml:space="preserve">
+    <value>«{0}» contiene mezzo carattere (un surrogato spaiato) che nessun archivio può memorizzare; non è stato archiviato. Rinominalo.</value>
+  </data>
 </root>
