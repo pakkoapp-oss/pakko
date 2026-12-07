@@ -35,10 +35,10 @@ parooliga zip
 avatud lähtekood
 
 [What's new in this version]
-• Lahti pakkimine on kiirem: uued kaustad jõuavad sihtkohta ühe sammuga.
-• TAR.XZ- ja TAR.ZST-arhiivid luuakse mitu korda kiiremini, mitmel protsessorituumal.
-• Uus valik „Säilita kahjustatud faili sisu (ZIP)“: kontrolli mitte läbinud fail salvestatakse baitidega, mida õnnestus lugeda.
-• Parandatud: arhiiv, mis märgib oma suuruse väiksemaks, ei saa lahti pakkimisel enam ketast täita.
-• Parandatud: ZIP-arhiiv, mille kirjete päised on vastuolus, lükatakse tagasi, nagu teeb 7-Zip.
-• Parandatud: tegumiriba näitab kollast ja punast ka 0 % juures ning igal faililoendi real on oma eemaldamisnupp.
-• Parandatud: kärbitud tekst hispaania ja kreeka keeles.
+• Uus: käimasoleva tihendamise, lahtipakkimise või testi saab peatada ja jätkata, rakenduses ja File Exploreri edenemisaknas.
+• Edenemisriba liigub, kui suurt faili ZIP-arhiivi lisatakse, selle asemel et hüpata faili valmimisel.
+• TAR-, TAR.GZ- ja TAR.ZST-arhiive loeb ja loob nüüd .NET ise.
+• TAR-perekonna ja 7-Zip-arhiivid säilitavad failinimed mis tahes keeles, ka emojid, nagu ZIP.
+• ISO- ja ar-arhiive ning üksikuid .bz2-, .xz- ja .lz-faile loetakse liivakastis; .tbz-, .lzip- ja .a-failid tuntakse ära.
+• Parandatud: fail, mille nimes on vigane märk, lükatakse tagasi, selle asemel et arhiveerida see teise nime all.
+• Parandatud: ZIP-arhiivi loomise edenemine ei lähe enam tagasi.

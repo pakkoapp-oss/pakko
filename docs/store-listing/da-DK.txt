@@ -35,10 +35,10 @@ zip med adgangskode
 open source
 
 [What's new in this version]
-• Udpakning er hurtigere: nye mapper når deres destination i ét trin.
-• TAR.XZ- og TAR.ZST-arkiver oprettes flere gange hurtigere, på flere processorkerner.
-• Ny indstilling ”Behold indholdet af en beskadiget fil (ZIP)”: en fil, der ikke består kontrollen, gemmes med de byte, der kunne læses.
-• Rettet: et arkiv, der angiver en for lille størrelse, kan ikke længere fylde disken under udpakning.
-• Rettet: et ZIP-arkiv, hvis elementoverskrifter modsiger hinanden, afvises, som 7-Zip gør.
-• Rettet: proceslinjen viser gul og rød selv ved 0 %, og hver række i fillisten har sin egen fjern-knap.
-• Rettet: afskåret tekst på spansk og græsk.
+• Nyt: en igangværende komprimering, udpakning eller test kan sættes på pause og genoptages, i appen og i Stifinderens statusvindue.
+• Statuslinjen bevæger sig, mens en stor fil føjes til et ZIP-arkiv, i stedet for at springe, når filen er færdig.
+• TAR-, TAR.GZ- og TAR.ZST-arkiver læses og oprettes nu af .NET selv.
+• Arkiver i TAR-familien og 7-Zip-arkiver bevarer filnavne på alle sprog, også emojis, ligesom ZIP.
+• ISO- og ar-arkiver og enkelte .bz2-, .xz- og .lz-filer læses i sandkassen; .tbz-, .lzip- og .a-filer genkendes.
+• Rettet: en fil, hvis navn indeholder et ødelagt tegn, afvises i stedet for at blive arkiveret under et andet navn.
+• Rettet: status for oprettelse af et ZIP-arkiv går ikke længere baglæns.

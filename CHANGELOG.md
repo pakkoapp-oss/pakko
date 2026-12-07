@@ -10,6 +10,52 @@ the technical account of any task named here.
 
 ---
 
+## v1.13.0 — 2026-12-08
+
+A running compression, extraction or Test can be paused and resumed, in the App and in Explorer's
+operation window, and ZIP's bar follows the bytes instead of jumping at the end of each file. tar,
+tar.gz and tar.zst are read and created by .NET in Pakko's own process, as ZIP is; the other
+tar-family formats and 7z are created by Windows' `archiveint.dll` in the archive helper, so they take
+every name ZIP takes. ISO, ar and a single `.bz2`, `.xz` or `.lz` file are read by the helper too.
+
+### Added
+
+- **T-F578, T-F583** - Pause and Resume: the App's busy button, Explorer's operation window, Test
+  (ZIP and the archives .NET reads) and the archive browser's Extract and Test buttons. Cancel works
+  while paused; the time left leaves the paused time out.
+- **T-F576** - the archive helper creates tar and its compressed forms and 7z wherever it reads them
+  and its round trip passes (Windows 11 and Windows 10; a zlib-only libarchive writes a 7z with
+  Deflate or Copy), so names outside the ANSI code page come back exact; tar.exe stays the last
+  resort. ISO 9660 and ar are read through the helper (names as UTF-8, then the ANSI page), and one
+  file compressed with bzip2, xz or lzip is read as that file. A single `.Z` or `.lzma` is refused,
+  saying it carries no checksum to check.
+- **T-F589** - `.tbz`, `.lzip` and `.a` are recognized (`.a` in the Explorer menu only, as `.iso`).
+
+### Changed
+
+- **T-F579** - tar, tar.gz and tar.zst are read in-process by .NET 11, and tar, tar.gz, a bare `.gz`
+  and (where neither the helper nor tar.exe writes zstd) tar.zst are created by it; the same files
+  make the same tar in every run.
+- **T-F577** - ZIP reports its bytes about every 100 ms while a file is copied, and create, extract,
+  Test, list and scan start on the thread pool instead of the App's UI thread, which a large folder
+  walk froze for 10-15 s.
+- **T-F580** - every process Pakko starts in its sandbox, the archive helper and tar.exe, loads only
+  Microsoft-signed images.
+
+### Fixed
+
+- **T-F584** - a name holding half a surrogate pair is refused by every writer, naming the file,
+  instead of being archived as U+FFFD under another name.
+- **T-F586** - ZIP creation's progress no longer steps back when two workers report at once.
+
+### Known issues
+
+- **T-F587** - Test of a tar.gz whose gzip trailer is cut says the contents were checked, though no
+  CRC was compared.
+- **T-F576** - on ARM64 creation through the helper is enabled but not yet measured on a device.
+
+---
+
 ## v1.12.0 — 2026-11-23
 
 Extracting through the sandbox is faster: a new folder reaches its destination in one move, so a

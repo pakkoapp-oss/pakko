@@ -35,10 +35,10 @@ zip con password
 open source
 
 [What's new in this version]
-• L'estrazione è più veloce: le nuove cartelle raggiungono la destinazione in un solo passaggio.
-• Gli archivi TAR.XZ e TAR.ZST vengono creati diverse volte più velocemente, su più core del processore.
-• Nuova opzione «Conserva il contenuto di un file danneggiato (ZIP)»: un file che non supera la verifica viene salvato con i byte che è stato possibile leggere.
-• Corretto: un archivio che dichiara una dimensione inferiore non può più riempire il disco durante l'estrazione.
-• Corretto: un archivio ZIP le cui intestazioni delle voci si contraddicono viene rifiutato, come fa 7-Zip.
-• Corretto: la barra delle applicazioni mostra giallo e rosso anche allo 0 %, e ogni riga dell'elenco dei file ha il proprio pulsante di rimozione.
-• Corretto: testo tagliato in spagnolo e in greco.
+• Novità: una compressione, un'estrazione o un test in corso si può sospendere e riprendere, nell'app e nella finestra di avanzamento di Esplora file.
+• La barra di avanzamento si muove mentre un file grande viene aggiunto a un archivio ZIP, invece di saltare alla fine del file.
+• Gli archivi TAR, TAR.GZ e TAR.ZST ora vengono letti e creati da .NET stesso.
+• Gli archivi della famiglia TAR e 7-Zip conservano i nomi dei file in qualsiasi lingua, emoji comprese, come ZIP.
+• Gli archivi ISO e ar e i singoli file .bz2, .xz e .lz vengono letti nella sandbox; i file .tbz, .lzip e .a vengono riconosciuti.
+• Corretto: un file il cui nome contiene un carattere danneggiato viene rifiutato invece di essere archiviato con un altro nome.
+• Corretto: l'avanzamento della creazione di uno ZIP non torna più indietro.

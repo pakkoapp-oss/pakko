@@ -35,10 +35,10 @@ zip s lozinkom
 otvoreni kod
 
 [What's new in this version]
-• Raspakiravanje je brže: nove mape stižu na odredište u jednom koraku.
-• Arhive TAR.XZ i TAR.ZST stvaraju se nekoliko puta brže, na više jezgri procesora.
-• Nova mogućnost „Zadrži sadržaj oštećene datoteke (ZIP)“: datoteka koja ne prođe provjeru sprema se s bajtovima koje je bilo moguće pročitati.
-• Ispravljeno: arhiva koja navodi manju veličinu više ne može napuniti disk pri raspakiravanju.
-• Ispravljeno: ZIP arhiva čija se zaglavlja stavki međusobno proturječe odbija se, kao u 7-Zipu.
-• Ispravljeno: programska traka prikazuje žutu i crvenu i pri 0 %, a svaki redak popisa datoteka ima vlastiti gumb za uklanjanje.
-• Ispravljeno: odrezani tekst na španjolskom i grčkom.
+• Novo: kompresiju, raspakiravanje ili provjeru u tijeku možete pauzirati i nastaviti, u aplikaciji i u prozoru napretka Eksploratora datoteka.
+• Traka napretka pomiče se dok se velika datoteka dodaje u ZIP arhivu, umjesto da skoči kad datoteka završi.
+• TAR, TAR.GZ i TAR.ZST arhive sada čita i stvara sam .NET.
+• Arhive obitelji TAR i 7-Zip zadržavaju nazive datoteka na bilo kojem jeziku, uključujući emojije, kao i ZIP.
+• ISO i ar arhive te pojedinačne datoteke .bz2, .xz i .lz čitaju se u izoliranom okruženju; datoteke .tbz, .lzip i .a se prepoznaju.
+• Ispravljeno: datoteka čiji naziv sadrži oštećen znak odbija se umjesto da se arhivira pod drugim nazivom.
+• Ispravljeno: napredak stvaranja ZIP arhive više se ne vraća unatrag.

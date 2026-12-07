@@ -35,10 +35,10 @@ Zip mit Passwort
 Open Source
 
 [What's new in this version]
-• Das Extrahieren ist schneller: Neue Ordner gelangen in einem Schritt an ihr Ziel.
-• TAR.XZ- und TAR.ZST-Archive werden mehrfach schneller erstellt, auf mehreren Prozessorkernen.
-• Neue Option „Inhalt einer beschädigten Datei behalten (ZIP)“: Eine Datei, die die Prüfung nicht besteht, wird mit den lesbaren Bytes gespeichert.
-• Behoben: Ein Archiv, das eine zu kleine Größe angibt, kann beim Extrahieren nicht mehr den Datenträger füllen.
-• Behoben: Ein ZIP-Archiv, dessen Eintragsköpfe sich widersprechen, wird abgelehnt, wie es 7-Zip tut.
-• Behoben: Die Taskleiste zeigt Gelb und Rot auch bei 0 %, und jede Zeile der Dateiliste hat eine eigene Schaltfläche zum Entfernen.
-• Behoben: Abgeschnittener Text auf Spanisch und Griechisch.
+• Neu: Ein laufendes Komprimieren, Entpacken oder Prüfen lässt sich anhalten und fortsetzen, in der App und im Fortschrittsfenster des Datei-Explorers.
+• Der Fortschrittsbalken bewegt sich, während eine große Datei einem ZIP-Archiv hinzugefügt wird, statt am Ende der Datei zu springen.
+• TAR-, TAR.GZ- und TAR.ZST-Archive werden jetzt von .NET selbst gelesen und erstellt.
+• Archive der TAR-Familie und 7-Zip-Archive behalten Dateinamen in jeder Sprache, auch mit Emojis, wie ZIP.
+• ISO- und ar-Archive sowie einzelne .bz2-, .xz- und .lz-Dateien werden in der Sandbox gelesen; .tbz-, .lzip- und .a-Dateien werden erkannt.
+• Behoben: Eine Datei, deren Name ein defektes Zeichen enthält, wird abgelehnt, statt unter einem anderen Namen archiviert zu werden.
+• Behoben: Der Fortschritt beim Erstellen von ZIP-Archiven springt nicht mehr zurück.

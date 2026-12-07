@@ -35,10 +35,10 @@ extraction fichiers sécurisée
 open source
 
 [What's new in this version]
-• L'extraction est plus rapide : les nouveaux dossiers arrivent à destination en une seule étape.
-• Les archives TAR.XZ et TAR.ZST sont créées plusieurs fois plus vite, sur plusieurs cœurs du processeur.
-• Nouvelle option « Conserver le contenu d’un fichier endommagé (ZIP) » : un fichier qui échoue à la vérification est enregistré avec les octets qui ont pu être lus.
-• Corrigé : une archive qui sous-déclare sa taille ne peut plus remplir le disque lors de l'extraction.
-• Corrigé : une archive ZIP dont les en-têtes d'entrée se contredisent est refusée, comme le fait 7-Zip.
-• Corrigé : la barre des tâches affiche le jaune et le rouge même à 0 %, et chaque ligne de la liste des fichiers a son propre bouton de retrait.
-• Corrigé : texte tronqué en espagnol et en grec.
+• Nouveau : une compression, une extraction ou un test en cours peut être suspendu et repris, dans l'application et dans la fenêtre de progression de l'Explorateur de fichiers.
+• La barre de progression avance pendant l'ajout d'un gros fichier à une archive ZIP, au lieu de sauter à la fin du fichier.
+• Les archives TAR, TAR.GZ et TAR.ZST sont désormais lues et créées par .NET lui-même.
+• Les archives de la famille TAR et 7-Zip conservent les noms de fichiers dans toutes les langues, emoji compris, comme ZIP.
+• Les archives ISO et ar et les fichiers .bz2, .xz et .lz seuls sont lus dans le bac à sable ; les fichiers .tbz, .lzip et .a sont reconnus.
+• Corrigé : un fichier dont le nom contient un caractère invalide est refusé au lieu d'être archivé sous un autre nom.
+• Corrigé : la progression de la création d'un ZIP ne recule plus.
