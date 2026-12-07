@@ -46,13 +46,7 @@ internal static class BareGzip
     {
         try
         {
-            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            byte[] head = new byte[TarBlock];
-            if (ReadStart(file, head) is not { } read)
-                return false;
-            if (Classify(head.AsSpan(0, read)) == StreamContent.Bare)
-                return true;
-            return read == TarBlock && !head.AsSpan().ContainsAnyExcept((byte)0) && HoldsDiscImage(file);
+            return ClassifyFile(path) == StreamContent.Bare;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
             or ArgumentException or NotSupportedException)
@@ -70,11 +64,7 @@ internal static class BareGzip
     {
         try
         {
-            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            byte[] head = new byte[TarBlock];
-            if (ReadStart(file, head) is not { } read)
-                return false;
-            return Classify(head.AsSpan(0, read)) == StreamContent.TarOrCpio;
+            return ClassifyFile(path) == StreamContent.TarOrCpio;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
             or ArgumentException or NotSupportedException)
@@ -83,11 +73,13 @@ internal static class BareGzip
         }
     }
 
-    // Read again from the first member, far enough for every volume descriptor the detector reads.
-    private static bool HoldsDiscImage(FileStream file)
+    // As far as the helper's head reads, which reaches every volume descriptor the detector reads; null
+    // when the start cannot be read.
+    private static StreamContent? ClassifyFile(string path)
     {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         byte[] start = new byte[ArchiveFormatDetector.DiscImageStartLength];
-        return ReadStart(file, start) is { } read && Classify(start.AsSpan(0, read)) == StreamContent.Bare;
+        return ReadStart(file, start) is { } read ? Classify(start.AsSpan(0, read.Length), read.Ended) : null;
     }
 
     /// <summary>What the start of a compressed stream holds (T-F576 stage C).</summary>
@@ -97,29 +89,36 @@ internal static class BareGzip
         TarOrCpio,
         /// <summary>Another format or compressed stream libarchive knows by its first bytes.</summary>
         OtherArchive,
-        /// <summary>One file: no archive's start, or an ISO 9660 or UDF image past its zero system area (T-F457).</summary>
+        /// <summary>
+    /// One file: no archive's start, or a zero block with anything but zeros after it, or zeros as far
+    /// as the start reaches (an ISO or UDF image past its zero system area, T-F457, a partition image).
+    /// </summary>
         Bare,
     }
 
     /// <summary>
     /// T-F576 stage C: the one rule for what a compressed stream's <paramref name="start"/> holds, for
-    /// gzip here and for the archive helper's head of a bzip2, xz or lzip stream. An image is found
-    /// only when the start reaches its descriptors (<see cref="ArchiveFormatDetector.DiscImageStartLength"/>).
+    /// gzip here and for the archive helper's head of a bzip2, xz or lzip stream. <paramref name="start"/>
+    /// is as much as the stream gives up to <see cref="ArchiveFormatDetector.DiscImageStartLength"/>, the
+    /// helper's head: an empty tar is zeros to its end, short of that. <paramref name="ended"/>: the stream
+    /// ended there, rather than going on or stopping at damage - zeros cut short by damage are no empty tar.
     /// </summary>
-    internal static StreamContent Classify(ReadOnlySpan<byte> start)
+    internal static StreamContent Classify(ReadOnlySpan<byte> start, bool ended)
     {
         ReadOnlySpan<byte> head = start[..Math.Min(start.Length, TarBlock)];
         bool zeroBlock = head.Length == TarBlock && !head.ContainsAnyExcept((byte)0);
-        if (!OpensAsAnArchive(head) || (zeroBlock && ArchiveFormatDetector.DetectDiscImage(start) != Models.ArchiveFormat.Unknown))
+        bool emptyTar = zeroBlock && ended && start.Length < ArchiveFormatDetector.DiscImageStartLength && !start.ContainsAnyExcept((byte)0);
+        if (!OpensAsAnArchive(head) || (zeroBlock && !emptyTar))
             return StreamContent.Bare;
-        bool tarOrCpio = (head.Length == TarBlock && (zeroBlock || IsTarHeader(head)))
+        bool tarOrCpio = (head.Length == TarBlock && (emptyTar || IsTarHeader(head)))
             || head.StartsWith("070707"u8) || head.StartsWith("070701"u8) || head.StartsWith("070702"u8);
         return tarOrCpio ? StreamContent.TarOrCpio : StreamContent.OtherArchive;
     }
 
     // The start of what the stream decompresses to, from the file's start: gzip (past the first
-    // member's header) or Zstandard. Null when it is neither, or as ReadHead and ReadZstdHead say.
-    private static int? ReadStart(FileStream file, byte[] head)
+    // member's header) or Zstandard, and whether the stream ended within it. Null when it is neither,
+    // or as ReadHead and ReadZstdHead say.
+    private static (int Length, bool Ended)? ReadStart(FileStream file, byte[] head)
     {
         if (IsZstd(file))
             return ReadZstdHead(file, head);
@@ -128,23 +127,27 @@ internal static class BareGzip
 
     // As ReadHead for gzip: what decompresses before damage counts; null when nothing does, or the
     // head needs more input than HeadInputLimit (skippable frames before it, say).
-    private static int? ReadZstdHead(FileStream file, byte[] head)
+    private static (int Length, bool Ended)? ReadZstdHead(FileStream file, byte[] head)
     {
         var input = new FeedStream(file, HeadInputLimit, HeadInputLimit);
         int length = 0;
+        bool ended = false;
         try
         {
             using ZstandardStream zstd = ZstdFrames.Decompressing(input);
             int read;
-            while (length < head.Length && (read = zstd.Read(head, length, head.Length - length)) > 0)
+            // A block at a time: asked for more than a small frame holds, the decoder checks the frame's
+            // checksum before it gives any of it, and damage at the end would leave no start to judge.
+            while (length < head.Length && (read = zstd.Read(head, length, Math.Min(TarBlock, head.Length - length))) > 0)
                 length += read;
+            ended = length < head.Length;
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException)
         {
-            // damaged data or a window past the bound: what arrived before it decides
-            return length > 0 ? length : null;
+            // damaged data or a window past the bound: what arrived before it decides, as a stream that did not end
+            return length > 0 ? (length, false) : null;
         }
-        return input.LimitReached && length < head.Length ? null : length;
+        return input.LimitReached && length < head.Length ? null : (length, ended);
     }
 
     // The stream's first bytes, the file put back at its start.
@@ -174,7 +177,7 @@ internal static class BareGzip
     // stream damaged further on is still one file, and the engine reports the damage. Null when not
     // one byte decompresses before the damage, or the head needs more input than HeadInputLimit -
     // the tar route reports such a file as before. The file is past the first member's header.
-    private static int? ReadHead(FileStream file, byte[] head)
+    private static (int Length, bool Ended)? ReadHead(FileStream file, byte[] head)
     {
         int length = 0;
         long fed = 0;
@@ -189,16 +192,19 @@ internal static class BareGzip
             }
             catch (InvalidDataException)
             {
-                return length > 0 ? length : null;
+                return length > 0 ? (length, false) : null;
             }
             fed += input.BytesRead;
             if (input.LimitReached)
                 return null;
             if (!memberEnded)
-                return length;
+                return (length, false);
+            // A member whose trailer is not all there was cut: its data ended early, the stream did not.
+            if (dataStart + input.BytesRead + TrailerLength > file.Length)
+                return (length, false);
             file.Position = dataStart + input.BytesRead + TrailerLength;
             if (file.Position >= file.Length || ReadHeader(file) is null)
-                return length;
+                return (length, true);
         }
     }
 

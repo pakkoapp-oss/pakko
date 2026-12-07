@@ -83,11 +83,14 @@ public sealed class ArchiveHelperOutputTests
     [Fact]
     public void Head_ReadsTheStreamsStart()
     {
-        ArchiveHelperOutput run = Parse(ArchiveHelperMode.Head, V, "H 0102FF", "D");
+        ArchiveHelperOutput run = Parse(ArchiveHelperMode.Head, V, "H 0102FF 0", "D");
 
         run.Head.Should().Equal(0x01, 0x02, 0xFF);
+        run.HeadEnded.Should().BeFalse();
         run.Finish(0).Should().Be(ArchiveHelperExit.Done);
-        Parse(ArchiveHelperMode.Head, V, "H .", "D").Head.Should().BeEmpty();
+        ArchiveHelperOutput ended = Parse(ArchiveHelperMode.Head, V, "H . 1", "D");
+        ended.Head.Should().BeEmpty();
+        ended.HeadEnded.Should().BeTrue();
     }
 
     // raw's one entry: its length comes as "K" in the list, the only list that may carry one.
@@ -245,13 +248,15 @@ public sealed class ArchiveHelperOutputTests
         { "List", [V, Plain, "K 0 5"] },
         { "Head", [V, Plain] },                                  // T-F576 stage C: an entry in head
         { "Head", [V, "D"] },                                    // head done without its bytes
-        { "Head", [V, "H 01", "H 01"] },                         // two heads
-        { "Head", [V, "H 0"] },                                  // half a byte
-        { "Head", [V, "H 0g"] },                                 // not hex
-        { "Head", [V, "H " + new string('0', 2 * 65536 + 2)] }, // more than the head's bytes
-        { "Head", [V, "H 01", "K 0 5"] },                        // a read in head
-        { "List", [V, "H 01"] },                                 // a head in list
-        { "Extract", [V, "H 01"] },                              // a head in extract                         // a read in list
+        { "Head", [V, "H 01 1", "H 01 1"] },                     // two heads
+        { "Head", [V, "H 0 1"] },                                // half a byte
+        { "Head", [V, "H 0g 1"] },                               // not hex
+        { "Head", [V, "H " + new string('0', 2 * 65536 + 2) + " 0"] }, // more than the head's bytes
+        { "Head", [V, "H 01 1", "K 0 5"] },                      // a read in head
+        { "Head", [V, "H 01"] },                                 // no end flag
+        { "Head", [V, "H 01 2"] },                               // an end flag that is no flag
+        { "List", [V, "H 01 1"] },                               // a head in list
+        { "Extract", [V, "H 01 1"] },                            // a head in extract                         // a read in list
         { "Extract", [V, Plain, "K 1 5"] },                      // a read of an entry not listed
         { "Extract", [V, Plain, "E 1 32768 5 - 0 0 0 0062 -", "K 1 5", "K 0 5"] }, // reads out of order
         { "Extract", [V, Plain, "K 0 5", "K 0 5"] },             // a read twice

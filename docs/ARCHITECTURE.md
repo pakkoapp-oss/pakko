@@ -2410,7 +2410,7 @@ the profile's temporary folder, which `TarSandboxScope.SpoolIn` makes a junction
 | `E <index> <filetype> <size\|-> <mtime\|-> <nsec> <encrypted\|-> <sparse> <name hex16> <link hex16>` | one entry; the link is the symlink target, else the hard-link target. A size is at most `long.MaxValue / 4,000,000` (about 2 TiB), so a sum over every entry fits a long; a name with an unpaired surrogate refuses the archive at the scan |
 | `P <index> <bytes>` | `test` only (T-F479): the selected entry under way has been read to this logical end, written each time it grew by 1 MiB; growing, and the same entry's `K` follows, no shorter. Each `P` and `K` of a `test` is written through at once |
 | `K <index> <bytes>` | a selected entry read in full (and written, in `extract`); bytes bounded as an `E` size. A raw `list` reads its one entry whole and writes its `K` too |
-| `H <hex\|.>` | `head` only: the first 65,536 bytes the stream decompresses to, fewer when it is shorter or damaged after them; then `D` |
+| `H <hex\|.> <0\|1>` | `head` only: the first 65,536 bytes the stream decompresses to, fewer when it is shorter or damaged after them, and `1` when the stream ended within them (`0`: it goes on, or stopped at damage); then `D` |
 | `F <code> <hex8>` | the run failed: a libarchive status with its error string, or one of the helper's own codes below |
 | `D` | the run completed; absent on any failure |
 

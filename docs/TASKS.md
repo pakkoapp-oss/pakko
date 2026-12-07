@@ -815,8 +815,9 @@ re-measured with T-F346's script before and after.
   - Stage C in code 2026-12-07 (the plan approved the same day): ISO 9660 and ar through the helper,
     names UTF-8 first, then the ANSI page; one file in bzip2, xz or lzip read through raw after a
     `head` run; a single `.Z` or `.lzma` refused naming why; zip and LHA in a stream stay with tar.exe
-    (`docs/DECISIONS.md`, "T-F576 stage C"). Open: the site's format note at release, the opus review of
-    the sandbox boundary on the user's OK, `SECURITY.md` on the user's OK.
+    (`docs/DECISIONS.md`, "T-F576 stage C"); `SECURITY.md` with the user's OK; the opus review of the
+    sandbox boundary done 2026-12-07 (no P1/P2, its five P3 handled, `docs/DECISIONS.md`). Open: the
+    site's format note at release.
   - ARM64: creation through the helper is now enabled (the AMD64 condition is gone) but unmeasured.
     Measure the 7z spool junction, the job's memory split and `_o_setlocale` on ARM64's ucrtbase.
     This replaces the "ARM64's writer stays open" above.
@@ -962,13 +963,14 @@ re-measured with T-F346's script before and after.
 
 ### T-F589 - `.tbz`, `.lzip` and `.a` recognized (P3, user, 2026-12-07)
 
-- [x] **Status:** done 2026-12-07. The user asked for the three after stage C. `ArchiveFormatDetector`
+- [ ] **Status:** in code 2026-12-07; open: the device check (EXP-018), with the release's. The user
+  asked for the three after stage C. `ArchiveFormatDetector`
   maps `.tbz` to bzip2, `.lzip` to lzip and `.a` to ar (T-F442 had left `.a` out as a static library's
   extension; the user: a static library is an ar archive). `ShellExtUtils.cpp` and the manifest follow,
   checked by `FormatListConsistencyTests`. `.tbz` and `.lzip` are file types of the package. `.a` is in
   the Explorer menu only, as `.iso` and `.cab` are: a double-click on a static library should not open
   Pakko (the user: a specific extension may stay out, as ISO does). One file in a `.lzip` lands without
-  the extension. Device check (the menu on a `.a`, a double-click on a `.tbz`) waits for the release.
+  the extension.
 
 ### T-F588 - A read and write test for every listed format (P2, user, 2026-12-07)
 

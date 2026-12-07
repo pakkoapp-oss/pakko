@@ -85,6 +85,35 @@ public sealed class HelperStageCTests : IDisposable
         File.ReadAllBytes(Path.Combine(dest, landed)).Should().Equal(Data);
     }
 
+    // An image of zeros whose end is lost reads as zeros up to the damage: that is no empty tar, and the
+    // damage is reported, never an empty extraction.
+    [SkipIfFormatUnsupported("xz")]
+    public async Task Extract_AnXzOfZerosCutAtItsEnd_IsAnError()
+    {
+        byte[] whole = File.ReadAllBytes(Stream("-J", "zeros.img.xz", new byte[40960]));
+        string cut = Path.Combine(_temp.Path, "cut.img.xz");
+        File.WriteAllBytes(cut, whole[..^20]);
+
+        (ArchiveResult result, string dest) = await ExtractAsync(cut);
+
+        result.Errors.Should().NotBeEmpty();
+        Landed(dest).Should().BeEmpty();
+    }
+
+    // A file that starts with a zero block (a partition image) is one file, not an empty tar.
+    [SkipIfFormatUnsupported("xz")]
+    public async Task Extract_ASingleXzStartingWithZeros_GivesItsFile()
+    {
+        byte[] image = [.. new byte[1024], .. Data];
+        string archive = Stream("-J", "part.img.xz", image);
+
+        (ArchiveResult result, string dest) = await ExtractAsync(archive);
+
+        result.Errors.Should().BeEmpty();
+        string landed = Landed(dest).Should().ContainSingle().Subject;
+        File.ReadAllBytes(Path.Combine(dest, landed)).Should().Equal(image);
+    }
+
     [SkipIfFormatUnsupported("bz2")]
     public async Task Extract_ASingleBzip2_GivesItsFile_ATbzATar()
     {
@@ -207,14 +236,81 @@ public sealed class HelperStageCTests : IDisposable
         result.Errors.Should().NotBeEmpty();
     }
 
-    // A small stream of one repeated byte past the compression-bomb ratio stops; nothing of it lands.
-    // (Not zeros: a zero block is an empty tar's start, which the containers read as one.)
+    // A list reads the stream whole, so it sees the damage too.
+    [SkipIfFormatUnsupported("xz")]
+    public async Task List_ACutSingleXz_Fails()
+    {
+        byte[] whole = File.ReadAllBytes(Stream("-J", "whole.bin.xz"));
+        string cut = Path.Combine(_temp.Path, "cut.bin.xz");
+        File.WriteAllBytes(cut, whole[..(whole.Length * 2 / 3)]);
+
+        ArchiveListResult list = await Service().ListEntriesAsync(cut);
+
+        list.Success.Should().BeFalse();
+    }
+
+    // Bytes after the stream's end: xz checks its index and refuses them; bzip2's filter ends quietly at
+    // the stream's end (docs/DECISIONS.md, T-F576 stage C), and its contents are still under its CRC.
+    [SkipIfFormatUnsupported("xz")]
+    public async Task Test_ASingleXzWithBytesAfterIt_Fails()
+    {
+        string junk = Path.Combine(_temp.Path, "junk.bin.xz");
+        File.WriteAllBytes(junk, [.. File.ReadAllBytes(Stream("-J", "j.bin.xz")), .. "trailing bytes"u8]);
+
+        ArchiveResult result = await Service().TestAsync([junk]);
+
+        result.Errors.Should().NotBeEmpty();
+    }
+
+    [SkipIfFormatUnsupported("bz2")]
+    public async Task Test_ASingleBzip2WithBytesAfterIt_Passes()
+    {
+        string junk = Path.Combine(_temp.Path, "junk.bin.bz2");
+        File.WriteAllBytes(junk, [.. File.ReadAllBytes(Stream("-j", "j.bin.bz2")), .. "trailing bytes"u8]);
+
+        ArchiveResult result = await Service().TestAsync([junk]);
+
+        result.Errors.Should().BeEmpty();
+    }
+
+    // --- Boundaries: what the start decides ---
+
+    // An empty tar is zeros to its end: it stays an empty archive, never one file of zeros.
+    [SkipIfFormatUnsupported("xz")]
+    public async Task List_AnEmptyTarXz_IsEmpty()
+    {
+        string archive = Stream("-J", "empty.tar.xz", new byte[10240]);
+
+        ArchiveListResult list = await Service().ListEntriesAsync(archive);
+
+        list.Success.Should().BeTrue();
+        list.Entries.Should().BeEmpty();
+    }
+
+    // A tar whose first header fails its checksum is no tar: it comes out whole, as 7-Zip gives it.
+    [SkipIfFormatUnsupported("bz2")]
+    public async Task Extract_ATbzWithABrokenFirstHeader_GivesTheTarWhole()
+    {
+        string source = Folder(("a.txt", "A"u8.ToArray()));
+        string tar = Path.Combine(_temp.Path, "t.tar");
+        ReadOnlyTarFormatsTests.Run(TarExe, source, "-cf", tar, "a.txt").ExitCode.Should().Be(0);
+        byte[] bytes = File.ReadAllBytes(tar);
+        bytes[148] ^= 0x01;
+        string archive = Stream("-j", "x.tbz", bytes);
+
+        (ArchiveResult result, string dest) = await ExtractAsync(archive);
+
+        result.Errors.Should().BeEmpty();
+        string landed = Landed(dest).Should().ContainSingle().Subject;
+        Path.GetFileName(landed).Should().Be("x.tar");
+        File.ReadAllBytes(Path.Combine(dest, landed)).Should().Equal(bytes);
+    }
+
+    // A small stream of zeros past the compression-bomb ratio stops; nothing of it lands.
     [SkipIfFormatUnsupported("xz")]
     public async Task Extract_ASingleXzPastTheRatio_Stops_NothingLands()
     {
-        byte[] same = new byte[64 << 20];
-        Array.Fill(same, (byte)'A');
-        string archive = Stream("-J", "same.bin.xz", same);
+        string archive = Stream("-J", "zeros.bin.xz", new byte[64 << 20]);
         new FileInfo(archive).Length.Should().BeLessThan((64L << 20) / ArchiveEntrySecurity.MaxCompressionRatio);
 
         (ArchiveResult result, string dest) = await ExtractAsync(archive);
@@ -257,6 +353,7 @@ public sealed class HelperStageCTests : IDisposable
         string archive = Path.Combine(_temp.Path, "t.tar.Z");
         ReadOnlyTarFormatsTests.Run(TarExe, source, "-cZf", archive, "a.txt").ExitCode.Should().Be(0);
 
+        await ShouldBeReadByAsync<HelperReader>(archive);
         (ArchiveResult result, string dest) = await ExtractAsync(archive);
 
         result.Errors.Should().BeEmpty();
