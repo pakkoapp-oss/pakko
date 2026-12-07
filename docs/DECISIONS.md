@@ -15011,6 +15011,27 @@ It is asked where each writer already decides a name:
 already passed with U+FFFD in the archive. The engine theory in `LoneSurrogateNameTests` asserts the
 name instead.
 
+## T-F579 - the 3.5.2 check on PakkoW10 (2026-12-07)
+
+The published Native AOT `pakko` (x64, with the helper beside it) on Windows 11 (bsdtar 3.8.9) and on
+PakkoW10 (Windows 10 Pro 19045, ACP 1252, bsdtar 3.5.2, zlib only). One tree: `src/plain.txt`,
+`src/` + Cyrillic folder + `/big.bin` (3 MiB, seeded) and a Cyrillic `.txt`, every time set to
+2026-12-01 12:00 UTC. Script: the session's `probe579.ps1`, run through PowerShell Direct (`-FilePath`:
+the VM's execution policy refuses a script file).
+
+| Archive | Windows 11 | Windows 10 | tar.exe 3.5.2 |
+|---|---|---|---|
+| `a -ttar` | .NET, `8B54AB40...` | .NET, the same bytes | lists 5 entries (names it cannot show as `?`, T-F416), extracts, `big.bin` the same |
+| `a -ttgz` | .NET, `04540083...` | .NET, the same bytes | lists and extracts as above |
+| `a -ttzst` | the helper (it writes zstd there, the user's choice) | .NET (`926434D4...`): `pakko t` and `x` pass, `big.bin` the same | cannot read it: no zstd in 3.5.2 ("unable to run program zstd -d -qq"), as for any tar.zst |
+| `a -tgzip big.bin` | .NET, `41D8E457...` | .NET, the same bytes; `pakko t` passes | not an archive to tar.exe, on either build |
+
+`pakko i` on Windows 10: tar, tar.gz, tar.zst and 7z (Deflate, Copy) create; tar.bz2, tar.xz, tar.lzma
+not. A copy with no helper beside it says the tar-family writer is tar.exe and tar.xz is not supported:
+tar.exe makes nothing there that .NET does not, so CLI-078's tar.exe leg now runs only where tar.exe makes
+tar.xz (it had passed on 3.5.2 for the format, not the names). No `libarchive_*` spool or `Pakko.Tar.*`
+profile was left.
+
 ## T-F579 - the opus review (2026-12-06)
 
 A read-only opus reviewer, given the repository and `ce22d756..4a4e6d28` (the user's yes, 2026-12-06), with
