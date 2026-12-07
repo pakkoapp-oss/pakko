@@ -1039,19 +1039,20 @@ re-measured with T-F346's script before and after.
 
 ### T-F579 - tar, gzip and Zstandard through .NET 11, as ZIP is (P2, user, 2026-12-05)
 
-- [ ] **Status:** research done 2026-12-05 (`docs/DECISIONS.md`, "T-F579 - ... research"): the user
+- [x] **Status:** done 2026-12-07. Research done 2026-12-05 (`docs/DECISIONS.md`, "T-F579 - ... research"): the user
   chose reading in-process as ZIP; `TarWriter`'s pax is read by the helper, 7za and tar.exe 3.5.2;
   chunked gzip members and zstd frames beat tar.exe on 12 cores. Plan approved 2026-12-06
   (`docs/DECISIONS.md`, "T-F579 - the plan"); step 0 done 2026-12-06 (Native AOT works on
   x64 and Windows 10; levels at equal size: tar.zst stays on the helper where it writes zstd, the
   user's choice); step A, reading, done 2026-12-06 (`docs/DECISIONS.md`, "Step A, reading";
   bare .zst, pause of extraction, fuzz); step B, creation, built 2026-12-06 (`docs/DECISIONS.md`,
-  "Step B, creation"; the process id in pax header names fixed the same day; open: the 3.5.2 check,
-  the VM is available again since 2026-12-06); step C, the docs, done 2026-12-06 (SECURITY.md's "tar, tar.gz and tar.zst
+  "Step B, creation"; the process id in pax header names fixed the same day; the 3.5.2 check done
+  2026-12-07, "T-F579 - the 3.5.2 check on PakkoW10"); step C, the docs, done 2026-12-06 (SECURITY.md's "tar, tar.gz and tar.zst
   through .NET", CLAUDE.md, ARCHITECTURE's owners, diagram 9, README and the site, CLI.md's `-mmt`,
-  SMOKE CLI-079). Graduates after the 3.5.2 check; the CHANGELOG lines go with the release. At the
-  3.5.2 check: CLI-078's tar.exe leg now asks for tar.xz, which a zlib-only tar.exe refuses for the
-  format, not the name; the leg needs a tar.gz there.
+  SMOKE CLI-079). The CHANGELOG lines go with the release. CLI-078's
+  tar.exe leg (2026-12-07): it asks for tar.xz, which a zlib-only tar.exe refuses for the format, and
+  there .NET writes every format tar.exe makes; the leg now runs only where tar.exe makes tar.xz, and
+  asks for the code-page reason.
 - **The user (2026-12-05):** move tar and the other formats .NET 11 supports to .NET, written as ZIP
   is: in chunks, on several threads, with everything built for ZIP (pause, progress, bounded memory).
   Why: .NET always carries what it needs, while `archiveint.dll` depends on the Windows build. Order

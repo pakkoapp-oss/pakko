@@ -1231,10 +1231,16 @@ Add-SmokeStep 'CLI-078' {
     Assert-Smoke (@($tempAfter | Where-Object { $_ -notin $tempBefore }).Count -eq 0) 'the 7z left a libarchive_* spool in %TEMP%'
     Assert-Smoke (@(Get-ChildItem -LiteralPath $packages -Directory -Filter 'Pakko.Tar.*' -Name | Where-Object { $_ -notin $profilesBefore }).Count -eq 0) 'a sandbox profile was left behind'
 
-    # T-F579: .NET writes a plain tar even without the helper, so tar.exe is asked for a tar.xz.
+    # T-F579: .NET writes tar and tar.gz even without the helper, so tar.exe is asked for a tar.xz. A
+    # zlib-only tar.exe (Windows 10's 3.5.2) makes no tar.xz: it would refuse for the format, not the
+    # names, and creates nothing .NET does not, so there the leg has nothing to check.
+    $tarExePakko = Get-TarExePakko -Folder $folder
+    if ((Invoke-Pakko @('i') -Exe $tarExePakko).Text -notmatch '(?m)^\s*tar\.xz\s+create.*\(supported\)') {
+        return ($results -join '; ') + '; tar.exe makes no tar.xz here, nothing to refuse'
+    }
     $byTarExe = Join-Path $folder 'tarexe.tar.xz'
-    $refused = Invoke-Pakko @('a', '-ttar.xz', $byTarExe, $src) -Exe (Get-TarExePakko -Folder $folder)
-    Assert-Smoke ($refused.ExitCode -ne 0 -and -not (Test-Path -LiteralPath $byTarExe)) "tar.exe: exit $($refused.ExitCode), an archive is there: $($refused.Text)"
+    $refused = Invoke-Pakko @('a', '-ttar.xz', $byTarExe, $src) -Exe $tarExePakko
+    Assert-Smoke ($refused.ExitCode -ne 0 -and -not (Test-Path -LiteralPath $byTarExe) -and $refused.Text -match 'code page') "tar.exe: exit $($refused.ExitCode), an archive is there or another reason: $($refused.Text)"
     ($results -join '; ') + '; tar.exe refuses'
 }
 
