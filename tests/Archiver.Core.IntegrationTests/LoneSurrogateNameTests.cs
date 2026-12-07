@@ -31,7 +31,21 @@ public sealed class LoneSurrogateNameTests : IDisposable
             Directory.Delete(Literal + _temp.Path, recursive: true);
     }
 
-    public static TheoryData<string> Engines() => ["zip", "dotnet", "helper", "tarexe"];
+    // The helper's rows run only where its writer is trusted, as TarHelperCreationTests'; elsewhere the
+    // helper's route is tar.exe's, the "tarexe" row.
+    public static TheoryData<string> Engines() => ["zip", "dotnet", "tarexe"];
+
+    [HelperWriterFact]
+    public Task Helper_AFileInsideASource() => AFileInsideASource_IsRefusedByName_NeverWrittenUnderAnother("helper");
+
+    [HelperWriterFact]
+    public Task Helper_AFolderInsideASource() => AFolderInsideASource_IsRefused_AndNothingBelowItGoesIn("helper");
+
+    [HelperWriterFact]
+    public Task Helper_ASourceNamedSo() => ASourceNamedSo_IsRefused_TheOthersGoIn("helper");
+
+    [HelperWriterFact]
+    public Task Helper_AFolderAboveTheSource() => AFolderAboveTheSource_IsNoReasonToRefuseIt("helper");
 
     [Theory, MemberData(nameof(Engines))]
     public async Task AFileInsideASource_IsRefusedByName_NeverWrittenUnderAnother(string engine)
