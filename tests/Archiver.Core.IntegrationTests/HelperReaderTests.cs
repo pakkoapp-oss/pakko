@@ -448,8 +448,8 @@ public sealed class HelperReaderTests : IDisposable
 
         var noXz = all.ToDictionary(p => p.Key, p => p.Key == "xz" ? -20 : p.Value);
         HelperFormats.ArgumentsFor(ArchiveFormat.Xz, noXz).Should().BeNull();
-        HelperFormats.TakesHeaderCharset(["--format", "7zip"]).Should().BeFalse();
-        HelperFormats.TakesHeaderCharset(["--format", "rar,rar5"]).Should().BeTrue();
+        HelperFormats.NamesSetBy(["--format", "7zip"]).Should().Be(HelperFormats.NameSetting.None);
+        HelperFormats.NamesSetBy(["--format", "rar,rar5"]).Should().Be(HelperFormats.NameSetting.HeaderCharset);
     }
 
     // --- Error path: a helper's output that disagrees with itself fails closed ---

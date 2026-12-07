@@ -148,9 +148,31 @@ public sealed class BareGzipTests : IDisposable
     public void IsBareGzip_AnImageWhoseLastDescriptorIsTheSixteenth_IsTrue() =>
         BareGzip.IsBareStream(Write("a.iso.gz", Member(DiscImage(32 * Sector, [.. Enumerable.Repeat("BEA01", 15), "NSR03"])))).Should().BeTrue();
 
+    // T-F576 stage C: an empty tar is zeros to its end, short of the head. Zeros past the head, or data
+    // after a zero block (a partition image, a firmware file), are one file, never an empty tar.
     [Fact]
-    public void IsBareGzip_ZerosWithoutADescriptor_StaysOnTheTarRoute() =>
-        BareGzip.IsBareStream(Write("z.gz", Member(new byte[80 * Sector]))).Should().BeFalse();
+    public void IsBareGzip_ZerosPastTheHead_AreOneFile() =>
+        BareGzip.IsBareStream(Write("z.gz", Member(new byte[80 * Sector]))).Should().BeTrue();
+
+    // Zeros cut short by damage are no empty tar: an image damaged early would extract nothing, quietly.
+    [Fact]
+    public void IsBareGzip_ZerosCutShort_AreOneFile()
+    {
+        byte[] whole = Member(new byte[40960]);
+        string path = Write("cut.img.gz", whole[..^8]);
+
+        BareGzip.IsBareStream(path).Should().BeTrue();
+        BareGzip.HoldsTarOrCpio(path).Should().BeFalse();
+    }
+
+    [Fact]
+    public void IsBareGzip_DataAfterAZeroBlock_IsOneFile()
+    {
+        string path = Write("part.img.gz", Member([.. new byte[1024], .. Text]));
+
+        BareGzip.IsBareStream(path).Should().BeTrue();
+        BareGzip.HoldsTarOrCpio(path).Should().BeFalse();
+    }
 
     // A stream that ends before sector 16 holds no image to name; tar.exe gets it as before.
     [Fact]
@@ -267,12 +289,17 @@ public sealed class BareGzipTests : IDisposable
         { "an ISO image", DiscImage(80 * Sector, "CD001"), nameof(BareGzip.StreamContent.Bare) },
         { "a UDF image", DiscImage(80 * Sector, "CD001", "BEA01", "NSR02", "TEA01"), nameof(BareGzip.StreamContent.Bare) },
         { "zeros short of the descriptors", new byte[16 * Sector + 3], nameof(BareGzip.StreamContent.TarOrCpio) },
+        { "data after a zero block", [.. new byte[1024], .. Text], nameof(BareGzip.StreamContent.Bare) },
+        { "zeros as far as the head reads", new byte[ArchiveFormatDetector.DiscImageStartLength], nameof(BareGzip.StreamContent.Bare) },
+        { "zeros cut short by damage", new byte[1024], "cut " + nameof(BareGzip.StreamContent.Bare) },
     };
 
     [Theory]
     [MemberData(nameof(Starts))]
     public void Classify_TellsWhatAStreamsStartHolds(string what, byte[] start, string expected) =>
-        BareGzip.Classify(start).ToString().Should().Be(expected, what);
+        // "cut ": the start stopped at damage, not at the stream's end.
+        BareGzip.Classify(start, ended: !expected.StartsWith("cut ", StringComparison.Ordinal)).ToString()
+            .Should().Be(expected.Replace("cut ", "", StringComparison.Ordinal), what);
 
     // --- Reading ---
 

@@ -393,8 +393,8 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
 
         run.ExitCode.Should().Be(0);
         run.Lines.Should().HaveCount(3);
-        run.Lines[1].Should().StartWith("H ");
-        Convert.FromHexString(run.Lines[1][2..]).Should().Equal(data[..65536]);
+        run.Lines[1].Should().StartWith("H ").And.EndWith(" 0", "the stream goes on past the head");
+        Convert.FromHexString(run.Lines[1][2..^2]).Should().Equal(data[..65536]);
         run.Lines[^1].Should().Be("D");
     }
 
@@ -406,7 +406,25 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
         Run run = await RunAsync(archive, ["head", "--format", "raw", "--filter", "gzip"]);
 
         run.ExitCode.Should().Be(0);
-        Convert.FromHexString(run.Lines[1][2..]).Should().Equal(Hello);
+        run.Lines[1].Should().EndWith(" 1", "the stream ended within the head");
+        Convert.FromHexString(run.Lines[1][2..^2]).Should().Equal(Hello);
+    }
+
+    // Damage after some bytes (here a lost trailer) keeps them, but says the stream did not end there.
+    [Fact]
+    public async Task Head_OfADamagedStream_NeverSaysItEnded()
+    {
+        byte[] whole = System.IO.File.ReadAllBytes(Gzip(new byte[40960]));
+        string cut = Path.Combine(_temp.Path, "cut.gz");
+        System.IO.File.WriteAllBytes(cut, whole[..^8]);
+
+        Run run = await RunAsync(cut, ["head", "--format", "raw", "--filter", "gzip"]);
+
+        // Before its first bytes libarchive fails the run; after them the head says the stream did not end.
+        if (run.ExitCode == 0)
+            run.Lines[1].Should().StartWith("H ").And.EndWith(" 0");
+        else
+            run.Lines.Should().Contain(l => l.StartsWith("F ", StringComparison.Ordinal)).And.NotContain(l => l.StartsWith("H ", StringComparison.Ordinal));
     }
 
     // Containers that find no archive say so with their own code, apart from damage.
@@ -483,6 +501,9 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
         @"list|--format|tar|--locale|utf8",
         @"list|--format|ar,tar|--locale|utf8",
         @"list|--format|ar|--locale|koi8",
+        // Without a locale the "C" one would read their names as Latin-1, without a word.
+        @"list|--format|ar",
+        @"list|--format|iso9660",
         @"list|--format|ar|--locale|utf8|--hdrcharset|UTF-8",
         @"head|--format|tar|--filter|gzip",
         @"head|--format|raw",

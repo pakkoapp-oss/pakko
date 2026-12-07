@@ -15059,6 +15059,43 @@ the archive, and below the noise on the larger ones, so the head run stays uncon
 FormatMatrix runs with `--- 0 failed`, with the helper and without it. `café.txt` in an ISO and in an
 ar listed and extracted right through the helper and through tar.exe.
 
+**After the closing review (2026-12-07).**
+- **A zero block is an empty tar only when zeros run to the stream's end, short of the head (64 KiB).**
+  Before, any stream whose first 512 bytes were zero read as an empty tar: a partition image or a
+  firmware file in a `.xz` extracted nothing, without an error (the bomb test had to avoid zeros).
+  `BareGzip.Classify` decides it for gzip too, which now reads the same 64 KiB start, so T-F457's
+  "zeros without a descriptor stay on the tar route" changed: 160 KiB of zeros in a `.gz` is one file of
+  zeros, not an empty archive. The bomb test is zeros again.
+- **The helper refuses iso9660 or ar without `--locale`** (exit 2): under "C" their names come back as
+  Latin-1 without an error. Pakko always passes it; this guards a future caller.
+- **Pinned by tests:** a cut single xz fails its list; bytes after an xz fail Test and after a bzip2
+  pass it; an empty tar.xz stays empty; a `.tbz` whose first header fails its checksum lands whole as
+  `x.tar`. 7-Zip's `7za x` names the same samples as Pakko (`notes.bin.xz` -> `notes.bin`, `x.txz`,
+  `x.tbz`, `x.tbz2` -> `x.tar`, `a.bzip2` -> `a`).
+- **Not a test of its own:** scan reads through the same reader and catalog as extract, which is
+  tested; `pakko i` gets no line for one file in a stream: it reads where the tar line's codec reads
+  and the reader line names the archive helper, which FormatMatrix checks.
+- **PakkoW10, 3.5.2:** one `.Z` is refused with the new message through the helper (compress and raw
+  probe 0 there); without the helper tar.exe refuses it in its own words, as before; a `.tar.Z` reads.
+- **Unmeasured:** the ANSI pass on a multi-byte page (932, 936) on 3.5.2; no such machine is at hand.
+  The ANSI pass refuses a name with U+30FB there, as the hdrcharset pass does (below).
+
+**The opus review of the sandbox boundary (the user's yes, 2026-12-07).** No P1 or P2; five P3, each
+checked in the code:
+- **Zeros cut short by damage read as an empty tar.** A short start was taken for an ended stream. The
+  helper's `H` line now says whether the stream ended within it, and `BareGzip` says the same for gzip
+  (a member without its whole trailer was cut) and Zstandard. `Classify` takes an empty tar only for a
+  stream that ended. Mutating either side turns tests red.
+- **A raw list with no entry passed** (only a compromised helper sends that): the one-entry check now runs
+  whenever the stream is listed.
+- **The ANSI locale pass skipped 3.5's silent U+30FB check**: it now shares `SilentReplacement` with the
+  hdrcharset pass.
+- **`TakesHeaderCharset` was dead code**: removed, its rows moved to `NamesSetBy`.
+- **A `.bz2`, `.xz` or `.lz` of an empty file is refused** ("Unrecognized archive format"): raw bids only
+  on a non-empty stream. Kept: a rare case, and refused, never misread.
+- The tests on a `tar.xz` and a `tar.Z` now pin the reader as well as the result.
+- Not changed: bytes after a bzip2 pass Test (above); 7-Zip warns about them.
+
 ## T-F584 - half a surrogate pair is refused by the writers, not by the walk (2026-12-07)
 
 **Measured first** (`LoneSurrogateNameTests`, before the fix): ZIP, .NET's tar.gz and the archive helper

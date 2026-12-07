@@ -63,9 +63,9 @@ internal sealed class HelperReader : ISandboxedArchiveReader
                 ? null
                 : HelperFormats.ArgumentsFor(format, helper.Capabilities);
             if (arguments is not null && HelperFormats.HeadArgumentsFor(format, helper.Capabilities) is { } raw
-                && await HeadAsync(scope, raw, cancellationToken).ConfigureAwait(false) is { } head)
+                && await HeadAsync(scope, raw, cancellationToken).ConfigureAwait(false) is { Head: { } head } run)
             {
-                switch (BareGzip.Classify(head))
+                switch (BareGzip.Classify(head, run.HeadEnded))
                 {
                     case BareGzip.StreamContent.Bare when HelperFormats.RawArgumentsFor(format, helper.Capabilities) is { } whole:
                         return new HelperReader(scope, whole, BareGzip.OutputName(archivePath, format));
@@ -87,11 +87,11 @@ internal sealed class HelperReader : ISandboxedArchiveReader
 
     // The stream's start, or null when the helper could not read one (damage from its first bytes):
     // the containers then read it as before and report it.
-    private static async Task<byte[]?> HeadAsync(TarSandboxScope scope, IReadOnlyList<string> raw, CancellationToken cancellationToken)
+    private static async Task<ArchiveHelperOutput?> HeadAsync(TarSandboxScope scope, IReadOnlyList<string> raw, CancellationToken cancellationToken)
     {
         var output = new ArchiveHelperOutput(ArchiveHelperMode.Head);
         (ArchiveHelperExit exit, _) = await scope.RunHelperAsync(ArchiveHelperMode.Head, raw, null, output, cancellationToken).ConfigureAwait(false);
-        return exit == ArchiveHelperExit.Done ? output.Head : null;
+        return exit == ArchiveHelperExit.Done ? output : null;
     }
 
     public void Dispose() => _scope.Dispose();
@@ -304,8 +304,9 @@ internal sealed class HelperReader : ISandboxedArchiveReader
                 return utf8;
             }
             restart();
-            (ArchiveHelperOutput ansi, bool nameless, _) = await ListOnceAsync(HelperFormats.AnsiLocale, onEntry, cancellationToken).ConfigureAwait(false);
-            if (nameless)
+            (ArchiveHelperOutput ansi, bool nameless, bool replaced) = await ListOnceAsync(HelperFormats.AnsiLocale, onEntry, cancellationToken)
+                .ConfigureAwait(false);
+            if (nameless || (TextBoundaries.ArchiveHelperRawNames(MachinePages.Current) is { } page && SilentReplacement(ansi, page, replaced)))
                 return null;
             _charset = HelperFormats.AnsiLocale;
             return ansi;
@@ -321,12 +322,7 @@ internal sealed class HelperReader : ISandboxedArchiveReader
             restart();
             bool anyReplacement;
             (output, anyNameless, anyReplacement) = await ListOnceAsync(charset, onEntry, cancellationToken).ConfigureAwait(false);
-            // libarchive 3.5.2 decodes a sequence a multi-byte page lacks as U+30FB without a
-            // warning (3.8.9 warns): such a name cannot be told from a true one (docs/DECISIONS.md).
-            bool silentReplacement = !raw.Boundary.Strict.IsSingleByte
-                && output.Version?.StartsWith("libarchive 3.5.", StringComparison.Ordinal) == true
-                && anyReplacement;
-            if (silentReplacement)
+            if (SilentReplacement(output, raw, anyReplacement))
                 return null;
         }
         if (anyNameless)
@@ -334,6 +330,13 @@ internal sealed class HelperReader : ISandboxedArchiveReader
         _charset = charset;
         return output;
     }
+
+    // libarchive 3.5.2 decodes a sequence a multi-byte page lacks as U+30FB without a warning (3.8.9
+    // warns): such a name cannot be told from a true one (docs/DECISIONS.md). T-F576 stage C: the same
+    // holds for the ANSI page the C runtime's locale reads ISO and ar names in (not measured there).
+    private static bool SilentReplacement(ArchiveHelperOutput output, (string Charset, TextBoundary Boundary) page, bool anyReplacement) =>
+        anyReplacement && !page.Boundary.Strict.IsSingleByte
+        && output.Version?.StartsWith("libarchive 3.5.", StringComparison.Ordinal) == true;
 
     // One listing; once an entry comes without a name (no charset read it) the rest are not passed on;
     // with replacementIsNameless, a name holding U+FFFD counts as one without.
@@ -358,9 +361,9 @@ internal sealed class HelperReader : ISandboxedArchiveReader
         }
         var output = new ArchiveHelperOutput(ArchiveHelperMode.List, onEntry: Take, readsLengths: _streamName is not null);
         await RunAsync(ArchiveHelperMode.List, charset, null, output, cancellationToken).ConfigureAwait(false);
-        if (stream is not null)
+        if (_streamName is not null && !anyNameless)
         {
-            if (output.EntryCount != 1 || output.Read is not [(0, long length)])
+            if (stream is null || output.EntryCount != 1 || output.Read is not [(0, long length)])
                 throw new ArchiveHelperProtocolException("a stream's list that is not one entry and its length");
             onEntry(stream with { Name = _streamName, Size = length });
         }
@@ -541,10 +544,6 @@ internal static class HelperFormats
             ? ["--format", string.Join(',', formats)]
             : ["--format", string.Join(',', formats), "--filter", filter];
     }
-
-    /// <summary>Whether a run with these arguments takes "--hdrcharset": some format of it stores raw names.</summary>
-    internal static bool TakesHeaderCharset(IReadOnlyList<string> formatArguments) =>
-        NamesSetBy(formatArguments) == NameSetting.HeaderCharset;
 
     /// <summary>
     /// T-F576 stage C: how the names of a run with these arguments are decoded - ISO 9660 and ar by the

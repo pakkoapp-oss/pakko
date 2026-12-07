@@ -471,7 +471,8 @@ starting an outside program (above).
   with nothing extracted; Pakko compares the size the volume declares with the file, on the handle
   the sandbox opened.
 - **Test checks contents only for CAB and lzip.** ISO, cpio, ar and `.Z` carry no data checksum, so
-  their test says only the structure was checked.
+  their test says only the structure was checked. Since T-F576 stage C the archive helper reads ISO
+  and ar too, where it reads (below).
 - **Group Policy:** a `BlockedFormats` list written before v1.10 does not name them; see `docs/POLICIES.md`.
 
 ### Archive Helper over `archiveint.dll` (T-F470, v1.10)
@@ -526,6 +527,29 @@ What does not change, and what is new:
   moves it (T-F474, below). The copy
   in `bin\` is held open from its hash until the helper ends; a process of the same user could still
   replace `bin\` itself, which is outside this threat model.
+
+**ISO, ar and one file in a stream (T-F576 stage C).** The helper also reads ISO 9660 and ar, and a
+bzip2, xz or lzip stream that holds one file rather than a tar. The parsers are libarchive's own
+(`iso9660`, `ar`, `raw`), in the same sandbox and through the same checks; there is still no new
+parser of Pakko's own.
+
+- **raw takes any stream as one entry**, so it never runs beside the other formats. A separate `head`
+  run first decompresses at most 64 KiB, and Pakko's one rule (`BareGzip.Classify`, also used for
+  gzip) decides what the stream holds. A tar or cpio, or an archive the helper reads, goes to the
+  containers. Another archive, such as a zip inside, goes to `tar.exe`. Only a start that opens as
+  no archive goes to raw.
+- **raw declares no size, so every raw run is bounded** by the archive's length times the
+  compression-bomb ratio (`MaxCompressionRatio`, 1000). A list reads the stream whole, so damage and
+  the real size are known before anything is written.
+- **A single `.Z` or `.lzma` is refused** with its own message. Neither format carries a checksum,
+  and a cut `.Z` reads short without an error (measured), so damage could not be detected. A tar
+  inside either still reads, judged by its own structure.
+- **ISO and ar names have no charset field.** The helper reads them under the C runtime's locale,
+  UTF-8 first, then the ANSI page `tar.exe` uses. It refuses iso9660 or ar without a locale, since
+  the default one returns Latin-1 mojibake without an error.
+- **Residual:** bytes after a bzip2 or lzip stream are ignored, as bzip2(1) ignores them; what is
+  read is under the stream's CRC. xz refuses them. Measurements and the libarchive source lines are
+  in `docs/DECISIONS.md`, "T-F576 stage C".
 
 ### tar, tar.gz and tar.zst through .NET (T-F579)
 

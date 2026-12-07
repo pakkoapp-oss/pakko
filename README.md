@@ -68,7 +68,7 @@ fixed upstream.
 | 7z | ✅ read; create without a password, through the helper or where `tar.exe` has the 7z writer | `archiveint.dll` (read; create where the helper may, next release), `tar.exe` (create elsewhere) |
 | RAR | ✅ read only — libarchive has no RAR writer | `archiveint.dll` |
 | Encrypted 7z/RAR | ❌ recognized and refused with a clear message | — |
-| ISO 9660, CAB, cpio, ar (`.deb`), `.Z`, lzip | Since v1.10.0: read only, where this Windows reads each; a UDF image (most Windows install ISOs) refused with the reason; a single file in `.Z` or `.lzma` refused, as neither format has a checksum | `archiveint.dll` |
+| ISO 9660, CAB, cpio, ar (`.deb`, `.a`), `.Z`, lzip | Since v1.10.0: read only, where this Windows reads each; a UDF image (most Windows install ISOs) refused with the reason; a single file in `.Z` or `.lzma` refused, as neither format has a checksum | `archiveint.dll` |
 
 `tar.exe` and `archiveint.dll`, the libarchive build behind it, are part of Windows, and which
 formats they handle depends on the Windows build (from the next release, not for tar, tar.gz and tar.zst,

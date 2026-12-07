@@ -1057,9 +1057,11 @@ static int stage_c_args_ok(const struct args *a)
         return 0;
     if (a->head && !a->raw)
         return 0;
+    const int localeFormats = wanted_named(a, "iso9660") + wanted_named(a, "ar");
+    /* Under the "C" locale their names come back as Latin-1 without an error: a locale is required. */
     if (a->locale == NULL)
-        return 1;
-    if (a->charset != NULL || formats != wanted_named(a, "iso9660") + wanted_named(a, "ar"))
+        return localeFormats == 0;
+    if (a->charset != NULL || formats != localeFormats)
         return 0;
     return lstrcmpA(a->locale, "utf8") == 0 || lstrcmpA(a->locale, "acp") == 0;
 }
@@ -1181,8 +1183,9 @@ static void put_hex_bytes(const unsigned char *p, DWORD n)
     }
 }
 
-/* T-F576 stage C: "H" and the first HEAD_BYTES the stream decompresses to (fewer when it is shorter, or
-   damaged further on: what came before the damage counts, as BareGzip reads a gzip's start). */
+/* T-F576 stage C: "H", the first HEAD_BYTES the stream decompresses to (fewer when it is shorter, or
+   damaged further on: what came before the damage counts, as BareGzip reads a gzip's start), and 1 when
+   the stream ended within them, 0 when it goes on or stopped at damage. */
 static int run_head(void *ar)
 {
     void *e = NULL;
@@ -1212,9 +1215,10 @@ static int run_head(void *ar)
             got += take;
         }
     }
+    const int ended = r == ARCHIVE_EOF;
     put_str("H ");
     put_hex_bytes(g_head, got);
-    put_str("\n");
+    put_str(ended ? " 1\n" : " 0\n");
     return EXIT_DONE;
 }
 

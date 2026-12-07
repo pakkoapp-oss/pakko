@@ -164,6 +164,9 @@ internal sealed class ArchiveHelperOutput
     /// <summary>Head: the stream's first bytes, at most <see cref="MaxHeadBytes"/>; null before the "H" line.</summary>
     public byte[]? Head { get; private set; }
 
+    /// <summary>Head: whether the stream ended within <see cref="Head"/>, not at its limit or at damage.</summary>
+    public bool HeadEnded { get; private set; }
+
     public bool Done { get; private set; }
 
     /// <summary>Checks and takes one line, without its '\n'.</summary>
@@ -228,8 +231,9 @@ internal sealed class ArchiveHelperOutput
             case "K" when (_mode is ArchiveHelperMode.Test or ArchiveHelperMode.Extract || (_mode == ArchiveHelperMode.List && _readsLengths)) && fields.Length == 3:
                 TakeRead(fields);
                 break;
-            case "H" when _mode == ArchiveHelperMode.Head && Head is null && fields.Length == 2:
+            case "H" when _mode == ArchiveHelperMode.Head && Head is null && fields.Length == 3 && fields[2] is "0" or "1":
                 Head = fields[1] == "." ? [] : HexBytes(fields[1], MaxHeadBytes);
+                HeadEnded = fields[2] == "1";
                 break;
             case "P" when _mode == ArchiveHelperMode.Test && fields.Length == 3:
                 TakeReading(fields);
