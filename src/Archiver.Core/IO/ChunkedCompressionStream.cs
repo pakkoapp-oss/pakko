@@ -159,8 +159,9 @@ internal sealed class ChunkedCompressionStream : Stream
             {
                 await item.Work.ConfigureAwait(false);
             }
-            catch (Exception) /* the caller is abandoning the output; the failure that stopped it already reached it */
+            catch (Exception)
             {
+                // the caller is abandoning the output; the failure that stopped it already reached it
             }
             ArrayPool<byte>.Shared.Return(item.Input);
         }
@@ -176,8 +177,9 @@ internal sealed class ChunkedCompressionStream : Stream
             {
                 item.Work.Wait();
             }
-            catch (AggregateException) /* the caller is abandoning the output; the failure that stopped it already reached it */
+            catch (AggregateException)
             {
+                // the caller is abandoning the output; the failure that stopped it already reached it
             }
             ArrayPool<byte>.Shared.Return(item.Input);
         }

@@ -367,35 +367,46 @@ internal static class BareGzip
 
             long dataStart = file.Position;
             var counted = new CountingStream(file);
-            var crc = new Crc32.Accumulator();
-            long memberLength = 0;
-            try
-            {
-                using var inflate = new DeflateStream(counted, CompressionMode.Decompress, leaveOpen: true);
-                int read;
-                while ((read = inflate.Read(buffer, 0, buffer.Length)) > 0)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (read > limit - total - memberLength)
-                        return new ReadResult(total + memberLength, Damaged: true, modified);
-                    crc.Update(buffer.AsSpan(0, read));
-                    destination?.Write(buffer, 0, read);
-                    memberLength += read;
-                }
-            }
-            catch (InvalidDataException)
-            {
+            (long memberLength, uint crc, bool damaged) = InflateMember(counted, destination, buffer, limit - total, cancellationToken);
+            if (damaged)
                 return new ReadResult(total + memberLength, Damaged: true, modified);
-            }
             total += memberLength;
 
             long dataEnd = ExactDataEnd(file, dataStart, counted.BytesRead - counted.LastRead, buffer, cancellationToken);
-            if (!TrailerIsAt(file, dataEnd, crc.Finish(), (uint)memberLength))
+            if (!TrailerIsAt(file, dataEnd, crc, (uint)memberLength))
                 return new ReadResult(total, Damaged: true, modified);
             position = dataEnd + TrailerLength;
         }
         while (position < file.Length);
         return new ReadResult(total, Damaged: false, modified);
+    }
+
+    // One member's data into destination, with its CRC-32; damaged when it does not inflate, or holds
+    // more than room bytes (the length then is what came before).
+    private static (long Length, uint Crc, bool Damaged) InflateMember(
+        Stream input, Stream? destination, byte[] buffer, long room, CancellationToken cancellationToken)
+    {
+        var crc = new Crc32.Accumulator();
+        long length = 0;
+        try
+        {
+            using var inflate = new DeflateStream(input, CompressionMode.Decompress, leaveOpen: true);
+            int read;
+            while ((read = inflate.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (read > room - length)
+                    return (length, 0, true);
+                crc.Update(buffer.AsSpan(0, read));
+                destination?.Write(buffer, 0, read);
+                length += read;
+            }
+        }
+        catch (InvalidDataException)
+        {
+            return (length, 0, true);
+        }
+        return (length, crc.Finish(), false);
     }
 
     // A Zstandard stream has no time of its own, so ModifiedUtc is null.

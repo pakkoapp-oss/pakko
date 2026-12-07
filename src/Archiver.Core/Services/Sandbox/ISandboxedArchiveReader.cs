@@ -14,22 +14,21 @@ namespace Archiver.Core.Services.Sandbox;
 internal interface ISandboxedArchiveReader : IDisposable
 {
     /// <summary>
-    /// Opens the backend this process reads with, on the archive. T-F579: with <paramref name="inProcess"/>,
+    /// Opens the backend this process reads with, on the archive. T-F579: with <see cref="ReaderChoice.InProcess"/>,
     /// .NET first, for tar, tar.gz and tar.zst (<see cref="DotNetTarReader"/>); an archive it leaves goes
-    /// to the archive helper when <paramref name="helper"/> is given, or <paramref name="gate"/> chose
-    /// it, and it reads the archive's format; tar.exe otherwise. The one place the gate's decision is
-    /// asked for, and only once .NET left the archive. <paramref name="inProcess"/> gives what those
+    /// to the archive helper when <see cref="ReaderChoice.Helper"/> is given, or <see cref="ReaderChoice.Gate"/>
+    /// chose it, and it reads the archive's format; tar.exe otherwise. The one place the gate's decision is
+    /// asked for, and only once .NET left the archive. <see cref="ReaderChoice.InProcess"/> gives what those
     /// backends read: one that cannot read the codec .NET left (a tar.zst on Windows 10) is never
     /// started, and the archive is refused with the reason the format policy gave before T-F579.
     /// T-F524: an extraction passes its <paramref name="destination"/>, and its quarantine goes next to
     /// it where <see cref="QuarantineLocation"/> allows (.NET's work folder: next to it always).
     /// </summary>
     static async Task<ISandboxedArchiveReader> OpenAsync(
-        string archivePath, bool needsOutputDir, Encoding? outputEncoding, Func<Task<TarCapabilities>>? inProcess, CancellationToken cancellationToken,
-        HelperSetup? helper = null, ArchiveintGate? gate = null, string? destination = null)
+        string archivePath, bool needsOutputDir, ReaderChoice readWith, CancellationToken cancellationToken, string? destination = null)
     {
         CoreText? damage = null;
-        if (inProcess is not null)
+        if (readWith.InProcess is { } inProcess)
         {
             ArchiveFormat format = ArchiveFormatDetector.Detect(archivePath);
             DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
@@ -42,7 +41,8 @@ internal interface ISandboxedArchiveReader : IDisposable
             if (ArchiveFormatPolicy.RefusalWithoutDotNet(format, others) is { } refusal)
                 throw new CoreTextIOException(refusal);
         }
-        if (helper is null && gate is not null)
+        HelperSetup? helper = readWith.Helper;
+        if (helper is null && readWith.Gate is { } gate)
             helper = await gate.HelperAsync(cancellationToken).ConfigureAwait(false);
         string? nearFolder = destination is null || !OperatingSystem.IsWindows() || QuarantineLocation.VolumesKeptInTemp is not { } keptInTemp
             ? null
@@ -50,8 +50,8 @@ internal interface ISandboxedArchiveReader : IDisposable
         try
         {
             return helper is null
-                ? await TarExeReader.OpenAsync(archivePath, needsOutputDir, outputEncoding, cancellationToken, nearFolder).ConfigureAwait(false)
-                : await HelperReader.OpenAsync(archivePath, needsOutputDir, outputEncoding, helper, cancellationToken, nearFolder).ConfigureAwait(false);
+                ? await TarExeReader.OpenAsync(archivePath, needsOutputDir, readWith.OutputEncoding, cancellationToken, nearFolder).ConfigureAwait(false)
+                : await HelperReader.OpenAsync(archivePath, needsOutputDir, readWith.OutputEncoding, helper, cancellationToken, nearFolder).ConfigureAwait(false);
         }
         catch (TarSignatureVerificationException) when (damage is not null)
         {
@@ -98,6 +98,14 @@ internal interface ISandboxedArchiveReader : IDisposable
 
 /// <summary>T-F470: the archive helper a process reads with, and its probe's <c>support_*</c> results by name.</summary>
 internal sealed record HelperSetup(string HelperPath, IReadOnlyDictionary<string, int?> Capabilities);
+
+/// <summary>
+/// What <see cref="ISandboxedArchiveReader.OpenAsync"/> may read an archive with: tar.exe's output
+/// encoding (tests), what the backends .NET leaves an archive to read (null: no .NET first), the
+/// archive helper given, or the gate that chooses it.
+/// </summary>
+internal sealed record ReaderChoice(
+    Encoding? OutputEncoding, Func<Task<TarCapabilities>>? InProcess, HelperSetup? Helper = null, ArchiveintGate? Gate = null);
 
 /// <summary>What placement and the compression-bomb gate need from a scan.</summary>
 /// <param name="TotalDeclaredSize">Every file entry's declared size (T-F94).</param>

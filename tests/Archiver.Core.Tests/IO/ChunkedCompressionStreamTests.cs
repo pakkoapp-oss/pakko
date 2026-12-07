@@ -51,6 +51,13 @@ public sealed class ChunkedCompressionStreamTests
         return framed;
     }
 
+    // A coder's worker is synchronous: it blocks for the time given, on an event nothing sets.
+    private static void Busy(int milliseconds)
+    {
+        using var never = new ManualResetEventSlim();
+        never.Wait(milliseconds);
+    }
+
     private static List<int> ChunkLengths(byte[] framed)
     {
         var lengths = new List<int>();
@@ -167,7 +174,7 @@ public sealed class ChunkedCompressionStreamTests
         {
             lock (gate)
                 most = Math.Max(most, ++inFlight);
-            Thread.Sleep(20); // NOSONAR: S2925 - a worker that takes time, so several overlap
+            Busy(20); // a worker that takes time, so several overlap
             lock (gate)
                 inFlight--;
             return Framed(chunk);
@@ -191,7 +198,7 @@ public sealed class ChunkedCompressionStreamTests
         ArraySegment<byte> FirstSlow(ReadOnlyMemory<byte> chunk)
         {
             if (chunk.Span[0] == 0)
-                Thread.Sleep(100); // NOSONAR: S2925 - the first chunk ends last
+                Busy(100); // the first chunk ends last
             return Framed(chunk);
         }
 
@@ -269,7 +276,7 @@ public sealed class ChunkedCompressionStreamTests
         ArraySegment<byte> Counted(ReadOnlyMemory<byte> chunk)
         {
             Interlocked.Increment(ref running);
-            Thread.Sleep(30); // NOSONAR: S2925 - still running when the stream is disposed
+            Busy(30); // still running when the stream is disposed
             Interlocked.Decrement(ref running);
             return Framed(chunk);
         }

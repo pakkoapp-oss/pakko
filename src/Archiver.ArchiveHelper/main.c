@@ -929,6 +929,20 @@ static int open_archive(void *ar, int raw)
     return report_failure(ar, r);
 }
 
+/* "W" for a header libarchive read with a warning; nothing for one it read cleanly. */
+static void report_warning(void *ar, int r, unsigned __int64 index)
+{
+    if (r != ARCHIVE_WARN)
+        return;
+    put_str("W ");
+    put_u64(index);
+    put_str(" ");
+    put_i64(la.errno_(ar));
+    put_str(" ");
+    put_hex8(la.error_string(ar));
+    put_str("\n");
+}
+
 static int run(void *ar, int extract, int test, int raw, const unsigned __int64 *selected, DWORD selectedCount, unsigned __int64 maxTotal)
 {
     unsigned __int64 total = 0;
@@ -943,15 +957,7 @@ static int run(void *ar, int extract, int test, int raw, const unsigned __int64 
             break;
         if (r != ARCHIVE_OK && r != ARCHIVE_WARN)
             return report_failure(ar, r);
-        if (r == ARCHIVE_WARN) {
-            put_str("W ");
-            put_u64(index);
-            put_str(" ");
-            put_i64(la.errno_(ar));
-            put_str(" ");
-            put_hex8(la.error_string(ar));
-            put_str("\n");
-        }
+        report_warning(ar, r, index);
         put_entry(index, e);
         if ((extract || test) && next < selectedCount && selected[next] == index) {
             next++;
@@ -1183,6 +1189,28 @@ static void put_hex_bytes(const unsigned char *p, DWORD n)
     }
 }
 
+/* Up to HEAD_BYTES of the entry into g_head. Returns ARCHIVE_EOF when the stream ended, ARCHIVE_OK when
+   it stopped at HEAD_BYTES or at a block out of order (raw's blocks come in order: one that does not
+   start where the last ended ends the head), and libarchive's failure at damage. */
+static int read_head(void *ar, DWORD *got)
+{
+    int r = ARCHIVE_OK;
+    while (*got < HEAD_BYTES) {
+        const void *block = NULL;
+        size_t length = 0;
+        la_int64_t offset = 0;
+        r = la.data_block(ar, &block, &length, &offset);
+        if (r != ARCHIVE_OK)
+            return r;
+        if (offset < 0 || (unsigned __int64)offset != *got)
+            return ARCHIVE_OK;
+        const DWORD take = length < (size_t)(HEAD_BYTES - *got) ? (DWORD)length : HEAD_BYTES - *got;
+        CopyMemory(g_head + *got, block, take);
+        *got += take;
+    }
+    return r;
+}
+
 /* T-F576 stage C: "H", the first HEAD_BYTES the stream decompresses to (fewer when it is shorter, or
    damaged further on: what came before the damage counts, as BareGzip reads a gzip's start), and 1 when
    the stream ended within them, 0 when it goes on or stopped at damage. */
@@ -1196,25 +1224,10 @@ static int run_head(void *ar)
     r = la.next_header(ar, &e);
     if (r != ARCHIVE_EOF && r != ARCHIVE_OK && r != ARCHIVE_WARN)
         return report_failure(ar, r);
-    while (r != ARCHIVE_EOF && got < HEAD_BYTES) {
-        const void *block = NULL;
-        size_t length = 0;
-        la_int64_t offset = 0;
-        r = la.data_block(ar, &block, &length, &offset);
-        if (r != ARCHIVE_OK && r != ARCHIVE_EOF) {
-            if (got == 0)
-                return report_failure(ar, r);
-            break;
-        }
-        /* raw's blocks come in order; one that does not start where the last ended ends the head. */
-        if (r == ARCHIVE_OK && (offset < 0 || (unsigned __int64)offset != got))
-            break;
-        if (r == ARCHIVE_OK) {
-            const DWORD take = length < (size_t)(HEAD_BYTES - got) ? (DWORD)length : HEAD_BYTES - got;
-            CopyMemory(g_head + got, block, take);
-            got += take;
-        }
-    }
+    if (r != ARCHIVE_EOF)
+        r = read_head(ar, &got);
+    if (r != ARCHIVE_OK && r != ARCHIVE_EOF && got == 0)
+        return report_failure(ar, r);
     const int ended = r == ARCHIVE_EOF;
     put_str("H ");
     put_hex_bytes(g_head, got);

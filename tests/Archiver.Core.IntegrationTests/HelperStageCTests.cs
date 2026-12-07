@@ -65,7 +65,7 @@ public sealed class HelperStageCTests : IDisposable
     private static async Task ShouldBeReadByAsync<T>(string archive)
     {
         using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-            archive, needsOutputDir: false, null, inProcess: null, CancellationToken.None, HelperReaderTests.SharedSetup);
+            archive, needsOutputDir: false, new ReaderChoice(null, null, HelperReaderTests.SharedSetup), CancellationToken.None);
         reader.Should().BeOfType<T>();
     }
 

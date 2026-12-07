@@ -345,29 +345,39 @@ internal sealed class HelperReader : ISandboxedArchiveReader
     private async Task<(ArchiveHelperOutput Output, bool AnyNameless, bool AnyReplacement)> ListOnceAsync(
         string? charset, Action<ArchiveHelperEntry> onEntry, CancellationToken cancellationToken, bool replacementIsNameless = false)
     {
-        bool anyNameless = false;
-        bool anyReplacement = false;
-        ArchiveHelperEntry? stream = null;
-        void Take(ArchiveHelperEntry e)
-        {
-            anyNameless |= e.Name is null || (replacementIsNameless && e.Name.Contains('\uFFFD', StringComparison.Ordinal));
-            if (anyNameless)
-                return;
-            anyReplacement |= e.Name!.Contains('\u30FB', StringComparison.Ordinal);
-            if (_streamName is not null)
-                stream = e;
-            else
-                onEntry(e);
-        }
-        var output = new ArchiveHelperOutput(ArchiveHelperMode.List, onEntry: Take, readsLengths: _streamName is not null);
+        var tally = new ListingTally(replacementIsNameless, holdsStream: _streamName is not null, onEntry);
+        var output = new ArchiveHelperOutput(ArchiveHelperMode.List, onEntry: tally.Take, readsLengths: _streamName is not null);
         await RunAsync(ArchiveHelperMode.List, charset, null, output, cancellationToken).ConfigureAwait(false);
-        if (_streamName is not null && !anyNameless)
+        if (_streamName is not null && !tally.AnyNameless)
         {
-            if (stream is null || output.EntryCount != 1 || output.Read is not [(0, long length)])
+            if (tally.Stream is not { } stream || output.EntryCount != 1 || output.Read is not [(0, long length)])
                 throw new ArchiveHelperProtocolException("a stream's list that is not one entry and its length");
             onEntry(stream with { Name = _streamName, Size = length });
         }
-        return (output, anyNameless, anyReplacement);
+        return (output, tally.AnyNameless, tally.AnyReplacement);
+    }
+
+    // What one listing saw. Once an entry comes without a name the rest are not passed on; a stream's
+    // one entry is held for ListOnceAsync to pass on.
+    private sealed class ListingTally(bool replacementIsNameless, bool holdsStream, Action<ArchiveHelperEntry> onEntry)
+    {
+        public bool AnyNameless { get; private set; }
+
+        public bool AnyReplacement { get; private set; }
+
+        public ArchiveHelperEntry? Stream { get; private set; }
+
+        public void Take(ArchiveHelperEntry e)
+        {
+            AnyNameless |= e.Name is null || (replacementIsNameless && e.Name.Contains('\uFFFD', StringComparison.Ordinal));
+            if (AnyNameless)
+                return;
+            AnyReplacement |= e.Name!.Contains('\u30FB', StringComparison.Ordinal);
+            if (holdsStream)
+                Stream = e;
+            else
+                onEntry(e);
+        }
     }
 
     // One entry of the helper's listing as the shared scan judges it (T-F579).
@@ -515,6 +525,8 @@ internal static class HelperFormats
         Locale,
     }
 
+    private const string FormatSwitch = "--format";
+
     /// <summary>The "--format" and "--filter" arguments for <paramref name="format"/>, or null.</summary>
     internal static IReadOnlyList<string>? ArgumentsFor(ArchiveFormat format, IReadOnlyDictionary<string, int?> capabilities)
     {
@@ -541,8 +553,8 @@ internal static class HelperFormats
         if (formats.Length == 0 || (filter is not null && !Ok(capabilities, filter)) || !formats.All(f => Ok(capabilities, f)))
             return null;
         return filter is null
-            ? ["--format", string.Join(',', formats)]
-            : ["--format", string.Join(',', formats), "--filter", filter];
+            ? [FormatSwitch, string.Join(',', formats)]
+            : [FormatSwitch, string.Join(',', formats), "--filter", filter];
     }
 
     /// <summary>
@@ -551,7 +563,7 @@ internal static class HelperFormats
     /// </summary>
     internal static NameSetting NamesSetBy(IReadOnlyList<string> formatArguments)
     {
-        int at = formatArguments.ToList().IndexOf("--format");
+        int at = formatArguments.ToList().IndexOf(FormatSwitch);
         string[] formats = at >= 0 && at + 1 < formatArguments.Count ? formatArguments[at + 1].Split(',') : [];
         if (formats.Length > 0 && formats.All(LocaleFormats.Contains))
             return NameSetting.Locale;
@@ -581,7 +593,7 @@ internal static class HelperFormats
             ArchiveFormat.Lzma => "lzma",
             _ => null,
         };
-        return filter is not null && Ok(capabilities, "raw") && Ok(capabilities, filter) ? ["--format", "raw", "--filter", filter] : null;
+        return filter is not null && Ok(capabilities, "raw") && Ok(capabilities, filter) ? [FormatSwitch, "raw", "--filter", filter] : null;
     }
 
     /// <summary>The name a refusal gives a stream format of one file.</summary>
