@@ -82,7 +82,7 @@ extensions directly:
 | `zip` | `.zip` |
 | `tar` | plain `.tar` |
 | `gzip` | `.gz`, `.tar.gz`/`.tgz` |
-| `bz2` | `.bz2`, `.tar.bz2`/`.tbz2` |
+| `bz2` | `.bz2`, `.tar.bz2`/`.tbz2`/`.tbz` |
 | `xz` | `.xz`, `.tar.xz`/`.txz` |
 | `zstd` | `.zst`, `.tar.zst` |
 | `lzma` | `.lzma`, `.tar.lzma` |
@@ -91,9 +91,9 @@ extensions directly:
 | `iso` | `.iso`, an ISO 9660 image (read-only since 1.10, T-F442; a UDF image, as most Windows install ISOs are, is refused whatever the policy) |
 | `cab` | `.cab` (read-only since 1.10) |
 | `cpio` | `.cpio` (read-only since 1.10) |
-| `ar` | `.deb`, `.ar` (the outer ar archive only; read-only since 1.10) |
+| `ar` | `.deb`, `.ar`, `.a` (the outer ar archive only; read-only since 1.10; `.a` from the next release, in the Explorer menu, not as a file type) |
 | `compress` | `.Z`, `.tar.Z`/`.taz` (read-only since 1.10) |
-| `lzip` | `.lz`, `.tar.lz`/`.tlz` (read-only since 1.10, where Windows' tar.exe reads it: not on Windows 10's 3.5.2) |
+| `lzip` | `.lz`, `.lzip`, `.tar.lz`/`.tlz` (read-only since 1.10, where Windows' tar.exe reads it: not on Windows 10's 3.5.2) |
 
 If both lists mention a format, it is blocked. Leaving both absent means every format Pakko
 supports is available, same as today's shipped behavior. A typical restrictive deployment sets

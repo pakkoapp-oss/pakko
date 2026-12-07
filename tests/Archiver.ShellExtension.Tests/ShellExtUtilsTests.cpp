@@ -96,11 +96,12 @@ TEST(HasSupportedNonZipArchiveExtension, RecognizesEachSupportedExtension)
     EXPECT_TRUE(HasSupportedNonZipArchiveExtension(L"C:\\a.lzma"));
     // T-F442: the read-only formats tar.exe opens.
     for (const wchar_t* path : { L"C:\\a.iso", L"C:\\a.cab", L"C:\\a.cpio", L"C:\\a.deb", L"C:\\a.ar",
-                                 L"C:\\a.tar.Z", L"C:\\a.taz", L"C:\\a.tar.lz", L"C:\\a.tlz" })
+                                 L"C:\\a.tar.Z", L"C:\\a.taz", L"C:\\a.tar.lz", L"C:\\a.tlz",
+                                 // The user, 2026-12-07: a static library is an ar archive.
+                                 L"C:\\libc.a", L"C:\\a.tbz", L"C:\\a.lzip" })
     {
         EXPECT_TRUE(HasSupportedNonZipArchiveExtension(path)) << path;
     }
-    EXPECT_FALSE(HasSupportedNonZipArchiveExtension(L"C:\\libc.a"));
     EXPECT_FALSE(HasSupportedNonZipArchiveExtension(L"C:\\installer.pkg"));
 }
 
@@ -221,6 +222,7 @@ TEST(GetFormatRegistryName, MapsEachExtensionToTheGroupPolicyVocabulary)
     EXPECT_EQ(GetFormatRegistryName(L"C:\\a.tar.gz"), L"gzip");
     EXPECT_EQ(GetFormatRegistryName(L"C:\\a.tgz"), L"gzip");
     EXPECT_EQ(GetFormatRegistryName(L"C:\\a.tbz2"), L"bz2");
+    EXPECT_EQ(GetFormatRegistryName(L"C:\\a.tbz"), L"bz2");
     EXPECT_EQ(GetFormatRegistryName(L"C:\\a.txz"), L"xz");
     EXPECT_EQ(GetFormatRegistryName(L"C:\\a.tzst"), L"zstd");
     EXPECT_EQ(GetFormatRegistryName(L"C:\\a.lzma"), L"lzma");
@@ -231,10 +233,12 @@ TEST(GetFormatRegistryName, MapsEachExtensionToTheGroupPolicyVocabulary)
     EXPECT_EQ(GetFormatRegistryName(L"C:\\a.cpio"), L"cpio");
     EXPECT_EQ(GetFormatRegistryName(L"C:\\a.deb"), L"ar");
     EXPECT_EQ(GetFormatRegistryName(L"C:\\a.ar"), L"ar");
+    EXPECT_EQ(GetFormatRegistryName(L"C:\\libc.a"), L"ar");
     EXPECT_EQ(GetFormatRegistryName(L"C:\\a.tar.Z"), L"compress");
     EXPECT_EQ(GetFormatRegistryName(L"C:\\a.taz"), L"compress");
     EXPECT_EQ(GetFormatRegistryName(L"C:\\a.tar.lz"), L"lzip");
     EXPECT_EQ(GetFormatRegistryName(L"C:\\a.tlz"), L"lzip");
+    EXPECT_EQ(GetFormatRegistryName(L"C:\\a.lzip"), L"lzip");
     EXPECT_EQ(GetFormatRegistryName(L"C:\\a.docx"), L"");
     EXPECT_EQ(GetFormatRegistryName(L"C:\\noextension"), L"");
 }

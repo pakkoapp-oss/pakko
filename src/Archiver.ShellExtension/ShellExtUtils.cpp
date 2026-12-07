@@ -38,10 +38,10 @@ static bool HasZipExtension(const std::wstring& path)
 // group above, handled separately). See DECISIONS.md's T-F86 entry for why extension-only, not
 // magic-byte, at gating time.
 static const wchar_t* const kSupportedNonZipArchiveExtensions[] = {
-    L".rar", L".7z", L".tar", L".gz", L".tgz", L".bz2", L".tbz2",
+    L".rar", L".7z", L".tar", L".gz", L".tgz", L".bz2", L".tbz2", L".tbz",
     L".xz", L".txz", L".zst", L".tzst", L".lzma",
     // T-F442: read-only through tar.exe.
-    L".iso", L".cab", L".cpio", L".deb", L".ar", L".z", L".taz", L".lz", L".tlz"
+    L".iso", L".cab", L".cpio", L".deb", L".ar", L".a", L".z", L".taz", L".lz", L".tlz", L".lzip"
 };
 
 // T-F103: kept in sync with Archiver.Core/Services/ArchiveNaming.cs's compound extension list.
@@ -242,9 +242,9 @@ std::wstring GetFormatRegistryName(const std::wstring& path)
     struct ExtensionName { const wchar_t* extension; const wchar_t* name; };
     static const ExtensionName kNames[] = {
         { L".tar", L"tar" }, { L".gz", L"gzip" }, { L".tgz", L"gzip" }, { L".bz2", L"bz2" },
-        { L".tbz2", L"bz2" }, { L".xz", L"xz" }, { L".txz", L"xz" }, { L".zst", L"zstd" },
+        { L".tbz2", L"bz2" }, { L".tbz", L"bz2" }, { L".xz", L"xz" }, { L".txz", L"xz" }, { L".zst", L"zstd" },
         { L".tzst", L"zstd" }, { L".lzma", L"lzma" }, { L".rar", L"rar" }, { L".7z", L"sevenzip" },
-        { L".iso", L"iso" }, { L".cab", L"cab" }, { L".cpio", L"cpio" }, { L".deb", L"ar" }, { L".ar", L"ar" }, { L".z", L"compress" }, { L".taz", L"compress" }, { L".lz", L"lzip" }, { L".tlz", L"lzip" },
+        { L".iso", L"iso" }, { L".cab", L"cab" }, { L".cpio", L"cpio" }, { L".deb", L"ar" }, { L".ar", L"ar" }, { L".a", L"ar" }, { L".z", L"compress" }, { L".taz", L"compress" }, { L".lz", L"lzip" }, { L".tlz", L"lzip" }, { L".lzip", L"lzip" },
     };
     const wchar_t* pExt = PathFindExtensionW(path.c_str());
     if (pExt == nullptr || *pExt == L'\0') return {};
