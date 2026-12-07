@@ -143,7 +143,7 @@
         </div>
         <div class="pillar">
           <h3>Sandboxed extraction</h3>
-          <p>RAR, 7-Zip, TAR and the other tar-family archives are read through Windows' own signed <code>archiveint.dll</code> (the library behind <code>tar.exe</code>) in a small helper, or through <code>tar.exe</code> itself where the helper cannot run; either runs inside an AppContainer with no network capability and a Job Object process limit. From the next release, tar, tar.gz and tar.zst are read instead by .NET's own <code>System.Formats.Tar</code> in Pakko's process, as ZIP is, with every name checked before anything is written.</p>
+          <p>RAR, 7-Zip, TAR and the other tar-family archives are read through Windows' own signed <code>archiveint.dll</code> (the library behind <code>tar.exe</code>) in a small helper, or through <code>tar.exe</code> itself where the helper cannot run; either runs inside an AppContainer with no network capability and a Job Object process limit. Since v1.13.0, tar, tar.gz and tar.zst are read instead by .NET's own <code>System.Formats.Tar</code> in Pakko's process, as ZIP is, with every name checked before anything is written.</p>
         </div>
         <div class="pillar">
           <h3>Nothing phones home</h3>
@@ -169,13 +169,13 @@
           <h3>Formats</h3>
           <ul class="manifest-list">
             <li><span class="check">✓</span><span>ZIP — read &amp; write, via <code>System.IO.Compression</code></span></li>
-            <li><span class="check">✓</span><span>TAR / GZ / BZ2 / XZ / ZST / LZMA — read &amp; write (read via <code>archiveint.dll</code>, write via <code>tar.exe</code>; from the next release tar, tar.gz and tar.zst read, and tar, tar.gz and single .gz written, by .NET on every Windows); single .gz / .bz2 / .xz files too</span></li>
+            <li><span class="check">✓</span><span>TAR / GZ / BZ2 / XZ / ZST / LZMA — read &amp; write (tar, tar.gz and tar.zst read, and tar, tar.gz and single .gz written, by .NET on every Windows; the rest read and written through <code>archiveint.dll</code> in the helper, <code>tar.exe</code> as the last resort); single .gz / .bz2 / .xz / .lz files too</span></li>
             <li><span class="check">✓</span><span>RAR — read only, via <code>archiveint.dll</code></span></li>
             <li><span class="check">✓</span><span>7-Zip — read &amp; write (no password); written via <code>tar.exe</code> where it has the 7z writer</span></li>
             <li><span class="check">✓</span><span>Password-protected ZIP — read (ZipCrypto, WinZip AES), including antivirus scan of the decrypted contents, and create (AES-256; file names stay visible)</span></li>
             <li><span class="check">✓</span><span>Encrypted 7z and RAR — recognized and refused with a clear message</span></li>
           </ul>
-          <p class="note">Which tar formats Windows reads depends on its build (from the next release, tar, tar.gz and tar.zst are read by .NET on every build): a current Windows 11 reads all of them, Windows 10's only tar and tar.gz (plus ISO, CAB, cpio, ar and .Z). Pakko offers what the installed <code>tar.exe</code> can do. Since v1.10.0: ISO, CAB, cpio, ar (.deb), .Z and lzip, read only; names arrive exactly as stored, read through <code>archiveint.dll</code>.</p>
+          <p class="note">Which tar formats Windows reads depends on its build (not tar, tar.gz and tar.zst, which .NET reads on every build): a current Windows 11 reads all of them, Windows 10's tar and tar.gz, RAR and a 7z without LZMA (plus ISO, CAB, cpio, ar and .Z). Pakko offers what the installed <code>archiveint.dll</code> and <code>tar.exe</code> can do. Since v1.10.0: ISO, CAB, cpio, ar (.deb), .Z and lzip, read only; names arrive exactly as stored, read through <code>archiveint.dll</code>.</p>
         </div>
         <div class="manifest-group">
           <h3>Windows integration</h3>
