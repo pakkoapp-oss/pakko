@@ -986,7 +986,9 @@ re-measured with T-F346's script before and after.
 
 ### T-F584 - A name with half a surrogate pair is archived under another name (P3, agent, 2026-12-06)
 
-- [x] **Status:** done 2026-12-07; CLI-080 passed on the deployed 1.12.0.16 (ZIP, tar.gz, 7z). One predicate,
+- [x] **Status:** done 2026-12-07; CLI-080 passed on the deployed 1.12.0.16 (ZIP, tar.gz, 7z), and its
+  case on PakkoW10 (3.5.2) with and without the helper: exit 2 naming the file for ZIP, tar, tar.gz, 7z
+  (without the helper 7z is not made there, as `pakko i` says). One predicate,
   `InputPaths.HoldsHalfCharacter`; a source whose name in the archive holds it is refused by
   `TrimmedSourceNames`, an entry below a source by `ZipEntryWriter.NameProblem` (both ZIP writers; an
   empty folder's work item now carries its path) and by the feed the helper and .NET share; tar.exe refuses
