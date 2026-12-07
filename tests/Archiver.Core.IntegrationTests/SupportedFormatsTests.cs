@@ -98,7 +98,7 @@ public sealed class SupportedFormatsTests : IDisposable
         Enum.GetValues<ArchiveContainerFormat>()
             .Where(f => (lzma || f is not (ArchiveContainerFormat.TarXz or ArchiveContainerFormat.TarLzma or ArchiveContainerFormat.Xz))
                 && (bzip2 || f is not (ArchiveContainerFormat.TarBz2 or ArchiveContainerFormat.BZip2)))
-            .Where(f => !Creates(f, caps, sevenZip)).Should().BeEmpty();
+            .Where(f => !Creates(f, caps, sevenZip, inProcess: true)).Should().BeEmpty();
         Enum.GetValues<ArchiveFormat>().Where(f => f is not (ArchiveFormat.Unknown or ArchiveFormat.Udf))
             .Where(f => (lzma || f is not (ArchiveFormat.Xz or ArchiveFormat.Lzma or ArchiveFormat.Lzip)) && (bzip2 || f != ArchiveFormat.Bz2))
             .Where(f => ArchiveFormatPolicy.GetRefusalReason(f, caps, Policy) is not null).Should().BeEmpty();
@@ -130,7 +130,7 @@ public sealed class SupportedFormatsTests : IDisposable
             SevenZipMethod = SevenZipMethodFor(await tar.DetectCapabilitiesAsync()),
         };
         bool claimed = format == ArchiveContainerFormat.Zip
-            || Creates(format, await tar.DetectCapabilitiesAsync(), await tar.CanCreateSevenZipAsync());
+            || Creates(format, await tar.DetectCapabilitiesAsync(), await tar.CanCreateSevenZipAsync(), inProcess: engine == "dotnet");
 
         ArchiveResult created = format == ArchiveContainerFormat.Zip
             ? await services.CreationRouter.ArchiveAsync(options)
@@ -158,9 +158,11 @@ public sealed class SupportedFormatsTests : IDisposable
         await ReadsAsExpectedAsync(services, archive, expected);
     }
 
-    private static bool Creates(ArchiveContainerFormat format, TarCapabilities caps, bool sevenZipWriter) =>
+    private static bool Creates(ArchiveContainerFormat format, TarCapabilities caps, bool sevenZipWriter, bool inProcess) =>
         format == ArchiveContainerFormat.Zip
-        || (ArchiveFormatPolicy.GetTarCreationRefusalReason(format, SevenZipMethodFor(caps), caps) is null
+        || ((inProcess
+                ? ArchiveFormatPolicy.GetTarCreationRefusalReason(format, SevenZipMethodFor(caps), caps)
+                : ArchiveFormatPolicy.TarExeCreationRefusal(format, SevenZipMethodFor(caps), caps)) is null
             && (format != ArchiveContainerFormat.SevenZip || sevenZipWriter));
 
     // LZMA2, or what this libarchive's codecs make (zlib only: Deflate, as Windows 10's).
@@ -181,7 +183,9 @@ public sealed class SupportedFormatsTests : IDisposable
         var services = PakkoServices.Create(Policy, new ZipArchiveService(Policy), tar);
         (string? archive, Dictionary<string, byte[]> expected) = await SampleAsync(format);
         TarCapabilities caps = await tar.DetectCapabilitiesAsync();
-        bool claimed = format == ArchiveFormat.Zip || ArchiveFormatPolicy.GetRefusalReason(format, caps, Policy) is null;
+        bool claimed = format == ArchiveFormat.Zip
+            || (ArchiveFormatPolicy.GetRefusalReason(format, caps, Policy) is null
+                && (engine == "dotnet" || ArchiveFormatPolicy.RefusalWithoutDotNet(format, caps) is null));
 
         if (archive is null)
         {

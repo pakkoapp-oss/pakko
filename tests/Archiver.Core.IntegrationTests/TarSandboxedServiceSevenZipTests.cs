@@ -5,16 +5,25 @@ using FluentAssertions;
 namespace Archiver.Core.IntegrationTests;
 
 /// <summary>
-/// A test that needs a tar.exe with the 7z writer. Skipped where this system's tar.exe has none
-/// (Pakko then refuses 7z creation, which Archiver.Core.Tests covers).
+/// A test that needs a tar.exe with the 7z writer and LZMA2, the method these tests make (ArchiveOptions'
+/// default). Skipped where this system's tar.exe has no writer (Pakko then refuses 7z creation, which
+/// Archiver.Core.Tests covers), or no liblzma (windows-2022's zlib-only 3.8.9 writes a Deflate or Copy 7z).
 /// </summary>
 public sealed class SevenZipWriterFactAttribute : FactAttribute
 {
-    public SevenZipWriterFactAttribute()
+    public SevenZipWriterFactAttribute() => Skip = SkipReason;
+
+    internal static string? SkipReason => Reason.Value;
+
+    private static readonly Lazy<string?> Reason = new(() =>
     {
-        if (!new TarSandboxedService(new GroupPolicyOptions()).CanCreateSevenZipAsync().GetAwaiter().GetResult())
-            Skip = "this system's tar.exe does not write 7z";
-    }
+        var tar = new TarSandboxedService(new GroupPolicyOptions());
+        if (!tar.CanCreateSevenZipAsync().GetAwaiter().GetResult())
+            return "this system's tar.exe does not write 7z";
+        return ArchiveFormatPolicy.CreatableSevenZipMethods(tar.DetectCapabilitiesAsync().GetAwaiter().GetResult()).Contains(SevenZipMethod.Lzma2)
+            ? null
+            : "this system's tar.exe writes no LZMA2 7z";
+    });
 }
 
 /// <summary>

@@ -145,7 +145,7 @@ public sealed class TarSandboxedServiceTestTests : IDisposable
         ShouldHavePassed(result, archive, contentsVerified);
     }
 
-    [SkipIfFormatUnsupported("7z")]
+    [SkipIfFormatUnsupported("7z-lzma")]
     public async Task TestAsync_SevenZipFixture_Passes()
     {
         string archive = Fixture("valid.7z");
@@ -464,9 +464,5 @@ public sealed class TarSandboxedServiceTestTests : IDisposable
 /// <summary>A theory that needs a tar.exe with the 7z writer; see <see cref="SevenZipWriterFactAttribute"/>.</summary>
 public sealed class SevenZipWriterTheoryAttribute : TheoryAttribute
 {
-    public SevenZipWriterTheoryAttribute()
-    {
-        if (!new TarSandboxedService(new GroupPolicyOptions()).CanCreateSevenZipAsync().GetAwaiter().GetResult())
-            Skip = "this system's tar.exe does not write 7z";
-    }
+    public SevenZipWriterTheoryAttribute() => Skip = SevenZipWriterFactAttribute.SkipReason;
 }

@@ -219,8 +219,9 @@ public sealed class CatalogMemoryBudgetTests(ITestOutputHelper output) : IDispos
         string tar = TarGzOfEmptyEntries(count);
         var service = new Archiver.Core.Services.AntivirusScanService(
             new TarCapabilities(), new GroupPolicyOptions(), () => new CleanScanner(), () => Archiver.Core.Services.Antivirus.AmsiProviderState.Usable);
-        // A first scan pays the process's one-time costs (pools, caches), which are not the result's.
-        _ = await service.ScanAsync(new AntivirusScanOptions { ArchivePaths = [TarGzOfEmptyEntries(10)] });
+        // A first scan of the same size pays the process's one-time costs, which are not the result's: the
+        // BCL's array pools keep what a folder of that many files rented (T-F579's .NET read, 2026-12-07).
+        _ = await service.ScanAsync(new AntivirusScanOptions { ArchivePaths = [tar] });
         long before = GC.GetTotalMemory(forceFullCollection: true);
 
         ThreatScanResult result = await service.ScanAsync(new AntivirusScanOptions { ArchivePaths = [tar] });

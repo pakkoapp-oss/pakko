@@ -87,7 +87,7 @@ public sealed class TarHelperCreationTests : IDisposable
         ArchiveContainerFormat.TarZst, ArchiveContainerFormat.TarLzma, ArchiveContainerFormat.SevenZip,
     ];
 
-    [HelperWriterTheory]
+    [HelperWriterTheory("bzip2", "xz", "zstd", "lzma", "7zip")]
     [MemberData(nameof(TarFamily))]
     public async Task CompressAsync_NamesOutsideTheCodePage_ComeBackExact_And7ZipReadsTheArchive(ArchiveContainerFormat format)
     {
@@ -165,7 +165,7 @@ public sealed class TarHelperCreationTests : IDisposable
         new FileInfo(byHelper.CreatedFiles.Single()).Length.Should().Be(new FileInfo(byTarExe.CreatedFiles.Single()).Length);
     }
 
-    [HelperWriterFact]
+    [HelperWriterFact("zstd")]
     public async Task CompressAsync_Paused_StopsUntilResumed_OfferingPauseMeanwhile()
     {
         string source = Path.Combine(_temp.Path, "src");
@@ -195,7 +195,7 @@ public sealed class TarHelperCreationTests : IDisposable
     }
 
     // What tar.exe's path stages, junctions or refuses, the helper's path names itself.
-    [HelperWriterFact]
+    [HelperWriterFact("xz")]
     public async Task CompressAsync_TwoSourcesOneName_AFilter_AnEmptyFolder_AHardLinkPair()
     {
         string first = Path.Combine(_temp.Path, "one", "same");
@@ -277,7 +277,7 @@ public sealed class TarHelperCreationTests : IDisposable
     // T-F342: the 7z writer's copy of the archive is spooled beside the destination, never in the
     // sandbox profile's own temporary folder on the system drive (where GetTempPathW points inside an
     // AppContainer, whatever TMP says); after a cancel neither place keeps anything.
-    [HelperWriterFact]
+    [HelperWriterFact("7zip", "xz")]
     public async Task CompressAsync_SevenZip_SpoolsBesideTheDestination_AndACancelLeavesNothing()
     {
         string big = Path.Combine(_temp.Path, "big.bin");
@@ -335,7 +335,7 @@ public sealed class TarHelperCreationTests : IDisposable
 
     // --- Error path ---
 
-    [HelperWriterFact]
+    [HelperWriterFact("7zip", "xz")]
     public async Task CompressAsync_CancelledWhilePaused_LeavesNothingAndReleasesTheSources()
     {
         string source = Path.Combine(_temp.Path, "src");
@@ -408,7 +408,8 @@ public sealed class TarHelperCreationTests : IDisposable
 
     // Where the gate does not trust the writer (Windows 10's 3.5.2, ARM64, a failed round trip),
     // tar.exe creates, and a name outside the code page is refused as before T-F576.
-    [Integration]
+    // tar.exe's own path: where it writes no zstd, .NET writes the tar.zst (T-F579) and keeps the name.
+    [SkipIfFormatUnsupported("zstd")]
     public async Task CompressAsync_WriterNotTrusted_ANameOutsideTheCodePage_IsRefusedByTarExesPath()
     {
         if (TarCodePage.IsUtf8Ansi)
@@ -487,30 +488,38 @@ public sealed class TarHelperCreationTests : IDisposable
 }
 
 /// <summary>T-F576: a test that needs the archive helper's writer, which the real gate trusts only on a
-/// measured libarchive (3.8 on x64) after its round trip; skipped elsewhere (Windows 10, ARM64).</summary>
+/// measured libarchive (3.8 on x64) after its round trip; skipped elsewhere (Windows 10, ARM64). The
+/// writers named ("xz", "zstd", "7zip"...) must be in its probe too: windows-2022's libarchive is zlib only.</summary>
 public sealed class HelperWriterFactAttribute : FactAttribute
 {
-    public HelperWriterFactAttribute() => Skip = HelperWriterAvailability.SkipReason;
+    public HelperWriterFactAttribute(params string[] writers) => Skip = HelperWriterAvailability.SkipReason(writers);
 }
 
 /// <summary>A theory that needs the archive helper's writer; see <see cref="HelperWriterFactAttribute"/>.</summary>
 public sealed class HelperWriterTheoryAttribute : TheoryAttribute
 {
-    public HelperWriterTheoryAttribute() => Skip = HelperWriterAvailability.SkipReason;
+    public HelperWriterTheoryAttribute(params string[] writers) => Skip = HelperWriterAvailability.SkipReason(writers);
 }
 
 internal static class HelperWriterAvailability
 {
-    private static readonly Lazy<string?> Reason = new(() =>
+    private static readonly Lazy<(string? Reason, IReadOnlyDictionary<string, int?>? Capabilities)> Writer = new(() =>
     {
         if (!File.Exists(@"C:\Windows\System32\tar.exe"))
-            return "tar.exe not present";
-        return HelperBackend.Gate.WriterAsync(CancellationToken.None).GetAwaiter().GetResult() is null
-            ? "the gate does not trust the archive helper's writer on this system"
-            : null;
+            return ("tar.exe not present", null);
+        return HelperBackend.Gate.WriterAsync(CancellationToken.None).GetAwaiter().GetResult() is { } setup
+            ? (null, setup.Capabilities)
+            : ("the gate does not trust the archive helper's writer on this system", null);
     });
 
-    public static string? SkipReason => Reason.Value;
+    public static string? SkipReason(IReadOnlyList<string> writers)
+    {
+        (string? reason, IReadOnlyDictionary<string, int?>? capabilities) = Writer.Value;
+        if (reason is not null)
+            return reason;
+        string[] missing = [.. writers.Where(w => !capabilities!.TryGetValue("w-" + w, out int? rc) || rc != 0)];
+        return missing.Length == 0 ? null : "the archive helper does not write " + string.Join(", ", missing) + " here";
+    }
 }
 
 /// <summary>T-F576: the process's gate over the built helper, as the App and the Shell have one: a

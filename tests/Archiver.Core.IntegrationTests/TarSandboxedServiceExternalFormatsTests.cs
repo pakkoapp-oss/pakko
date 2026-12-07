@@ -20,7 +20,7 @@ public sealed class TarSandboxedServiceExternalFormatsTests : IDisposable
     private static string FixturePath(string name) =>
         Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Fixtures", name);
 
-    [SkipIfFormatUnsupported("7z")]
+    [SkipIfFormatUnsupported("7z-lzma")]
     public async Task ExtractAsync_Valid7z_ExtractsFileWithContent()
     {
         string destDir = Path.Combine(_temp.Path, "out");
