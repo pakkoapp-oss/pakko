@@ -83,6 +83,7 @@
               <uap:FileType>.tgz</uap:FileType>
               <uap:FileType>.bz2</uap:FileType>
               <uap:FileType>.tbz2</uap:FileType>
+              <uap:FileType>.tbz</uap:FileType>
               <uap:FileType>.xz</uap:FileType>
               <uap:FileType>.txz</uap:FileType>
               <uap:FileType>.zst</uap:FileType>
@@ -95,6 +96,7 @@
               <uap:FileType>.taz</uap:FileType>
               <uap:FileType>.lz</uap:FileType>
               <uap:FileType>.tlz</uap:FileType>
+              <uap:FileType>.lzip</uap:FileType>
               <uap:FileType>.jar</uap:FileType>
               <uap:FileType>.war</uap:FileType>
               <uap:FileType>.ear</uap:FileType>

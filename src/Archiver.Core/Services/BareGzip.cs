@@ -328,7 +328,7 @@ internal static class BareGzip
 
     private static readonly (string Extension, string Added)[] XzExtensions = [("xz", ""), ("txz", ".tar")];
 
-    private static readonly (string Extension, string Added)[] LzipExtensions = [("lz", ""), ("tlz", ".tar")];
+    private static readonly (string Extension, string Added)[] LzipExtensions = [("lz", ""), ("lzip", ""), ("tlz", ".tar")];
 
     /// <summary>
     /// Decompresses every member of <paramref name="path"/> into <paramref name="destination"/>

@@ -15,8 +15,9 @@ public sealed partial class FormatListConsistencyTests
 
     // T-F442: Windows opens these itself (an ISO mounts, a CAB opens as a folder). Registered as
     // Pakko's file types, the next double-click on one asked "which app" instead of mounting it
-    // (measured 2026-11-05), so they are in the Explorer menu but not in the manifest.
-    private static readonly string[] MenuOnlyExtensions = [".iso", ".cab"];
+    // (measured 2026-11-05), so they are in the Explorer menu but not in the manifest. ".a" (2026-12-07,
+    // the user): mostly a static library, which a double-click should not hand to Pakko.
+    private static readonly string[] MenuOnlyExtensions = [".iso", ".cab", ".a"];
 
     private static string ShellExtUtilsSource =>
         File.ReadAllText(Path.Combine(RepoRoot, "src", "Archiver.ShellExtension", "ShellExtUtils.cpp"));

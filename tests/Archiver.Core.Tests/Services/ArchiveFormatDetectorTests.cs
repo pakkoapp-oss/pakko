@@ -245,6 +245,7 @@ public sealed class ArchiveFormatDetectorTests : IDisposable
     [InlineData("a.tar.gz", ArchiveFormat.GZip)]
     [InlineData("a.tgz", ArchiveFormat.GZip)]
     [InlineData("a.tbz2", ArchiveFormat.Bz2)]
+    [InlineData("a.tbz", ArchiveFormat.Bz2)]
     [InlineData("a.txz", ArchiveFormat.Xz)]
     [InlineData("a.tzst", ArchiveFormat.Zstd)]
     [InlineData("a.lzma", ArchiveFormat.Lzma)]
@@ -261,7 +262,9 @@ public sealed class ArchiveFormatDetectorTests : IDisposable
     [InlineData("a.taz", ArchiveFormat.Compress)]
     [InlineData("a.tar.lz", ArchiveFormat.Lzip)]
     [InlineData("a.tlz", ArchiveFormat.Lzip)]
-    [InlineData("libc.a", ArchiveFormat.Unknown)]
+    [InlineData("a.lzip", ArchiveFormat.Lzip)]
+    // The user, 2026-12-07: ".a" too - a static library is an ar archive.
+    [InlineData("libc.a", ArchiveFormat.Ar)]
     [InlineData("installer.pkg", ArchiveFormat.Unknown)]
     [InlineData("a.txt", ArchiveFormat.Unknown)]
     [InlineData("folder", ArchiveFormat.Unknown)]

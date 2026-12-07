@@ -244,6 +244,7 @@ public sealed class BareGzipTests : IDisposable
     [InlineData("x.txz", Archiver.Core.Models.ArchiveFormat.Xz, "x.tar")]
     [InlineData("a.txt.lz", Archiver.Core.Models.ArchiveFormat.Lzip, "a.txt")]
     [InlineData("x.tlz", Archiver.Core.Models.ArchiveFormat.Lzip, "x.tar")]
+    [InlineData("a.txt.lzip", Archiver.Core.Models.ArchiveFormat.Lzip, "a.txt")]
     [InlineData("x.gz", Archiver.Core.Models.ArchiveFormat.Xz, "x")]
     [InlineData("noext", Archiver.Core.Models.ArchiveFormat.Bz2, "noext~")]
     [InlineData("...xz", Archiver.Core.Models.ArchiveFormat.Xz, "_")]

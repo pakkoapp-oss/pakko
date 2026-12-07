@@ -573,7 +573,7 @@ the `desktop4/5/10` verbs), the `ProjectReference`s of `Archiver.App`, `Archiver
 `src/Archiver.Core/Services/Sandbox/TarSandboxScope.cs` (`CreateAsync`, `RunAsync`), and
 `src/Archiver.Core/Services/TarSandboxedService.cs` (`RunUnsandboxedTarAsync`, `DetectCapabilitiesAsync`).
 
-Per-arrow ritual 2026-10-29 (T-F226): the manifest's `<Application>` entries, file associations, `com:SurrogateServer` and verbs are unchanged since 2026-10-03 (only version bumps and resource names); `TarSandboxScope` gained the `first` and `list` folders (T-F171, T-F410) and Test's `-x -O` run (T-F397), drawn now. 2026-11-05 (T-F442): `archivefile` gained the read-only formats tar.exe opens (`.cpio`, `.deb`, `.ar`, `.z`, `.taz`, `.lz`, `.tlz`; `.iso` and `.cab` are in the Explorer menu only, `docs/DECISIONS.md`); nothing else in the manifest changed.
+Per-arrow ritual 2026-10-29 (T-F226): the manifest's `<Application>` entries, file associations, `com:SurrogateServer` and verbs are unchanged since 2026-10-03 (only version bumps and resource names); `TarSandboxScope` gained the `first` and `list` folders (T-F171, T-F410) and Test's `-x -O` run (T-F397), drawn now. 2026-11-05 (T-F442): `archivefile` gained the read-only formats tar.exe opens (`.cpio`, `.deb`, `.ar`, `.z`, `.taz`, `.lz`, `.tlz`; `.iso` and `.cab` are in the Explorer menu only, `docs/DECISIONS.md`); nothing else in the manifest changed. 2026-12-07 (the user): `archivefile` gained `.tbz` and `.lzip`; `.a` (mostly static libraries) is in the Explorer menu only, as `.iso` and `.cab`; nothing else changed.
 
 ```mermaid
 flowchart TB

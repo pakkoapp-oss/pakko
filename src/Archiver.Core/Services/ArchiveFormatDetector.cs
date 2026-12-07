@@ -40,21 +40,25 @@ public static class ArchiveFormatDetector
             KeyValuePair.Create(".tgz", ArchiveFormat.GZip),
             KeyValuePair.Create(".bz2", ArchiveFormat.Bz2),
             KeyValuePair.Create(".tbz2", ArchiveFormat.Bz2),
+            KeyValuePair.Create(".tbz", ArchiveFormat.Bz2),
             KeyValuePair.Create(".xz", ArchiveFormat.Xz),
             KeyValuePair.Create(".txz", ArchiveFormat.Xz),
             KeyValuePair.Create(".zst", ArchiveFormat.Zstd),
             KeyValuePair.Create(".tzst", ArchiveFormat.Zstd),
             KeyValuePair.Create(".lzma", ArchiveFormat.Lzma),
-            // T-F442: read-only through tar.exe. Not ".a" (static libraries) or ".pkg" (several formats).
+            // T-F442: read-only through tar.exe. Not ".pkg" (several formats). ".a" since 2026-12-07 (the
+            // user): a static library is an ar archive.
             KeyValuePair.Create(".iso", ArchiveFormat.Iso),
             KeyValuePair.Create(".cab", ArchiveFormat.Cab),
             KeyValuePair.Create(".cpio", ArchiveFormat.Cpio),
             KeyValuePair.Create(".deb", ArchiveFormat.Ar),
             KeyValuePair.Create(".ar", ArchiveFormat.Ar),
+            KeyValuePair.Create(".a", ArchiveFormat.Ar),
             KeyValuePair.Create(".z", ArchiveFormat.Compress),
             KeyValuePair.Create(".taz", ArchiveFormat.Compress),
             KeyValuePair.Create(".lz", ArchiveFormat.Lzip),
             KeyValuePair.Create(".tlz", ArchiveFormat.Lzip),
+            KeyValuePair.Create(".lzip", ArchiveFormat.Lzip),
         ],
         StringComparer.OrdinalIgnoreCase);
 

@@ -960,6 +960,16 @@ re-measured with T-F346's script before and after.
   report `ContentsChecked` only then; the same end check for a tar.zst.
 - **Reported by:** the opus review of T-F579, 2026-12-06.
 
+### T-F589 - `.tbz`, `.lzip` and `.a` recognized (P3, user, 2026-12-07)
+
+- [x] **Status:** done 2026-12-07. The user asked for the three after stage C. `ArchiveFormatDetector`
+  maps `.tbz` to bzip2, `.lzip` to lzip and `.a` to ar (T-F442 had left `.a` out as a static library's
+  extension; the user: a static library is an ar archive). `ShellExtUtils.cpp` and the manifest follow,
+  checked by `FormatListConsistencyTests`. `.tbz` and `.lzip` are file types of the package. `.a` is in
+  the Explorer menu only, as `.iso` and `.cab` are: a double-click on a static library should not open
+  Pakko (the user: a specific extension may stay out, as ISO does). One file in a `.lzip` lands without
+  the extension. Device check (the menu on a `.a`, a double-click on a `.tbz`) waits for the release.
+
 ### T-F588 - A read and write test for every listed format (P2, user, 2026-12-07)
 
 - [x] **Status:** done 2026-12-07. The user: every format Pakko supports gets a read and a write test,
