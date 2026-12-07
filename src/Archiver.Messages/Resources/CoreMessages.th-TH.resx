@@ -411,4 +411,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>"{0}" มีอักขระครึ่งตัว (ตัวแทนที่ไม่มีคู่) ซึ่งไม่มีไฟล์บีบอัดใดจัดเก็บได้ จึงไม่ได้ใส่ลงในไฟล์บีบอัด โปรดเปลี่ยนชื่อ</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>'{0}' เป็นไฟล์เดียวที่บีบอัดด้วย {1} ซึ่งเป็นรูปแบบที่ไม่มีผลรวมตรวจสอบ: ไม่สามารถตรวจพบความเสียหายได้ Pakko จึงไม่เปิดไฟล์นี้</value>
+  </data>
 </root>

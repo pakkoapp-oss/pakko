@@ -1351,6 +1351,39 @@ Add-SmokeStep 'CLI-081' {
     "$(@($lines | Where-Object { $_ -match '^\s+ok ' }).Count) rows ok"
 }
 
+Add-SmokeStep 'CLI-082' {
+    $folder = Get-StepFolder 'cli082'
+    $source = Join-Path $folder 'src'
+    $null = [System.IO.Directory]::CreateDirectory($source)
+    # T-F576 stage C: a Rock Ridge or ar name in the ANSI page, which tar.exe writes as it is stored on
+    # disk in that page: Cyrillic under 1251, else Latin.
+    $name = if ([System.Globalization.CultureInfo]::CurrentCulture.TextInfo.ANSICodePage -eq 1251) {
+        ([string][char]0x0416) + [char]0x0443 + [char]0x043A + '.txt'
+    } else { 'caf' + [char]0x00E9 + '.txt' }
+    [System.IO.File]::WriteAllText((Join-Path $source $name), 'NAMED')
+    [System.IO.File]::WriteAllText((Join-Path $source 'plain.txt'), 'PLAIN')
+    $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
+    foreach ($case in @(@{ File = 'n.iso'; Format = '--format=iso9660' }, @{ File = 'n.a'; Format = '--format=ar' })) {
+        $archive = Join-Path $folder $case.File
+        $made = Invoke-Tool -Exe $tar -Arguments @($case.Format, '-cf', $archive, '-C', $source, $name, 'plain.txt')
+        Assert-Smoke ($made.ExitCode -eq 0) "tar $($case.Format): exit $($made.ExitCode) $($made.Text)"
+        $listed = Invoke-Pakko @('l', $archive)
+        Assert-Smoke ($listed.ExitCode -eq 0 -and $listed.Text.Contains($name)) "pakko l $($case.File): exit $($listed.ExitCode) $($listed.Text)"
+        $out = Join-Path $folder ($case.File + '-out')
+        $x = Invoke-Pakko @('x', $archive, "-o$out")
+        Assert-Smoke ($x.ExitCode -eq 0) "pakko x $($case.File): exit $($x.ExitCode) $($x.Text)"
+        $landed = Join-Path $out $name
+        Assert-Smoke ((Test-Path -LiteralPath $landed) -and [System.IO.File]::ReadAllText($landed) -eq 'NAMED') "$($case.File): $name did not land: $(@(Get-ChildItem -LiteralPath $out -Recurse -Name) -join ', ')"
+        "$($case.File): $name listed and extracted"
+    }
+    $single = Join-Path $folder 'one.bin.Z'
+    $made = Invoke-Tool -Exe $tar -Arguments @('--format=raw', '-Z', '-cf', $single, '-C', $source, 'plain.txt')
+    Assert-Smoke ($made.ExitCode -eq 0) "tar raw -Z: exit $($made.ExitCode) $($made.Text)"
+    $t = Invoke-Pakko @('t', $single)
+    Assert-Smoke ($t.ExitCode -ne 0 -and $t.Text -match 'checksum') "pakko t one.bin.Z: exit $($t.ExitCode) $($t.Text)"
+    "one.bin.Z: refused, exit $($t.ExitCode)"
+}
+
 Add-SmokeStep 'CLI-057' {
     $folder = Get-StepFolder 'cli057'
     $source = Join-Path $folder 'cs'

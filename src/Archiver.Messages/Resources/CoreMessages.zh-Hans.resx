@@ -411,4 +411,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>“{0}” 包含半个字符(未配对的代理项)，任何压缩包都无法存储；未将其放入压缩包。请重命名。</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>“{0}”是用 {1} 压缩的单个文件，该格式没有校验和：无法检测其中的损坏，因此 Pakko 不会打开它。</value>
+  </data>
 </root>

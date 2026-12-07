@@ -411,4 +411,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>„{0}” egy fél karaktert (párosítatlan helyettesítő kódot) tartalmaz, amelyet egyetlen archívum sem tud tárolni; nem lett archiválva. Nevezze át.</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>A(z) „{0}” egyetlen, {1} formátumban tömörített fájl, amelynek nincs ellenőrzőösszege: a sérülése nem volna észlelhető, ezért a Pakko nem nyitja meg.</value>
+  </data>
 </root>

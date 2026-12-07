@@ -438,4 +438,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>«{0}» містить половину символу (непарний сурогат), яку не може зберегти жоден архів; його не заархівовано. Перейменуйте його.</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>«{0}» — один файл, стиснутий у {1}, форматі без контрольної суми: пошкодження в ньому не виявити, тому Pakko його не відкриває.</value>
+  </data>
 </root>

@@ -82,6 +82,13 @@ internal sealed partial class TarSandboxScope : IDisposable
 
     private FileStream Archive => _archive ?? throw new InvalidOperationException("This scope writes an archive; it reads none.");
 
+    /// <summary>
+    /// The most bytes the archive may decompress to: its length times the compression-bomb ratio
+    /// (<see cref="ArchiveEntrySecurity.MaxCompressionRatio"/>), short of overflow.
+    /// </summary>
+    internal long DecompressedBound =>
+        Math.Min(long.MaxValue / ArchiveEntrySecurity.MaxCompressionRatio, Archive.Length) * ArchiveEntrySecurity.MaxCompressionRatio;
+
     // Null until the first listing decides it (see ListAsync).
     private bool? _utf8Headers;
 
@@ -972,7 +979,7 @@ internal sealed partial class TarSandboxScope : IDisposable
             return TarHeaderNames.AreAllUtf8(Archive.SafeFileHandle, cancellationToken);
 
         using var compressed = new FileStream(ReopenArchive(), FileAccess.Read);
-        long maxDecompressedBytes = Math.Min(long.MaxValue / ArchiveEntrySecurity.MaxCompressionRatio, Archive.Length) * ArchiveEntrySecurity.MaxCompressionRatio;
+        long maxDecompressedBytes = DecompressedBound;
         return TarHeaderNames.AreAllUtf8InGzip(compressed, maxDecompressedBytes, cancellationToken);
     }
 
@@ -996,7 +1003,7 @@ internal sealed partial class TarSandboxScope : IDisposable
             return TarHeaderNames.ReadNames(Archive.SafeFileHandle, utf8Names, legacy, cancellationToken);
 
         using var compressed = new FileStream(ReopenArchive(), FileAccess.Read);
-        long maxDecompressedBytes = Math.Min(long.MaxValue / ArchiveEntrySecurity.MaxCompressionRatio, Archive.Length) * ArchiveEntrySecurity.MaxCompressionRatio;
+        long maxDecompressedBytes = DecompressedBound;
         return TarHeaderNames.ReadNamesInGzip(compressed, maxDecompressedBytes, utf8Names, legacy, cancellationToken);
     }
 

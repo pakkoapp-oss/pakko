@@ -411,4 +411,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>”{0}” sisältää puolikkaan merkin (pariton korvausmerkki), jota mikään arkisto ei voi tallentaa; sitä ei arkistoitu. Nimeä se uudelleen.</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>”{0}” on yksittäinen tiedosto, joka on pakattu muodossa {1}, jossa ei ole tarkistussummaa: vauriota ei voisi havaita, joten Pakko ei avaa sitä.</value>
+  </data>
 </root>

@@ -100,7 +100,7 @@ public sealed class TarCapabilitiesByGateTests
     {
         var output = new ArchiveHelperOutput(ArchiveHelperMode.Probe);
         output.Feed(Encoding.ASCII.GetBytes("V " + Convert.ToHexString(Encoding.UTF8.GetBytes(version))));
-        foreach (string name in (string[])["tar", "cpio", "7zip", "rar", "rar5", "cab", "gzip", "bzip2", "compress", "xz", "lzma", "lzip", "zstd",
+        foreach (string name in (string[])["tar", "cpio", "7zip", "rar", "rar5", "cab", "iso9660", "ar", "raw", "gzip", "bzip2", "compress", "xz", "lzma", "lzip", "zstd",
             "w-pax_restricted", "w-7zip", "w-raw", "w-gzip", "w-bzip2", "w-xz", "w-lzma", "w-zstd"])
             output.Feed(Encoding.ASCII.GetBytes("C " + name + (failing.Contains(name) ? " -20" : " 0")));
         output.Feed("D"u8);

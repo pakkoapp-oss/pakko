@@ -24,6 +24,8 @@ internal sealed class HelperReader : ISandboxedArchiveReader
 
     private readonly TarSandboxScope _scope;
     private readonly IReadOnlyList<string> _formatArguments;
+    // T-F576 stage C: the one file of a stream raw reads, named after the archive (raw calls it "data").
+    private readonly string? _streamName;
     private string? _charset;
     private Listing? _listing;
     private int[]? _selected;
@@ -33,16 +35,20 @@ internal sealed class HelperReader : ISandboxedArchiveReader
     // Steps after the scan hold positions in Entries, never copies of them.
     private sealed record Listing(CatalogEntry[] Entries, byte[] Digest, long Count);
 
-    private HelperReader(TarSandboxScope scope, IReadOnlyList<string> formatArguments)
+    private HelperReader(TarSandboxScope scope, IReadOnlyList<string> formatArguments, string? streamName = null)
     {
         _scope = scope;
         _formatArguments = formatArguments;
+        _streamName = streamName;
     }
 
     /// <summary>
     /// Opens a scope that may run the helper, then picks the reader by the archive's format - read
     /// while the scope holds the archive open against writes, so the bytes it names are the ones
     /// read. A format the helper does not read goes to tar.exe, before anything is read.
+    /// T-F576 stage C: a bzip2, xz or lzip stream is first judged by its start (the helper's head,
+    /// <see cref="BareGzip.Classify"/>): one file goes to raw, an archive inside the helper has no
+    /// reader for to tar.exe, and the rest to the helper's containers as before.
     /// </summary>
     internal static async Task<ISandboxedArchiveReader> OpenAsync(
         string archivePath, bool needsOutputDir, Encoding? outputEncoding, HelperSetup helper, CancellationToken cancellationToken,
@@ -50,11 +56,42 @@ internal sealed class HelperReader : ISandboxedArchiveReader
     {
         TarSandboxScope scope = await TarSandboxScope.CreateAsync(archivePath, needsOutputDir, cancellationToken, outputEncoding, helper.HelperPath, nearFolder)
             .ConfigureAwait(false);
-        ArchiveFormat format = ArchiveFormatDetector.Detect(archivePath);
-        IReadOnlyList<string>? arguments = format == ArchiveFormat.GZip && !BareGzip.HoldsTarOrCpio(archivePath)
-            ? null
-            : HelperFormats.ArgumentsFor(format, helper.Capabilities);
-        return arguments is null ? TarExeReader.On(scope) : new HelperReader(scope, arguments);
+        try
+        {
+            ArchiveFormat format = ArchiveFormatDetector.Detect(archivePath);
+            IReadOnlyList<string>? arguments = format == ArchiveFormat.GZip && !BareGzip.HoldsTarOrCpio(archivePath)
+                ? null
+                : HelperFormats.ArgumentsFor(format, helper.Capabilities);
+            if (arguments is not null && HelperFormats.HeadArgumentsFor(format, helper.Capabilities) is { } raw
+                && await HeadAsync(scope, raw, cancellationToken).ConfigureAwait(false) is { } head)
+            {
+                switch (BareGzip.Classify(head))
+                {
+                    case BareGzip.StreamContent.Bare when HelperFormats.RawArgumentsFor(format, helper.Capabilities) is { } whole:
+                        return new HelperReader(scope, whole, BareGzip.OutputName(archivePath, format));
+                    case BareGzip.StreamContent.Bare:
+                        throw new CoreTextIOException(CoreMessages.Text(MessageCode.SingleStreamWithoutChecksum,
+                            Path.GetFileName(archivePath), HelperFormats.StreamFormatName(format)));
+                    case BareGzip.StreamContent.OtherArchive when !HelperFormats.ContainersRead(head):
+                        return TarExeReader.On(scope);
+                }
+            }
+            return arguments is null ? TarExeReader.On(scope) : new HelperReader(scope, arguments);
+        }
+        catch
+        {
+            scope.Dispose();
+            throw;
+        }
+    }
+
+    // The stream's start, or null when the helper could not read one (damage from its first bytes):
+    // the containers then read it as before and report it.
+    private static async Task<byte[]?> HeadAsync(TarSandboxScope scope, IReadOnlyList<string> raw, CancellationToken cancellationToken)
+    {
+        var output = new ArchiveHelperOutput(ArchiveHelperMode.Head);
+        (ArchiveHelperExit exit, _) = await scope.RunHelperAsync(ArchiveHelperMode.Head, raw, null, output, cancellationToken).ConfigureAwait(false);
+        return exit == ArchiveHelperExit.Done ? output.Head : null;
     }
 
     public void Dispose() => _scope.Dispose();
@@ -84,7 +121,7 @@ internal sealed class HelperReader : ISandboxedArchiveReader
             // settled first by listings that pass nothing on; then one listing in that page passes
             // each entry on as it comes (two passes, as tar.exe's "-t" and "-tv").
             string? charset = null;
-            if (HelperFormats.TakesHeaderCharset(_formatArguments))
+            if (HelperFormats.NamesSetBy(_formatArguments) != HelperFormats.NameSetting.None)
             {
                 if (await ListWithCharsetAsync(Discard, NothingToTakeBack, cancellationToken).ConfigureAwait(false) is null)
                     return unreadable;
@@ -250,10 +287,30 @@ internal sealed class HelperReader : ISandboxedArchiveReader
     // with a warning, and the archive is listed again in the page tar.exe reads raw names in.
     // Null: a name no charset reads, so the listing cannot name the entries.
     // T-F542: each entry goes to onEntry as it is read; restart is called before a second listing.
+    // T-F576 stage C: ISO 9660 and ar names have no charset of their own; the C runtime's locale reads
+    // them, UTF-8 first, then the ANSI page tar.exe reads them in. Under UTF-8 a name that is not UTF-8
+    // comes back NULL (3.8) or with U+FFFD (3.5, measured): either lists the archive again.
     private async Task<ArchiveHelperOutput?> ListWithCharsetAsync(
         Action<ArchiveHelperEntry> onEntry, Action restart, CancellationToken cancellationToken)
     {
-        bool charsetApplies = HelperFormats.TakesHeaderCharset(_formatArguments);
+        HelperFormats.NameSetting names = HelperFormats.NamesSetBy(_formatArguments);
+        if (names == HelperFormats.NameSetting.Locale)
+        {
+            (ArchiveHelperOutput utf8, bool notUtf8, _) = await ListOnceAsync(HelperFormats.Utf8Locale, onEntry, cancellationToken, replacementIsNameless: true)
+                .ConfigureAwait(false);
+            if (!notUtf8)
+            {
+                _charset = HelperFormats.Utf8Locale;
+                return utf8;
+            }
+            restart();
+            (ArchiveHelperOutput ansi, bool nameless, _) = await ListOnceAsync(HelperFormats.AnsiLocale, onEntry, cancellationToken).ConfigureAwait(false);
+            if (nameless)
+                return null;
+            _charset = HelperFormats.AnsiLocale;
+            return ansi;
+        }
+        bool charsetApplies = names == HelperFormats.NameSetting.HeaderCharset;
         string? charset = charsetApplies ? TextBoundaries.ArchiveHelperUtf8Names : null;
         (ArchiveHelperOutput output, bool anyNameless, _) = await ListOnceAsync(charset, onEntry, cancellationToken).ConfigureAwait(false);
         if (charsetApplies && anyNameless)
@@ -278,22 +335,35 @@ internal sealed class HelperReader : ISandboxedArchiveReader
         return output;
     }
 
-    // One listing; once an entry comes without a name (no charset read it) the rest are not passed on.
+    // One listing; once an entry comes without a name (no charset read it) the rest are not passed on;
+    // with replacementIsNameless, a name holding U+FFFD counts as one without.
+    // T-F576 stage C: a stream's one entry is passed on after its read, named after the archive, with
+    // the length the read found ("K"): raw declares none.
     private async Task<(ArchiveHelperOutput Output, bool AnyNameless, bool AnyReplacement)> ListOnceAsync(
-        string? charset, Action<ArchiveHelperEntry> onEntry, CancellationToken cancellationToken)
+        string? charset, Action<ArchiveHelperEntry> onEntry, CancellationToken cancellationToken, bool replacementIsNameless = false)
     {
         bool anyNameless = false;
         bool anyReplacement = false;
+        ArchiveHelperEntry? stream = null;
         void Take(ArchiveHelperEntry e)
         {
-            anyNameless |= e.Name is null;
+            anyNameless |= e.Name is null || (replacementIsNameless && e.Name.Contains('\uFFFD', StringComparison.Ordinal));
             if (anyNameless)
                 return;
             anyReplacement |= e.Name!.Contains('\u30FB', StringComparison.Ordinal);
-            onEntry(e);
+            if (_streamName is not null)
+                stream = e;
+            else
+                onEntry(e);
         }
-        var output = new ArchiveHelperOutput(ArchiveHelperMode.List, onEntry: Take);
+        var output = new ArchiveHelperOutput(ArchiveHelperMode.List, onEntry: Take, readsLengths: _streamName is not null);
         await RunAsync(ArchiveHelperMode.List, charset, null, output, cancellationToken).ConfigureAwait(false);
+        if (stream is not null)
+        {
+            if (output.EntryCount != 1 || output.Read is not [(0, long length)])
+                throw new ArchiveHelperProtocolException("a stream's list that is not one entry and its length");
+            onEntry(stream with { Name = _streamName, Size = length });
+        }
         return (output, anyNameless, anyReplacement);
     }
 
@@ -331,9 +401,12 @@ internal sealed class HelperReader : ISandboxedArchiveReader
     {
         List<string> arguments = [.. _formatArguments];
         if (charset is not null)
-            arguments.AddRange(["--hdrcharset", charset]);
+            arguments.AddRange([HelperFormats.NamesSetBy(_formatArguments) == HelperFormats.NameSetting.Locale ? "--locale" : "--hdrcharset", charset]);
         if (extra is not null)
             arguments.AddRange(extra);
+        // raw reads its stream whole in a list and a test too, bounded by the archive's ratio.
+        else if (_streamName is not null && mode != ArchiveHelperMode.Extract)
+            arguments.AddRange(["--max-total", _scope.DecompressedBound.ToString(CultureInfo.InvariantCulture)]);
         (ArchiveHelperExit exit, string limitHit) = await _scope.RunHelperAsync(mode, arguments, selection, output, cancellationToken)
             .ConfigureAwait(false);
         if (exit == ArchiveHelperExit.Done)
@@ -425,6 +498,19 @@ internal static class HelperFormats
     private const int ArchiveOk = 0;
     private static readonly string[] Containers = ["tar", "cpio", "7zip", "rar", "rar5", "cab"];
     private static readonly string[] CharsetFormats = ["tar", "cpio", "rar", "cab"];
+    private static readonly string[] LocaleFormats = ["iso9660", "ar"];
+
+    /// <summary>T-F576 stage C: the "--locale" values, the C runtime's ".UTF8" and ".ACP".</summary>
+    internal const string Utf8Locale = "utf8";
+    internal const string AnsiLocale = "acp";
+
+    /// <summary>How a run's names are decoded: by no setting, libarchive's hdrcharset, or the C runtime's locale.</summary>
+    internal enum NameSetting
+    {
+        None,
+        HeaderCharset,
+        Locale,
+    }
 
     /// <summary>The "--format" and "--filter" arguments for <paramref name="format"/>, or null.</summary>
     internal static IReadOnlyList<string>? ArgumentsFor(ArchiveFormat format, IReadOnlyDictionary<string, int?> capabilities)
@@ -436,6 +522,8 @@ internal static class HelperFormats
             ArchiveFormat.SevenZip => (["7zip"], null),
             ArchiveFormat.Rar => (["rar", "rar5"], null),
             ArchiveFormat.Cab => (["cab"], null),
+            ArchiveFormat.Iso => (["iso9660"], null),
+            ArchiveFormat.Ar => (["ar"], null),
             // A gzip's content is checked first (OpenAsync); another stream's is not known before it
             // is read, so every container the helper has.
             ArchiveFormat.GZip => (["tar", "cpio"], "gzip"),
@@ -455,11 +543,60 @@ internal static class HelperFormats
     }
 
     /// <summary>Whether a run with these arguments takes "--hdrcharset": some format of it stores raw names.</summary>
-    internal static bool TakesHeaderCharset(IReadOnlyList<string> formatArguments)
+    internal static bool TakesHeaderCharset(IReadOnlyList<string> formatArguments) =>
+        NamesSetBy(formatArguments) == NameSetting.HeaderCharset;
+
+    /// <summary>
+    /// T-F576 stage C: how the names of a run with these arguments are decoded - ISO 9660 and ar by the
+    /// C runtime's locale ("--locale"), which the helper takes only for them.
+    /// </summary>
+    internal static NameSetting NamesSetBy(IReadOnlyList<string> formatArguments)
     {
         int at = formatArguments.ToList().IndexOf("--format");
-        return at >= 0 && at + 1 < formatArguments.Count && formatArguments[at + 1].Split(',').Any(CharsetFormats.Contains);
+        string[] formats = at >= 0 && at + 1 < formatArguments.Count ? formatArguments[at + 1].Split(',') : [];
+        if (formats.Length > 0 && formats.All(LocaleFormats.Contains))
+            return NameSetting.Locale;
+        return formats.Any(CharsetFormats.Contains) ? NameSetting.HeaderCharset : NameSetting.None;
     }
+
+    /// <summary>
+    /// T-F576 stage C: "--format raw" over the stream's one filter, for a bzip2, xz or lzip stream of one
+    /// file; null for another format or where the probe lacks raw or the filter. A single .Z or LZMA
+    /// stream is not offered: neither carries a checksum (measured: a cut .Z reads short, without an error).
+    /// </summary>
+    internal static IReadOnlyList<string>? RawArgumentsFor(ArchiveFormat format, IReadOnlyDictionary<string, int?> capabilities) =>
+        format is ArchiveFormat.Bz2 or ArchiveFormat.Xz or ArchiveFormat.Lzip ? HeadArgumentsFor(format, capabilities) : null;
+
+    /// <summary>
+    /// T-F576 stage C: raw over the stream's filter, for the helper's head of a compressed stream whose
+    /// content is not known until it is read (bzip2, xz, lzip, .Z, LZMA); null where the probe lacks either.
+    /// </summary>
+    internal static IReadOnlyList<string>? HeadArgumentsFor(ArchiveFormat format, IReadOnlyDictionary<string, int?> capabilities)
+    {
+        string? filter = format switch
+        {
+            ArchiveFormat.Bz2 => "bzip2",
+            ArchiveFormat.Xz => "xz",
+            ArchiveFormat.Lzip => "lzip",
+            ArchiveFormat.Compress => "compress",
+            ArchiveFormat.Lzma => "lzma",
+            _ => null,
+        };
+        return filter is not null && Ok(capabilities, "raw") && Ok(capabilities, filter) ? ["--format", "raw", "--filter", filter] : null;
+    }
+
+    /// <summary>The name a refusal gives a stream format of one file.</summary>
+    internal static string StreamFormatName(ArchiveFormat format) => format switch
+    {
+        ArchiveFormat.Compress => "compress (.Z)",
+        ArchiveFormat.Lzma => "LZMA (.lzma)",
+        _ => format.ToString(),
+    };
+
+    /// <summary>Whether the helper's containers read an archive that starts so: 7z, RAR, CAB or a binary cpio.</summary>
+    internal static bool ContainersRead(ReadOnlySpan<byte> start) =>
+        start.StartsWith((ReadOnlySpan<byte>)[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]) || start.StartsWith("Rar!\u001A\u0007"u8)
+        || start.StartsWith("MSCF"u8) || start.StartsWith((ReadOnlySpan<byte>)[0xC7, 0x71]) || start.StartsWith((ReadOnlySpan<byte>)[0x71, 0xC7]);
 
     private static bool Ok(IReadOnlyDictionary<string, int?> capabilities, string name) =>
         capabilities.TryGetValue(name, out int? rc) && rc == ArchiveOk;

@@ -438,4 +438,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>'{0}' holds half of a character (an unpaired surrogate), which no archive can store; it was not archived. Rename it.</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>'{0}' is a single file compressed with {1}, a format without a checksum: damage to it could not be detected, so Pakko does not open it.</value>
+  </data>
 </root>

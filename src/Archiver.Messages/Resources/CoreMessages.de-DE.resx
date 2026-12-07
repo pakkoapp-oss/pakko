@@ -411,4 +411,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>„{0}“ enthält ein halbes Zeichen (ein ungepaartes Surrogat), das kein Archiv speichern kann; es wurde nicht archiviert. Benennen Sie es um.</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>„{0}“ ist eine einzelne mit {1} komprimierte Datei, ein Format ohne Prüfsumme: Schäden darin wären nicht erkennbar, daher öffnet Pakko sie nicht.</value>
+  </data>
 </root>

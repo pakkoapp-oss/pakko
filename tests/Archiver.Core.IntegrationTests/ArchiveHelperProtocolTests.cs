@@ -35,7 +35,7 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
         run.Lines[0].Should().StartWith("V ");
         Encoding.ASCII.GetString(Convert.FromHexString(run.Lines[0][2..])).Should().StartWith("libarchive 3.");
         run.Lines.Where(l => l.StartsWith("C ", StringComparison.Ordinal)).Select(l => l.Split(' ')[1])
-            .Should().Equal("tar", "cpio", "7zip", "rar", "rar5", "cab", "gzip", "bzip2", "compress", "xz", "lzma", "lzip", "zstd",
+            .Should().Equal("tar", "cpio", "7zip", "rar", "rar5", "cab", "iso9660", "ar", "raw", "gzip", "bzip2", "compress", "xz", "lzma", "lzip", "zstd",
                 "w-pax_restricted", "w-7zip", "w-raw", "w-gzip", "w-bzip2", "w-xz", "w-lzma", "w-zstd");
         run.Lines[^1].Should().Be("D");
     }
@@ -322,6 +322,135 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
         asCpio.Entries.Single().Name.Should().Be("a.txt");
     }
 
+    // T-F576 stage C: a stream of one file, read whole by raw; its length comes as "K" even in a list.
+    [Fact]
+    public async Task List_RawStream_IsOneEntry_ItsLengthRead()
+    {
+        byte[] data = Bytes(100_000);
+        string archive = Gzip(data);
+
+        Run run = await RunAsync(archive, ["list", "--format", "raw", "--filter", "gzip", "--max-total", "1000000"]);
+
+        run.ExitCode.Should().Be(0);
+        run.Entries.Should().ContainSingle();
+        run.Lines.Should().Contain("K 0 100000");
+        run.Lines[^1].Should().Be("D");
+    }
+
+    [Fact]
+    public async Task Extract_RawStream_WritesWhatItHolds()
+    {
+        byte[] data = Bytes(100_000);
+        string archive = Gzip(data);
+
+        Run run = await RunAsync(archive, ["extract", "--format", "raw", "--filter", "gzip", "--select", @"list\sel.txt", "--max-total", "1000000"], "0\n");
+
+        run.ExitCode.Should().Be(0);
+        run.Lines.Should().Contain("K 0 100000");
+        System.IO.File.ReadAllBytes(run.Out("0")).Should().Equal(data);
+    }
+
+    // The bound is the decompressed bytes, in a list as in an extract: a small stream of many zeros stops.
+    [Theory]
+    [InlineData("list")]
+    [InlineData("extract")]
+    public async Task RawStream_PastTheTotal_Stops(string mode)
+    {
+        string archive = Gzip(new byte[1 << 20]);
+        string[] arguments = mode == "list"
+            ? ["list", "--format", "raw", "--filter", "gzip", "--max-total", "1000"]
+            : ["extract", "--format", "raw", "--filter", "gzip", "--select", @"list\sel.txt", "--max-total", "1000"];
+
+        Run run = await RunAsync(archive, arguments, "0\n");
+
+        run.ExitCode.Should().Be(1);
+        run.Lines.Should().Contain("F -3 .");
+        run.Lines.Should().NotContain("D");
+    }
+
+    [Fact]
+    public async Task List_ACutRawStream_Fails()
+    {
+        byte[] whole = System.IO.File.ReadAllBytes(Gzip(Bytes(100_000)));
+        string cut = Path.Combine(_temp.Path, "cut.gz");
+        System.IO.File.WriteAllBytes(cut, whole[..(whole.Length / 2)]);
+
+        Run run = await RunAsync(cut, ["list", "--format", "raw", "--filter", "gzip", "--max-total", "1000000"]);
+
+        run.ExitCode.Should().Be(1);
+        run.Lines.Should().Contain(l => l.StartsWith("F ", StringComparison.Ordinal));
+        run.Lines.Should().NotContain(l => l.StartsWith("K ", StringComparison.Ordinal));
+    }
+
+    // Pakko judges what a stream holds from its start, far enough for an ISO's volume descriptors.
+    [Fact]
+    public async Task Head_GivesTheStreamsStart()
+    {
+        byte[] data = Bytes(200_000);
+        string archive = Gzip(data);
+
+        Run run = await RunAsync(archive, ["head", "--format", "raw", "--filter", "gzip"]);
+
+        run.ExitCode.Should().Be(0);
+        run.Lines.Should().HaveCount(3);
+        run.Lines[1].Should().StartWith("H ");
+        Convert.FromHexString(run.Lines[1][2..]).Should().Equal(data[..65536]);
+        run.Lines[^1].Should().Be("D");
+    }
+
+    [Fact]
+    public async Task Head_OfAShortStream_GivesAllOfIt()
+    {
+        string archive = Gzip(Hello);
+
+        Run run = await RunAsync(archive, ["head", "--format", "raw", "--filter", "gzip"]);
+
+        run.ExitCode.Should().Be(0);
+        Convert.FromHexString(run.Lines[1][2..]).Should().Equal(Hello);
+    }
+
+    // Containers that find no archive say so with their own code, apart from damage.
+    [Fact]
+    public async Task List_AStreamNoContainerReads_FailsAsUnrecognized()
+    {
+        string archive = Gzip(Bytes(10_000));
+
+        Run run = await RunAsync(archive, ["list", "--format", "tar,cpio", "--filter", "gzip"]);
+
+        run.ExitCode.Should().Be(1);
+        string failure = run.Lines.Should().ContainSingle(l => l.StartsWith("F -12 ", StringComparison.Ordinal)).Subject;
+        Encoding.ASCII.GetString(Convert.FromHexString(failure[6..])).Should().Be("Unrecognized archive format");
+    }
+
+    // ISO and ar have no hdrcharset: the CRT locale decides their names, UTF-8 first, then the ANSI page.
+    [Fact]
+    public async Task List_ArNames_FollowTheLocale()
+    {
+        byte[] utf8 = Encoding.UTF8.GetBytes("Жук.txt");
+        int acp = System.Globalization.CultureInfo.CurrentCulture.TextInfo.ANSICodePage;
+        string archive = Ar(utf8, Hello);
+
+        Run asUtf8 = await RunAsync(archive, ["list", "--format", "ar", "--locale", "utf8"]);
+        Run asAcp = await RunAsync(archive, ["list", "--format", "ar", "--locale", "acp"]);
+
+        asUtf8.ExitCode.Should().Be(0);
+        asUtf8.Entries.Single().Name.Should().Be("Жук.txt");
+        asAcp.ExitCode.Should().Be(0);
+        asAcp.Entries.Single().Name.Should().Be(TarCodePage.Encoding(acp).GetString(utf8), "the ANSI page's reading, as tar.exe's");
+    }
+
+    [Fact]
+    public async Task List_AnArNameThatIsNotUtf8_HasNoNameUnderUtf8()
+    {
+        byte[] raw = TarCodePage.Encoding(1251).GetBytes("ЖуК.txt");
+        string archive = Ar(raw, Hello);
+
+        Run run = await RunAsync(archive, ["list", "--format", "ar", "--locale", "utf8"]);
+
+        run.ExitCode.Should().Be(0);
+        run.Entries.Single().Name.Should().BeNull("a name that is not UTF-8 is NULL under the UTF-8 locale, never Latin-1");
+    }
+
     // --- Misuse ---
 
     // One run's arguments per row, split on '|'; "" is no arguments at all.
@@ -346,6 +475,19 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
         @"extract|--format|tar|--select|list\sel.txt",
         @"extract|--format|tar|--max-total|10",
         @"extract|--format|tar|--select|list\sel.txt|--max-total|1e3",
+        @"list|--format|raw|--filter|gzip",
+        @"list|--format|raw|--max-total|10",
+        @"list|--format|raw,tar|--filter|gzip|--max-total|10",
+        @"list|--format|raw|--filter|gzip|--max-total|10|--hdrcharset|UTF-8",
+        @"list|--format|tar|--max-total|10",
+        @"list|--format|tar|--locale|utf8",
+        @"list|--format|ar,tar|--locale|utf8",
+        @"list|--format|ar|--locale|koi8",
+        @"list|--format|ar|--locale|utf8|--hdrcharset|UTF-8",
+        @"head|--format|tar|--filter|gzip",
+        @"head|--format|raw",
+        @"head|--format|raw|--filter|gzip|--max-total|10",
+        @"head|--format|raw|--filter|gzip|--select|list\sel.txt",
     ];
 
     public static TheoryData<string[]> BadArguments => [.. BadArgumentRows.Select(r => r.Length == 0 ? [] : r.Split('|'))];
@@ -411,6 +553,39 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
     }
 
     // --- Harness ---
+
+    private static byte[] Bytes(int length)
+    {
+        byte[] data = new byte[length];
+        new Random(length).NextBytes(data);
+        return data;
+    }
+
+    private string Gzip(byte[] data)
+    {
+        string path = Path.Combine(_temp.Path, Guid.NewGuid().ToString("N")[..8] + ".gz");
+        using (var file = new FileStream(path, FileMode.CreateNew))
+        using (var gzip = new System.IO.Compression.GZipStream(file, System.IO.Compression.CompressionLevel.Fastest))
+            gzip.Write(data);
+        return path;
+    }
+
+    // A System V ar with one member: its name (at most 15 bytes, GNU's '/' after it) and data.
+    private string Ar(byte[] name, byte[] data)
+    {
+        static byte[] Field(string value, int width) => Encoding.ASCII.GetBytes(value.PadRight(width));
+        byte[] member = [.. name, (byte)'/', .. Enumerable.Repeat((byte)' ', 15 - name.Length)];
+        byte[] bytes =
+        [
+            .. "!<arch>\n"u8, .. member, .. Field(Mtime.ToString(System.Globalization.CultureInfo.InvariantCulture), 12),
+            .. Field("0", 6), .. Field("0", 6), .. Field("100644", 8),
+            .. Field(data.Length.ToString(System.Globalization.CultureInfo.InvariantCulture), 10), .. "`\n"u8, .. data,
+            .. (data.Length % 2 == 1 ? "\n"u8.ToArray() : []),
+        ];
+        string path = Path.Combine(_temp.Path, Guid.NewGuid().ToString("N")[..8] + ".a");
+        System.IO.File.WriteAllBytes(path, bytes);
+        return path;
+    }
 
     private static TarBuilder.Entry File(string name, string content = "hello\n") =>
         new() { Name = name, Content = Encoding.ASCII.GetBytes(content), ModifiedUnixSeconds = Mtime };

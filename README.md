@@ -64,11 +64,11 @@ fixed upstream.
 |--------|--------|---------|
 | ZIP | ✅ read and create | `System.IO.Compression` (.NET) |
 | Password-protected ZIP | ✅ read (ZipCrypto, WinZip AES) and create (AES-256 only; file names inside stay visible) | `System.IO.Compression` + .NET cryptography |
-| tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lzma | ✅ read and create; a single `.gz`, `.bz2` or `.xz` file is created too (v1.9.0), and a single `.gz` or `.zst` read | `System.Formats.Tar` (.NET; next release: read tar, tar.gz, tar.zst, create tar, tar.gz, a single `.gz`), `archiveint.dll` (read the rest; create where the helper may, next release), `tar.exe` (create elsewhere) |
+| tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lzma | ✅ read and create; a single `.gz`, `.bz2` or `.xz` file is created too (v1.9.0), and a single `.gz` or `.zst` read (next release: a single `.bz2`, `.xz` or `.lz` read where the archive helper reads) | `System.Formats.Tar` (.NET; next release: read tar, tar.gz, tar.zst, create tar, tar.gz, a single `.gz`), `archiveint.dll` (read the rest; create where the helper may, next release), `tar.exe` (create elsewhere) |
 | 7z | ✅ read; create without a password, through the helper or where `tar.exe` has the 7z writer | `archiveint.dll` (read; create where the helper may, next release), `tar.exe` (create elsewhere) |
 | RAR | ✅ read only — libarchive has no RAR writer | `archiveint.dll` |
 | Encrypted 7z/RAR | ❌ recognized and refused with a clear message | — |
-| ISO 9660, CAB, cpio, ar (`.deb`), `.Z`, lzip | Since v1.10.0: read only, where this Windows reads each; a UDF image (most Windows install ISOs) refused with the reason | `archiveint.dll` |
+| ISO 9660, CAB, cpio, ar (`.deb`), `.Z`, lzip | Since v1.10.0: read only, where this Windows reads each; a UDF image (most Windows install ISOs) refused with the reason; a single file in `.Z` or `.lzma` refused, as neither format has a checksum | `archiveint.dll` |
 
 `tar.exe` and `archiveint.dll`, the libarchive build behind it, are part of Windows, and which
 formats they handle depends on the Windows build (from the next release, not for tar, tar.gz and tar.zst,

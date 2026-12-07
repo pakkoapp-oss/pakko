@@ -421,7 +421,7 @@ public sealed class ArchiveintGateTests
         output.Feed(Encoding.ASCII.GetBytes("V " + Hex(version)));
         if (missing is not null)
             output.Feed(Encoding.ASCII.GetBytes("X " + missing));
-        foreach (string name in (string[])["tar", "cpio", "7zip", "rar", "rar5", "cab", "gzip", "bzip2", "compress", "xz", "lzma", "lzip", "zstd",
+        foreach (string name in (string[])["tar", "cpio", "7zip", "rar", "rar5", "cab", "iso9660", "ar", "raw", "gzip", "bzip2", "compress", "xz", "lzma", "lzip", "zstd",
             "w-pax_restricted", "w-7zip", "w-raw", "w-gzip", "w-bzip2", "w-xz", "w-lzma", "w-zstd"])
             output.Feed(Encoding.ASCII.GetBytes("C " + name + " 0"));
         output.Feed("D"u8);

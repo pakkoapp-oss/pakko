@@ -411,4 +411,7 @@
   <data name="SourceNameNotUnicode" xml:space="preserve">
     <value>« {0} » contient la moitié d'un caractère (un substitut isolé) qu'aucune archive ne peut stocker ; il n'a pas été archivé. Renommez-le.</value>
   </data>
+  <data name="SingleStreamWithoutChecksum" xml:space="preserve">
+    <value>« {0} » est un fichier unique compressé en {1}, un format sans somme de contrôle : un dommage ne pourrait pas être détecté, Pakko ne l'ouvre donc pas.</value>
+  </data>
 </root>

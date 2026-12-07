@@ -145,9 +145,9 @@ public sealed class SupportedFormatsTests : IDisposable
         created.Success.Should().BeTrue(Errors(created));
         string archive = created.CreatedFiles.Should().ContainSingle().Subject;
 
-        if (!ReadsBack(format))
+        if (!ReadsBack(format, engine))
         {
-            // T-F576 stage C: a single .bz2 or .xz is written, but nothing of Pakko's reads it yet.
+            // T-F576 stage C: a single .bz2 or .xz is read only by the helper's raw; tar.exe has no reader for it.
             ArchiveResult refused = await (await services.CreateExtractionRouterAsync()).TestAsync([archive]);
             refused.Success.Should().BeFalse();
             return;
@@ -170,8 +170,8 @@ public sealed class SupportedFormatsTests : IDisposable
         return methods.Contains(SevenZipMethod.Lzma2) || methods.Count == 0 ? SevenZipMethod.Lzma2 : methods[0];
     }
 
-    private static bool ReadsBack(ArchiveContainerFormat format) =>
-        format is not (ArchiveContainerFormat.BZip2 or ArchiveContainerFormat.Xz);
+    private static bool ReadsBack(ArchiveContainerFormat format, string engine) =>
+        engine == "helper" || format is not (ArchiveContainerFormat.BZip2 or ArchiveContainerFormat.Xz);
 
     // --- reading ---
 
