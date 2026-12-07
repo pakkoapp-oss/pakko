@@ -973,7 +973,12 @@ re-measured with T-F346's script before and after.
 
 ### T-F585 - A real Recycle Bin call leaves the test process alive (P3, agent, 2026-12-06)
 
-- [ ] **Status:** open; in the wave after v1.12.0 (the user, 2026-12-06), after T-F584.
+- [ ] **Status:** open; in the wave after v1.12.0 (the user, 2026-12-06), after T-F584. 2026-12-07: not
+  reproduced. The test alone (6 runs) and App.Core's whole Slow category leave no host. The orphan was gone
+  by the time E: came back. On 2026-12-06 at 21:01:30 the external disk E: dropped with "Delayed Write
+  Failed" (System log, Ntfs 50/140); it dropped again on 2026-12-07 at 14:32 on a "Power source change".
+  A process `taskkill /F` cannot end waits in the kernel, likely on that disk, not on the shell. `pakko`
+  never recycles (`-sdel` deletes for good), so the CLI has no such call to try.
 - **Seen:** after the 2026-12-06 Slow run, the App.Core testhost stayed after
   `SourceRecyclerAdversarialTests.JunctionAsSource_RealRecycle_TargetContentSurvives`, the only test
   that calls the real `SHFileOperationW` (`Win32SourceDeleteOperations`). It locked the project's
