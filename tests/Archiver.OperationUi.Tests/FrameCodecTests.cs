@@ -93,6 +93,20 @@ public sealed class FrameCodecTests
         Encoding.UTF8.GetString(frame, 4, frame.Length - 4).Should().Contain("звіт.zip").And.Contain("\"type\":\"item\"");
     }
 
+    // T-F584: an error names a file whose name holds half a surrogate pair, which no UTF-8 can carry. The
+    // window gets the message, the half shown as U+FFFD, never a lost result.
+    [Fact]
+    public async Task AResultNamingHalfASurrogatePair_StillArrives()
+    {
+        string path = @"C:\src\a" + (char)0xD800 + ".txt";
+        var message = new Complete(new ResultText(ResultSeverity.Error, "T", "'" + path + "' holds half of a character"));
+
+        ProtocolMessage decoded = await RoundTripAsync(message);
+
+        string text = decoded.Should().BeOfType<Complete>().Which.Result!.Text;
+        text.Should().StartWith(@"'C:\src\a").And.EndWith(".txt' holds half of a character");
+    }
+
     [Fact]
     public async Task RealAnonymousPipe_CarriesFramesBothWays()
     {

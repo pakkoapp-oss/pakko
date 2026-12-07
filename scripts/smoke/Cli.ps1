@@ -1309,8 +1309,16 @@ Add-SmokeStep 'CLI-080' {
     $null = [System.IO.Directory]::CreateDirectory($source)
     [System.IO.File]::WriteAllText((Join-Path $source ('a' + [char]0xD800 + '.txt')), 'HALF')
     [System.IO.File]::WriteAllText((Join-Path $source 'ok.txt'), 'OK')
-    $results = foreach ($case in @(@{ Name = 'h.zip'; Args = @('a') }, @{ Name = 'h.tar.gz'; Args = @('a', '-ttgz') }, @{ Name = 'h.7z'; Args = @('a', '-t7z') })) {
+    # As CLI-078: a system whose tar.exe and helper make no 7z refuses it whatever the names; Windows 10's
+    # libarchive has zlib only, so its 7z is made with Deflate.
+    $info = (Invoke-Pakko @('i')).Text
+    $sevenZip = if ($info -match '(?m)^\s*methods for 7z:.*LZMA2') { @('a', '-t7z') } else { @('a', '-t7z', '-m0=deflate') }
+    $results = foreach ($case in @(@{ Name = 'h.zip'; Args = @('a') }, @{ Name = 'h.tar.gz'; Args = @('a', '-ttgz') }, @{ Name = 'h.7z'; Args = $sevenZip })) {
         $archive = Join-Path $folder $case.Name
+        if ($case.Name -eq 'h.7z' -and $info -notmatch '(?m)^\s*7z\s+create.*\(supported\)') {
+            "h.7z: not made on this system"
+            continue
+        }
         $run = Invoke-Pakko ($case.Args + @($archive, $source))
         Assert-Smoke ($run.ExitCode -eq 2 -and $run.Text -match 'surrogate') "pakko $($case.Args -join ' ') $($case.Name): exit $($run.ExitCode) $($run.Text)"
         # 7za lists a tar.gz as the gzip around it; tar.exe lists its entries.
