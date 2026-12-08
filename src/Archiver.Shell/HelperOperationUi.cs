@@ -594,7 +594,8 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
                 open = TakePromptsLocked();
                 _queue.Clear();
                 _pendingProgress = null;
-                if (!_completing)
+                // A cancelled run winding down shows nothing more: no fallback dialog takes it over.
+                if (!_completing && !_cancelRequested)
                 {
                     // Set up completely before it is published: a BeginItem racing this must not
                     // be overwritten by the replay of the archive it replaced.

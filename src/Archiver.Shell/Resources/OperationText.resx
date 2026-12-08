@@ -119,4 +119,7 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>Paused</value>
   </data>
+  <data name="WindowCancelling" xml:space="preserve">
+    <value>Cancelling...</value>
+  </data>
 </root>

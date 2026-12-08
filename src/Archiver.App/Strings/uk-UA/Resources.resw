@@ -197,6 +197,9 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>Скасовано</value>
   </data>
+  <data name="StatusCancelling" xml:space="preserve">
+    <value>Скасування...</value>
+  </data>
   <data name="PauseButtonLabel" xml:space="preserve">
     <value>Пауза</value>
   </data>

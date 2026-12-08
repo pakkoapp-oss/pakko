@@ -337,6 +337,39 @@ public sealed partial class HelperOperationUiTests : IDisposable
         _fallback.Sessions.Should().BeEmpty();
     }
 
+    // After Cancel the window stays up saying the run is cancelling: Shell closes it once the run
+    // has stopped, as for any run that ends without a result.
+    [Fact]
+    public async Task CancelInTheWindow_ClosesItOnlyWhenTheRunHasStopped()
+    {
+        IOperationSession session = await BeginReadyAsync();
+        await _helper.SendAsync(new CancelRequested());
+        await WaitUntilAsync(() => session.Cancellation.IsCancellationRequested);
+
+        var disposing = Task.Run(session.Dispose);
+
+        (await _helper.ReadUntilAsync<Complete>()).Result.Should().BeNull();
+        // Dispose waits for WindowClosed only CloseTimeout, then ends the helper: not sent here, so a
+        // slow runner cannot send it into a closed pipe.
+        await disposing.WaitAsync(WaitLimit);
+        _fallback.Sessions.Should().BeEmpty();
+        _fallback.Messages.Should().BeEmpty();
+    }
+
+    // The window gone while the run winds down: the run was cancelled, so no fallback dialog shows it.
+    [Fact]
+    public async Task HelperCrashWhileCancelling_StartsNoFallback()
+    {
+        using IOperationSession session = await BeginReadyAsync();
+        await _helper.SendAsync(new CancelRequested());
+        await WaitUntilAsync(() => session.Cancellation.IsCancellationRequested);
+
+        _helper.Crash();
+        await Task.Delay(200);
+
+        _fallback.Sessions.Should().BeEmpty();
+    }
+
     // Until step 5 moves prompts into the window, a Win32 prompt next to the helper window lost the
     // foreground to it when the window showed (found on device): a prompt hands the operation over.
     // T-F268 step 5: prompts are asked inside the window, not handed to the Win32 dialogs.

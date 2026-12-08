@@ -196,6 +196,9 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>İptal edildi</value>
   </data>
+  <data name="StatusCancelling" xml:space="preserve">
+    <value>İptal ediliyor...</value>
+  </data>
   <data name="PauseButtonLabel" xml:space="preserve">
     <value>Duraklat</value>
   </data>

@@ -111,4 +111,7 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>מושהה</value>
   </data>
+  <data name="WindowCancelling" xml:space="preserve">
+    <value>מבטל...</value>
+  </data>
 </root>

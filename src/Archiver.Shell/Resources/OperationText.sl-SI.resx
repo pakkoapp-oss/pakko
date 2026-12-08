@@ -111,4 +111,7 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>Začasno ustavljeno</value>
   </data>
+  <data name="WindowCancelling" xml:space="preserve">
+    <value>Preklicevanje...</value>
+  </data>
 </root>

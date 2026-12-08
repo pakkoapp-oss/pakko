@@ -196,6 +196,9 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>Annulé</value>
   </data>
+  <data name="StatusCancelling" xml:space="preserve">
+    <value>Annulation...</value>
+  </data>
   <data name="PauseButtonLabel" xml:space="preserve">
     <value>Suspendre</value>
   </data>

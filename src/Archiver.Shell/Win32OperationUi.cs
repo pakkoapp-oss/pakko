@@ -48,7 +48,7 @@ internal sealed partial class Win32OperationUi : IOperationUi
             _title = title;
             try
             {
-                _dialog = new NativeProgressDialog(title);
+                _dialog = new NativeProgressDialog(title, OperationTextLocalizer.Get("WindowCancelling"));
             }
             catch (COMException)
             {
