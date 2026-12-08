@@ -745,7 +745,12 @@ re-measured with T-F346's script before and after.
   enhanced session as `tester`); `PKG-010`'s "Show more options" menu; the archive helper on ARM64
   (measured 2026-11-20 and taken there by T-F562; left: `STO-008` on a real ARM64 machine); `REL-001`
   run as written (an elevated `testhost` held `Archiver.App.Core.Tests`' bin, so the release ran it
-  project by project).
+  project by project). 2026-12-08: the console session is reachable (the logon typed through
+  `Msvm_Keyboard`, the GUI driven by a one-shot interactive scheduled task), and there the classic
+  menu shows no Pakko item on a file or a folder, with 1.13.0.1 and with 1.12.0 alike, both installed
+  through PowerShell Direct; the DLL loads. Next: install from the console session itself, then look
+  at the package's COM and context-menu registration (`docs/DECISIONS.md`, "v1.13.0 - the release
+  record").
 - **Reported by:** the agent, 2026-11-11.
 
 ### T-F508 - The litmus paper that stays, and the device-side candidates (P3, from T-F498)
