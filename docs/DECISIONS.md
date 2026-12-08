@@ -15023,6 +15023,22 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
   release" of what 1.13.0 ships; now in the present tense with the version. `README.uk.md`'s format
   table still says tar.exe creates the tar family, as it did before this wave (not this release's
   change; a gap older than this wave, left as found).
+- **The release tier on main's build** (529ae7b9, run 47957833966, `pakko-msix-x64`; the previous
+  release v1.12.0's files; `-PackageLifecycle`): 206 rows, 113 OK, 5 FAIL, 11 skipped, 77 manual,
+  3,060 s. None of the five was a defect of the build:
+  - `CLI-019`, `CLI-034`, `PAR-009`: expectations older than T-F579. A plain tar is written by .NET
+    on every path, so the tar.exe leg of `CLI-019` now asks for a tar.xz; a tar.gz's CRC-32 is
+    compared, so its Test exits 0 (`CLI-034` counts it with the verified formats, its changed bytes
+    exit 2; `PAR-009` expects 0 for both).
+  - `CLI-030`: the step looked for the writer as soon as the work folder appeared, which is before
+    the writer starts (the gate's probe, a helper too, has ended by then); it now waits for the writer.
+  - `REL-001`: `Category=Slow` could not build `Archiver.App.Core.Tests` in Debug, locked by a
+    test host left from 2026-12-06 that no tool can end (T-F585); the other projects ran.
+    `Category=Slow` passed in the canary on 529ae7b9 (run 47957852559, every job `failed=false`,
+    `canary-failed-day` skipped, `canary-fuzz` success).
+  The four steps fixed passed on the dev package 1.13.0.1 (`-Only`, 4 OK). An archive helper left
+  from an earlier run (`create --format 7zip`, started 00:14, its parent gone, no CPU) was seen and
+  left alone: T-F581/T-F582's kind, not this release's.
 - **Not done here:** the taskbar's and the tray's paused state, sign-out during a run, UAC and
   drag-drop: the user's checks before the tag. ARM64 creation through the helper stays unmeasured
   (T-F576 open, the changelog's known issue).

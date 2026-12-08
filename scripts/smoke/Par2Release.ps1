@@ -312,9 +312,9 @@ Add-SmokeStep 'PAR-009' {
         $names = @(Get-ChildItem -LiteralPath $folder -Force -Name)
         Assert-Smoke (($names -join ',') -eq "data.$format") "after a -y -t$format without -rr the folder holds: $($names -join ', ')"
 
-        # A tar.gz cannot be tested (exit 1); neither may be called damaged.
+        # Both pass their own test (a tar.gz's CRC-32 is compared since T-F579); neither may be called damaged.
         $tested = Invoke-Pakko @('t', $archive)
-        Assert-Smoke ($tested.ExitCode -eq ($format -eq 'zip' ? 0 : 1) -and $tested.Text -notmatch 'damaged|recovery') "t after the rewrite as ${format}: exit $($tested.ExitCode) $($tested.Text)"
+        Assert-Smoke ($tested.ExitCode -eq 0 -and $tested.Text -notmatch 'damaged|recovery') "t after the rewrite as ${format}: exit $($tested.ExitCode) $($tested.Text)"
     }
 }
 

@@ -483,7 +483,8 @@ Add-SmokeStep 'CLI-019' {
     }
 
     # A name Windows best-fits to a quote: the archive helper stores it as it is (T-F576); tar.exe's
-    # path refuses it before tar.exe sees it.
+    # path refuses it before tar.exe sees it. That path is taken by a tar.xz: a plain tar is written by
+    # .NET whatever is next to pakko (T-F579).
     $quoted = Join-Path $folder 'quoted'
     $null = [System.IO.Directory]::CreateDirectory($quoted)
     $fullwidth = [string][char]0xFF02
@@ -495,9 +496,9 @@ Add-SmokeStep 'CLI-019' {
     $out = Join-Path $folder 'quoted.out'
     $run = Invoke-Pakko @('x', $quotedTar, "-o$out")
     Assert-Smoke ($run.ExitCode -eq 0 -and [System.IO.File]::ReadAllText((Join-Path $out "quoted\$quotedName")) -eq 'q') "the fullwidth-quoted name did not come back: exit $($run.ExitCode) $($run.Text)"
-    $tarExeQuoted = Join-Path $folder 'quoted-tarexe.tar'
-    $run = Invoke-Pakko @('a', '-ttar', $tarExeQuoted, $quoted) -Exe (Get-TarExePakko -Folder $folder)
-    Assert-Smoke ($run.ExitCode -eq 2 -and -not (Test-Path -LiteralPath $tarExeQuoted)) "a -ttar on a name with fullwidth quotes, through tar.exe: exit $($run.ExitCode) $($run.Text)"
+    $tarExeQuoted = Join-Path $folder 'quoted-tarexe.tar.xz'
+    $run = Invoke-Pakko @('a', '-ttar.xz', $tarExeQuoted, $quoted) -Exe (Get-TarExePakko -Folder $folder)
+    Assert-Smoke ($run.ExitCode -eq 2 -and -not (Test-Path -LiteralPath $tarExeQuoted)) "a -ttar.xz on a name with fullwidth quotes, through tar.exe: exit $($run.ExitCode) $($run.Text)"
 
     # Two entries of one name.
     $twice = Join-Path $folder 'twice.tar'
@@ -608,8 +609,11 @@ Add-SmokeStep 'CLI-030' {
     # an error, and the same nothing.
     $process = Start-PakkoInConsole (@('a', '-t7z', '-mx=9', (Join-Path $folder 'killed.7z')) + $sources)
     try {
+        # The work folder appears before the writer starts; the gate's probe, a helper too, ends before it.
         Wait-Smoke { @(Get-ChildItem -LiteralPath $folder -Force).Count -gt 0 } 'the first file of the second pakko a -t7z'
-        $writer = @(Get-CimInstance Win32_Process -Filter "(Name = 'tar.exe' OR Name = 'Archiver.ArchiveHelper.exe') AND ParentProcessId = $($process.Id)")
+        $filter = "(Name = 'tar.exe' OR Name = 'Archiver.ArchiveHelper.exe') AND ParentProcessId = $($process.Id)"
+        Wait-Smoke { @(Get-CimInstance Win32_Process -Filter $filter).Count -gt 0 } 'the writer of the second pakko a -t7z'
+        $writer = @(Get-CimInstance Win32_Process -Filter $filter)
         Assert-Smoke ($writer.Count -eq 1) "pakko has $($writer.Count) writer children"
         Stop-Process -Id $writer[0].ProcessId -Force
         Assert-Smoke ($process.WaitForExit(30000)) "pakko a -t7z did not end within 30 s of its $($writer[0].Name) being killed"
@@ -644,10 +648,10 @@ Add-SmokeStep 'CLI-031' {
     Assert-Smoke ($left.Count -eq 0) "left next to the archive: $($left -join ', ')"
 }
 
-# T-F397: 'pakko t' on the other formats tar.exe reads. It compares the checksums of xz, bzip2
-# and zstd, and does not compare gzip's CRC-32; a plain tar has none. For those a passed test is
-# exit 1 with the warning that only the structure was checked. A tar.lzma is recognized by its
-# name, having no magic number (T-F398).
+# T-F397: 'pakko t' on the tar family. xz, bzip2 and zstd checksums are compared, and since T-F579
+# gzip's CRC-32 too (.NET reads tar.gz); a plain tar and a tar.lzma have none. For those a passed
+# test is exit 1 with the warning that only the structure was checked. A tar.lzma is recognized by
+# its name, having no magic number (T-F398).
 Add-SmokeStep 'CLI-034' {
     $folder = Get-StepFolder 'cli034'
     $tree = Get-Fixture Tree
@@ -656,7 +660,7 @@ Add-SmokeStep 'CLI-034' {
         @{ Type = 'tar.xz'; Verified = $true }
         @{ Type = 'tar.bz2'; Verified = $true }
         @{ Type = 'tar.zst'; Verified = $true }
-        @{ Type = 'tar.gz'; Verified = $false }
+        @{ Type = 'tar.gz'; Verified = $true }
         @{ Type = 'tar'; Verified = $false }
         @{ Type = 'tar.lzma'; Verified = $false }
     )
