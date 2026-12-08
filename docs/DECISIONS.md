@@ -15048,8 +15048,19 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The Store listing** (2026-12-08, after the release commit, text only): the description and two
   feature lines no longer say tar.exe creates the tar family or that TAR is read in the sandbox
   (`docs/store-listing`, all 37 languages); the CSV for "Import listings" is filled from the files.
-- **Not done here:** sign-out during a run and drag-drop: the user's checks. ARM64 creation through
-  the helper stays unmeasured (T-F576 open, the changelog's known issue).
+- **On PakkoW10** (Windows 10 22H2, 1.13.0.1 with `Microsoft.WindowsAppRuntime.2` from the release's
+  `Dependencies`; driven inside `tester`'s console session by a one-shot interactive scheduled task,
+  the logon typed through Hyper-V's `Msvm_Keyboard`): `APP-019` passed: a real drag of a file and a
+  folder adds both rows, a `.par2` adds a PAR2 row whose double-click opens the archive it protects
+  with "PAR2 files were found next to this archive". Sign-out during an App ZIP of 1.5 GiB: the App
+  ends with the session, nothing under the archive's name, its `.pakko-w-*` work folder (1.2 GB of
+  chunks) stays until the next run into that folder sweeps it (`pakko a` there, the dead owner's
+  folder gone, the sources' SHA-256 unchanged).
+- **Not done here:** sign-out during an Explorer-path run: on PakkoW10 the classic Explorer menu shows
+  no Pakko item on a file or a folder, with 1.13.0.1 and with the released 1.12.0 alike (both
+  installed through PowerShell Direct; `Archiver.ShellExtension.dll` itself loads there and exports
+  `DllGetClassObject`), so not this release's change: T-F494. ARM64 creation through the helper stays
+  unmeasured (T-F576 open, the changelog's known issue).
 
 ## T-F576 stage C - ISO, ar and one file in bzip2, xz or lzip through the helper (2026-12-07)
 
