@@ -930,7 +930,8 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
     // T-F586: two workers' reports. A worker that took the bytes to report could still be on its way to
     // Report while a later one reported more, so the percent stepped back (seen once in a loaded quiet
     // suite). The sink holds the first report until a second one starts, or 2 s pass: reports that can
-    // overlap can arrive in any order.
+    // overlap can arrive in any order. The second worker starts only once the first report is in the
+    // sink: a late thread-pool start put both in one throttle window on a CI runner (2026-12-08).
     [Fact]
     public async Task ProgressTracker_TwoWorkers_NeverReportAtOnce_AndNeverStepBack()
     {
@@ -938,6 +939,7 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
         int inside = 0;
         int mostInside = 0;
         using var secondStarted = new ManualResetEventSlim();
+        using var firstEntered = new ManualResetEventSlim();
         var sink = new InlineProgress(r =>
         {
             int now = Interlocked.Increment(ref inside);
@@ -947,12 +949,16 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
             if (now > 1)
                 secondStarted.Set();
             else if (reports.Count == 1)
+            {
+                firstEntered.Set();
                 secondStarted.Wait(TimeSpan.FromSeconds(2));
+            }
             Interlocked.Decrement(ref inside);
         });
         var tracker = new ParallelSingleArchiveWriter.ProgressTracker(sink, totalBytes: 1_000_000);
 
         var first = Task.Run(() => tracker.ReportBytes(100_000, "a"));
+        firstEntered.Wait(TimeSpan.FromSeconds(10)).Should().BeTrue("the first report reaches the sink");
         await Task.Delay(250); // past the throttle window, while the first report is held
         var second = Task.Run(() => tracker.ReportBytes(500_000, "b"));
         await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(10));
