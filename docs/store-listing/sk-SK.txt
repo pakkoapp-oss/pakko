@@ -35,10 +35,5 @@ ZIP s heslom
 alternatíva 7-zip
 
 [What's new in this version]
-• Novinka: prebiehajúcu kompresiu, extrakciu alebo test možno pozastaviť a znova spustiť, v aplikácii aj v okne priebehu Prieskumníka súborov.
-• Indikátor priebehu sa pohybuje, kým sa veľký súbor pridáva do archívu ZIP, namiesto toho, aby poskočil až po dokončení súboru.
-• Archívy TAR, TAR.GZ a TAR.ZST teraz číta a vytvára priamo .NET.
-• Archívy rodiny TAR a 7-Zip zachovávajú názvy súborov v ľubovoľnom jazyku, vrátane emoji, rovnako ako ZIP.
-• Archívy ISO a ar a samostatné súbory .bz2, .xz a .lz sa čítajú v izolovanom prostredí; súbory .tbz, .lzip a .a sú rozpoznané.
-• Opravené: súbor, ktorého názov obsahuje poškodený znak, sa odmietne, namiesto toho, aby sa archivoval pod iným názvom.
-• Opravené: priebeh vytvárania archívu ZIP sa už nevracia späť.
+• Rušenie je vidieť hneď: aplikácia, okno v Prieskumníkovi a príkaz pakko ukazujú „Rušenie...“, kým sa práca nezastaví.
+• Opravené: test archívu TAR.GZ alebo TAR.ZST s odrezaným koncom alebo s ďalšími údajmi za ním už netvrdí, že bol skontrolovaný obsah.

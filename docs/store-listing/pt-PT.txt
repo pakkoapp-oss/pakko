@@ -35,10 +35,5 @@ zip com palavra-passe
 código aberto
 
 [What's new in this version]
-• Novidade: uma compressão, extração ou teste em curso pode ser pausado e retomado, na aplicação e na janela de progresso do Explorador de Ficheiros.
-• A barra de progresso avança enquanto um ficheiro grande é adicionado a um arquivo ZIP, em vez de saltar quando o ficheiro termina.
-• Os arquivos TAR, TAR.GZ e TAR.ZST são agora lidos e criados pelo próprio .NET.
-• Os arquivos da família TAR e 7-Zip mantêm os nomes de ficheiros em qualquer idioma, incluindo emojis, como o ZIP.
-• Os arquivos ISO e ar e os ficheiros .bz2, .xz e .lz isolados são lidos dentro da sandbox; os ficheiros .tbz, .lzip e .a são reconhecidos.
-• Corrigido: um ficheiro cujo nome contém um carácter danificado é recusado em vez de ser arquivado com outro nome.
-• Corrigido: o progresso da criação de um ZIP já não recua.
+• O cancelamento vê-se de imediato: a aplicação, a janela do Explorador de Ficheiros e o comando pakko mostram «A cancelar...» até o trabalho parar.
+• Corrigido: o teste de um arquivo TAR.GZ ou TAR.ZST com o fim cortado ou seguido de outros dados já não diz que o conteúdo foi verificado.

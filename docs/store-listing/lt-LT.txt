@@ -35,10 +35,5 @@ tar gz
 zip su slaptažodžiu
 
 [What's new in this version]
-• Nauja: vykstantį suspaudimą, išskleidimą ar tikrinimą galima pristabdyti ir tęsti programėlėje ir failų naršyklės eigos lange.
-• Eigos juosta juda, kol didelis failas pridedamas prie ZIP archyvo, užuot šokusi, kai failas baigtas.
-• TAR, TAR.GZ ir TAR.ZST archyvus dabar skaito ir kuria pats .NET.
-• TAR šeimos ir 7-Zip archyvai išsaugo failų pavadinimus bet kuria kalba, įskaitant jaustukus, kaip ir ZIP.
-• ISO ir ar archyvai bei pavieniai .bz2, .xz ir .lz failai skaitomi smėlio dėžėje; .tbz, .lzip ir .a failai atpažįstami.
-• Pataisyta: failas, kurio pavadinime yra sugadintas simbolis, atmetamas, užuot archyvavus jį kitu pavadinimu.
-• Pataisyta: ZIP kūrimo eiga nebegrįžta atgal.
+• Atšaukimas matomas iš karto: programa, langas Failų naršyklėje ir komanda pakko rodo „Atšaukiama...“, kol darbas sustoja.
+• Pataisyta: TAR.GZ ar TAR.ZST archyvo, kurio pabaiga nukirsta arba po kurio yra kitų duomenų, testas nebeteigia, kad turinys patikrintas.

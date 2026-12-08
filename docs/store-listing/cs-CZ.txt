@@ -35,10 +35,5 @@ ZIP s heslem
 ZIP kompresní nástroj
 
 [What's new in this version]
-• Novinka: probíhající komprimaci, extrakci nebo test lze pozastavit a znovu spustit, v aplikaci i v okně průběhu Průzkumníka souborů.
-• Indikátor průběhu se pohybuje, zatímco se velký soubor přidává do archivu ZIP, místo aby poskočil až po dokončení souboru.
-• Archivy TAR, TAR.GZ a TAR.ZST nyní čte a vytváří přímo .NET.
-• Archivy rodiny TAR a 7-Zip zachovávají názvy souborů v libovolném jazyce, včetně emoji, stejně jako ZIP.
-• Archivy ISO a ar a samostatné soubory .bz2, .xz a .lz se čtou v izolovaném prostředí; soubory .tbz, .lzip a .a jsou rozpoznány.
-• Opraveno: soubor, jehož název obsahuje poškozený znak, je odmítnut, místo aby byl archivován pod jiným názvem.
-• Opraveno: průběh vytváření archivu ZIP se už nevrací zpět.
+• Rušení je vidět hned: aplikace, okno v Průzkumníkovi souborů a příkaz pakko ukazují „Rušení...“, dokud se práce nezastaví.
+• Opraveno: test archivu TAR.GZ nebo TAR.ZST s useknutým koncem nebo s dalšími daty za ním už netvrdí, že byl zkontrolován obsah.

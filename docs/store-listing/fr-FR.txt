@@ -35,10 +35,5 @@ extraction fichiers sécurisée
 open source
 
 [What's new in this version]
-• Nouveau : une compression, une extraction ou un test en cours peut être suspendu et repris, dans l'application et dans la fenêtre de progression de l'Explorateur de fichiers.
-• La barre de progression avance pendant l'ajout d'un gros fichier à une archive ZIP, au lieu de sauter à la fin du fichier.
-• Les archives TAR, TAR.GZ et TAR.ZST sont désormais lues et créées par .NET lui-même.
-• Les archives de la famille TAR et 7-Zip conservent les noms de fichiers dans toutes les langues, emoji compris, comme ZIP.
-• Les archives ISO et ar et les fichiers .bz2, .xz et .lz seuls sont lus dans le bac à sable ; les fichiers .tbz, .lzip et .a sont reconnus.
-• Corrigé : un fichier dont le nom contient un caractère invalide est refusé au lieu d'être archivé sous un autre nom.
-• Corrigé : la progression de la création d'un ZIP ne recule plus.
+• L'annulation se voit tout de suite : l'application, la fenêtre de l'Explorateur de fichiers et la commande pakko affichent « Annulation... » jusqu'à l'arrêt du travail.
+• Corrigé : le test d'une archive TAR.GZ ou TAR.ZST dont la fin est coupée ou suivie d'autres données ne dit plus que son contenu a été vérifié.

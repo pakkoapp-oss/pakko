@@ -35,10 +35,5 @@ zip ar paroli
 atvērtais pirmkods
 
 [What's new in this version]
-• Jauns: notiekošu saspiešanu, izvilkšanu vai pārbaudi var pauzēt un turpināt gan lietotnē, gan File Explorer norises logā.
-• Norises josla kustas, kamēr liels fails tiek pievienots ZIP arhīvam, nevis pārlec, kad fails ir pabeigts.
-• TAR, TAR.GZ un TAR.ZST arhīvus tagad lasa un izveido pats .NET.
-• TAR saimes un 7-Zip arhīvi saglabā failu nosaukumus jebkurā valodā, arī emocijzīmes, tāpat kā ZIP.
-• ISO un ar arhīvi un atsevišķi .bz2, .xz un .lz faili tiek lasīti smilškastē; .tbz, .lzip un .a faili tiek atpazīti.
-• Labots: fails, kura nosaukumā ir bojāta rakstzīme, tiek noraidīts, nevis arhivēts ar citu nosaukumu.
-• Labots: ZIP izveides norise vairs neiet atpakaļ.
+• Atcelšana redzama uzreiz: lietotne, logs failu pārlūkā un komanda pakko rāda “Notiek atcelšana...”, līdz darbs ir apturēts.
+• Labots: TAR.GZ vai TAR.ZST arhīva tests, kura beigas ir nogrieztas vai kam seko citi dati, vairs neapgalvo, ka saturs ir pārbaudīts.

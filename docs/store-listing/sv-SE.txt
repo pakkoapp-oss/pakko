@@ -35,10 +35,5 @@ zip med lösenord
 7zip-alternativ
 
 [What's new in this version]
-• Nytt: en pågående komprimering, extrahering eller test kan pausas och återupptas, i appen och i Utforskarens förloppsfönster.
-• Förloppsindikatorn rör sig medan en stor fil läggs till i ett ZIP-arkiv, i stället för att hoppa när filen är klar.
-• TAR-, TAR.GZ- och TAR.ZST-arkiv läses och skapas nu av .NET självt.
-• Arkiv i TAR-familjen och 7-Zip-arkiv behåller filnamn på alla språk, även emojier, precis som ZIP.
-• ISO- och ar-arkiv och enskilda .bz2-, .xz- och .lz-filer läses i sandlådan; .tbz-, .lzip- och .a-filer känns igen.
-• Åtgärdat: en fil vars namn innehåller ett trasigt tecken avvisas i stället för att arkiveras under ett annat namn.
-• Åtgärdat: förloppet när ett ZIP-arkiv skapas går inte längre bakåt.
+• Avbrottet syns direkt: appen, fönstret i Utforskaren och kommandot pakko visar ”Avbryter...” tills arbetet har stoppat.
+• Åtgärdat: test av ett TAR.GZ- eller TAR.ZST-arkiv vars slut är avklippt eller följs av andra data säger inte längre att innehållet har kontrollerats.

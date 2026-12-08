@@ -35,10 +35,5 @@ tar gz
 jelszavas zip
 
 [What's new in this version]
-• Új: a folyamatban lévő tömörítés, kibontás vagy tesztelés szüneteltethető és folytatható, az alkalmazásban és a Fájlkezelő folyamatablakában is.
-• A folyamatjelző sáv halad, amíg egy nagy fájl egy ZIP-archívumba kerül, ahelyett, hogy a fájl végén ugrana.
-• A TAR, TAR.GZ és TAR.ZST archívumokat mostantól maga a .NET olvassa és hozza létre.
-• A TAR-család és a 7-Zip archívumai bármilyen nyelvű fájlnevet megőriznek, az emojikat is, ahogy a ZIP.
-• Az ISO és ar archívumok, valamint az önálló .bz2, .xz és .lz fájlok a védőfalon belül kerülnek beolvasásra; a .tbz, .lzip és .a fájlokat felismeri.
-• Javítva: a sérült karaktert tartalmazó nevű fájl elutasításra kerül, ahelyett, hogy más néven archiválódna.
-• Javítva: a ZIP létrehozásának folyamata már nem lép vissza.
+• A megszakítás azonnal látszik: az alkalmazás, a Fájlkezelő ablaka és a pakko parancs a „Megszakítás...” üzenetet mutatja, amíg a munka le nem áll.
+• Javítva: egy olyan TAR.GZ vagy TAR.ZST archívum tesztelése, amelynek vége le van vágva vagy más adat követi, már nem állítja, hogy a tartalom ellenőrizve lett.

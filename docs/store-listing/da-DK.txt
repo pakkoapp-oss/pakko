@@ -35,10 +35,5 @@ zip med adgangskode
 open source
 
 [What's new in this version]
-• Nyt: en igangværende komprimering, udpakning eller test kan sættes på pause og genoptages, i appen og i Stifinderens statusvindue.
-• Statuslinjen bevæger sig, mens en stor fil føjes til et ZIP-arkiv, i stedet for at springe, når filen er færdig.
-• TAR-, TAR.GZ- og TAR.ZST-arkiver læses og oprettes nu af .NET selv.
-• Arkiver i TAR-familien og 7-Zip-arkiver bevarer filnavne på alle sprog, også emojis, ligesom ZIP.
-• ISO- og ar-arkiver og enkelte .bz2-, .xz- og .lz-filer læses i sandkassen; .tbz-, .lzip- og .a-filer genkendes.
-• Rettet: en fil, hvis navn indeholder et ødelagt tegn, afvises i stedet for at blive arkiveret under et andet navn.
-• Rettet: status for oprettelse af et ZIP-arkiv går ikke længere baglæns.
+• Annullering vises med det samme: appen, vinduet i Stifinder og kommandoen pakko viser "Annullerer...", indtil arbejdet er stoppet.
+• Rettet: test af et TAR.GZ- eller TAR.ZST-arkiv, hvis slutning er afskåret eller efterfulgt af andre data, siger ikke længere, at indholdet er kontrolleret.

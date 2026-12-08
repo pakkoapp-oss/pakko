@@ -35,10 +35,5 @@ zip yenye nenosiri
 chanzo huria
 
 [What's new in this version]
-• Mpya: ukandamizaji, utoaji au jaribio linaloendelea linaweza kusitishwa na kuendelezwa, katika programu na katika dirisha la maendeleo la File Explorer.
-• Upau wa maendeleo unasonga wakati faili kubwa linaongezwa kwenye kumbukumbu ya ZIP, badala ya kuruka faili linapokamilika.
-• Kumbukumbu za TAR, TAR.GZ na TAR.ZST sasa husomwa na kuundwa na .NET yenyewe.
-• Kumbukumbu za familia ya TAR na za 7-Zip huhifadhi majina ya faili katika lugha yoyote, pamoja na emoji, kama ZIP.
-• Kumbukumbu za ISO na ar na faili moja moja za .bz2, .xz na .lz husomwa ndani ya sanduku la mchanga; faili za .tbz, .lzip na .a zinatambuliwa.
-• Imerekebishwa: faili ambalo jina lake lina herufi iliyoharibika hukataliwa badala ya kuhifadhiwa kwa jina jingine.
-• Imerekebishwa: maendeleo ya kuunda ZIP hayarudi nyuma tena.
+• Kughairi kunaonekana mara moja: programu, dirisha la File Explorer na amri ya pakko huonyesha "Inaghairi..." hadi kazi isimame.
+• Imerekebishwa: kujaribu kumbukumbu ya TAR.GZ au TAR.ZST ambayo mwisho wake umekatwa au inafuatwa na data nyingine hakusemi tena kuwa maudhui yamekaguliwa.

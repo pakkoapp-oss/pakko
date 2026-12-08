@@ -35,10 +35,5 @@ zip dengan kata sandi
 sumber terbuka
 
 [What's new in this version]
-• Baru: kompresi, ekstraksi, atau pengujian yang sedang berjalan dapat dijeda dan dilanjutkan, di aplikasi dan di jendela kemajuan File Explorer.
-• Bilah kemajuan bergerak saat file besar ditambahkan ke arsip ZIP, alih-alih melompat ketika file selesai.
-• Arsip TAR, TAR.GZ, dan TAR.ZST kini dibaca dan dibuat oleh .NET sendiri.
-• Arsip keluarga TAR dan 7-Zip mempertahankan nama file dalam bahasa apa pun, termasuk emoji, seperti ZIP.
-• Arsip ISO dan ar serta file .bz2, .xz, dan .lz tunggal dibaca di dalam sandbox; file .tbz, .lzip, dan .a dikenali.
-• Diperbaiki: file yang namanya berisi karakter rusak ditolak alih-alih diarsipkan dengan nama lain.
-• Diperbaiki: kemajuan pembuatan ZIP tidak lagi mundur.
+• Pembatalan langsung terlihat: aplikasi, jendela File Explorer, dan perintah pakko menampilkan "Membatalkan..." hingga pekerjaan berhenti.
+• Diperbaiki: menguji arsip TAR.GZ atau TAR.ZST yang ujungnya terpotong atau diikuti data lain tidak lagi menyatakan isinya sudah diperiksa.

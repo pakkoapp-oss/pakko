@@ -35,10 +35,5 @@ zip sa lozinkom
 otvoreni kod
 
 [What's new in this version]
-• Novo: kompresiju, raspakivanje ili proveru u toku možete pauzirati i nastaviti, u aplikaciji i u prozoru napretka Istraživača datoteka.
-• Traka napretka se pomera dok se velika datoteka dodaje u ZIP arhivu, umesto da skoči kada se datoteka završi.
-• TAR, TAR.GZ i TAR.ZST arhive sada čita i pravi sam .NET.
-• Arhive porodice TAR i 7-Zip zadržavaju nazive datoteka na bilo kom jeziku, uključujući emodžije, kao i ZIP.
-• ISO i ar arhive i pojedinačne datoteke .bz2, .xz i .lz čitaju se u izolovanom okruženju; datoteke .tbz, .lzip i .a se prepoznaju.
-• Ispravljeno: datoteka čiji naziv sadrži oštećen znak odbija se umesto da se arhivira pod drugim nazivom.
-• Ispravljeno: napredak pravljenja ZIP arhive više se ne vraća unazad.
+• Otkazivanje se vidi odmah: aplikacija, prozor u Istraživaču datoteka i komanda pakko prikazuju „Otkazivanje...” dok se rad ne zaustavi.
+• Ispravljeno: testiranje arhive TAR.GZ ili TAR.ZST čiji je kraj odsečen ili iza koje slede drugi podaci više ne tvrdi da je sadržaj proveren.

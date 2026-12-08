@@ -35,10 +35,5 @@ sandboxed archive extraction
 open source
 
 [What's new in this version]
-• New: pause and resume a running compression, extraction or test, in the app and in File Explorer's progress window.
-• The progress bar moves while a large file is added to a ZIP archive, instead of jumping when the file is done.
-• TAR, TAR.GZ and TAR.ZST archives are now read and created by .NET itself.
-• TAR-family and 7-Zip archives keep file names in any language, emoji included, as ZIP does.
-• ISO and ar archives and single .bz2, .xz and .lz files are read inside the sandbox; .tbz, .lzip and .a files are recognized.
-• Fixed: a file whose name holds a broken character is refused instead of being archived under another name.
-• Fixed: the progress of ZIP creation no longer steps back.
+• Cancelling shows at once: the app, the File Explorer window and the pakko command say "Cancelling..." until the work has stopped.
+• Fixed: testing a TAR.GZ or TAR.ZST archive whose end is cut off or followed by other data no longer says its contents were checked.
