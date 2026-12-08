@@ -1,7 +1,7 @@
 [Description]
 Pakko, Windows için ücretsiz ve açık kaynaklı bir ZIP arşivleyicisidir; tamamen .NET'in kendi sıkıştırma API'leri üzerine kurulmuştur — uygulamanın hiçbir yerinde 7-Zip, WinRAR veya üçüncü taraf sıkıştırma kodu yoktur.
 
-ZIP arşivlerini doğrudan System.IO.Compression üzerinden, parolalı veya parolasız oluşturun ve ayıklayın: Pakko, ZipCrypto ve WinZip AES arşivlerini açar ve 7-Zip ile diğer ZIP programlarının okuyabildiği AES-256 şifreli arşivler oluşturur. RAR, 7-Zip ve TAR ailesi arşivleri (TAR, GZ, BZ2, XZ, ZST, LZMA) ile ISO, CAB, cpio, ar (.deb), tar.Z ve lzip arşivleri, Windows'un kendi arşiv kitaplığıyla (yerleşik tar.exe'nin kullandığı archiveint.dll) ağ erişimi olmayan yalıtılmış bir AppContainer korumalı alanında okunur. Windows'un yerleşik tar.exe aracı TAR ailesi ve 7-Zip arşivleri de oluşturur (7-Zip arşivlerini parolasız, tar.exe aracının bunları yazabildiği Windows sürümlerinde).
+ZIP arşivlerini doğrudan System.IO.Compression üzerinden, parolalı veya parolasız oluşturun ve ayıklayın: Pakko, ZipCrypto ve WinZip AES arşivlerini açar ve 7-Zip ile diğer ZIP programlarının okuyabildiği AES-256 şifreli arşivler oluşturur. RAR, 7-Zip ve TAR ailesi arşivleri (TAR.BZ2, TAR.XZ, TAR.LZMA) ile ISO, CAB, cpio, ar (.deb), tar.Z ve lzip arşivleri, Windows'un kendi arşiv kitaplığıyla (yerleşik tar.exe'nin kullandığı archiveint.dll) ağ erişimi olmayan yalıtılmış bir AppContainer korumalı alanında okunur. TAR, TAR.GZ ve TAR.ZST arşivlerini .NET'in kendisi okur ve oluşturur. Aynı Windows kitaplığı diğer TAR ailesi arşivlerini ve 7-Zip arşivlerini de oluşturur; bunu yapamadığı yerde onları Windows'un yerleşik tar.exe aracı oluşturur (7-Zip arşivlerini parolasız, bunları yazabilen Windows sürümlerinde).
 
 Pakko, Dosya Gezgini ile bütünleşir: dosyaları ayıklamak, sıkıştırmak, bir arşivi test etmek, virüsten koruma programınızla tehditlere karşı taratmak veya SHA-256 karmasını hesaplamak için sağ tıklayın; desteklenen herhangi bir arşive çift tıklayarak her şeyi önceden ayıklamadan içeriğine göz atın. Ayıklanan her dosya, geldiği arşivin Mark-of-the-Web güvenlik etiketini korur.
 
@@ -13,13 +13,13 @@ Yalnızca .NET ve Windows'ta yerleşik sıkıştırma koduna dayanan, ücretsiz 
 [Product features]
 ZIP: .NET'in kendi sıkıştırma kitaplığıyla oluşturma ve ayıklama
 Parolalı ZIP: ZipCrypto ve WinZip AES arşivlerini açar, AES-256 arşivleri oluşturur
-TAR, GZ, BZ2, XZ, ZST, LZMA: Windows'un yerleşik tar.exe aracıyla ayıklama ve oluşturma
+TAR, GZ, BZ2, XZ, ZST, LZMA: .NET ve Windows'un kendi arşiv kitaplığıyla ayıklama ve oluşturma
 7-Zip: ayıklama ve oluşturma (parolasız); RAR, ISO, CAB, cpio, ar (.deb), tar.Z, lzip: yalnızca ayıklama
 Dosya Gezgini sağ tık menüsü: Aç, Buraya ayıkla, Sıkıştır, Arşivi test et, Tehditleri tara, Karma
 Arşiv tarayıcısı: arşivin içine bakın, resimleri ve metinleri önizleyin, yalnızca seçtiklerinizi ayıklayın
 Tehdit taraması: arşivin içeriğini yüklü virüsten koruma programınız denetler
 Kurtarma verisi (PAR2): yeni bir arşive ekleyin, arşivi doğrulayın ve hasardan sonra onarın
-Korumalı alanda ayıklama: RAR, 7-Zip ve TAR, ağ erişimi olmayan yalıtılmış bir AppContainer içinde okunur
+Korumalı alanda ayıklama: RAR, 7-Zip ve ISO, ağ erişimi olmayan yalıtılmış bir AppContainer içinde okunur
 Ayıklanan dosyalar Mark-of-the-Web etiketini ve özgün tarihlerini korur
 Komut satırı dahil: 7-Zip tarzı komutlara sahip pakko komutu
 37 dil, açık ve koyu tema

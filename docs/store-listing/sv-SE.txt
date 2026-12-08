@@ -1,7 +1,7 @@
 [Description]
 Pakko är ett kostnadsfritt ZIP-arkiveringsprogram med öppen källkod för Windows, byggt helt och hållet på .NET:s egna komprimerings-API:er — ingen 7-Zip, ingen WinRAR och ingen komprimeringskod från tredje part någonstans i appen.
 
-Skapa och extrahera ZIP-arkiv direkt via System.IO.Compression, med eller utan lösenord: Pakko öppnar ZipCrypto- och WinZip AES-arkiv och skapar AES-256-krypterade arkiv som 7-Zip och andra ZIP-program kan läsa. RAR-, 7-Zip- och TAR-arkiv (TAR, GZ, BZ2, XZ, ZST, LZMA) samt ISO, CAB, cpio, ar (.deb), tar.Z och lzip läses med Windows eget arkivbibliotek (archiveint.dll, som det inbyggda tar.exe bygger på) i en isolerad AppContainer-sandlåda utan nätverksåtkomst. Det tar.exe som är inbyggt i Windows skapar också TAR- och 7-Zip-arkiv (7-Zip utan lösenord, i de Windows-versioner vars tar.exe kan skriva dem).
+Skapa och extrahera ZIP-arkiv direkt via System.IO.Compression, med eller utan lösenord: Pakko öppnar ZipCrypto- och WinZip AES-arkiv och skapar AES-256-krypterade arkiv som 7-Zip och andra ZIP-program kan läsa. RAR-, 7-Zip- och TAR-arkiv (TAR.BZ2, TAR.XZ, TAR.LZMA) samt ISO, CAB, cpio, ar (.deb), tar.Z och lzip läses med Windows eget arkivbibliotek (archiveint.dll, som det inbyggda tar.exe bygger på) i en isolerad AppContainer-sandlåda utan nätverksåtkomst. TAR-, TAR.GZ- och TAR.ZST-arkiv läses och skapas av .NET självt. Samma Windows-bibliotek skapar också övriga TAR-arkiv och 7-Zip-arkiv, och där det inte går gör det tar.exe som är inbyggt i Windows det (7-Zip utan lösenord, i de Windows-versioner som kan skriva dem).
 
 Pakko är integrerat i Utforskaren: högerklicka för att extrahera, komprimera, testa ett arkiv, låta ditt antivirusprogram söka efter hot i det eller beräkna dess SHA-256-hash, och dubbelklicka på ett arkiv som stöds för att bläddra i innehållet utan att först behöva extrahera allt. Varje extraherad fil behåller säkerhetsmärkningen Mark-of-the-Web från arkivet den kommer ifrån.
 
@@ -13,13 +13,13 @@ Ett kostnadsfritt arkiveringsprogram med öppen källkod som bara förlitar sig 
 [Product features]
 ZIP: skapa och extrahera med .NET:s eget komprimeringsbibliotek
 ZIP med lösenord: öppnar ZipCrypto och WinZip AES, skapar AES-256
-TAR, GZ, BZ2, XZ, ZST, LZMA: extrahera och skapa via det tar.exe som är inbyggt i Windows
+TAR, GZ, BZ2, XZ, ZST, LZMA: extrahera och skapa via .NET och Windows eget arkivbibliotek
 7-Zip: extrahering och skapande (utan lösenord); RAR, ISO, CAB, cpio, ar (.deb), tar.Z, lzip: endast extrahering
 Utforskarens snabbmeny: Öppna, Extrahera hit, Komprimera, Testa arkiv, Sök efter hot, Hash
 Arkivbläddrare: titta in i ett arkiv, förhandsgranska bilder och text, extrahera bara det du markerar
 Sök efter hot: arkivets innehåll kontrolleras av ditt installerade antivirusprogram
 Återställningsdata (PAR2): lägg till dem i ett nytt arkiv, verifiera arkivet och reparera det efter en skada
-Extrahering i sandlåda: RAR, 7-Zip och TAR läses i en isolerad AppContainer utan nätverksåtkomst
+Extrahering i sandlåda: RAR, 7-Zip och ISO läses i en isolerad AppContainer utan nätverksåtkomst
 Extraherade filer behåller Mark-of-the-Web-märkningen och sina ursprungliga datum
 Kommandorad ingår: kommandot pakko med kommandon i 7-Zip-stil
 37 språk, ljust och mörkt tema

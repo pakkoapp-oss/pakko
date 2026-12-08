@@ -1,7 +1,7 @@
 [Description]
 Pakko este un arhivator ZIP gratuit și open source pentru Windows, construit în întregime pe API-urile de compresie proprii ale .NET — fără 7-Zip, fără WinRAR și fără niciun cod de compresie de la terți nicăieri în aplicație.
 
-Creați și extrageți arhive ZIP direct prin System.IO.Compression, cu sau fără parolă: Pakko deschide arhive ZipCrypto și WinZip AES și creează arhive criptate cu AES-256, pe care 7-Zip și alte programe ZIP le pot citi. Arhivele RAR, 7-Zip și cele din familia TAR (TAR, GZ, BZ2, XZ, ZST, LZMA), precum și ISO, CAB, cpio, ar (.deb), tar.Z și lzip, sunt citite cu biblioteca de arhive a sistemului Windows (archiveint.dll, pe care se bazează tar.exe integrat) într-un sandbox AppContainer izolat, fără acces la rețea. Instrumentul tar.exe integrat în Windows creează și arhive din familia TAR și 7-Zip (7-Zip fără parolă, în versiunile de Windows al căror tar.exe le poate scrie).
+Creați și extrageți arhive ZIP direct prin System.IO.Compression, cu sau fără parolă: Pakko deschide arhive ZipCrypto și WinZip AES și creează arhive criptate cu AES-256, pe care 7-Zip și alte programe ZIP le pot citi. Arhivele RAR, 7-Zip și cele din familia TAR (TAR.BZ2, TAR.XZ, TAR.LZMA), precum și ISO, CAB, cpio, ar (.deb), tar.Z și lzip, sunt citite cu biblioteca de arhive a sistemului Windows (archiveint.dll, pe care se bazează tar.exe integrat) într-un sandbox AppContainer izolat, fără acces la rețea. Arhivele TAR, TAR.GZ și TAR.ZST sunt citite și create de .NET însuși. Aceeași bibliotecă Windows creează și celelalte arhive din familia TAR și arhivele 7-Zip, iar acolo unde nu poate, le creează instrumentul tar.exe integrat în Windows (7-Zip fără parolă, în versiunile de Windows care le pot scrie).
 
 Pakko se integrează nativ în Explorer: faceți clic dreapta pentru a extrage, a comprima, a testa o arhivă, a verifica dacă are amenințări cu antivirusul dvs. sau a-i calcula suma de control SHA-256 și faceți dublu clic pe orice arhivă acceptată pentru a-i răsfoi conținutul fără a fi nevoie să extrageți totul mai întâi. Fiecare fișier extras păstrează eticheta de securitate Mark-of-the-Web a arhivei din care provine.
 
@@ -13,13 +13,13 @@ Un arhivator gratuit și open source care se bazează numai pe codul de compresi
 [Product features]
 ZIP: creare și extragere cu biblioteca de compresie proprie a .NET
 ZIP cu parolă: deschide ZipCrypto și WinZip AES, creează AES-256
-TAR, GZ, BZ2, XZ, ZST, LZMA: extragere și creare, prin instrumentul tar.exe integrat în Windows
+TAR, GZ, BZ2, XZ, ZST, LZMA: extragere și creare, prin .NET și biblioteca de arhive a sistemului Windows
 7-Zip: extragere și creare (fără parolă); RAR, ISO, CAB, cpio, ar (.deb), tar.Z, lzip: numai extragere
 Meniul contextual din Explorer: Deschide, Extrage aici, Comprimă, Testează arhiva, Verifică amenințările, Sumă de control
 Exploratorul de arhive: priviți în interiorul unei arhive, previzualizați imagini și text, extrageți doar ce selectați
 Verificarea amenințărilor: conținutul arhivei este verificat de antivirusul instalat
 Date de recuperare (PAR2): adăugați-le la o arhivă nouă, verificați arhiva și reparați-o după deteriorare
-Extragere în sandbox: RAR, 7-Zip și TAR sunt citite într-un AppContainer izolat, fără acces la rețea
+Extragere în sandbox: RAR, 7-Zip și ISO sunt citite într-un AppContainer izolat, fără acces la rețea
 Fișierele extrase păstrează eticheta Mark-of-the-Web și datele lor inițiale
 Linie de comandă inclusă: comanda pakko, cu comenzi în stilul 7-Zip
 37 de limbi, temă deschisă și întunecată

@@ -1,7 +1,7 @@
 [Description]
 Pakko je brezplačen odprtokodni arhivator ZIP za Windows, v celoti zgrajen na lastnih API-jih okolja .NET za stiskanje — brez 7-Zipa, brez WinRAR-ja in brez kakršne koli kode za stiskanje drugih proizvajalcev kjer koli v aplikaciji.
 
-Ustvarjajte in razširjajte arhive ZIP neposredno prek System.IO.Compression, z geslom ali brez njega: Pakko odpira arhive ZipCrypto in WinZip AES ter ustvarja arhive, šifrirane z AES-256, ki jih berejo 7-Zip in drugi programi za ZIP. Arhivi RAR, 7-Zip in arhivi družine TAR (TAR, GZ, BZ2, XZ, ZST, LZMA) ter ISO, CAB, cpio, ar (.deb), tar.Z in lzip se berejo z lastno knjižnico arhivov sistema Windows (archiveint.dll, na kateri temelji vgrajeni tar.exe) v izoliranem peskovniku AppContainer brez dostopa do omrežja. Orodje tar.exe, vgrajeno v Windows, ustvarja tudi arhive družine TAR in 7-Zip (7-Zip brez gesla, v različicah sistema Windows, katerih tar.exe jih zna zapisati).
+Ustvarjajte in razširjajte arhive ZIP neposredno prek System.IO.Compression, z geslom ali brez njega: Pakko odpira arhive ZipCrypto in WinZip AES ter ustvarja arhive, šifrirane z AES-256, ki jih berejo 7-Zip in drugi programi za ZIP. Arhivi RAR, 7-Zip in arhivi družine TAR (TAR.BZ2, TAR.XZ, TAR.LZMA) ter ISO, CAB, cpio, ar (.deb), tar.Z in lzip se berejo z lastno knjižnico arhivov sistema Windows (archiveint.dll, na kateri temelji vgrajeni tar.exe) v izoliranem peskovniku AppContainer brez dostopa do omrežja. Arhive TAR, TAR.GZ in TAR.ZST bere in ustvarja kar .NET sam. Ista knjižnica sistema Windows ustvarja tudi druge arhive družine TAR in arhive 7-Zip, kjer pa tega ne zmore, jih ustvari orodje tar.exe, vgrajeno v Windows (7-Zip brez gesla, v različicah sistema Windows, ki jih znajo zapisati).
 
 Pakko je vgrajen v Raziskovalca: z desno tipko miške kliknite, če želite razširiti ali stisniti datoteke, preizkusiti arhiv, s protivirusnim programom preveriti, ali so v njem grožnje, ali izračunati njegovo zgoščeno vrednost SHA-256, z dvoklikom katerega koli podprtega arhiva pa prebrskajte njegovo vsebino, ne da bi morali najprej vse razširiti. Vsaka razširjena datoteka ohrani varnostno oznako Mark-of-the-Web arhiva, iz katerega izvira.
 
@@ -13,13 +13,13 @@ Brezplačen odprtokodni arhivator, ki se zanaša samo na kodo za stiskanje, vgra
 [Product features]
 ZIP: ustvarjanje in razširjanje z lastno knjižnico okolja .NET za stiskanje
 ZIP z geslom: odpira ZipCrypto in WinZip AES, ustvarja AES-256
-TAR, GZ, BZ2, XZ, ZST, LZMA: razširjanje in ustvarjanje z orodjem tar.exe, vgrajenim v Windows
+TAR, GZ, BZ2, XZ, ZST, LZMA: razširjanje in ustvarjanje z .NET in lastno knjižnico arhivov sistema Windows
 7-Zip: razširjanje in ustvarjanje (brez gesla); RAR, ISO, CAB, cpio, ar (.deb), tar.Z, lzip: samo razširjanje
 Priročni meni Raziskovalca: Odpri, Razširi tukaj, Stisni, Preizkusi arhiv, Preveri grožnje, Zgoščena vrednost
 Brskalnik po arhivih: poglejte v arhiv, predoglejte si slike in besedilo, razširite samo izbrano
 Preverjanje groženj: vsebino arhiva preveri vaš nameščeni protivirusni program
 Podatki za obnovitev (PAR2): dodajte jih novemu arhivu, preverite arhiv in ga po poškodbi popravite
-Razširjanje v peskovniku: RAR, 7-Zip in TAR se berejo v izoliranem vsebniku AppContainer brez dostopa do omrežja
+Razširjanje v peskovniku: RAR, 7-Zip in ISO se berejo v izoliranem vsebniku AppContainer brez dostopa do omrežja
 Razširjene datoteke ohranijo oznako Mark-of-the-Web in izvirne datume
 Ukazna vrstica je priložena: ukaz pakko z ukazi v slogu 7-Zipa
 37 jezikov, svetla in temna tema

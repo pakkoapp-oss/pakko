@@ -22,8 +22,10 @@ on v1.12.0 (faster extraction, tar.xz and tar.zst on threads, the option to keep
 as the App names it, the declared-size cap, ZIP headers that disagree, the taskbar at 0 % and the
 list's remove buttons, the es/el layout). For v1.13.0 (2026-12-08): "What's new" is replaced by seven lines on
 v1.13.0 (pause and resume, ZIP's bar, tar, tar.gz and tar.zst through .NET, names in tar and 7z, ISO, ar and
-single streams in the sandbox with three new extensions, the half-character name, ZIP's progress). The
-description and the TAR feature line still say tar.exe creates the tar family. What is live in the Store can be read
+single streams in the sandbox with three new extensions, the half-character name, ZIP's progress); the
+description says .NET reads and creates tar, tar.gz and tar.zst and the archive helper the rest, tar.exe only where
+it cannot, the TAR feature line names .NET and Windows' own library, and the sandbox feature line names RAR, 7-Zip
+and ISO instead of TAR (T-F579). What is live in the Store can be read
 without signing in:
 `https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=9P5MW010D8PR&market=CZ&languages=cs-CZ`
 (`ProductDescription`, `ShortDescription`, `SearchTitles`, and `Features` under the SKU).

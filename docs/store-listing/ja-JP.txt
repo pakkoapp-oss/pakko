@@ -1,7 +1,7 @@
 [Description]
 Pakko は、.NET 自体の圧縮 API だけを基盤に作られた、無料でオープンソースの Windows 用 ZIP アーカイバーです。7-Zip も WinRAR も使わず、アプリ内のどこにもサードパーティの圧縮コードはありません。
 
-System.IO.Compression を通じて、パスワードの有無にかかわらず ZIP アーカイブを直接作成・展開できます。ZipCrypto と WinZip AES のアーカイブを開き、7-Zip などの ZIP ツールで読み取れる AES-256 暗号化アーカイブを作成します。RAR、7-Zip、TAR 系のアーカイブ (TAR、GZ、BZ2、XZ、ZST、LZMA) と ISO、CAB、cpio、ar (.deb)、tar.Z、lzip は、Windows 自身のアーカイブ ライブラリ (標準搭載の tar.exe が使う archiveint.dll) で読み取ります。読み取りは、ネットワークにアクセスできない隔離された AppContainer サンドボックス内で行われます。 Windows に標準搭載の tar.exe で TAR 系と 7-Zip のアーカイブも作成できます (7-Zip はパスワードなし。tar.exe が 7-Zip を書き込める Windows のバージョンで利用できます)。
+System.IO.Compression を通じて、パスワードの有無にかかわらず ZIP アーカイブを直接作成・展開できます。ZipCrypto と WinZip AES のアーカイブを開き、7-Zip などの ZIP ツールで読み取れる AES-256 暗号化アーカイブを作成します。RAR、7-Zip、TAR 系のアーカイブ (TAR.BZ2、TAR.XZ、TAR.LZMA) と ISO、CAB、cpio、ar (.deb)、tar.Z、lzip は、Windows 自身のアーカイブ ライブラリ (標準搭載の tar.exe が使う archiveint.dll) で読み取ります。読み取りは、ネットワークにアクセスできない隔離された AppContainer サンドボックス内で行われます。TAR、TAR.GZ、TAR.ZST のアーカイブは .NET 自体が読み取り・作成します。そのほかの TAR 系アーカイブと 7-Zip アーカイブも同じ Windows のライブラリで作成し、それができない場合は Windows に標準搭載の tar.exe で作成します (7-Zip はパスワードなし。7-Zip を書き込める Windows のバージョンで利用できます)。
 
 Pakko はエクスプローラーに統合されます。右クリックで、展開、圧縮、アーカイブのテスト、お使いのウイルス対策ソフトによる脅威のスキャン、SHA-256 ハッシュの計算ができます。対応するアーカイブをダブルクリックすれば、すべてを展開しなくても中身を閲覧できます。展開されたファイルにはすべて、元のアーカイブの Mark-of-the-Web セキュリティ タグが引き継がれます。
 
@@ -13,13 +13,13 @@ Pakko はエクスプローラーに統合されます。右クリックで、�
 [Product features]
 ZIP: .NET 自体の圧縮ライブラリによる作成と展開
 パスワード付き ZIP: ZipCrypto と WinZip AES を開き、AES-256 で作成
-TAR、GZ、BZ2、XZ、ZST、LZMA: Windows 標準搭載の tar.exe による展開と作成
+TAR、GZ、BZ2、XZ、ZST、LZMA: .NET と Windows 自身のアーカイブ ライブラリによる展開と作成
 7-Zip: 展開と作成 (パスワードなし)、RAR・ISO・CAB・cpio・ar (.deb)・tar.Z・lzip: 展開のみ
 エクスプローラーの右クリック メニュー: 開く、ここに展開、圧縮、アーカイブをテスト、脅威をスキャン、ハッシュ
 アーカイブ ブラウザー: アーカイブの中を見て、画像やテキストをプレビューし、選択したものだけを展開
 脅威をスキャン: インストール済みのウイルス対策ソフトがアーカイブの内容を検査
 回復データ (PAR2): 新しいアーカイブに追加し、アーカイブを検証して、破損時に修復
-サンドボックス内での展開: RAR、7-Zip、TAR は、ネットワークにアクセスできない隔離された AppContainer 内で読み取られます
+サンドボックス内での展開: RAR、7-Zip、ISO は、ネットワークにアクセスできない隔離された AppContainer 内で読み取られます
 展開されたファイルは Mark-of-the-Web タグと元の日付を保持
 コマンド ライン付属: 7-Zip 風のコマンドを備えた pakko コマンド
 37 言語、ライト テーマとダーク テーマ

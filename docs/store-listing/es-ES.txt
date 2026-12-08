@@ -1,7 +1,7 @@
 [Description]
 Pakko es un archivador ZIP gratuito y de código abierto para Windows, construido íntegramente sobre las API de compresión propias de .NET: sin 7-Zip, sin WinRAR y sin código de compresión de terceros en ningún lugar de la aplicación.
 
-Crea y extrae archivos comprimidos ZIP directamente mediante System.IO.Compression, con o sin contraseña: Pakko abre archivos comprimidos ZipCrypto y WinZip AES y los crea cifrados con AES-256, legibles por 7-Zip y otras herramientas ZIP. Los archivos comprimidos RAR, 7-Zip y de la familia TAR (TAR, GZ, BZ2, XZ, ZST, LZMA), así como ISO, CAB, cpio, ar (.deb), tar.Z y lzip, se leen con la biblioteca de archivos comprimidos del propio Windows (archiveint.dll, la que usa su tar.exe integrado) dentro de un espacio aislado AppContainer sin acceso a la red. El tar.exe integrado en Windows también crea archivos comprimidos de la familia TAR y 7-Zip (7-Zip sin contraseña, en las versiones de Windows cuyo tar.exe puede escribirlos).
+Crea y extrae archivos comprimidos ZIP directamente mediante System.IO.Compression, con o sin contraseña: Pakko abre archivos comprimidos ZipCrypto y WinZip AES y los crea cifrados con AES-256, legibles por 7-Zip y otras herramientas ZIP. Los archivos comprimidos RAR, 7-Zip y de la familia TAR (TAR.BZ2, TAR.XZ, TAR.LZMA), así como ISO, CAB, cpio, ar (.deb), tar.Z y lzip, se leen con la biblioteca de archivos comprimidos del propio Windows (archiveint.dll, la que usa su tar.exe integrado) dentro de un espacio aislado AppContainer sin acceso a la red. Los archivos comprimidos TAR, TAR.GZ y TAR.ZST los lee y crea el propio .NET. La misma biblioteca de Windows también crea los demás archivos comprimidos de la familia TAR y 7-Zip y, donde no puede, los crea el tar.exe integrado en Windows (7-Zip sin contraseña, en las versiones de Windows que pueden escribirlos).
 
 Pakko se integra de forma nativa con el Explorador de archivos: haz clic derecho para extraer, comprimir, probar un archivo comprimido, buscar amenazas en él con tu antivirus o calcular su hash SHA-256, y haz doble clic en cualquier archivo comprimido compatible para explorar su contenido sin extraerlo todo primero. Cada archivo extraído conserva la etiqueta de seguridad Mark-of-the-Web del archivo comprimido del que procede.
 
@@ -13,13 +13,13 @@ Un archivador gratuito y de código abierto que solo se apoya en el código de c
 [Product features]
 ZIP: creación y extracción con la biblioteca de compresión propia de .NET
 ZIP con contraseña: abre ZipCrypto y WinZip AES, crea AES-256
-TAR, GZ, BZ2, XZ, ZST, LZMA: extracción y creación, mediante el tar.exe integrado en Windows
+TAR, GZ, BZ2, XZ, ZST, LZMA: extracción y creación, mediante .NET y la biblioteca de archivos comprimidos del propio Windows
 7-Zip: extracción y creación (sin contraseña); RAR, ISO, CAB, cpio, ar (.deb), tar.Z, lzip: solo extracción
 Menú contextual del Explorador de archivos: Abrir, Extraer aquí, Comprimir, Probar archivo comprimido, Buscar amenazas, Hash
 Explorador de archivos comprimidos: mira dentro, previsualiza imágenes y texto, extrae solo lo que selecciones
 Búsqueda de amenazas: tu antivirus instalado analiza el contenido del archivo comprimido
 Datos de recuperación (PAR2): agrégalos a un archivo comprimido nuevo, verifícalo y repáralo si se daña
-Extracción en espacio aislado: RAR, 7-Zip y TAR se leen dentro de un AppContainer aislado, sin acceso a la red
+Extracción en espacio aislado: RAR, 7-Zip y ISO se leen dentro de un AppContainer aislado, sin acceso a la red
 Los archivos extraídos conservan la etiqueta Mark-of-the-Web y sus fechas originales
 Línea de comandos incluida: el comando pakko, con comandos al estilo de 7-Zip
 37 idiomas, temas claro y oscuro

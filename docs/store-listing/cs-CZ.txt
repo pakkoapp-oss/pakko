@@ -1,7 +1,7 @@
 [Description]
 Pakko je bezplatný archivátor ZIP s otevřeným zdrojovým kódem pro Windows, postavený zcela na vlastních kompresních rozhraních API platformy .NET — bez 7-Zipu, bez WinRARu a bez jakéhokoli kompresního kódu třetích stran kdekoli v aplikaci.
 
-Vytvářejte a extrahujte archivy ZIP přímo pomocí System.IO.Compression, s heslem i bez něj: Pakko otevírá archivy ZipCrypto a WinZip AES a vytváří archivy šifrované pomocí AES-256, které přečte 7-Zip i další programy pro ZIP. Archivy RAR, 7-Zip a archivy rodiny TAR (TAR, GZ, BZ2, XZ, ZST, LZMA) a také ISO, CAB, cpio, ar (.deb), tar.Z a lzip se čtou vlastní knihovnou archivů Windows (archiveint.dll, na které stojí vestavěný tar.exe) v izolovaném sandboxu AppContainer bez přístupu k síti. Nástroj tar.exe vestavěný ve Windows vytváří také archivy rodiny TAR a 7-Zip (7-Zip bez hesla, ve verzích Windows, jejichž tar.exe je umí zapsat).
+Vytvářejte a extrahujte archivy ZIP přímo pomocí System.IO.Compression, s heslem i bez něj: Pakko otevírá archivy ZipCrypto a WinZip AES a vytváří archivy šifrované pomocí AES-256, které přečte 7-Zip i další programy pro ZIP. Archivy RAR, 7-Zip a archivy rodiny TAR (TAR.BZ2, TAR.XZ, TAR.LZMA) a také ISO, CAB, cpio, ar (.deb), tar.Z a lzip se čtou vlastní knihovnou archivů Windows (archiveint.dll, na které stojí vestavěný tar.exe) v izolovaném sandboxu AppContainer bez přístupu k síti. Archivy TAR, TAR.GZ a TAR.ZST čte a vytváří přímo .NET. Stejná knihovna Windows vytváří také ostatní archivy rodiny TAR a archivy 7-Zip, a kde to neumí, vytvoří je nástroj tar.exe vestavěný ve Windows (7-Zip bez hesla, ve verzích Windows, které je umí zapsat).
 
 Pakko se nativně integruje s Průzkumníkem souborů: kliknutím pravým tlačítkem můžete extrahovat, komprimovat, otestovat archiv, nechat ho antivirovým programem zkontrolovat na hrozby nebo vypočítat jeho hash SHA-256 a dvojitým kliknutím na jakýkoli podporovaný archiv procházet jeho obsah, aniž byste museli nejprve všechno extrahovat. Každý extrahovaný soubor si zachová bezpečnostní značku Mark-of-the-Web archivu, ze kterého pochází.
 
@@ -13,13 +13,13 @@ Bezplatný archivátor s otevřeným zdrojovým kódem, který spoléhá pouze n
 [Product features]
 ZIP: vytváření a extrahování pomocí vlastní kompresní knihovny .NET
 ZIP s heslem: otevírá ZipCrypto a WinZip AES, vytváří AES-256
-TAR, GZ, BZ2, XZ, ZST, LZMA: extrahování a vytváření pomocí nástroje tar.exe vestavěného ve Windows
+TAR, GZ, BZ2, XZ, ZST, LZMA: extrahování a vytváření pomocí .NET a vlastní knihovny archivů Windows
 7-Zip: extrahování a vytváření (bez hesla); RAR, ISO, CAB, cpio, ar (.deb), tar.Z, lzip: pouze extrahování
 Kontextová nabídka Průzkumníka souborů: Otevřít, Extrahovat sem, Komprimovat, Otestovat archiv, Zkontrolovat hrozby, Hash
 Prohlížeč archivů: nahlédněte do archivu, zobrazte náhled obrázků a textu, extrahujte jen to, co vyberete
 Kontrola hrozeb: obsah archivu zkontroluje váš nainstalovaný antivirový program
 Data pro obnovení (PAR2): přidejte je k novému archivu, ověřte archiv a po poškození ho opravte
-Extrahování v sandboxu: RAR, 7-Zip a TAR se čtou v izolovaném kontejneru AppContainer bez přístupu k síti
+Extrahování v sandboxu: RAR, 7-Zip a ISO se čtou v izolovaném kontejneru AppContainer bez přístupu k síti
 Extrahované soubory si zachovají značku Mark-of-the-Web a původní data
 Příkazový řádek v balíčku: příkaz pakko s příkazy ve stylu 7-Zipu
 37 jazyků, světlý a tmavý motiv
