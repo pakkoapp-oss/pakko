@@ -132,18 +132,17 @@ public sealed class ZipArchiveServiceKeepDamagedTests : IDisposable
         AssertKept(result, LongContent[..10]);
     }
 
-    // Stored: .NET refuses the first read, past the declared size, and what its buffer then holds
-    // is not known to be the entry's: nothing was decoded, so nothing is kept.
+    // Stored: since .NET 11.0.1 it stops at the declared size and fails the CRC as for deflated, so
+    // the entry's own first bytes are kept (11.0.0 refused the read and nothing was kept).
     [Fact]
-    public async Task UnderstatedSizeStored_KeepsNothing()
+    public async Task UnderstatedSizeStored_KeepsNoMoreThanTheDeclaredSize()
     {
         string zip = CreateZip("under.zip", CompressionLevel.NoCompression);
         ZipArchiveServiceExtractIntegrityTests.PatchUncompressedSize(zip, "doc.txt", 10);
 
         ArchiveResult result = await ExtractAsync(zip);
 
-        result.Errors.Should().ContainSingle().Which.Text!.Code.Should().Be(MessageCode.CannotExtractEntry);
-        AssertNothingKept();
+        AssertKept(result, LongContent[..10]);
     }
 
     // Deflate does not resynchronise after a break: what is kept is what was decoded before it

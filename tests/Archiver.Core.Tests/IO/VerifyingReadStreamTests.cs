@@ -155,13 +155,15 @@ public sealed class VerifyingReadStreamTests
         act.Should().Throw<InvalidDataException>().Which.Message.Should().Be(VerifyingReadStream.BclCrcMismatchText);
     }
 
+    // .NET 11.0.1: a stored entry whose data runs past its declared size stops at that size and fails
+    // its CRC-32, as a deflated one does (11.0.0 refused the read with BclLengthMismatchText).
     [Fact]
-    public void BclLengthMismatchText_IsWhatZipArchiveThrows()
+    public void StoredEntryLargerThanDeclared_ZipArchiveFailsItsCrc()
     {
         using ZipArchive zip = OpenOneEntryZip(CompressionLevel.NoCompression, patchedSize: 10);
         using Stream s = zip.Entries[0].Open();
         Action act = () => s.CopyTo(Stream.Null);
-        act.Should().Throw<InvalidDataException>().Which.Message.Should().Be(VerifyingReadStream.BclLengthMismatchText);
+        act.Should().Throw<InvalidDataException>().Which.Message.Should().Be(VerifyingReadStream.BclCrcMismatchText);
     }
 
     [Theory]
@@ -194,13 +196,14 @@ public sealed class VerifyingReadStreamTests
     }
 
     [Fact]
-    public void Read_StoredZipEntryLargerThanDeclared_ReportsTheDeclaredSize()
+    public void Read_StoredZipEntryLargerThanDeclared_ReportsItsCrc()
     {
         using ZipArchive zip = OpenOneEntryZip(CompressionLevel.NoCompression, patchedSize: 10);
         ZipArchiveEntry entry = zip.Entries[0];
         using var s = new VerifyingReadStream(entry.Open(), entry.Length, entry.Crc32);
         Action act = () => s.CopyTo(Stream.Null);
 
-        CoreMessages.Detail(act.Should().Throw<InvalidDataException>().Which).Code.Should().Be(MessageCode.ContentLargerThanDeclared);
+        CoreMessages.Detail(act.Should().Throw<InvalidDataException>().Which).Code.Should().Be(MessageCode.ContentCrcMismatch);
+        s.DamagedTail.Should().Equal(Data[..10]);
     }
 }

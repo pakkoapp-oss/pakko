@@ -114,10 +114,10 @@ public sealed class ZipArchiveServiceExtractIntegrityTests : IDisposable
         AssertOnlyDocFailed(result, dest, "CRC-32");
     }
 
-    // Stored: one read returns more than the declared size, so the length check fires. Deflated:
-    // the decompressor stops at the declared size, so the CRC of the truncated content differs.
+    // Stored and deflated: .NET stops at the declared size, so the CRC of the truncated content
+    // differs (a stored entry failed the length check instead up to .NET 11.0.0).
     [Theory]
-    [InlineData(CompressionLevel.NoCompression, "declared size")]
+    [InlineData(CompressionLevel.NoCompression, "CRC-32")]
     [InlineData(CompressionLevel.Optimal, "CRC-32")]
     public async Task ExtractAsync_UnderstatedUncompressedSize_FailsOnlyThatEntry(CompressionLevel level, string expected)
     {

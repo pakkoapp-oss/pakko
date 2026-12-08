@@ -14983,6 +14983,25 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## SDK 11.0.101, and a stored ZIP entry larger than declared (2026-12-09)
+
+**Why now:** an update removed SDK 11.0.100 from the dev machine (only 11.0.101 and runtime 11.0.1
+left), and the user said to move to the new SDK. `global.json` and the locks moved together
+(`scripts/README.md`, "Pinned SDK and lock files"): the locks change only the ILCompiler version
+(11.0.0 to 11.0.1) and its hashes.
+
+**What runtime 11.0.1 changed:** a stored entry whose data runs past its declared size is no longer
+refused with "The decompressed data length does not match..." on the read past that size; .NET stops
+at the declared size and fails the CRC-32, as it always did for a deflated entry. So Extract and Test
+report the CRC mismatch, and Keep damaged keeps the entry's first declared bytes (its own bytes: a
+stored entry is not decoded) instead of nothing. Four Core tests pinned 11.0.0's behaviour and now pin
+this one. The length text is still in the runtime's resources, so `VerifyingReadStream` keeps its
+branch for it.
+
+**Store certification, 2026-12-08:** "Pass with required fix", policy 10.1.3 (search terms must not
+use other products' titles): es-ES, sk-SK and sv-SE named 7-Zip. Replaced, and
+`StoreListingTests.SearchTerms_NameNoOtherProduct` keeps it out; format names (rar, 7z) stay.
+
 ## T-F587 - Test of a tar.gz says "checked" only when every trailer was read (2026-12-08)
 
 **Seen** (T-F579's opus review, v1.13.0's known issue): `GZipStream` ends without an error when the
