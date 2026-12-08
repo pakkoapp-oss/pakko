@@ -111,4 +111,7 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>Dijeda</value>
   </data>
+  <data name="WindowCancelling" xml:space="preserve">
+    <value>Membatalkan...</value>
+  </data>
 </root>

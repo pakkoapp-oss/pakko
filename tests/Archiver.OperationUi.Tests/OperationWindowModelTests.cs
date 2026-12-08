@@ -118,15 +118,14 @@ public sealed class OperationWindowModelTests
     }
 
     [Fact]
-    public void CloseWhileRunning_CancelsTheOperationThenCloses()
+    public void CloseWhileRunning_CancelsTheOperationAndWaitsForShell()
     {
         OperationWindowModel model = Running();
 
         WindowUpdate update = model.UserClosed();
 
-        update.Command.Should().Be(WindowCommand.Close);
-        update.Send.Should().Equal(new CancelRequested(), new WindowClosed());
-        model.Phase.Should().Be(WindowPhase.Closed);
+        update.Send.Should().Equal(new CancelRequested());
+        model.Phase.Should().Be(WindowPhase.Cancelling);
     }
 
     [Fact]

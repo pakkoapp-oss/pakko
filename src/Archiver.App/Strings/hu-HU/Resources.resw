@@ -196,6 +196,9 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>Megszakítva</value>
   </data>
+  <data name="StatusCancelling" xml:space="preserve">
+    <value>Megszakítás...</value>
+  </data>
   <data name="PauseButtonLabel" xml:space="preserve">
     <value>Szüneteltetés</value>
   </data>

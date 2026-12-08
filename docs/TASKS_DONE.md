@@ -17900,3 +17900,31 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
   zlib-only libarchive (canary-server2022's): a codec this tar.exe cannot write gives no sample and may
   not be claimed, the LZMA 7z is refused naming the codec, and the helper's every-format check asks only
   for formats whose library `tar --version` names.
+
+### T-F591 - Cancel shows nothing while a large run stops (P2, user, 2026-12-08)
+
+- [x] **Status:** done 2026-12-08. The user: cancelling a large ZIP left the App as it was, Pause
+  and Cancel still lit as if not pressed, while the run waited for its workers and removed its
+  files. Measured on 6 GB (six 1 GB files): `ArchiveAsync` returns 0.47 s after Cancel at 40 %, 2.1 s
+  at 80 %, 0.38 s while paused, nothing left; the wait is real, only the UI hid it.
+  - **App:** `IsCancelling` from the press until the run has stopped: the footer says "Cancelling...",
+    the bar is indeterminate, Cancel and Pause are off and the busy button reads Cancelling, then
+    Cancelled for the 2 s that follow. Every progress callback goes through `OperationProgress`,
+    which drops what the run still reports, and every operation ends its run through `EndRun`, which
+    is also called as soon as the engine returns: the summary and Delete after cannot be cancelled,
+    and Cancel is off for them (it used to stay clickable and do nothing). No unit test reaches
+    `MainViewModel`; on the dev package (1.13.0.2) UI Automation read "Cancelling..." with Cancel
+    and the busy button off 0.25-0.31 s after the press, "Cancelled" at 0.65-1.4 s, the App ready at
+    2.7-3.3 s, nothing left (`APP-043`).
+  - **Explorer's window:** a `Cancelling` phase in `OperationWindowModel`: Cancel, Esc or the X send
+    `CancelRequested` and keep the window, which says "Cancelling..." with the bar indeterminate,
+    Cancel greyed, no Pause and the taskbar cleared, drops the prompts and reports still coming, and
+    closes on Shell's `Complete(null)` (no protocol change: Shell's `Dispose` already sends it). Esc
+    or the X again closes it at once, so a wind-down that never ends leaves no window nobody can
+    close. Shell starts no fallback dialog when the window dies while a cancel winds down. The Win32
+    fallback sets `IProgressDialog::SetCancelMsg`, which it declared and never called. Tests:
+    `OperationWindowModelCancelTests`, two in `HelperOperationUiTests`; `OPW-008`.
+  - **`pakko`:** the first Ctrl+C (or `Q` at a prompt) turns the console's percentage into
+    `Stopping...`, which later reports no longer overwrite (`CliProgress.ShowStoppingOn`, seen red
+    by mutation); redirected output is unchanged. `CLI-083`.
+  - Strings: `StatusCancelling` (App) and `WindowCancelling` (Shell) in 37 languages each.

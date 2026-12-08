@@ -132,6 +132,7 @@ public sealed partial class MainViewModel : ObservableObject
     // T-F211: an operation starting is the next action — the previous result line goes.
     partial void OnIsBusyChanged(bool value)
     {
+        IsCancelling = false;
         if (value)
             ClearOutcome();
         RaiseFooter();
@@ -153,6 +154,22 @@ public sealed partial class MainViewModel : ObservableObject
     public partial bool IsProgressIndeterminate { get; set; } = false;
 
     public bool IsOperationRunning => IsBusy;
+
+    // From Cancel until the run has stopped and cleaned up: the cancel shows at once, though a large
+    // run can take seconds to wind down, and no later report puts the run's status back.
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CancelCommand))]
+    public partial bool IsCancelling { get; set; } = false;
+
+    partial void OnIsCancellingChanged(bool value) => NotifyPauseButtons();
+
+    private Progress<ProgressReport> OperationProgress(Action<ProgressReport> onReport) =>
+        new(r =>
+        {
+            if (!IsCancelling)
+                onReport(r);
+        });
+
     public bool IsNotBusy => !IsBusy;
 
     public string ArchiveButtonText => IsBusy && _lastOperation == "archive"
@@ -192,8 +209,9 @@ public sealed partial class MainViewModel : ObservableObject
     private string BrowserButtonText(BrowserButton button, string labelKey) =>
         (RunsFrom(button) ? PauseLabel() : null) ?? _res.GetString(labelKey);
 
-    private string? PauseLabel() => _pause is { IsAvailable: true } pause
-        ? _res.GetString(pause.IsPaused ? "ResumeButtonLabel" : "PauseButtonLabel")
+    private string? PauseLabel() =>
+        IsCancelling ? _res.GetString(_cts is null ? "StatusCancelled" : "StatusCancelling")
+        : _pause is { IsAvailable: true } pause ? _res.GetString(pause.IsPaused ? "ResumeButtonLabel" : "PauseButtonLabel")
         : null;
 
     public Visibility IsOperationRunningVisibility =>
@@ -1111,7 +1129,7 @@ public sealed partial class MainViewModel : ObservableObject
             (_estimateStart, _estimateStartPercent, _checkingArchive) = (TimeSpan.Zero, 0, false);
 
             OperationPause pause = _pause!;
-            var progress = new Progress<ProgressReport>(r =>
+            Progress<ProgressReport> progress = OperationProgress(r =>
             {
                 Progress = r.Percent;
                 TakePauseReport(pause, r);
@@ -1135,6 +1153,7 @@ public sealed partial class MainViewModel : ObservableObject
                 ? await Task.Run(() => SourceSnapshot.Take(options.SourcePaths), _cts.Token)
                 : null;
             ArchiveResult result = await _archiveCreationRouter.ArchiveAsync(options, progress, _cts.Token);
+            EndRun(); // nothing after the engine can be cancelled: Delete after runs to its end
             EndPause(); // the summary and the cleanup await no gate
             _operationStopwatch?.Stop();
             outcomeLine = OutcomeLine.From(result, _operationStopwatch?.Elapsed ?? TimeSpan.Zero, extract: false, DestinationPath);
@@ -1170,8 +1189,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         finally
         {
-            _cts?.Dispose();
-            _cts = null;
+            EndRun();
             EndPause();
             IsProgressIndeterminate = false;
             ClearEncryptionPassword();
@@ -1246,7 +1264,7 @@ public sealed partial class MainViewModel : ObservableObject
             (_estimateStart, _estimateStartPercent, _checkingArchive) = (TimeSpan.Zero, 0, false);
 
             OperationPause pause = _pause!;
-            var progress = new Progress<ProgressReport>(r =>
+            Progress<ProgressReport> progress = OperationProgress(r =>
             {
                 Progress = r.Percent;
                 TakePauseReport(pause, r);
@@ -1259,6 +1277,7 @@ public sealed partial class MainViewModel : ObservableObject
                 ? await Task.Run(() => SourceSnapshot.Take(options.ArchivePaths), _cts.Token)
                 : null;
             ArchiveResult result = await _extractionRouter.ExtractAsync(options, progress, _cts.Token);
+            EndRun(); // nothing after the engine can be cancelled: Delete after runs to its end
             EndPause(); // the summary and the cleanup await no gate
             if (fromBrowser)
                 _browsePasswords.Complete(archivePaths[0], result);
@@ -1299,8 +1318,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         finally
         {
-            _cts?.Dispose();
-            _cts = null;
+            EndRun();
             EndPause();
         }
         // T-F70: see the matching comment in ArchiveAsync — IsBusy stays true until whatever
@@ -1318,7 +1336,7 @@ public sealed partial class MainViewModel : ObservableObject
             SetOutcome(outcomeText, outcomeLine, outcomeResult, "Extract");
     }
 
-    private bool CanTogglePause() => IsBusy && _pause is { IsAvailable: true };
+    private bool CanTogglePause() => IsBusy && !IsCancelling && _pause is { IsAvailable: true };
 
     [RelayCommand(CanExecute = nameof(CanTogglePause))]
     private void TogglePause()
@@ -1387,12 +1405,32 @@ public sealed partial class MainViewModel : ObservableObject
         NotifyPauseButtons();
     }
 
-    [RelayCommand(CanExecute = nameof(IsOperationRunning))]
+    private bool CanCancel() => IsBusy && !IsCancelling && _cts is not null;
+
+    // The run has stopped: after a cancel its cleanup is done too.
+    private void EndRun()
+    {
+        _cts?.Dispose();
+        _cts = null;
+        CancelCommand.NotifyCanExecuteChanged();
+        if (IsCancelling)
+        {
+            IsProgressIndeterminate = false;
+            NotifyPauseButtons();
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanCancel))]
     private void Cancel()
     {
         // T-F432: a cancel clears the taskbar button at once, as Explorer's does.
+        if (_cts is null || IsCancelling)
+            return;
         _indicator.Finished(failed: false);
-        _cts?.Cancel();
+        IsCancelling = true;
+        IsProgressIndeterminate = true;
+        StatusMessage = _res.GetString("StatusCancelling");
+        _cts.Cancel();
     }
 
     // ── Archive Browser (T-F05) ──────────────────────────────────────────────────
@@ -1969,7 +2007,7 @@ public sealed partial class MainViewModel : ObservableObject
             StatusMessage = _operationStatusPrefix;
             // T-F578: the Test button pauses the run while ZIP's Test reads.
             OperationPause pause = StartPause();
-            var progress = new Progress<ProgressReport>(r =>
+            Progress<ProgressReport> progress = OperationProgress(r =>
             {
                 Progress = r.Percent;
                 TakePauseReport(pause, r);
@@ -2011,8 +2049,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         finally
         {
-            _cts?.Dispose();
-            _cts = null;
+            EndRun();
             EndPause();
         }
         // T-F70: busy until the cancelled line has been seen.
@@ -2059,8 +2096,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         finally
         {
-            _cts?.Dispose();
-            _cts = null;
+            EndRun();
         }
         if (wasCancelled)
             await Task.Delay(2000);
@@ -2076,7 +2112,7 @@ public sealed partial class MainViewModel : ObservableObject
     // folder. Returns the copy, or null when nothing was repaired (said to the user here).
     private async Task<string?> RepairIntoAWritableFolderAsync(string archivePath, CancellationToken cancellationToken)
     {
-        var progress = new Progress<ProgressReport>(r => Progress = r.Percent);
+        Progress<ProgressReport> progress = OperationProgress(r => Progress = r.Percent);
         string? outputDirectory = null;
         for (int choice = 0; choice <= MaxRepairFolderChoices; choice++)
         {
@@ -2156,7 +2192,7 @@ public sealed partial class MainViewModel : ObservableObject
             // T-F151: r.CurrentFile now names the actual entry being scanned (not just the
             // archive path) — surfacing it here matters more now that a single large entry's
             // AmsiScanBuffer call can run for several real seconds under the raised 256 MiB cap.
-            var progress = new Progress<ProgressReport>(r =>
+            Progress<ProgressReport> progress = OperationProgress(r =>
             {
                 Progress = r.Percent;
                 StatusMessage = r.CurrentFile is null ? scanningLabel : $"{scanningLabel} — {ForDisplay(r.CurrentFile)}";
@@ -2178,8 +2214,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         finally
         {
-            _cts?.Dispose();
-            _cts = null;
+            EndRun();
         }
         // T-F277: the same cancel path as Test.
         if (wasCancelled)

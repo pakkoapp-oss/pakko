@@ -196,6 +196,9 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>منسوخ کر دیا گیا</value>
   </data>
+  <data name="StatusCancelling" xml:space="preserve">
+    <value>منسوخ ہو رہا ہے...</value>
+  </data>
   <data name="PauseButtonLabel" xml:space="preserve">
     <value>روکیں</value>
   </data>

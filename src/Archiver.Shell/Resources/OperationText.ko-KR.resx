@@ -111,4 +111,7 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>일시 중지됨</value>
   </data>
+  <data name="WindowCancelling" xml:space="preserve">
+    <value>취소하는 중...</value>
+  </data>
 </root>

@@ -45,12 +45,14 @@ internal sealed class NativeProgressDialog : IDisposable
 
     private readonly IProgressDialog _dialog;
 
-    public NativeProgressDialog(string title)
+    /// <param name="cancelMessage">What the dialog shows once Cancel is pressed, while the run winds down.</param>
+    public NativeProgressDialog(string title, string cancelMessage)
     {
         _dialog = ShellCom.Create<IProgressDialog>(ClassId);
         try
         {
             _dialog.SetTitle(title);
+            _dialog.SetCancelMsg(cancelMessage, IntPtr.Zero);
             _dialog.StartProgressDialog(IntPtr.Zero, IntPtr.Zero,
                 (uint)(ProgressDialogOptions.None | ProgressDialogOptions.AutoTime | ProgressDialogOptions.NoMinimize),
                 IntPtr.Zero);

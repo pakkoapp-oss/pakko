@@ -196,6 +196,9 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>Imeghairiwa</value>
   </data>
+  <data name="StatusCancelling" xml:space="preserve">
+    <value>Inaghairi...</value>
+  </data>
   <data name="PauseButtonLabel" xml:space="preserve">
     <value>Sitisha</value>
   </data>

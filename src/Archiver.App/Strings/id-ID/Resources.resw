@@ -196,6 +196,9 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>Dibatalkan</value>
   </data>
+  <data name="StatusCancelling" xml:space="preserve">
+    <value>Membatalkan...</value>
+  </data>
   <data name="PauseButtonLabel" xml:space="preserve">
     <value>Jeda</value>
   </data>

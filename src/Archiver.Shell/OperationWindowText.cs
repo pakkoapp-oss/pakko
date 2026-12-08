@@ -20,6 +20,7 @@ internal static class OperationWindowText
         {
             [WindowStrings.Cancel] = PasswordDialogLocalizer.Get("PasswordDialogCancelButton"),
             [WindowStrings.CancelAll] = OperationTextLocalizer.Get("WindowCancelAll"),
+            [WindowStrings.Cancelling] = OperationTextLocalizer.Get("WindowCancelling"),
             [WindowStrings.Close] = OperationTextLocalizer.Get("WindowClose"),
             [WindowStrings.ItemOfCount] = OperationTextLocalizer.Template("WindowItemOfCount"),
             [WindowStrings.ConflictTitle] = ConflictDialogLocalizer.Get("ConflictDialogTitle"),

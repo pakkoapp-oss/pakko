@@ -165,7 +165,7 @@ public sealed class OperationWindowModelPromptTests
     [Fact]
     public void EscapeWithoutAPrompt_CancelsTheOperation()
     {
-        Running().Escape(applyToAllChecked: false).Send.Should().Equal(new CancelRequested(), new WindowClosed());
+        Running().Escape(applyToAllChecked: false).Send.Should().Equal(new CancelRequested());
     }
 
     [Fact]
@@ -175,8 +175,9 @@ public sealed class OperationWindowModelPromptTests
 
         WindowUpdate update = model.UserClosed();
 
-        update.Command.Should().Be(WindowCommand.Close);
-        update.Send.Should().Equal(new CancelRequested(), new WindowClosed());
+        update.Command.Should().Be(WindowCommand.Refresh);
+        update.Send.Should().Equal(new CancelRequested());
+        model.Prompt.Should().BeNull();
     }
 
     [Fact]

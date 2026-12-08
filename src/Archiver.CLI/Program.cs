@@ -179,7 +179,7 @@ static async Task<int> RunExtractAsync(ParsedCliCommand command, PakkoServices s
     // T-F160: cancelled by the conflict prompt's (Q)uit / end of input, or by Ctrl+C — either way a
     // clean Core cancellation (temp output removed) and exit code 255, 7-Zip's "user stopped".
     using var cancellation = CliCancellation.ListenToConsole();
-    using var progress = CliProgress.For(command.Output, command.WriteToStdout);
+    using var progress = CliProgress.For(command.Output, command.WriteToStdout, cancellation.Token);
     try
     {
         IExtractionRouter router = await services.CreateExtractionRouterAsync().ConfigureAwait(false);
@@ -487,7 +487,7 @@ static async Task<int> RunTestAsync(ParsedCliCommand command, PakkoServices serv
 {
     using var cancellation = CliCancellation.ListenToConsole();
     // T-F295 item 1: declared outside the try, so a cancel clears the percentage first.
-    using var progress = CliProgress.For(command.Output, command.WriteToStdout);
+    using var progress = CliProgress.For(command.Output, command.WriteToStdout, cancellation.Token);
     try
     {
         using CliStagingFolder? stdinFolder = await StageStdinIfRequestedAsync(command, cancellation.Token).ConfigureAwait(false);
@@ -532,7 +532,7 @@ static async Task<int> RunTestAsync(ParsedCliCommand command, PakkoServices serv
 static async Task<int> RunRepairAsync(ParsedCliCommand command, PakkoServices services)
 {
     using var cancellation = CliCancellation.ListenToConsole();
-    using var progress = CliProgress.For(command.Output, command.WriteToStdout);
+    using var progress = CliProgress.For(command.Output, command.WriteToStdout, cancellation.Token);
     try
     {
         var report = new CliReportContext();
@@ -637,7 +637,7 @@ static async Task<int> RunArchiveAsync(ParsedCliCommand command, PakkoServices s
     using var cancellation = CliCancellation.ListenToConsole();
     // T-F295 item 1: declared outside the try, so a cancel clears the percentage first. The
     // encryption password is asked before any work starts, so no percentage is on screen then.
-    using var progress = CliProgress.For(command.Output, command.WriteToStdout);
+    using var progress = CliProgress.For(command.Output, command.WriteToStdout, cancellation.Token);
     try
     {
         return await ArchiveResolvedSourcesAsync(command, services, progress, cancellation.Token).ConfigureAwait(false);

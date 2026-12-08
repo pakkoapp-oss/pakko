@@ -217,7 +217,10 @@ mid-stream.
 a large archive needs no room on the system drive; `%TEMP%` when no folder can be made there, for
 `t`, `l` and `-so`), owned from
 the moment it exists: a failed or cancelled copy (disk full, broken pipe, Ctrl+C) removes it, as
-does the end of the command. Ctrl+C in `x`/`t`/`l`/`a` cancels cleanly with exit code **255**; a
+does the end of the command. Ctrl+C in `x`/`t`/`l`/`a` cancels cleanly with exit code **255**. While
+the command stops and cleans up, which takes seconds on a large run, the percentage on a console reads
+`Stopping...` (T-F591; so does a `Q` at the conflict prompt), and no later percentage overwrites it;
+where the percentage is off or redirected nothing more is written. A
 read blocked on a stalled stdin pipe does not see that cancellation, so a **second** Ctrl+C ends
 pakko at once — with Windows' own `0xC000013A` exit status (`STATUS_CONTROL_C_EXIT`), not 255,
 and without the cleanup (the next run's sweep does it). A process killed outright (`taskkill`, power loss) cannot clean up — `x -so` may

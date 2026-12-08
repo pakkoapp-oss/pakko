@@ -12,6 +12,9 @@ public enum WindowPhase
     /// <summary>The operation runs; the window may still be hidden.</summary>
     Running,
 
+    /// <summary>Cancel was pressed: Shell stops the run and cleans up, then closes the window.</summary>
+    Cancelling,
+
     /// <summary>A result is shown and waits for Close.</summary>
     Result,
 
@@ -109,7 +112,8 @@ public sealed class OperationWindowModel
     {
         WindowPhase.Running => Prompt is null && !IsPaused ? TaskbarProgressState.Normal : TaskbarProgressState.Paused,
         WindowPhase.Result => Result?.Severity == ResultSeverity.Error ? TaskbarProgressState.Error : TaskbarProgressState.None,
-        WindowPhase.Starting or WindowPhase.Closed => TaskbarProgressState.None,
+        // T-F432: as the App's, a cancel clears the taskbar button at once.
+        WindowPhase.Starting or WindowPhase.Cancelling or WindowPhase.Closed => TaskbarProgressState.None,
         _ => throw new InvalidOperationException($"No taskbar state for {Phase}."),
     };
 
@@ -139,11 +143,16 @@ public sealed class OperationWindowModel
         }
     }
 
-    /// <summary>Shell's status line; while paused, with the paused word after it (as the App's status line).</summary>
+    /// <summary>
+    /// Shell's status line; while paused, with the paused word after it (as the App's status line);
+    /// after Cancel, only that the run is cancelling.
+    /// </summary>
     public string? Status
     {
         get
         {
+            if (Phase == WindowPhase.Cancelling)
+                return Text(WindowStrings.Cancelling);
             if (!IsPaused)
                 return field;
             return field is null ? Text(WindowStrings.Paused) : field + "  ·  " + Text(WindowStrings.Paused);
@@ -167,6 +176,9 @@ public sealed class OperationWindowModel
     /// <summary>What Ctrl+C copies from a shown result (as MessageBoxW allowed); null while running.</summary>
     public string? CopyText =>
         Result is null ? null : Result.Title + Environment.NewLine + Environment.NewLine + Result.Text;
+
+    /// <summary>Cancel is enabled: the run goes on and nothing has cancelled it yet.</summary>
+    public bool CanCancel => Phase == WindowPhase.Running;
 
     public string CancelLabel => Text(_itemCount > 1 ? WindowStrings.CancelAll : WindowStrings.Cancel);
 
@@ -301,14 +313,28 @@ public sealed class OperationWindowModel
 
     /// <summary>
     /// Cancel, Close, Esc or the title bar's X. While the operation runs this cancels it: the whole
-    /// Explorer command stops (T-F269), then the window closes.
+    /// Explorer command stops (T-F269), and the window says so until Shell has stopped the run and
+    /// cleaned up, then closes on its <see cref="Complete"/>. Closed again meanwhile, it closes at
+    /// once: a wind-down that never ends must not leave a window nobody can close.
     /// </summary>
     public WindowUpdate UserClosed() => Phase switch
     {
         WindowPhase.Closed => WindowUpdate.Nothing,
-        WindowPhase.Running => CloseNow([new CancelRequested()]),
+        WindowPhase.Running => StartCancelling(),
         _ => CloseNow([]),
     };
+
+    // Shell answers an open prompt itself once told to cancel, and what the run still reports is
+    // no longer news: the window drops both.
+    private WindowUpdate StartCancelling()
+    {
+        Phase = WindowPhase.Cancelling;
+        _prompts.Clear();
+        PauseAvailable = false;
+        IsPaused = false;
+        CurrentFile = null;
+        return new WindowUpdate(IsVisible ? WindowCommand.Refresh : WindowCommand.None, [new CancelRequested()]);
+    }
 
     /// <summary>
     /// Shell's end of the pipe closed. A result already on screen stays until the user closes it;

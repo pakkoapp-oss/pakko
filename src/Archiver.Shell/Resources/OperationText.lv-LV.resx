@@ -111,4 +111,7 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>Pauzēts</value>
   </data>
+  <data name="WindowCancelling" xml:space="preserve">
+    <value>Notiek atcelšana...</value>
+  </data>
 </root>

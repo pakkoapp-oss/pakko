@@ -196,6 +196,9 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>Peruutettu</value>
   </data>
+  <data name="StatusCancelling" xml:space="preserve">
+    <value>Peruutetaan...</value>
+  </data>
   <data name="PauseButtonLabel" xml:space="preserve">
     <value>Keskeytä</value>
   </data>

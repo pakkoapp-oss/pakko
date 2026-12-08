@@ -196,6 +196,9 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>Ακυρώθηκε</value>
   </data>
+  <data name="StatusCancelling" xml:space="preserve">
+    <value>Ακύρωση...</value>
+  </data>
   <data name="PauseButtonLabel" xml:space="preserve">
     <value>Παύση</value>
   </data>

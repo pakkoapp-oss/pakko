@@ -196,6 +196,9 @@
   <data name="StatusCancelled" xml:space="preserve">
     <value>रद्द किया गया</value>
   </data>
+  <data name="StatusCancelling" xml:space="preserve">
+    <value>रद्द किया जा रहा है...</value>
+  </data>
   <data name="PauseButtonLabel" xml:space="preserve">
     <value>रोकें</value>
   </data>

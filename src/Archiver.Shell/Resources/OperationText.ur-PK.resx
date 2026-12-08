@@ -111,4 +111,7 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>روکا گیا</value>
   </data>
+  <data name="WindowCancelling" xml:space="preserve">
+    <value>منسوخ ہو رہا ہے...</value>
+  </data>
 </root>

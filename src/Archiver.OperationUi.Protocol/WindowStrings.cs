@@ -11,6 +11,9 @@ public static class WindowStrings
     /// <summary>The Cancel button when the command covers several archives.</summary>
     public const string CancelAll = "CancelAll";
 
+    /// <summary>The status line from Cancel until Shell has stopped the run and cleaned up.</summary>
+    public const string Cancelling = "Cancelling";
+
     public const string Close = "Close";
 
     /// <summary>Composite format: {0} index, {1} count, {2} archive name.</summary>

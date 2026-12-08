@@ -115,8 +115,8 @@ public sealed class OperationWindowModelPauseTests
 
         WindowUpdate update = model.UserClosed();
 
-        update.Command.Should().Be(WindowCommand.Close);
-        update.Send.Should().Equal(new CancelRequested(), new WindowClosed());
+        update.Send.Should().Equal(new CancelRequested());
+        model.IsPaused.Should().BeFalse();
     }
 
     [Fact]

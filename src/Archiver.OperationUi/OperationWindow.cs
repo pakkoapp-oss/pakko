@@ -180,10 +180,13 @@ internal sealed partial class OperationWindow : IDisposable
             _heading.Text = _model.Title;
             _itemLine.Text = _model.ItemLine ?? "";
             _bar.Value = _model.Percent;
+            // After Cancel the run winds down for an unknown while: the bar moves without a percent.
+            _bar.IsIndeterminate = _model.Phase == WindowPhase.Cancelling;
             _file.Text = _model.CurrentFile ?? "";
             _status.Text = _model.Status ?? "";
             _pause.Content = _model.PauseLabel;
             _cancel.Content = _model.CancelLabel;
+            _cancel.IsEnabled = _model.CanCancel;
             AutomationProperties.SetName(_bar, _model.ItemLine ?? _model.Title);
         }
 

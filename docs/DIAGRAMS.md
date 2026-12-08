@@ -153,7 +153,7 @@ sequenceDiagram
             EH->>ShellExe: LaunchShellExe(args, paths) — BuildExtractHereArgs / BuildExtractHereFlatArgs /<br/>BuildExtractFolderArgs / BuildArchiveArgs() / BuildArchiveArgs("tar") / BuildArchiveArgs("7z") / BuildTestArgs /<br/>BuildScanArgs / BuildHashArgs("crc32"|"sha256")<br/>CreateProcessW(command --paths-stdin) — T-F235: only the stdin read end is inherited, then<br/>the paths go to the child's stdin (UTF-16LE, NUL-separated, end marker) — does NOT wait
             ShellExe->>ShellExe: StdinPathList.Read — a list cut short is refused whole
             EH-->>Explorer: S_OK, or a MessageBoxW with the HRESULT on a launch or<br/>write failure — returned once the list is written, NOT when the operation finishes
-            ShellExe->>Dlg: ui.Begin(title, Bytes, or Percent for Scan) - Test, Verify, Repair, Hash and Scan pass endsWithResult<br/>(the window starts at once), Extract and Archive start it only after 0.5 s (T-F356, diagram 8) — ONE session per Explorer command,<br/>even for a multi-archive selection (T-F268 step 3). The WinUI helper comes first<br/>(diagram 8) — Win32OperationUi, drawn here, is its fallback. Cancel is polled every 250 ms<br/>(IProgressDialog.HasUserCancelled, [PreserveSig] BOOL) and cancels the session's one token
+            ShellExe->>Dlg: ui.Begin(title, Bytes, or Percent for Scan) - Test, Verify, Repair, Hash and Scan pass endsWithResult<br/>(the window starts at once), Extract and Archive start it only after 0.5 s (T-F356, diagram 8) — ONE session per Explorer command,<br/>even for a multi-archive selection (T-F268 step 3). The WinUI helper comes first<br/>(diagram 8) — Win32OperationUi, drawn here, is its fallback. Cancel is polled every 250 ms<br/>(IProgressDialog.HasUserCancelled, [PreserveSig] BOOL) and cancels the session's one token —<br/>the dialog then shows its SetCancelMsg line (Cancelling, T-F591) until it is stopped
             alt extract commands (EHF / EH / EF)
                 loop each archive of the selection
                     ShellExe->>Dlg: session.BeginItem(name, i, n) — the title gains "name (i/n)" when n is greater than 1
@@ -315,18 +315,18 @@ stateDiagram-v2
     [*] --> Idle
     Idle --> Busy: ArchiveCommand (CanArchive — !IsBusy, FileItems.Count>0, inline password usable)<br/>or ExtractCommand (CanExtract — !IsBusy, _listActions.CanExtract)<br/>or a browser Extract Selected/All (same RunExtractAsync)<br/>new CancellationTokenSource — IsBusy=true
     Busy --> Busy: before the Core call - Archive awaits every row's totals (T-F236),<br/>and with Delete after ticked, SourceSnapshot.Take of the sources or archives on the<br/>thread pool (T-F419) - both with the token, so a cancel here throws as below
-    Busy --> Busy: CancelCommand invoked, or Cancel in a conflict dialog (the same Cancel, since T-F432)<br/>(CanExecute: IsOperationRunning == IsBusy)<br/>→ the taskbar indicator cleared (T-F432), then cts.Cancel() — IsBusy is NOT changed here —<br/>there is no dedicated Cancelling state in code
+    Busy --> Cancelling: CancelCommand invoked, or Cancel in a conflict dialog (the same Cancel, since T-F432)<br/>(CanExecute: IsBusy, not IsCancelling, a live cts) → the taskbar indicator cleared (T-F432),<br/>IsCancelling=true (T-F591) - StatusMessage=StatusCancelling, the bar indeterminate, Cancel and Pause off,<br/>the busy button reads Cancelling, later reports dropped (OperationProgress) - then cts.Cancel()
     Busy --> Paused: TogglePauseCommand on the busy button (T-F578; CanExecute: IsBusy and the last report's CanPause, set by<br/>ZipArchiveService only, below 100 %, EndPause once the router returns, before the summary) - PauseGate.Pause - the ZIP byte loops park at their next chunk - the stopwatch stops,<br/>StatusMessage=StatusPaused, the taskbar indicator yellow
     Paused --> Busy: TogglePauseCommand again, or a report with CanPause false (work no gate stops) - PauseGate.Resume -<br/>the stopwatch runs again, a fresh speed sampler
-    Paused --> CancelledNoDialog: CancelCommand - the parked loops wake on the token and throw OperationCanceledException<br/>(finally: EndPause)
-    Busy --> AwaitingSummaryDialog: _archiveCreationRouter.ArchiveAsync / _extractionRouter.ExtractAsync<br/>returns without throwing — StatusMessage = rendered OutcomeLine
+    Paused --> Cancelling: CancelCommand, as from Busy - the parked loops wake on the token
+    Busy --> AwaitingSummaryDialog: _archiveCreationRouter.ArchiveAsync / _extractionRouter.ExtractAsync<br/>returns without throwing — EndRun at once (T-F591: nothing after the engine can be cancelled,<br/>so Cancel is off for the summary and Delete after) — StatusMessage = rendered OutcomeLine
     AwaitingSummaryDialog --> AwaitingSummaryDialog: await ShowOperationSummaryAsync (no dialog when Outcome==Completed),<br/>then, only if DeleteAfterOperation (and allowDeleteAfter for Extract):<br/>RunCleanupAsync(result.FullyProcessedSources) — nothing deleted when an output is no longer<br/>on disk (T-F420), else only what the snapshot finds unchanged (T-F419) — Recycle Bin, a confirm before<br/>a permanent delete, a dialog listing what was not deleted, each item under its reason (T-F207/T-F229/T-F242/T-F435)<br/>IsBusy is STILL TRUE — finally has not run yet
     AwaitingSummaryDialog --> Idle: finally (dispose cts, Archive also clears the password) —<br/>wasCancelled==false so no delay — THEN IsBusy=false — THEN StatusMessage=StatusReady —<br/>Extract from the browser: CloseArchiveCore if the archive is gone — THEN SetOutcome
     Busy --> AwaitingErrorDialog: any other Exception caught (not OperationCanceledException)<br/>StatusMessage=DialogErrorTitle
     AwaitingErrorDialog --> AwaitingErrorDialog: await ShowErrorAsync(...)<br/>IsBusy is STILL TRUE while this modal is open
     AwaitingErrorDialog --> Idle: finally — no delay — THEN IsBusy=false —<br/>THEN StatusMessage=StatusReady — THEN SetOutcome (same T-F70 point as above)
-    Busy --> CancelledNoDialog: OperationCanceledException caught — both engines throw it on cancel,<br/>tar-family too since T-F245 — StatusMessage=StatusCancelled — NO dialog,<br/>and delete-after is never reached
-    CancelledNoDialog --> Idle: finally — THEN await Task.Delay(2000)<br/>(IsBusy still TRUE throughout the delay — T-F70 fix) —<br/>THEN IsBusy=false — THEN StatusMessage=StatusReady — THEN SetOutcome
+    Cancelling --> CancelledNoDialog: OperationCanceledException caught once the run has stopped and cleaned up — both engines<br/>throw it on cancel, tar-family too since T-F245 — StatusMessage=StatusCancelled — NO dialog,<br/>and delete-after is never reached — finally: EndRun - the bar determinate again, the busy button reads Cancelled
+    CancelledNoDialog --> Idle: await Task.Delay(2000)<br/>(IsBusy still TRUE throughout the delay — T-F70 fix) —<br/>THEN IsBusy=false (IsCancelling=false) — THEN StatusMessage=StatusReady — THEN SetOutcome
 ```
 
 **What this catches:**
@@ -342,14 +342,17 @@ stateDiagram-v2
   `IsBusy = false` to immediately before the final `StatusMessage = StatusReady` line, after the
   `if (wasCancelled) await Task.Delay(2000)` — see `DECISIONS.md`'s "T-F70" entry. All four exit
   paths now release `IsBusy` at the same conceptual point: once nothing transient is left on screen.
-- `Cancel`'s `CanExecute` is gated on `IsOperationRunning` (=`IsBusy`) — a future state inserted
-  between "user clicked" and `IsBusy=true` would make Cancel uninvokable during it. Note this also
-  means Cancel now stays *clickable* (though a harmless no-op, since `_cts` is already null by
-  `finally`) throughout the post-cancel 2-second delay too.
-- Cancellation itself has no intermediate state: `cts.Cancel()` only sets the token; the running
-  `Task.Run` loop notices it at whatever granularity it happens to check
-  (`cancellationToken.IsCancellationRequested`, or inside `CopyToAsync`, which also observes the
-  token). Confirm this still holds for any new async step added inside `ArchiveAsync`/`ExtractAsync`.
+- `Cancel`'s `CanExecute` is `IsBusy && !IsCancelling && _cts is not null` (T-F591): off from the
+  first press until the next operation, and off once the engine has returned (`EndRun`), so it
+  never claims to cancel the summary or Delete after. A future state inserted between "user
+  clicked" and `IsBusy=true`, or a step after the engine that should stay cancellable, has to keep
+  `_cts` alive for it.
+- **Cancelling (T-F591):** `cts.Cancel()` only sets the token; the run notices it at whatever
+  granularity it checks (`cancellationToken.IsCancellationRequested`, or inside `CopyToAsync`), and
+  then waits for its workers and removes its temporary files, which on a large run takes seconds
+  (0.4-2 s measured on 6 GB). `IsCancelling` shows that wait at once; the reports still arriving
+  are dropped by `OperationProgress`, so none puts the run's status back. Every progress callback
+  goes through it, and every `finally` ends the run through `EndRun`.
 
 ---
 
@@ -1172,8 +1175,16 @@ sequenceDiagram
             HUI->>H: PauseState(available, paused) — always, taken or not — paused: yellow, Resume, the Paused line after the status
         end
         alt user presses Cancel, Esc or the title bar X
-            H-->>HUI: CancelRequested, then WindowClosed — the window closes, the helper exits
+            H-->>HUI: CancelRequested - the window stays and says Cancelling (T-F591): the bar indeterminate, Cancel off,<br/>no Pause, the taskbar cleared — Item, Progress, PauseState and prompts that still come are dropped
             HUI->>Cmd: session.Cancellation cancelled → OperationCanceledException → Dispose — no failover
+            HUI->>H: Complete(null) once the run has stopped and cleaned up (Dispose)
+            H-->>HUI: WindowClosed — waited for up to 3 s, then the helper is killed
+            opt Esc or the X again while cancelling
+                H-->>HUI: WindowClosed at once - a wind-down that never ends leaves no window nobody can close
+            end
+            opt pipe ends while cancelling
+                HUI->>HUI: Fail - no fallback dialog takes over a cancelled run (T-F591)
+            end
         else pipe ends without WindowClosed — helper crashed or was killed
             HUI->>HUI: OperationPause.Release — a paused run resumes: the Win32 dialog has no Resume (T-F578)
             HUI->>W: Begin(title, style) + BeginItem(current archive), unless Complete has started<br/>Win32 carries the rest — progress, Cancel, prompts, result
@@ -1183,7 +1194,7 @@ sequenceDiagram
             alt user answers, or presses Esc (Skip with the checkbox as ticked / no password / no, as the Win32 dialogs' IDCANCEL)
                 H-->>HUI: ConflictAnswer / PasswordAnswer / ConfirmAnswer(id) — an unknown id or the wrong kind is ignored
             else user presses Cancel or X during the prompt
-                H-->>HUI: CancelRequested, then WindowClosed
+                H-->>HUI: CancelRequested - the prompt goes, the window says Cancelling as above
                 HUI->>Cmd: the prompt returns Skip / no password / no without asking, the operation is cancelled
             else pipe ends without WindowClosed
                 HUI->>W: Begin(title, style) + BeginItem, then the same prompt asked again — never decided for the user
