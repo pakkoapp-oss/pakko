@@ -35,10 +35,5 @@ tar gz
 zip med passord
 
 [What's new in this version]
-• Nytt: en pågående komprimering, utpakking eller test kan settes på pause og fortsettes, i appen og i statusvinduet i Filutforsker.
-• Fremdriftslinjen beveger seg mens en stor fil legges til i et ZIP-arkiv, i stedet for å hoppe når filen er ferdig.
-• TAR-, TAR.GZ- og TAR.ZST-arkiver leses og opprettes nå av .NET selv.
-• Arkiver i TAR-familien og 7-Zip-arkiver beholder filnavn på alle språk, også emojier, slik ZIP gjør.
-• ISO- og ar-arkiver og enkeltstående .bz2-, .xz- og .lz-filer leses i sandkassen; .tbz-, .lzip- og .a-filer gjenkjennes.
-• Rettet: en fil med et ødelagt tegn i navnet avvises i stedet for å arkiveres under et annet navn.
-• Rettet: fremdriften når et ZIP-arkiv opprettes, går ikke lenger bakover.
+• Avbryting vises med en gang: appen, vinduet i Filutforsker og kommandoen pakko viser «Avbryter...» til arbeidet har stoppet.
+• Rettet: test av et TAR.GZ- eller TAR.ZST-arkiv der slutten er kuttet eller følges av andre data, sier ikke lenger at innholdet er kontrollert.

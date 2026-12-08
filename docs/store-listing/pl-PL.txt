@@ -35,10 +35,5 @@ zip z hasłem
 otwarty kod źródłowy
 
 [What's new in this version]
-• Nowość: trwające kompresowanie, wypakowywanie lub testowanie można wstrzymać i wznowić, w aplikacji i w oknie postępu Eksploratora plików.
-• Pasek postępu przesuwa się podczas dodawania dużego pliku do archiwum ZIP, zamiast skakać po zakończeniu pliku.
-• Archiwa TAR, TAR.GZ i TAR.ZST są teraz odczytywane i tworzone przez samo .NET.
-• Archiwa z rodziny TAR i 7-Zip zachowują nazwy plików w dowolnym języku, także z emoji, tak jak ZIP.
-• Archiwa ISO i ar oraz pojedyncze pliki .bz2, .xz i .lz są odczytywane w piaskownicy; pliki .tbz, .lzip i .a są rozpoznawane.
-• Naprawiono: plik, którego nazwa zawiera uszkodzony znak, jest odrzucany zamiast archiwizowany pod inną nazwą.
-• Naprawiono: postęp tworzenia archiwum ZIP już się nie cofa.
+• Anulowanie widać od razu: aplikacja, okno w Eksploratorze plików i polecenie pakko pokazują „Anulowanie...”, aż praca się zatrzyma.
+• Naprawiono: test archiwum TAR.GZ lub TAR.ZST z uciętym końcem albo z innymi danymi za nim nie twierdzi już, że zawartość została sprawdzona.

@@ -35,10 +35,5 @@ parolalı zip
 açık kaynak
 
 [What's new in this version]
-• Yeni: devam eden bir sıkıştırma, ayıklama veya test duraklatılıp sürdürülebilir; hem uygulamada hem de Dosya Gezgini'nin ilerleme penceresinde.
-• Büyük bir dosya ZIP arşivine eklenirken ilerleme çubuğu, dosya bitince sıçramak yerine ilerler.
-• TAR, TAR.GZ ve TAR.ZST arşivleri artık doğrudan .NET tarafından okunur ve oluşturulur.
-• TAR ailesi ve 7-Zip arşivleri, ZIP gibi, emoji dahil her dildeki dosya adlarını korur.
-• ISO ve ar arşivleri ile tek başına .bz2, .xz ve .lz dosyaları korumalı alanda okunur; .tbz, .lzip ve .a dosyaları tanınır.
-• Düzeltildi: adında bozuk bir karakter bulunan dosya, başka bir adla arşivlenmek yerine reddedilir.
-• Düzeltildi: ZIP oluşturmanın ilerlemesi artık geri gitmiyor.
+• İptal hemen görünür: uygulama, Dosya Gezgini penceresi ve pakko komutu iş durana kadar "İptal ediliyor..." gösterir.
+• Düzeltildi: sonu kesik ya da ardından başka veri gelen bir TAR.GZ veya TAR.ZST arşivinin testi artık içeriğin denetlendiğini söylemiyor.

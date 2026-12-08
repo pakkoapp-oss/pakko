@@ -35,10 +35,5 @@ zip mật khẩu
 mã nguồn mở
 
 [What's new in this version]
-• Mới: có thể tạm dừng và tiếp tục quá trình nén, giải nén hoặc kiểm tra đang chạy, trong ứng dụng và trong cửa sổ tiến trình của File Explorer.
-• Thanh tiến trình di chuyển trong khi một tệp lớn được thêm vào tệp nén ZIP, thay vì nhảy vọt khi tệp xong.
-• Tệp nén TAR, TAR.GZ và TAR.ZST giờ được chính .NET đọc và tạo.
-• Tệp nén họ TAR và 7-Zip giữ tên tệp bằng mọi ngôn ngữ, kể cả biểu tượng cảm xúc, như ZIP.
-• Tệp nén ISO và ar cùng các tệp .bz2, .xz và .lz đơn lẻ được đọc bên trong hộp cát; các tệp .tbz, .lzip và .a được nhận dạng.
-• Đã sửa: tệp có tên chứa ký tự bị hỏng bị từ chối thay vì được lưu trữ dưới tên khác.
-• Đã sửa: tiến trình tạo ZIP không còn lùi lại.
+• Việc hủy hiện ra ngay: ứng dụng, cửa sổ trong File Explorer và lệnh pakko hiển thị "Đang hủy..." cho đến khi công việc dừng.
+• Đã sửa: kiểm tra tệp nén TAR.GZ hoặc TAR.ZST bị cắt mất phần cuối hoặc có dữ liệu khác theo sau không còn báo rằng nội dung đã được kiểm tra.

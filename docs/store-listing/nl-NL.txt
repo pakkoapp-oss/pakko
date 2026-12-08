@@ -35,10 +35,5 @@ tar gz
 zip met wachtwoord
 
 [What's new in this version]
-• Nieuw: een lopende compressie, uitpakactie of test kan worden onderbroken en hervat, in de app en in het voortgangsvenster van Verkenner.
-• De voortgangsbalk beweegt terwijl een groot bestand aan een ZIP-archief wordt toegevoegd, in plaats van te springen als het bestand klaar is.
-• TAR-, TAR.GZ- en TAR.ZST-archieven worden nu door .NET zelf gelezen en gemaakt.
-• Archieven uit de TAR-familie en 7-Zip-archieven behouden bestandsnamen in elke taal, emoji inbegrepen, net als ZIP.
-• ISO- en ar-archieven en losse .bz2-, .xz- en .lz-bestanden worden in de sandbox gelezen; .tbz-, .lzip- en .a-bestanden worden herkend.
-• Opgelost: een bestand met een beschadigd teken in de naam wordt geweigerd in plaats van onder een andere naam te worden gearchiveerd.
-• Opgelost: de voortgang van het maken van een ZIP gaat niet meer achteruit.
+• Annuleren is meteen zichtbaar: de app, het venster in Verkenner en de opdracht pakko tonen "Annuleren..." tot het werk is gestopt.
+• Opgelost: het testen van een TAR.GZ- of TAR.ZST-archief waarvan het einde is afgekapt of waarna andere gegevens volgen, meldt niet langer dat de inhoud is gecontroleerd.

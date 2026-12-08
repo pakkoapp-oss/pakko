@@ -10,6 +10,31 @@ the technical account of any task named here.
 
 ---
 
+## v1.13.1 — 2026-12-08
+
+Cancel shows itself while a large run stops, and Test no longer calls a tar.gz checked when its end
+was never read.
+
+### Changed
+
+- **T-F591** - pressing Cancel shows "Cancelling..." at once while the run waits for its workers and
+  removes what it wrote: the App's bar turns indeterminate and Cancel and Pause go off, Explorer's
+  operation window stays up until the run has stopped (Esc or the X again closes it at once), and
+  `pakko` prints `Stopping...` on Ctrl+C. Cancel is also off once the work is done and only the
+  summary or Delete after is left.
+
+### Fixed
+
+- **T-F587** - Test of a tar.gz whose gzip trailer is cut or followed by other bytes, or of a tar.zst
+  with bytes after its last frame, says "Only the archive's structure was checked" instead of calling
+  the contents checked (v1.13.0's known issue).
+
+### Known issues
+
+- **T-F576** - on ARM64 creation through the helper is enabled but not yet measured on a device.
+
+---
+
 ## v1.13.0 — 2026-12-08
 
 A running compression, extraction or Test can be paused and resumed, in the App and in Explorer's

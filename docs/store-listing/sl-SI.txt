@@ -35,10 +35,5 @@ zip z geslom
 odprta koda
 
 [What's new in this version]
-• Novo: stiskanje, razširjanje ali preizkus, ki poteka, lahko začasno ustavite in nadaljujete, v aplikaciji in v oknu poteka Raziskovalca.
-• Vrstica napredka se premika, medtem ko se velika datoteka dodaja v arhiv ZIP, namesto da bi skočila, ko je datoteka končana.
-• Arhive TAR, TAR.GZ in TAR.ZST zdaj bere in ustvarja kar .NET sam.
-• Arhivi družine TAR in 7-Zip ohranijo imena datotek v katerem koli jeziku, tudi z emodžiji, tako kot ZIP.
-• Arhivi ISO in ar ter posamezne datoteke .bz2, .xz in .lz se berejo v peskovniku; datoteke .tbz, .lzip in .a so prepoznane.
-• Popravljeno: datoteka, katere ime vsebuje poškodovan znak, je zavrnjena, namesto da bi bila arhivirana pod drugim imenom.
-• Popravljeno: napredek ustvarjanja arhiva ZIP ne gre več nazaj.
+• Preklic je viden takoj: aplikacija, okno v Raziskovalcu in ukaz pakko prikazujejo »Preklicevanje ...«, dokler se delo ne ustavi.
+• Popravljeno: preizkus arhiva TAR.GZ ali TAR.ZST z odrezanim koncem ali z drugimi podatki za njim ne trdi več, da je bila vsebina preverjena.

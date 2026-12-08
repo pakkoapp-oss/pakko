@@ -35,10 +35,5 @@ zip cu parolă
 open source
 
 [What's new in this version]
-• Nou: o comprimare, extragere sau testare în curs poate fi întreruptă și reluată, în aplicație și în fereastra de progres din Explorer.
-• Bara de progres avansează în timp ce un fișier mare este adăugat într-o arhivă ZIP, în loc să sară când fișierul s-a terminat.
-• Arhivele TAR, TAR.GZ și TAR.ZST sunt acum citite și create chiar de .NET.
-• Arhivele din familia TAR și arhivele 7-Zip păstrează numele fișierelor în orice limbă, inclusiv emoji, ca ZIP.
-• Arhivele ISO și ar și fișierele .bz2, .xz și .lz singure sunt citite în mediul izolat; fișierele .tbz, .lzip și .a sunt recunoscute.
-• Remediat: un fișier al cărui nume conține un caracter deteriorat este refuzat, în loc să fie arhivat sub alt nume.
-• Remediat: progresul creării unei arhive ZIP nu mai dă înapoi.
+• Anularea se vede imediat: aplicația, fereastra din Explorer și comanda pakko afișează „Se anulează...” până când lucrul se oprește.
+• Remediat: testarea unei arhive TAR.GZ sau TAR.ZST cu sfârșitul tăiat sau urmată de alte date nu mai spune că a fost verificat conținutul.
