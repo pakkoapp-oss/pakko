@@ -1,7 +1,7 @@
 [Description]
 Pakko adalah pengarsip ZIP gratis dan sumber terbuka untuk Windows, dibangun sepenuhnya di atas API kompresi milik .NET sendiri — tanpa 7-Zip, tanpa WinRAR, dan tanpa kode kompresi pihak ketiga di mana pun dalam aplikasi.
 
-Buat dan ekstrak arsip ZIP langsung melalui System.IO.Compression, dengan atau tanpa kata sandi: Pakko membuka arsip ZipCrypto dan WinZip AES serta membuat arsip terenkripsi AES-256 yang dapat dibaca 7-Zip dan program ZIP lainnya. Arsip RAR, 7-Zip, dan keluarga TAR (TAR, GZ, BZ2, XZ, ZST, LZMA), serta ISO, CAB, cpio, ar (.deb), tar.Z, dan lzip, dibaca dengan pustaka arsip milik Windows sendiri (archiveint.dll, yang digunakan oleh tar.exe bawaannya) di dalam sandbox AppContainer terisolasi tanpa akses jaringan. tar.exe bawaan Windows juga membuat arsip keluarga TAR dan 7-Zip (7-Zip tanpa kata sandi, pada versi Windows yang tar.exe-nya dapat menulisnya).
+Buat dan ekstrak arsip ZIP langsung melalui System.IO.Compression, dengan atau tanpa kata sandi: Pakko membuka arsip ZipCrypto dan WinZip AES serta membuat arsip terenkripsi AES-256 yang dapat dibaca 7-Zip dan program ZIP lainnya. Arsip RAR, 7-Zip, dan keluarga TAR (TAR.BZ2, TAR.XZ, TAR.LZMA), serta ISO, CAB, cpio, ar (.deb), tar.Z, dan lzip, dibaca dengan pustaka arsip milik Windows sendiri (archiveint.dll, yang digunakan oleh tar.exe bawaannya) di dalam sandbox AppContainer terisolasi tanpa akses jaringan. Arsip TAR, TAR.GZ, dan TAR.ZST dibaca dan dibuat oleh .NET sendiri. Pustaka Windows yang sama juga membuat arsip keluarga TAR lainnya dan arsip 7-Zip, dan jika tidak bisa, tar.exe bawaan Windows yang membuatnya (7-Zip tanpa kata sandi, pada versi Windows yang dapat menulisnya).
 
 Pakko menyatu dengan File Explorer: klik kanan untuk mengekstrak, mengompres, menguji arsip, memindainya dari ancaman dengan antivirus Anda, atau menghitung hash SHA-256-nya, dan klik dua kali arsip apa pun yang didukung untuk menelusuri isinya tanpa harus mengekstrak semuanya terlebih dahulu. Setiap file yang diekstrak mempertahankan tag keamanan Mark-of-the-Web dari arsip asalnya.
 
@@ -13,13 +13,13 @@ Pengarsip gratis dan sumber terbuka yang hanya mengandalkan kode kompresi bawaan
 [Product features]
 ZIP: membuat dan mengekstrak dengan pustaka kompresi milik .NET sendiri
 ZIP berkata sandi: membuka ZipCrypto dan WinZip AES, membuat AES-256
-TAR, GZ, BZ2, XZ, ZST, LZMA: mengekstrak dan membuat, melalui tar.exe bawaan Windows
+TAR, GZ, BZ2, XZ, ZST, LZMA: mengekstrak dan membuat, melalui .NET dan pustaka arsip milik Windows sendiri
 7-Zip: mengekstrak dan membuat (tanpa kata sandi); RAR, ISO, CAB, cpio, ar (.deb), tar.Z, lzip: hanya mengekstrak
 Menu klik kanan File Explorer: Buka, Ekstrak di sini, Kompres, Uji arsip, Pindai ancaman, Hash
 Penjelajah arsip: lihat isi arsip, pratinjau gambar dan teks, ekstrak hanya yang Anda pilih
 Pindai ancaman: isi arsip diperiksa oleh antivirus yang terpasang di komputer Anda
 Data pemulihan (PAR2): tambahkan ke arsip baru, verifikasi arsip, dan perbaiki setelah rusak
-Ekstraksi dalam sandbox: RAR, 7-Zip, dan TAR dibaca di dalam AppContainer terisolasi tanpa akses jaringan
+Ekstraksi dalam sandbox: RAR, 7-Zip, dan ISO dibaca di dalam AppContainer terisolasi tanpa akses jaringan
 File yang diekstrak mempertahankan tag Mark-of-the-Web dan tanggal aslinya
 Baris perintah disertakan: perintah pakko dengan perintah bergaya 7-Zip
 37 bahasa, tema terang dan gelap

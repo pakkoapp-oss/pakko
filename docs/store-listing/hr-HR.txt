@@ -1,7 +1,7 @@
 [Description]
 Pakko je besplatan ZIP arhiver otvorenog koda za Windows, u cijelosti izgrađen na vlastitim API-jima platforme .NET za komprimiranje — bez 7-Zipa, bez WinRAR-a i bez ikakvog koda za komprimiranje trećih strana igdje u aplikaciji.
 
-Stvarajte i raspakirajte ZIP arhive izravno putem System.IO.Compression, s lozinkom ili bez nje: Pakko otvara arhive ZipCrypto i WinZip AES te stvara arhive šifrirane algoritmom AES-256 koje mogu čitati 7-Zip i drugi ZIP programi. Arhive RAR, 7-Zip i arhive iz obitelji TAR (TAR, GZ, BZ2, XZ, ZST, LZMA), kao i ISO, CAB, cpio, ar (.deb), tar.Z i lzip, čitaju se vlastitom bibliotekom arhiva sustava Windows (archiveint.dll, na kojoj radi ugrađeni tar.exe) u izoliranom sandboxu AppContainer bez pristupa mreži. Alat tar.exe ugrađen u Windows stvara i arhive iz obitelji TAR i 7-Zip (7-Zip bez lozinke, u verzijama sustava Windows čiji ih tar.exe može zapisati).
+Stvarajte i raspakirajte ZIP arhive izravno putem System.IO.Compression, s lozinkom ili bez nje: Pakko otvara arhive ZipCrypto i WinZip AES te stvara arhive šifrirane algoritmom AES-256 koje mogu čitati 7-Zip i drugi ZIP programi. Arhive RAR, 7-Zip i arhive iz obitelji TAR (TAR.BZ2, TAR.XZ, TAR.LZMA), kao i ISO, CAB, cpio, ar (.deb), tar.Z i lzip, čitaju se vlastitom bibliotekom arhiva sustava Windows (archiveint.dll, na kojoj radi ugrađeni tar.exe) u izoliranom sandboxu AppContainer bez pristupa mreži. Arhive TAR, TAR.GZ i TAR.ZST čita i stvara sam .NET. Ista biblioteka sustava Windows stvara i ostale arhive iz obitelji TAR te arhive 7-Zip, a gdje to ne može, stvara ih alat tar.exe ugrađen u Windows (7-Zip bez lozinke, u verzijama sustava Windows koje ih mogu zapisati).
 
 Pakko se ugrađuje u Eksplorer za datoteke: kliknite desnom tipkom miša da biste raspakirali ili komprimirali datoteke, testirali arhivu, provjerili ima li u njoj prijetnji svojim antivirusnim programom ili izračunali njezin SHA-256 sažetak, a dvoklikom na bilo koju podržanu arhivu pregledajte njezin sadržaj bez prethodnog raspakiravanja svega. Svaka raspakirana datoteka zadržava sigurnosnu oznaku Mark-of-the-Web arhive iz koje potječe.
 
@@ -13,13 +13,13 @@ Besplatan arhiver otvorenog koda koji se oslanja samo na kod za komprimiranje ug
 [Product features]
 ZIP: stvaranje i raspakiravanje vlastitom bibliotekom platforme .NET za komprimiranje
 ZIP s lozinkom: otvara ZipCrypto i WinZip AES, stvara AES-256
-TAR, GZ, BZ2, XZ, ZST, LZMA: raspakiravanje i stvaranje alatom tar.exe ugrađenim u Windows
+TAR, GZ, BZ2, XZ, ZST, LZMA: raspakiravanje i stvaranje putem .NET-a i vlastite biblioteke arhiva sustava Windows
 7-Zip: raspakiravanje i stvaranje (bez lozinke); RAR, ISO, CAB, cpio, ar (.deb), tar.Z, lzip: samo raspakiravanje
 Kontekstni izbornik Eksplorera za datoteke: Otvori, Raspakiraj ovdje, Komprimiraj, Testiraj arhivu, Provjeri prijetnje, Sažetak
 Preglednik arhiva: zavirite u arhivu, pretpregledajte slike i tekst, raspakirajte samo ono što odaberete
 Provjera prijetnji: sadržaj arhive provjerava vaš instalirani antivirusni program
 Podaci za oporavak (PAR2): dodajte ih novoj arhivi, provjerite arhivu i popravite je nakon oštećenja
-Raspakiravanje u sandboxu: RAR, 7-Zip i TAR čitaju se u izoliranom AppContaineru bez pristupa mreži
+Raspakiravanje u sandboxu: RAR, 7-Zip i ISO čitaju se u izoliranom AppContaineru bez pristupa mreži
 Raspakirane datoteke zadržavaju oznaku Mark-of-the-Web i izvorne datume
 Naredbeni redak uključen: naredba pakko s naredbama u stilu 7-Zipa
 37 jezika, svijetla i tamna tema

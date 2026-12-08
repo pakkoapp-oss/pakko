@@ -1,7 +1,7 @@
 [Description]
 Pakko er en gratis open source-app til ZIP-arkivering på Windows, bygget udelukkende på .NET's egne komprimerings-API'er — ingen 7-Zip, ingen WinRAR og ingen tredjeparts komprimeringskode nogen steder i appen.
 
-Opret og udpak ZIP-arkiver direkte via System.IO.Compression, med eller uden adgangskode: Pakko åbner ZipCrypto- og WinZip AES-arkiver og opretter AES-256-krypterede arkiver, som 7-Zip og andre ZIP-programmer kan læse. RAR-, 7-Zip- og TAR-arkiver (TAR, GZ, BZ2, XZ, ZST, LZMA) samt ISO, CAB, cpio, ar (.deb), tar.Z og lzip læses med Windows' eget arkivbibliotek (archiveint.dll, som det indbyggede tar.exe bygger på) i en isoleret AppContainer-sandkasse uden netværksadgang. Windows' indbyggede tar.exe opretter også TAR- og 7-Zip-arkiver (7-Zip uden adgangskode, i de Windows-versioner, hvis tar.exe kan skrive dem).
+Opret og udpak ZIP-arkiver direkte via System.IO.Compression, med eller uden adgangskode: Pakko åbner ZipCrypto- og WinZip AES-arkiver og opretter AES-256-krypterede arkiver, som 7-Zip og andre ZIP-programmer kan læse. RAR-, 7-Zip- og TAR-arkiver (TAR.BZ2, TAR.XZ, TAR.LZMA) samt ISO, CAB, cpio, ar (.deb), tar.Z og lzip læses med Windows' eget arkivbibliotek (archiveint.dll, som det indbyggede tar.exe bygger på) i en isoleret AppContainer-sandkasse uden netværksadgang. TAR-, TAR.GZ- og TAR.ZST-arkiver læses og oprettes af .NET selv. Det samme Windows-bibliotek opretter også de øvrige TAR-arkiver og 7-Zip-arkiver, og hvor det ikke kan, gør Windows' indbyggede tar.exe det (7-Zip uden adgangskode, i de Windows-versioner, der kan skrive dem).
 
 Pakko er integreret i Stifinder: højreklik for at udpakke, komprimere, teste et arkiv, scanne det for trusler med dit antivirusprogram eller beregne dets SHA-256-hash, og dobbeltklik på et understøttet arkiv for at gennemse indholdet uden først at udpakke det hele. Hver udpakket fil beholder Mark-of-the-Web-sikkerhedsmærket fra det arkiv, den kommer fra.
 
@@ -13,13 +13,13 @@ En gratis open source-arkiveringsapp, der kun bygger på den komprimeringskode, 
 [Product features]
 ZIP: oprettelse og udpakning med .NET's eget komprimeringsbibliotek
 ZIP med adgangskode: åbner ZipCrypto og WinZip AES, opretter AES-256
-TAR, GZ, BZ2, XZ, ZST, LZMA: udpakning og oprettelse via Windows' indbyggede tar.exe
+TAR, GZ, BZ2, XZ, ZST, LZMA: udpakning og oprettelse via .NET og Windows' eget arkivbibliotek
 7-Zip: udpakning og oprettelse (uden adgangskode); RAR, ISO, CAB, cpio, ar (.deb), tar.Z, lzip: kun udpakning
 Stifinders genvejsmenu: Åbn, Udpak her, Komprimer, Test arkiv, Scan for trusler, Hash
 Arkivbrowser: kig ind i et arkiv, se eksempler på billeder og tekst, udpak kun det, du vælger
 Scan for trusler: arkivets indhold kontrolleres af dit installerede antivirusprogram
 Gendannelsesdata (PAR2): føj dem til et nyt arkiv, kontrollér arkivet, og reparer det efter en beskadigelse
-Udpakning i sandkasse: RAR, 7-Zip og TAR læses i en isoleret AppContainer uden netværksadgang
+Udpakning i sandkasse: RAR, 7-Zip og ISO læses i en isoleret AppContainer uden netværksadgang
 Udpakkede filer beholder Mark-of-the-Web-mærket og deres oprindelige datoer
 Kommandolinje medfølger: kommandoen pakko med kommandoer i 7-Zip-stil
 37 sprog, lyst og mørkt tema

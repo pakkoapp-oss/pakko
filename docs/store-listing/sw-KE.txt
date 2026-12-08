@@ -1,7 +1,7 @@
 [Description]
 Pakko ni programu ya bure na ya chanzo huria ya kubana faili za ZIP kwa Windows, iliyojengwa kabisa juu ya API za kubana za .NET yenyewe — hakuna 7-Zip, hakuna WinRAR, na hakuna msimbo wowote wa kubana wa wahusika wengine popote katika programu.
 
-Unda na utoe kumbukumbu za ZIP moja kwa moja kupitia System.IO.Compression, ukiwa na nenosiri au bila nenosiri: Pakko hufungua kumbukumbu za ZipCrypto na WinZip AES na huunda kumbukumbu zilizosimbwa kwa AES-256 ambazo 7-Zip na programu nyingine za ZIP zinaweza kuzisoma. Kumbukumbu za RAR, 7-Zip na za familia ya TAR (TAR, GZ, BZ2, XZ, ZST, LZMA), pamoja na ISO, CAB, cpio, ar (.deb), tar.Z na lzip, husomwa kwa maktaba ya kumbukumbu ya Windows yenyewe (archiveint.dll, ambayo tar.exe iliyo ndani ya Windows huitumia) ndani ya sanduku la mchanga la AppContainer lililotengwa na lisilo na ufikiaji wa mtandao. tar.exe iliyo ndani ya Windows pia huunda kumbukumbu za familia ya TAR na za 7-Zip (za 7-Zip bila nenosiri, kwenye matoleo ya Windows ambayo tar.exe yake inaweza kuziandika).
+Unda na utoe kumbukumbu za ZIP moja kwa moja kupitia System.IO.Compression, ukiwa na nenosiri au bila nenosiri: Pakko hufungua kumbukumbu za ZipCrypto na WinZip AES na huunda kumbukumbu zilizosimbwa kwa AES-256 ambazo 7-Zip na programu nyingine za ZIP zinaweza kuzisoma. Kumbukumbu za RAR, 7-Zip na za familia ya TAR (TAR.BZ2, TAR.XZ, TAR.LZMA), pamoja na ISO, CAB, cpio, ar (.deb), tar.Z na lzip, husomwa kwa maktaba ya kumbukumbu ya Windows yenyewe (archiveint.dll, ambayo tar.exe iliyo ndani ya Windows huitumia) ndani ya sanduku la mchanga la AppContainer lililotengwa na lisilo na ufikiaji wa mtandao. Kumbukumbu za TAR, TAR.GZ na TAR.ZST husomwa na kuundwa na .NET yenyewe. Maktaba ileile ya Windows pia huunda kumbukumbu nyingine za familia ya TAR na za 7-Zip, na pale isipoweza, tar.exe iliyo ndani ya Windows huziunda (za 7-Zip bila nenosiri, kwenye matoleo ya Windows yanayoweza kuziandika).
 
 Pakko huungana na File Explorer: bofya kulia ili kutoa faili, kubana, kujaribu kumbukumbu, kuichunguza vitisho kwa programu yako ya kingavirusi au kukokotoa heshi yake ya SHA-256, na bofya mara mbili kumbukumbu yoyote inayotumika ili kuvinjari maudhui yake bila kulazimika kutoa kila kitu kwanza. Kila faili iliyotolewa hubaki na lebo ya usalama ya Mark-of-the-Web ya kumbukumbu ilikotoka.
 
@@ -13,13 +13,13 @@ Programu ya bure na ya chanzo huria ya kubana faili inayotegemea tu msimbo wa ku
 [Product features]
 ZIP: kuunda na kutoa kwa maktaba ya kubana ya .NET yenyewe
 ZIP yenye nenosiri: hufungua ZipCrypto na WinZip AES, huunda AES-256
-TAR, GZ, BZ2, XZ, ZST, LZMA: kutoa na kuunda, kupitia zana ya tar.exe iliyo ndani ya Windows
+TAR, GZ, BZ2, XZ, ZST, LZMA: kutoa na kuunda, kupitia .NET na maktaba ya kumbukumbu ya Windows yenyewe
 7-Zip: kutoa na kuunda (bila nenosiri); RAR, ISO, CAB, cpio, ar (.deb), tar.Z, lzip: kutoa tu
 Menyu ya kubofya kulia ya File Explorer: Fungua, Toa hapa, Bana, Jaribu kumbukumbu, Chunguza vitisho, Heshi
 Kivinjari cha kumbukumbu: tazama ndani ya kumbukumbu, hakiki picha na maandishi, toa tu unachochagua
 Chunguza vitisho: maudhui ya kumbukumbu hukaguliwa na programu ya kingavirusi uliyosakinisha
 Data ya urejeshaji (PAR2): iongeze kwenye kumbukumbu mpya, thibitisha kumbukumbu na uirekebishe baada ya kuharibika
-Kutoa ndani ya sanduku la mchanga: RAR, 7-Zip na TAR husomwa ndani ya AppContainer iliyotengwa, bila ufikiaji wa mtandao
+Kutoa ndani ya sanduku la mchanga: RAR, 7-Zip na ISO husomwa ndani ya AppContainer iliyotengwa, bila ufikiaji wa mtandao
 Faili zilizotolewa hubaki na lebo ya Mark-of-the-Web na tarehe zake za awali
 Mstari wa amri umejumuishwa: amri ya pakko yenye amri za mtindo wa 7-Zip
 Lugha 37, mandhari meupe na meusi

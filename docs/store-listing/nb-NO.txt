@@ -1,7 +1,7 @@
 [Description]
 Pakko er et gratis ZIP-arkiveringsprogram med åpen kildekode for Windows, bygget utelukkende på .NETs egne komprimerings-API-er — ingen 7-Zip, ingen WinRAR og ingen tredjeparts komprimeringskode noe sted i appen.
 
-Opprett og pakk ut ZIP-arkiver direkte via System.IO.Compression, med eller uten passord: Pakko åpner ZipCrypto- og WinZip AES-arkiver og oppretter AES-256-krypterte arkiver som 7-Zip og andre ZIP-programmer kan lese. RAR-, 7-Zip- og TAR-arkiver (TAR, GZ, BZ2, XZ, ZST, LZMA) samt ISO, CAB, cpio, ar (.deb), tar.Z og lzip leses med Windows' eget arkivbibliotek (archiveint.dll, som det innebygde tar.exe bygger på) i en isolert AppContainer-sandkasse uten nettverkstilgang. Det innebygde tar.exe i Windows oppretter også TAR- og 7-Zip-arkiver (7-Zip uten passord, i de Windows-versjonene der tar.exe kan skrive dem).
+Opprett og pakk ut ZIP-arkiver direkte via System.IO.Compression, med eller uten passord: Pakko åpner ZipCrypto- og WinZip AES-arkiver og oppretter AES-256-krypterte arkiver som 7-Zip og andre ZIP-programmer kan lese. RAR-, 7-Zip- og TAR-arkiver (TAR.BZ2, TAR.XZ, TAR.LZMA) samt ISO, CAB, cpio, ar (.deb), tar.Z og lzip leses med Windows' eget arkivbibliotek (archiveint.dll, som det innebygde tar.exe bygger på) i en isolert AppContainer-sandkasse uten nettverkstilgang. TAR-, TAR.GZ- og TAR.ZST-arkiver leses og opprettes av .NET selv. Det samme Windows-biblioteket oppretter også de øvrige TAR-arkivene og 7-Zip-arkiver, og der det ikke kan, gjør det innebygde tar.exe i Windows det (7-Zip uten passord, i de Windows-versjonene som kan skrive dem).
 
 Pakko er integrert i Filutforsker: høyreklikk for å pakke ut, komprimere, teste et arkiv, la antivirusprogrammet ditt se etter trusler i det eller beregne SHA-256-hashen, og dobbeltklikk på et støttet arkiv for å bla gjennom innholdet uten å måtte pakke ut alt først. Hver utpakket fil beholder Mark-of-the-Web-sikkerhetsmerket fra arkivet den kommer fra.
 
@@ -13,13 +13,13 @@ Et gratis arkiveringsprogram med åpen kildekode som bare bygger på komprimerin
 [Product features]
 ZIP: oppretting og utpakking med .NETs eget komprimeringsbibliotek
 ZIP med passord: åpner ZipCrypto og WinZip AES, oppretter AES-256
-TAR, GZ, BZ2, XZ, ZST, LZMA: utpakking og oppretting via det innebygde tar.exe i Windows
+TAR, GZ, BZ2, XZ, ZST, LZMA: utpakking og oppretting via .NET og Windows' eget arkivbibliotek
 7-Zip: utpakking og oppretting (uten passord); RAR, ISO, CAB, cpio, ar (.deb), tar.Z, lzip: bare utpakking
 Hurtigmenyen i Filutforsker: Åpne, Pakk ut her, Komprimer, Test arkiv, Se etter trusler, Hash
 Arkivutforsker: se inn i et arkiv, forhåndsvis bilder og tekst, pakk ut bare det du velger
 Se etter trusler: innholdet i arkivet kontrolleres av det installerte antivirusprogrammet ditt
 Gjenopprettingsdata (PAR2): legg dem til i et nytt arkiv, kontroller arkivet og reparer det etter en skade
-Utpakking i sandkasse: RAR, 7-Zip og TAR leses i en isolert AppContainer uten nettverkstilgang
+Utpakking i sandkasse: RAR, 7-Zip og ISO leses i en isolert AppContainer uten nettverkstilgang
 Utpakkede filer beholder Mark-of-the-Web-merket og de opprinnelige datoene
 Kommandolinje følger med: kommandoen pakko med kommandoer i 7-Zip-stil
 37 språk, lyst og mørkt tema

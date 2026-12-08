@@ -1,7 +1,7 @@
 [Description]
 Pakko on tasuta avatud lähtekoodiga ZIP-arhiveerija Windowsile, mis põhineb täielikult .NET-i enda tihendus-API-del — ei 7-Zipi, ei WinRARi ega ühtegi kolmanda osapoole tihenduskoodi kusagil rakenduses.
 
-Loo ja paki lahti ZIP-arhiive otse System.IO.Compressioni kaudu, parooliga või ilma: Pakko avab ZipCrypto ja WinZip AES-i arhiive ning loob AES-256-ga krüptitud arhiive, mida loevad 7-Zip ja teised ZIP-programmid. RAR-, 7-Zip- ja TAR-perekonna arhiive (TAR, GZ, BZ2, XZ, ZST, LZMA) ning ISO, CAB, cpio, ar (.deb), tar.Z ja lzip arhiive loetakse Windowsi enda arhiiviteegiga (archiveint.dll, millel põhineb sisseehitatud tar.exe) isoleeritud AppContaineri liivakastis ilma võrguühenduseta. Windowsi sisseehitatud tar.exe loob ka TAR-perekonna ja 7-Zip-arhiive (7-Zip ilma paroolita, Windowsi versioonides, mille tar.exe oskab neid kirjutada).
+Loo ja paki lahti ZIP-arhiive otse System.IO.Compressioni kaudu, parooliga või ilma: Pakko avab ZipCrypto ja WinZip AES-i arhiive ning loob AES-256-ga krüptitud arhiive, mida loevad 7-Zip ja teised ZIP-programmid. RAR-, 7-Zip- ja TAR-perekonna arhiive (TAR.BZ2, TAR.XZ, TAR.LZMA) ning ISO, CAB, cpio, ar (.deb), tar.Z ja lzip arhiive loetakse Windowsi enda arhiiviteegiga (archiveint.dll, millel põhineb sisseehitatud tar.exe) isoleeritud AppContaineri liivakastis ilma võrguühenduseta. TAR-, TAR.GZ- ja TAR.ZST-arhiive loeb ja loob .NET ise. Sama Windowsi teek loob ka ülejäänud TAR-perekonna arhiive ja 7-Zip-arhiive ning kus see ei saa, teeb seda Windowsi sisseehitatud tar.exe (7-Zip ilma paroolita, Windowsi versioonides, mis oskavad neid kirjutada).
 
 Pakko lõimub File Exploreriga: paremklõpsa, et faile lahti pakkida või tihendada, arhiivi testida, lasta viirusetõrjel seda ohtude suhtes kontrollida või arvutada selle SHA-256 räsi, ning topeltklõpsa mis tahes toetatud arhiivi, et sirvida selle sisu ilma kõike enne lahti pakkimata. Iga lahtipakitud fail säilitab selle arhiivi Mark-of-the-Web turvamärgise, millest ta pärineb.
 
@@ -13,13 +13,13 @@ Tasuta avatud lähtekoodiga arhiveerija, mis toetub ainult .NET-i ja Windowsi si
 [Product features]
 ZIP: loomine ja lahtipakkimine .NET-i enda tihendusteegiga
 Parooliga ZIP: avab ZipCrypto ja WinZip AES-i, loob AES-256
-TAR, GZ, BZ2, XZ, ZST, LZMA: lahtipakkimine ja loomine Windowsi sisseehitatud tööriistaga tar.exe
+TAR, GZ, BZ2, XZ, ZST, LZMA: lahtipakkimine ja loomine .NET-i ja Windowsi enda arhiiviteegiga
 7-Zip: lahtipakkimine ja loomine (ilma paroolita); RAR, ISO, CAB, cpio, ar (.deb), tar.Z, lzip: ainult lahtipakkimine
 File Exploreri kontekstimenüü: Ava, Paki lahti siia, Tihenda, Testi arhiivi, Kontrolli ohte, Räsi
 Arhiivisirvija: vaata arhiivi sisse, kuva piltide ja teksti eelvaadet, paki lahti ainult valitu
 Ohtude kontroll: arhiivi sisu kontrollib sinu arvutisse installitud viirusetõrje
 Taasteandmed (PAR2): lisage need uuele arhiivile, kontrollige arhiivi ja parandage see pärast kahjustust
-Lahtipakkimine liivakastis: RAR, 7-Zip ja TAR loetakse isoleeritud AppContaineris ilma võrguühenduseta
+Lahtipakkimine liivakastis: RAR, 7-Zip ja ISO loetakse isoleeritud AppContaineris ilma võrguühenduseta
 Lahtipakitud failid säilitavad Mark-of-the-Web märgise ja oma algsed kuupäevad
 Käsurida on kaasas: käsk pakko 7-Zipi stiilis käskudega
 37 keelt, hele ja tume kujundus

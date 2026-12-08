@@ -1,7 +1,7 @@
 [Description]
 Pakko to bezpłatny archiwizator ZIP o otwartym kodzie źródłowym dla systemu Windows, zbudowany wyłącznie na własnych interfejsach API kompresji platformy .NET — bez 7-Zip, bez WinRAR i bez jakiegokolwiek kodu kompresji innych firm w aplikacji.
 
-Twórz i wypakowuj archiwa ZIP bezpośrednio przez System.IO.Compression, z hasłem lub bez: Pakko otwiera archiwa ZipCrypto i WinZip AES oraz tworzy archiwa szyfrowane AES-256, które odczytują 7-Zip i inne programy do ZIP. Archiwa RAR, 7-Zip i z rodziny TAR (TAR, GZ, BZ2, XZ, ZST, LZMA), a także ISO, CAB, cpio, ar (.deb), tar.Z i lzip, są odczytywane przez własną bibliotekę archiwów Windows (archiveint.dll, na której działa wbudowane narzędzie tar.exe) w izolowanej piaskownicy AppContainer bez dostępu do sieci. Wbudowane w Windows narzędzie tar.exe tworzy też archiwa z rodziny TAR i 7-Zip (7-Zip bez hasła, w wersjach Windows, których tar.exe potrafi je zapisać).
+Twórz i wypakowuj archiwa ZIP bezpośrednio przez System.IO.Compression, z hasłem lub bez: Pakko otwiera archiwa ZipCrypto i WinZip AES oraz tworzy archiwa szyfrowane AES-256, które odczytują 7-Zip i inne programy do ZIP. Archiwa RAR, 7-Zip i z rodziny TAR (TAR.BZ2, TAR.XZ, TAR.LZMA), a także ISO, CAB, cpio, ar (.deb), tar.Z i lzip, są odczytywane przez własną bibliotekę archiwów Windows (archiveint.dll, na której działa wbudowane narzędzie tar.exe) w izolowanej piaskownicy AppContainer bez dostępu do sieci. Archiwa TAR, TAR.GZ i TAR.ZST odczytuje i tworzy sam .NET. Ta sama biblioteka Windows tworzy też pozostałe archiwa z rodziny TAR oraz archiwa 7-Zip, a tam, gdzie nie może, tworzy je wbudowane w Windows narzędzie tar.exe (7-Zip bez hasła, w wersjach Windows, które potrafią je zapisać).
 
 Pakko integruje się natywnie z Eksploratorem plików: kliknij prawym przyciskiem myszy, aby wypakować pliki, skompresować je, przetestować archiwum, przeskanować je programem antywirusowym w poszukiwaniu zagrożeń albo obliczyć jego sumę kontrolną SHA-256, a kliknij dwukrotnie dowolne obsługiwane archiwum, aby przejrzeć jego zawartość bez wypakowywania wszystkiego. Każdy wypakowany plik zachowuje znacznik bezpieczeństwa Mark-of-the-Web archiwum, z którego pochodzi.
 
@@ -13,13 +13,13 @@ Bezpłatny archiwizator o otwartym kodzie źródłowym, który korzysta wyłącz
 [Product features]
 ZIP: tworzenie i wypakowywanie za pomocą własnej biblioteki kompresji .NET
 ZIP z hasłem: otwiera ZipCrypto i WinZip AES, tworzy AES-256
-TAR, GZ, BZ2, XZ, ZST, LZMA: wypakowywanie i tworzenie za pomocą wbudowanego w Windows narzędzia tar.exe
+TAR, GZ, BZ2, XZ, ZST, LZMA: wypakowywanie i tworzenie za pomocą .NET i własnej biblioteki archiwów Windows
 7-Zip: wypakowywanie i tworzenie (bez hasła); RAR, ISO, CAB, cpio, ar (.deb), tar.Z, lzip: tylko wypakowywanie
 Menu kontekstowe Eksploratora plików: Otwórz, Wypakuj tutaj, Kompresuj, Testuj archiwum, Skanuj w poszukiwaniu zagrożeń, Suma kontrolna
 Przeglądarka archiwów: zajrzyj do archiwum, wyświetl podgląd obrazów i tekstu, wypakuj tylko to, co zaznaczysz
 Skanowanie w poszukiwaniu zagrożeń: zawartość archiwum sprawdza zainstalowany program antywirusowy
 Dane odzyskiwania (PAR2): dodaj je do nowego archiwum, zweryfikuj archiwum i napraw je po uszkodzeniu
-Wypakowywanie w piaskownicy: RAR, 7-Zip i TAR są odczytywane w izolowanym kontenerze AppContainer bez dostępu do sieci
+Wypakowywanie w piaskownicy: RAR, 7-Zip i ISO są odczytywane w izolowanym kontenerze AppContainer bez dostępu do sieci
 Wypakowane pliki zachowują znacznik Mark-of-the-Web i swoje pierwotne daty
 Wiersz polecenia w zestawie: polecenie pakko z poleceniami w stylu 7-Zip
 37 języków, motyw jasny i ciemny

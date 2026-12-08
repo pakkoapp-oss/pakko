@@ -1,7 +1,7 @@
 [Description]
 Pakko là trình nén ZIP miễn phí, mã nguồn mở dành cho Windows, được xây dựng hoàn toàn trên các API nén của chính .NET — không có 7-Zip, không có WinRAR và không có mã nén của bên thứ ba ở bất kỳ đâu trong ứng dụng.
 
-Tạo và giải nén tệp nén ZIP trực tiếp qua System.IO.Compression, có hoặc không có mật khẩu: Pakko mở được tệp nén ZipCrypto và WinZip AES, đồng thời tạo tệp nén mã hóa AES-256 mà 7-Zip và các công cụ ZIP khác đọc được. Tệp nén RAR, 7-Zip và họ TAR (TAR, GZ, BZ2, XZ, ZST, LZMA), cùng với ISO, CAB, cpio, ar (.deb), tar.Z và lzip, được đọc bằng thư viện tệp nén của chính Windows (archiveint.dll, thư viện mà tar.exe tích hợp sẵn sử dụng) trong hộp cát AppContainer cô lập, không có quyền truy cập mạng. tar.exe tích hợp sẵn trong Windows cũng tạo được tệp nén họ TAR và 7-Zip (7-Zip không có mật khẩu, trên các phiên bản Windows có tar.exe ghi được 7-Zip).
+Tạo và giải nén tệp nén ZIP trực tiếp qua System.IO.Compression, có hoặc không có mật khẩu: Pakko mở được tệp nén ZipCrypto và WinZip AES, đồng thời tạo tệp nén mã hóa AES-256 mà 7-Zip và các công cụ ZIP khác đọc được. Tệp nén RAR, 7-Zip và họ TAR (TAR.BZ2, TAR.XZ, TAR.LZMA), cùng với ISO, CAB, cpio, ar (.deb), tar.Z và lzip, được đọc bằng thư viện tệp nén của chính Windows (archiveint.dll, thư viện mà tar.exe tích hợp sẵn sử dụng) trong hộp cát AppContainer cô lập, không có quyền truy cập mạng. Tệp nén TAR, TAR.GZ và TAR.ZST do chính .NET đọc và tạo. Cùng thư viện đó của Windows cũng tạo các tệp nén họ TAR còn lại và tệp nén 7-Zip, và ở nơi không làm được thì tar.exe tích hợp sẵn trong Windows sẽ tạo (7-Zip không có mật khẩu, trên các phiên bản Windows ghi được 7-Zip).
 
 Pakko tích hợp vào File Explorer: bấm chuột phải để giải nén, nén, kiểm tra tệp nén, quét mối đe dọa bằng phần mềm diệt vi-rút của bạn hoặc tính mã băm SHA-256, và bấm đúp vào bất kỳ tệp nén nào được hỗ trợ để duyệt nội dung mà không cần giải nén toàn bộ trước. Mỗi tệp được giải nén đều giữ thẻ bảo mật Mark-of-the-Web của tệp nén chứa nó.
 
@@ -13,13 +13,13 @@ Trình nén miễn phí, mã nguồn mở, chỉ dựa vào mã nén có sẵn t
 [Product features]
 ZIP: tạo và giải nén bằng thư viện nén của chính .NET
 ZIP có mật khẩu: mở ZipCrypto và WinZip AES, tạo AES-256
-TAR, GZ, BZ2, XZ, ZST, LZMA: giải nén và tạo bằng tar.exe tích hợp sẵn trong Windows
+TAR, GZ, BZ2, XZ, ZST, LZMA: giải nén và tạo bằng .NET và thư viện tệp nén của chính Windows
 7-Zip: giải nén và tạo (không có mật khẩu); RAR, ISO, CAB, cpio, ar (.deb), tar.Z, lzip: chỉ giải nén
 Menu chuột phải của File Explorer: Mở, Giải nén tại đây, Nén, Kiểm tra tệp nén, Quét mối đe dọa, Mã băm
 Trình duyệt tệp nén: xem bên trong tệp nén, xem trước ảnh và văn bản, chỉ giải nén những gì bạn chọn
 Quét mối đe dọa: nội dung tệp nén được phần mềm diệt vi-rút đã cài của bạn kiểm tra
 Dữ liệu khôi phục (PAR2): thêm vào tệp nén mới, xác minh tệp nén và sửa sau khi bị hỏng
-Giải nén trong hộp cát: RAR, 7-Zip và TAR được đọc trong AppContainer cô lập, không có quyền truy cập mạng
+Giải nén trong hộp cát: RAR, 7-Zip và ISO được đọc trong AppContainer cô lập, không có quyền truy cập mạng
 Tệp được giải nén giữ thẻ Mark-of-the-Web và ngày tháng gốc
 Kèm dòng lệnh: lệnh pakko với các lệnh theo kiểu 7-Zip
 37 ngôn ngữ, giao diện sáng và tối

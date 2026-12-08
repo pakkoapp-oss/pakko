@@ -1,7 +1,7 @@
 [Description]
 Pakko is a free, open-source ZIP archiver for Windows built entirely on .NET's own compression APIs — no 7-Zip, no WinRAR, and no third-party compression code anywhere in the app.
 
-Create and extract ZIP archives directly through System.IO.Compression, with or without a password: Pakko opens ZipCrypto and WinZip AES archives and creates AES-256 encrypted ones that 7-Zip and other ZIP tools can read. RAR, 7-Zip and TAR-family archives (TAR, GZ, BZ2, XZ, ZST, LZMA), as well as ISO, CAB, cpio, ar (.deb), tar.Z and lzip, are read with Windows' own archive library (archiveint.dll, the one behind its built-in tar.exe) inside an isolated AppContainer sandbox with no network access. Windows' built-in tar.exe also creates TAR-family and 7-Zip archives (7-Zip without a password, on Windows versions whose tar.exe can write it).
+Create and extract ZIP archives directly through System.IO.Compression, with or without a password: Pakko opens ZipCrypto and WinZip AES archives and creates AES-256 encrypted ones that 7-Zip and other ZIP tools can read. RAR, 7-Zip and TAR-family archives (TAR.BZ2, TAR.XZ, TAR.LZMA), as well as ISO, CAB, cpio, ar (.deb), tar.Z and lzip, are read with Windows' own archive library (archiveint.dll, the one behind its built-in tar.exe) inside an isolated AppContainer sandbox with no network access. TAR, TAR.GZ and TAR.ZST archives are read and created by .NET itself. The same Windows library also creates the other TAR-family archives and 7-Zip archives, and where it cannot, Windows' built-in tar.exe does (7-Zip without a password, on Windows versions that can write it).
 
 Pakko integrates natively with File Explorer: right-click to extract, compress, test an archive, scan it for threats with your antivirus or compute its SHA-256 hash, and double-click any supported archive to browse its contents without extracting everything first. Every extracted file keeps the Mark-of-the-Web security tag of the archive it came from.
 
@@ -13,13 +13,13 @@ A free, open-source archiver that relies only on the compression code built into
 [Product features]
 ZIP: create and extract with .NET's own compression library
 Password-protected ZIP: opens ZipCrypto and WinZip AES, creates AES-256
-TAR, GZ, BZ2, XZ, ZST, LZMA: extract and create, via Windows' built-in tar.exe
+TAR, GZ, BZ2, XZ, ZST, LZMA: extract and create, with .NET and Windows' own archive library
 7-Zip: extract and create (without a password); RAR, ISO, CAB, cpio, ar (.deb), tar.Z, lzip: extract only
 File Explorer right-click menu: Open, Extract here, Compress, Test archive, Scan for threats, Hash
 Archive browser: look inside an archive, preview pictures and text, extract only what you select
 Scan for threats: the archive's contents are checked by your installed antivirus
 Recovery data (PAR2): add it to a new archive, verify the archive and repair it after damage
-Sandboxed extraction: RAR, 7-Zip and TAR are read inside an isolated AppContainer with no network access
+Sandboxed extraction: RAR, 7-Zip and ISO are read inside an isolated AppContainer with no network access
 Extracted files keep the Mark-of-the-Web tag and their original dates
 Command line included: the pakko command with 7-Zip-style commands
 37 languages, light and dark theme
