@@ -15039,9 +15039,17 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
   The four steps fixed passed on the dev package 1.13.0.1 (`-Only`, 4 OK). An archive helper left
   from an earlier run (`create --format 7zip`, started 00:14, its parent gone, no CPU) was seen and
   left alone: T-F581/T-F582's kind, not this release's.
-- **Not done here:** the taskbar's and the tray's paused state, sign-out during a run, UAC and
-  drag-drop: the user's checks before the tag. ARM64 creation through the helper stays unmeasured
-  (T-F576 open, the changelog's known issue).
+- **The elevated rows and the paused state** (1.13.0.1, the owner accepting the one elevation
+  prompt): `POL-001` to `POL-008`, `POL-011` and `PKG-005` 10 OK (appcert overall PASS, the two known
+  FAILs; 22 policy changes, both keys as before). A 3 GiB "Add to name.zip" from the Explorer path and
+  the same folder as ZIP in the App, each paused at 3 %: the taskbar button's bar turned yellow for both,
+  and the App's tray icon (in the overflow) a short yellow bar along its bottom; Cancel while paused
+  left no archive and no temporary file.
+- **The Store listing** (2026-12-08, after the release commit, text only): the description and two
+  feature lines no longer say tar.exe creates the tar family or that TAR is read in the sandbox
+  (`docs/store-listing`, all 37 languages); the CSV for "Import listings" is filled from the files.
+- **Not done here:** sign-out during a run and drag-drop: the user's checks. ARM64 creation through
+  the helper stays unmeasured (T-F576 open, the changelog's known issue).
 
 ## T-F576 stage C - ISO, ar and one file in bzip2, xz or lzip through the helper (2026-12-07)
 
