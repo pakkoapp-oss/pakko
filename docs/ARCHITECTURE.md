@@ -1977,7 +1977,9 @@ check) or only
 that the archive reads to its end (plain tar, tar.gz, tar.lzma, RAR; a .lzma reaches it by its name,
 T-F398): the second kind returns a
 `TestedStructureOnly` warning, so the outcome is `CompletedWithWarnings` and no frontend says a
-plain "no errors". `ExtractionRouter` and `RecoveryService` use the same list for the PAR2 rule
+plain "no errors". A reader that knows a check was not read says so in `TestOutcome.ContentsChecked`
+(false), which wins over the format's answer (T-F587: .NET's tar.gz with a trailer missing or bytes
+after its last member, `BareGzip.EveryTrailerHolds`; a tar.zst with bytes after its last frame). `ExtractionRouter` and `RecoveryService` use the same list for the PAR2 rule
 (a pass counts against a disagreeing set only when it verified the contents).
 
 **Who offers 7z (T-F342, the App and Explorer wave).** The App lists 7Z only after

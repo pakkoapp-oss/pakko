@@ -17935,3 +17935,25 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
     "operation stopped by user" and nothing left; the `Stopping...` line itself was too brief to
     catch in a screenshot.
   - Strings: `StatusCancelling` (App) and `WindowCancelling` (Shell) in 37 languages each.
+
+### T-F587 - Test of a tar.gz says its contents were checked when no CRC was read (P3, review, 2026-12-06)
+
+- [x] **Status:** done 2026-12-08, for 1.13.1 (it was v1.13.0's known issue). Test of a tar.gz says
+  the contents were checked only when every gzip member's trailer was read: Test's pass keeps the
+  CRC-32 and length of all it decompressed, and `BareGzip.EveryTrailerHolds` compares them with the
+  file's last 8 bytes (one member, what every writer makes) or walks the members as the bare .gz does
+  (anything else). A cut trailer or bytes after the last member pass with "Only the archive's
+  structure was checked", as tar.exe's Test of a tar.gz did before T-F579. Sibling: a tar.zst with
+  bytes after its last frame was called checked by its format (`TarTestCoverage`); a reader that knows
+  a check was not read now says so (`TestOutcome.ContentsChecked` is null, true or false), and
+  `ZstdFrames.EndWithTheFile` decides. Tests (red first): `DotNetTarReaderTests.Test_ATarGzWhoseTrailerWasNotRead_*`,
+  `Test_ATarZstWithBytesAfterItsLastFrame_*`, and the sound one- and two-member tar.gz and tar.zst.
+- **Seen:** T-F579's `DotNetTarReader.TestAsync` reports `ContentsChecked` for every tar.gz. `GZipStream`
+  returns cleanly when the last 1, 4 or 8 bytes (the trailer) are cut, and ignores bytes after the last
+  member; a tar.zst's bytes after its last frame pass too (the bare .zst checks them,
+  `ZstdFrames.EndWithTheFile`). Test then drops the "only the structure was checked" warning although no
+  CRC was compared. DECISIONS' T-F579 step A names the cut trailer as a known gap; the flag still claims it.
+- **Invariant:** Test says the contents were checked only when every check was read.
+- **Direction:** count the gzip trailers read (or check the end of the stream as the bare .zst does), and
+  report `ContentsChecked` only then; the same end check for a tar.zst.
+- **Reported by:** the opus review of T-F579, 2026-12-06.

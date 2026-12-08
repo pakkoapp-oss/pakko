@@ -79,7 +79,7 @@ After batch 4b (the user's OK, 2026-12-05):
 6. T-F576's stage C, as a batch of its own (in code 2026-12-07).
 
 The device checks passed in the release run, 2026-12-08 (`docs/DECISIONS.md`, "v1.13.0 - the
-release record"); T-F576 stays open for ARM64, T-F587 and T-F590 past the wave.
+release record"); T-F576 stays open for ARM64, T-F590 past the wave; T-F587 done for 1.13.1.
 
 ---
 
@@ -877,19 +877,6 @@ re-measured with T-F346's script before and after.
   step starts (`RecoveryProgressSplit`), and the open pass reported, or the speed sampled from the
   first content report.
 - **Reported by:** the agent, 2026-12-08 (`docs/DECISIONS.md`, "v1.13.0 - the release record").
-
-### T-F587 - Test of a tar.gz says its contents were checked when no CRC was read (P3, review, 2026-12-06)
-
-- [ ] **Status:** open.
-- **Seen:** T-F579's `DotNetTarReader.TestAsync` reports `ContentsChecked` for every tar.gz. `GZipStream`
-  returns cleanly when the last 1, 4 or 8 bytes (the trailer) are cut, and ignores bytes after the last
-  member; a tar.zst's bytes after its last frame pass too (the bare .zst checks them,
-  `ZstdFrames.EndWithTheFile`). Test then drops the "only the structure was checked" warning although no
-  CRC was compared. DECISIONS' T-F579 step A names the cut trailer as a known gap; the flag still claims it.
-- **Invariant:** Test says the contents were checked only when every check was read.
-- **Direction:** count the gzip trailers read (or check the end of the stream as the bare .zst does), and
-  report `ContentsChecked` only then; the same end check for a tar.zst.
-- **Reported by:** the opus review of T-F579, 2026-12-06.
 
 ### T-F582 - A throwing `OnProcessStarted` leaves the suspended child (P3, review, 2026-12-05)
 

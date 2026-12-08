@@ -401,6 +401,73 @@ public sealed class DotNetTarReaderTests : IDisposable
         File.ReadAllText(Path.Combine(dest, "old.txt")).Should().Be("old");
     }
 
+    // T-F587: Test says the contents were checked only when every gzip trailer was read. GZipStream
+    // ends without a word when the trailer is cut or other bytes follow the last member.
+    [Theory]
+    [InlineData("the trailer cut by 1")]
+    [InlineData("the trailer cut by 4")]
+    [InlineData("the trailer cut by 8")]
+    [InlineData("bytes after the last member")]
+    public async Task Test_ATarGzWhoseTrailerWasNotRead_SaysOnlyTheStructureWasChecked(string damage)
+    {
+        string archive = TwoEntries(ArchiveFormat.GZip);
+        byte[] bytes = File.ReadAllBytes(archive);
+        bytes = damage switch
+        {
+            "the trailer cut by 1" => bytes[..^1],
+            "the trailer cut by 4" => bytes[..^4],
+            "the trailer cut by 8" => bytes[..^8],
+            _ => [.. bytes, .. "PAKKO-JUNK"u8.ToArray()],
+        };
+        File.WriteAllBytes(archive, bytes);
+
+        ArchiveResult result = await Service(DotNet).TestAsync([archive]);
+
+        result.Warnings.Should().Contain(w => w.Text != null && w.Text.Code == MessageCode.TestedStructureOnly);
+    }
+
+    // The same for a tar.zst: ZstandardStream ends without a word on bytes after the last frame.
+    [Fact]
+    public async Task Test_ATarZstWithBytesAfterItsLastFrame_SaysOnlyTheStructureWasChecked()
+    {
+        string archive = TwoEntries(ArchiveFormat.Zstd);
+        File.WriteAllBytes(archive, [.. File.ReadAllBytes(archive), .. "PAKKO-JUNK"u8.ToArray()]);
+
+        ArchiveResult result = await Service(DotNet).TestAsync([archive]);
+
+        result.Warnings.Should().Contain(w => w.Text != null && w.Text.Code == MessageCode.TestedStructureOnly);
+    }
+
+    [Fact]
+    public async Task Test_ASoundTarZst_SaysItsContentsWereChecked()
+    {
+        string archive = TwoEntries(ArchiveFormat.Zstd);
+
+        ArchiveResult result = await Service(DotNet).TestAsync([archive]);
+
+        result.Errors.Should().BeEmpty();
+        result.Warnings.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Test_ASoundTarGz_OfOneOrTwoMembers_SaysItsContentsWereChecked(int members)
+    {
+        string archive = TwoEntries(ArchiveFormat.GZip);
+        if (members == 2)
+        {
+            using FileStream file = new(archive, FileMode.Append);
+            using var second = new GZipStream(file, CompressionLevel.Fastest);
+            second.Write(new byte[1024]);
+        }
+
+        ArchiveResult result = await Service(DotNet).TestAsync([archive]);
+
+        result.Errors.Should().BeEmpty();
+        result.Warnings.Should().BeEmpty();
+    }
+
     // --- Concurrency / recovery: a cancel mid-entry leaves nothing behind ---
 
     [Fact]
@@ -573,6 +640,12 @@ public sealed class DotNetTarReaderTests : IDisposable
             fill(writer);
         return path;
     }
+
+    private string TwoEntries(ArchiveFormat codec) => Write(codec, w =>
+    {
+        w.WriteEntry(Entry("a.txt", new string('a', 5000)));
+        w.WriteEntry(Entry("b.txt", "B"));
+    });
 
     private string Damaged(string damage)
     {

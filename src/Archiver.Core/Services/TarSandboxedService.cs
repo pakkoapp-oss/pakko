@@ -1162,7 +1162,7 @@ public sealed partial class TarSandboxedService : ITarService
             {
                 bool passed = errors.Count == errorsBefore;
                 // T-F410: nothing passed the filter, so nothing was read, structure included.
-                if (passed && run == TestRun.Read && !TarTestCoverage.VerifiesContents(archivePath))
+                if (passed && (run == TestRun.ReadUnchecked || (run == TestRun.Read && !TarTestCoverage.VerifiesContents(archivePath))))
                     warnings.Add(CoreMessages.Warning(archivePath, CoreMessages.Text(MessageCode.TestedStructureOnly)));
                 sources.Add(SourceOutcomeRules.Classify(archivePath, produced: true, clean: passed));
             }
@@ -1183,6 +1183,8 @@ public sealed partial class TarSandboxedService : ITarService
         Read,
         // T-F579: read by a backend that checked what the files hold (.NET compares gzip's CRC-32).
         ReadAndChecked,
+        // T-F587: read by a backend that knows a check was not read, whatever the format carries.
+        ReadUnchecked,
         // T-F410: the filter passed no entry; tar.exe did not run.
         NothingPassed,
     }
@@ -1212,7 +1214,7 @@ public sealed partial class TarSandboxedService : ITarService
 
         (IProgress<ProgressReport>? progress, PauseGate? pause) = run;
         bool nothingRead = false;
-        bool contentsChecked = false;
+        bool? contentsChecked = null;
         try
         {
             using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: false, readWith, cancellationToken)
@@ -1255,7 +1257,7 @@ public sealed partial class TarSandboxedService : ITarService
 
         if (nothingRead)
             return TestRun.NothingPassed;
-        return contentsChecked ? TestRun.ReadAndChecked : TestRun.Read;
+        return contentsChecked switch { true => TestRun.ReadAndChecked, false => TestRun.ReadUnchecked, null => TestRun.Read };
     }
 
     // TestOneArchiveAsync's counter of the bytes tar.exe writes to stdout, as percents of the
