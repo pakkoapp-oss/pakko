@@ -41,7 +41,7 @@ each pasted into the Partner Center field of the same name:
 | `[Short description]` | 1,000; some views show only the first 270 | one paragraph, at most 270 characters |
 | `[Product features]` | 20 items, 200 characters each | 13 lines, one feature per line |
 | `[Search terms]` | 7 terms | 7 lines, each at most 30 characters, 21 words in all |
-| `[What's new in this version]` | 1,500 characters | 7 lines, each starting with a bullet |
+| `[What's new in this version]` | 1,500 characters | up to 7 lines, each starting with a bullet |
 
 The first four limits are from Microsoft's "Add and edit Store listing info" page; the limits on
 search terms are the ones the files were checked against, not read from that page.
@@ -63,6 +63,9 @@ right-to-left run, so that it does not display as `NET.`.
 - The same facts in every language; `en-US.txt` is the source. Check a claim against the code or
   `CHANGELOG.md` before adding it.
 - Words for actions are the app's words: `tests/Archiver.Messages.Tests/Glossary.tsv`.
+- Search terms name no other product (7-Zip, WinRAR and the like): Store policy 10.1.3, which the
+  certification of 2026-12-08 asked to fix; format names such as rar and 7z are allowed
+  (`StoreListingTests.SearchTerms_NameNoOtherProduct`).
 - The menu items named in feature 5 are the labels in `src/Archiver.ShellExtension/Localization.cpp`
   (Open, Extract here, Compress, Test archive, Scan for threats, Hash). "Add to archive" is not
   named: it is the fallback title of the item that normally reads `Add to "name.zip"`.

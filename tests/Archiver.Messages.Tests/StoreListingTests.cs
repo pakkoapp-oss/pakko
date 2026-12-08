@@ -38,6 +38,18 @@ public sealed class StoreListingTests
         Lines(listing, "Search terms").Sum(t => t.Split(' ').Length).Should().BeLessThanOrEqualTo(21);
     }
 
+    // Store policy 10.1.3: search terms must not use other products' titles. The certification of
+    // 2026-12-08 asked to fix "7-zip" in es-ES, sk-SK and sv-SE. Format names (rar, 7z) are not titles.
+    private static readonly string[] OtherProducts = ["7-zip", "7zip", "7 zip", "winrar", "winzip", "nanazip", "peazip", "bandizip"];
+
+    [Theory]
+    [MemberData(nameof(Locales))]
+    public void SearchTerms_NameNoOtherProduct(string locale)
+    {
+        foreach (string term in Lines(Read(locale), "Search terms"))
+            OtherProducts.Should().NotContain(p => term.Contains(p, StringComparison.OrdinalIgnoreCase), $"{locale} \"{term}\"");
+    }
+
     [Theory]
     [MemberData(nameof(Locales))]
     public void Listing_NamesTheMenuItems_AsTheMenuShowsThem(string locale)
