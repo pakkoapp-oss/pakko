@@ -15056,6 +15056,18 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
   ends with the session, nothing under the archive's name, its `.pakko-w-*` work folder (1.2 GB of
   chunks) stays until the next run into that folder sweeps it (`pakko a` there, the dead owner's
   folder gone, the sources' SHA-256 unchanged).
+- **The tag and the store tier** (2026-12-08): `v1.13.0` on 458fbe61 (docs only after the canary-checked
+  48873314; main's build green); the tag's build (run 48064272888) published the release, nine assets,
+  `SHA256SUMS` matching; the Store bundle built on the tag (run 48068789261, `pakko-store-msixbundle`).
+  `-Tier store -PackageLifecycle -Tag v1.13.0` (the release's files, v1.12.0's as the previous release):
+  225 rows, 135 OK, 2 FAIL, 1 skipped, 87 manual, 3,634 s, the elevation prompt accepted:
+  - `STO-002`: the manifests differ from 1.12.0 in the file types `.tbz` and `.lzip` (T-F589) and in
+    `makepri.exe` 10.0.28000.2705 -> 10.0.28000.2957 (the runner's SDK), in both architectures;
+    nothing else. Both expected; recorded here as the row asks.
+  - `REL-001`: `Archiver.App.Core.Tests`' Debug bin locked by T-F585's test host, as before;
+    `Category=Slow` passed in the canary on 458fbe61.
+  - `REL-002`: skipped for want of a canary on 458fbe61; the canary then ran (run 48084800719, every
+    job `failed=false`, `canary-failed-day` skipped, `canary-fuzz` success) and the row passed (`-Only`).
 - **Not done here:** sign-out during an Explorer-path run: on PakkoW10 the classic Explorer menu shows
   no Pakko item on a file or a folder, with 1.13.0.1 and with the released 1.12.0 alike (both
   installed through PowerShell Direct; `Archiver.ShellExtension.dll` itself loads there and exports
