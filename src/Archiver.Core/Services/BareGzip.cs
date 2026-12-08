@@ -513,6 +513,19 @@ internal static class BareGzip
         return dataStart + input.BytesRead;
     }
 
+    /// <summary>
+    /// T-F587: true when every member's trailer of the gzip <paramref name="file"/> was there and held,
+    /// given the CRC-32 and length of everything it decompressed to. GZipStream ends without a word on a
+    /// cut trailer and on bytes after the last member. One member (what every writer makes) is answered
+    /// by the file's last 8 bytes; anything else walks the members as <see cref="Inflate"/> does.
+    /// </summary>
+    internal static bool EveryTrailerHolds(FileStream file, uint crc, long length, CancellationToken cancellationToken)
+    {
+        if (file.Length >= TrailerLength && TrailerIsAt(file, file.Length - TrailerLength, crc, (uint)length))
+            return true;
+        return !Inflate(file.Name, null, cancellationToken).Damaged;
+    }
+
     // The 8-byte trailer (CRC-32, size mod 2^32) right where the compressed data ends.
     private static bool TrailerIsAt(FileStream file, long at, uint crc, uint size)
     {

@@ -14983,6 +14983,27 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F587 - Test of a tar.gz says "checked" only when every trailer was read (2026-12-08)
+
+**Seen** (T-F579's opus review, v1.13.0's known issue): `GZipStream` ends without an error when the
+trailer is cut by 1 to 8 bytes or other bytes follow the last member, so Test called such a tar.gz's
+contents checked though no CRC was compared. ZstandardStream does the same with bytes after the last
+frame, and a tar.zst's Test was called checked by its format alone.
+
+**Decided:**
+- **A warning, not an error.** Such a file still holds every byte of the tar; tar.exe's Test passed it
+  with "Only the archive's structure was checked", and that is what it says again. (gzip(1) and 7-Zip
+  call a cut trailer an error; turning it into one would also change List and Extract, which read the
+  same stream: not in this fix.)
+- **One cheap check, one exact one.** Test's pass already reads the whole stream; it keeps the CRC-32
+  and length of what it decompressed (slice-by-8, no second inflate). The file's last 8 bytes equal
+  them only for a whole single-member gzip; anything else (two members, a cut trailer, bytes after)
+  walks the members with `BareGzip.Inflate`, the bare .gz's own owner, so a sound multi-member tar.gz
+  is still called checked.
+- **The reader's answer wins over the format's.** `TestOutcome.ContentsChecked` is now `bool?`: null
+  keeps `TarTestCoverage`'s rule (tar.exe, the helper), false is "a check was not read" whatever the
+  format carries. For a tar.zst .NET's reader answers false when `ZstdFrames.EndWithTheFile` fails.
+
 ## v1.13.0 - the release record (2026-12-08)
 
 - **Release commit.** 57ec2050 on `release-v1.13.0` (Identity 1.13.0.0, `CHANGELOG.md` dated

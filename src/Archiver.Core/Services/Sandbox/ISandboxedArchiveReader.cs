@@ -184,4 +184,7 @@ internal sealed record FirstCopiesForScan(IEnumerable<ScanFile> Files, CoreText?
 
 /// <summary>A test's result: why it failed, or null; the bytes read; whether the filter passed nothing (T-F410);
 /// T-F579: whether the backend checked what the files hold beyond what <see cref="TarTestCoverage"/> says of the format.</summary>
-internal sealed record TestOutcome(CoreText? Failure, long DeclaredSize, bool NothingRead, bool ContentsChecked = false);
+/// <summary><paramref name="ContentsChecked"/>: true when the reader compared every check of the data, false
+/// when it knows it did not (T-F587), null when it cannot tell and the format decides
+/// (<see cref="TarTestCoverage"/>).</summary>
+internal sealed record TestOutcome(CoreText? Failure, long DeclaredSize, bool NothingRead, bool? ContentsChecked = null);

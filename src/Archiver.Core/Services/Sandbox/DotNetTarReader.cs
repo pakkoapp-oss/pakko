@@ -230,13 +230,13 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
 
     // A later pass: each entry goes to onEntry with its index; the pass must list exactly what the
     // first one did. Damage throws CoreTextIOException; what onEntry throws reaches the caller as thrown.
-    private void Walk(Action<long, TarEntry> onEntry, CancellationToken cancellationToken)
+    private void Walk(Action<long, TarEntry> onEntry, CancellationToken cancellationToken, WholeStreamCrc? whole = null)
     {
         using var digest = new EntryDigest();
         Stream data;
         try
         {
-            data = OpenPass();
+            data = whole is null ? OpenPass() : whole.Over(OpenPass());
         }
         catch (Exception ex) when (IsDamage(ex))
         {
@@ -435,9 +435,15 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
             return new TestOutcome(null, 0, NothingRead: true);
         long declared = IndexedCatalog.SizeOf(entries, files);
         Action<int> onBytes = ContentProgress(PausableProgress.For(pause, progress), declared);
+        WholeStreamCrc? whole = _codec == ArchiveFormat.GZip ? new WholeStreamCrc() : null;
+        bool? contentsChecked;
         try
         {
-            await Task.Run(() => ReadFiles(entries, files, null, ((_, bytes) => onBytes(bytes), pause), cancellationToken), cancellationToken).ConfigureAwait(false);
+            contentsChecked = await Task.Run(() =>
+            {
+                ReadFiles(entries, files, null, ((_, bytes) => onBytes(bytes), pause), cancellationToken, whole);
+                return EveryCheckRead(whole, cancellationToken);
+            }, cancellationToken).ConfigureAwait(false);
         }
         catch (CoreTextIOException failed)
         {
@@ -447,8 +453,59 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         {
             return new TestOutcome(rejected.Text, declared, false);
         }
-        // Every gzip member's CRC-32 was compared (the stream read to its end), which tar.exe does not do.
-        return new TestOutcome(null, declared, false, ContentsChecked: _codec == ArchiveFormat.GZip);
+        return new TestOutcome(null, declared, false, ContentsChecked: contentsChecked);
+    }
+
+    // T-F587: a gzip's CRC-32s were compared only when every member's trailer was there (which tar.exe
+    // does not check at all); a zstd's checksums say nothing of bytes after its last frame, so those
+    // make it unchecked, and otherwise its frames' checksum flag decides. A plain tar has no check.
+    private bool? EveryCheckRead(WholeStreamCrc? whole, CancellationToken cancellationToken) => _codec switch
+    {
+        ArchiveFormat.GZip when whole is not null => BareGzip.EveryTrailerHolds(_archive, whole.Crc, whole.Length, cancellationToken),
+        ArchiveFormat.Zstd => ZstdFrames.EndWithTheFile(_archive) ? null : false,
+        _ => null,
+    };
+
+    // The CRC-32 and length of everything a pass decompressed, read through it to the stream's end.
+    private sealed class WholeStreamCrc
+    {
+        private Crc32.Accumulator _crc = new();
+
+        public uint Crc => _crc.Finish();
+        public long Length { get; private set; }
+
+        public Stream Over(Stream data) => new Observed(data, this);
+
+        private sealed class Observed(Stream inner, WholeStreamCrc owner) : Stream
+        {
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+            public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+            public override int Read(Span<byte> buffer)
+            {
+                int read = inner.Read(buffer);
+                owner._crc.Update(buffer[..read]);
+                owner.Length += read;
+                return read;
+            }
+
+            public override void Flush() { /* read-only */ }
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing)
+                    inner.Dispose();
+                base.Dispose(disposing);
+            }
+        }
     }
 
     // --- Reading entries' data ---
@@ -488,7 +545,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     // One pass over the archive: each selected file's data read in full (into outDir when given),
     // checked against its declared size; every other entry's data skipped by the reader.
     private void ReadFiles(CatalogEntry[] entries, int[] files, string? outDir,
-        (Action<long, int> OnBytes, PauseGate? Pause) run, CancellationToken cancellationToken)
+        (Action<long, int> OnBytes, PauseGate? Pause) run, CancellationToken cancellationToken, WholeStreamCrc? whole = null)
     {
         (Action<long, int> onBytes, PauseGate? pause) = run;
         int next = 0;
@@ -510,7 +567,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
             file.Flush();
             if (wanted.ModifiedUtc is { } utc)
                 FileTimes.TrySetFile(file.SafeFileHandle, utc);
-        }, cancellationToken);
+        }, cancellationToken, whole);
         if (next != files.Length)
             throw Inconsistent();
     }
