@@ -17911,11 +17911,14 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
     the bar is indeterminate, Cancel and Pause are off and the busy button reads Cancelling, then
     Cancelled for the 2 s that follow. Every progress callback goes through `OperationProgress`,
     which drops what the run still reports, and every operation ends its run through `EndRun`, which
-    is also called as soon as the engine returns: the summary and Delete after cannot be cancelled,
-    and Cancel is off for them (it used to stay clickable and do nothing). No unit test reaches
-    `MainViewModel`; on the dev package (1.13.0.2) UI Automation read "Cancelling..." with Cancel
-    and the busy button off 0.25-0.31 s after the press, "Cancelled" at 0.65-1.4 s, the App ready at
-    2.7-3.3 s, nothing left (`APP-043`).
+    is also called as soon as the engine returns (`EndRunFinished`, which also clears the cancelling
+    state when the engine finished before it saw the Cancel): the summary and Delete after cannot be
+    cancelled, and Cancel is off for them (it used to stay clickable and do nothing). No unit test
+    reaches `MainViewModel`; on the dev package (1.13.0.4) UI Automation read "Cancelling..." with
+    Cancel and the busy button off 0.23-0.37 s after the press, "Cancelled" at 0.65-1.45 s, the App
+    ready at 2.7-3.5 s, nothing left (`APP-043`). UI Automation still reads a value from the bar
+    while it is indeterminate; a screenshot at 1 s shows the indeterminate animation. Not run on the
+    device: Cancel during Delete after.
   - **Explorer's window:** a `Cancelling` phase in `OperationWindowModel`: Cancel, Esc or the X send
     `CancelRequested` and keep the window, which says "Cancelling..." with the bar indeterminate,
     Cancel greyed, no Pause and the taskbar cleared, drops the prompts and reports still coming, and
@@ -17923,8 +17926,12 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
     or the X again closes it at once, so a wind-down that never ends leaves no window nobody can
     close. Shell starts no fallback dialog when the window dies while a cancel winds down. The Win32
     fallback sets `IProgressDialog::SetCancelMsg`, which it declared and never called. Tests:
-    `OperationWindowModelCancelTests`, two in `HelperOperationUiTests`; `OPW-008`.
+    `OperationWindowModelCancelTests`, two in `HelperOperationUiTests`; `OPW-008`. On the dev
+    package (1.13.0.4): "Cancelling..." 0.33-0.34 s after Cancel at 85 %, then Esc closed it by
+    0.75 s and Shell exited, nothing left.
   - **`pakko`:** the first Ctrl+C (or `Q` at a prompt) turns the console's percentage into
     `Stopping...`, which later reports no longer overwrite (`CliProgress.ShowStoppingOn`, seen red
-    by mutation); redirected output is unchanged. `CLI-083`.
+    by mutation); redirected output is unchanged. `CLI-083`: on the device Ctrl+C at 12 s ended with
+    "operation stopped by user" and nothing left; the `Stopping...` line itself was too brief to
+    catch in a screenshot.
   - Strings: `StatusCancelling` (App) and `WindowCancelling` (Shell) in 37 languages each.

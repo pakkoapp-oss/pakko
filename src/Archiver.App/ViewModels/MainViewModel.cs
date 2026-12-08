@@ -1153,7 +1153,7 @@ public sealed partial class MainViewModel : ObservableObject
                 ? await Task.Run(() => SourceSnapshot.Take(options.SourcePaths), _cts.Token)
                 : null;
             ArchiveResult result = await _archiveCreationRouter.ArchiveAsync(options, progress, _cts.Token);
-            EndRun(); // nothing after the engine can be cancelled: Delete after runs to its end
+            EndRunFinished(); // nothing after the engine can be cancelled: Delete after runs to its end
             EndPause(); // the summary and the cleanup await no gate
             _operationStopwatch?.Stop();
             outcomeLine = OutcomeLine.From(result, _operationStopwatch?.Elapsed ?? TimeSpan.Zero, extract: false, DestinationPath);
@@ -1277,7 +1277,7 @@ public sealed partial class MainViewModel : ObservableObject
                 ? await Task.Run(() => SourceSnapshot.Take(options.ArchivePaths), _cts.Token)
                 : null;
             ArchiveResult result = await _extractionRouter.ExtractAsync(options, progress, _cts.Token);
-            EndRun(); // nothing after the engine can be cancelled: Delete after runs to its end
+            EndRunFinished(); // nothing after the engine can be cancelled: Delete after runs to its end
             EndPause(); // the summary and the cleanup await no gate
             if (fromBrowser)
                 _browsePasswords.Complete(archivePaths[0], result);
@@ -1418,6 +1418,13 @@ public sealed partial class MainViewModel : ObservableObject
             IsProgressIndeterminate = false;
             NotifyPauseButtons();
         }
+    }
+
+    // The engine returned a result: a Cancel it never saw changes nothing of what follows.
+    private void EndRunFinished()
+    {
+        EndRun();
+        IsCancelling = false;
     }
 
     [RelayCommand(CanExecute = nameof(CanCancel))]
@@ -2017,6 +2024,7 @@ public sealed partial class MainViewModel : ObservableObject
             bool verifyRecoveryData = _browseStack.Count == 0;
             ArchiveResult result = await _extractionRouter.TestAsync((string[])[archivePath], progress, BrowsePasswordResolver(archivePath), verifyRecoveryData,
                 pause: pause.Gate, cancellationToken: _cts.Token);
+            EndRunFinished();
             EndPause(); // the result dialogs await no gate
             _browsePasswords.Complete(archivePath, result);
             // Only a finished test changes the line: a cancelled one throws above and leaves it.
@@ -2083,6 +2091,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             StatusMessage = _res.GetString("StatusRepairing");
             repairedCopy = await RepairIntoAWritableFolderAsync(archivePath, _cts.Token);
+            EndRunFinished();
         }
         catch (OperationCanceledException)
         {
@@ -2199,6 +2208,7 @@ public sealed partial class MainViewModel : ObservableObject
             });
 
             ThreatScanResult result = await _antivirusScanService.ScanAsync(options, progress, _cts.Token);
+            EndRunFinished();
             _logService.Info($"Scan completed — {BrowsedArchivePath} — {result.OverallVerdict}");
             await _dialogService.ShowThreatScanResultAsync(result);
         }
