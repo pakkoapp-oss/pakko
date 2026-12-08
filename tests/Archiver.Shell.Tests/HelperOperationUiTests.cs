@@ -342,15 +342,17 @@ public sealed partial class HelperOperationUiTests : IDisposable
     [Fact]
     public async Task CancelInTheWindow_ClosesItOnlyWhenTheRunHasStopped()
     {
-        IOperationSession session = await BeginReadyAsync();
+        // A long CloseTimeout: with the short one Shell ended the fake before a slow CI runner had read
+        // Complete (main, 2026-12-08). The window then closes as the real helper's does.
+        IOperationSession session = await BeginReadyAsync(closeTimeout: WaitLimit);
         await _helper.SendAsync(new CancelRequested());
         await WaitUntilAsync(() => session.Cancellation.IsCancellationRequested);
 
         var disposing = Task.Run(session.Dispose);
 
         (await _helper.ReadUntilAsync<Complete>()).Result.Should().BeNull();
-        // Dispose waits for WindowClosed only CloseTimeout, then ends the helper: not sent here, so a
-        // slow runner cannot send it into a closed pipe.
+        disposing.IsCompleted.Should().BeFalse("the window stays until it reports itself closed");
+        await _helper.SendAsync(new WindowClosed());
         await disposing.WaitAsync(WaitLimit);
         _fallback.Sessions.Should().BeEmpty();
         _fallback.Messages.Should().BeEmpty();
