@@ -32,7 +32,7 @@ extrahovať RAR
 extrahovať 7z
 tar gz
 ZIP s heslom
-alternatíva 7-zip
+otvorený zdrojový kód
 
 [What's new in this version]
 • Rušenie je vidieť hneď: aplikácia, okno v Prieskumníkovi a príkaz pakko ukazujú „Rušenie...“, kým sa práca nezastaví.

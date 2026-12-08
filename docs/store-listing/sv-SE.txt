@@ -32,7 +32,7 @@ packa upp rar
 packa upp 7z
 packa upp tar gz
 zip med lösenord
-7zip-alternativ
+gratis zip-program
 
 [What's new in this version]
 • Avbrottet syns direkt: appen, fönstret i Utforskaren och kommandot pakko visar ”Avbryter...” tills arbetet har stoppat.

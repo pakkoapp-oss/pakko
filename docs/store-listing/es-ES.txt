@@ -29,7 +29,7 @@ Sin telemetría ni solicitudes de red; código abierto (Apache 2.0)
 archivador zip gratuito
 extractor archivos zip
 extractor archivos rar
-extractor archivos 7-zip
+extractor archivos 7z
 tar gz
 zip con contraseña
 código abierto
