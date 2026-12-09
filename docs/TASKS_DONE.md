@@ -17925,6 +17925,9 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
   - `pakko a`, 1.13.0.4 against this build: 1 GiB random + 0.9 GB text 43.6 -> 6.6 s (`-mx=1`) and
     88.2 -> 6.8 s (`-mx=5`), the same bytes; 3.2 GB mixed 98.9 -> 15.5 s and 182.5 -> 17.5 s, the
     archive +0.23 % at `-mx=5`.
+  - On the dev package (1.13.1.2): `CLI-084` passed; a 4 GiB random file at `-mx=1` (the parallel
+    writer) and at `-mx=5` (`ZipArchive`, Zip64, Store) passed `7za t` and `pakko t`, and the bar moved
+    during the run (the user watched it). Not yet run: `CLI-084` on PakkoW10 (bsdtar 3.5.2).
 
 ### T-F591 - Cancel shows nothing while a large run stops (P2, user, 2026-12-08)
 
