@@ -2329,7 +2329,12 @@ public sealed class ZipArchiveService : IArchiveService
             sourceShare,
             bufferSize: FileStreamBufferSize,
             useAsync: false);
-        ZipArchiveEntry entry = archive.CreateEntry(entryName, compressionLevel);
+        // T-F592: ZipArchive has no Stored fallback, so the probe decides before the entry exists;
+        // it reads by offset, before the stream's first read.
+        CompressionLevel entryLevel = ZipStorePredictor.ShouldStore(fileStream.SafeFileHandle, fileStream.Length, compressionLevel)
+            ? CompressionLevel.NoCompression
+            : compressionLevel;
+        ZipArchiveEntry entry = archive.CreateEntry(entryName, entryLevel);
         // T-F31: Pin LastWriteTime to the source file's actual timestamp so that two
         // archive runs over identical inputs produce byte-identical ZIPs.
         // Without this, ZipArchiveEntry defaults to DateTimeOffset.UtcNow (creation time),

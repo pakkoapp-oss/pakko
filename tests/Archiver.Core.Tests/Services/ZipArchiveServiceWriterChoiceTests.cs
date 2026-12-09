@@ -9,14 +9,15 @@ namespace Archiver.Core.Tests.Services;
 
 /// <summary>
 /// T-F352: which writer a <c>SingleArchive</c> run takes, and that a few large files behave on the
-/// parallel writer as they did on the sequential one. Large files here hold random bytes: the
-/// parallel writer stores an entry Deflate did not shrink (T-F299) and <c>ZipArchive</c> does not,
-/// so a stored entry tells which writer ran.
+/// parallel writer as they did on the sequential one. Large files here hold random bytes, which both
+/// writers store (T-F299, T-F592); the entry's external attributes tell which writer ran: the
+/// parallel writer marks a file FILE_ATTRIBUTE_ARCHIVE, <c>ZipArchive</c> writes none.
 /// </summary>
 public sealed class ZipArchiveServiceWriterChoiceTests : IDisposable
 {
     private const long MiB = 1024 * 1024;
     private const int LargeFileBytes = 9 * 1024 * 1024;
+    private const int ArchiveAttribute = 0x20;
 
     private static readonly ParallelSingleArchiveWriter.CompressionSettings Optimal = new(CompressionLevel.Optimal);
 
@@ -93,7 +94,8 @@ public sealed class ZipArchiveServiceWriterChoiceTests : IDisposable
         });
 
         using ZipArchive zip = ZipFile.OpenRead(result.CreatedFiles.Single());
-        zip.Entries.Should().HaveCount(2).And.OnlyContain(e => e.CompressedLength > e.Length, "ZipArchive wrote them");
+        zip.Entries.Should().HaveCount(2).And.OnlyContain(e => e.ExternalAttributes == 0, "ZipArchive wrote them");
+        zip.Entries.Should().OnlyContain(e => e.CompressedLength == e.Length, "the probe stores random bytes there too (T-F592)");
     }
 
     [Fact]
@@ -106,7 +108,8 @@ public sealed class ZipArchiveServiceWriterChoiceTests : IDisposable
         result.Errors.Should().BeEmpty();
         using ZipArchive zip = ZipFile.OpenRead(result.CreatedFiles.Single());
         zip.Entries.Select(e => e.FullName).Should().Equal("a.bin", "b.bin");
-        zip.Entries.Should().OnlyContain(e => e.CompressedLength == e.Length, "the parallel writer stores what Deflate did not shrink");
+        zip.Entries.Should().OnlyContain(e => e.ExternalAttributes == ArchiveAttribute, "the parallel writer wrote them");
+        zip.Entries.Should().OnlyContain(e => e.CompressedLength == e.Length, "the parallel writer stores random bytes");
         foreach (string source in sources)
             ReadEntry(zip, Path.GetFileName(source)).Should().Equal(File.ReadAllBytes(source));
         Directory.GetFileSystemEntries(_temp.Path, ".pakko-*").Should().BeEmpty();
@@ -121,7 +124,8 @@ public sealed class ZipArchiveServiceWriterChoiceTests : IDisposable
 
         using ZipArchive zip = ZipFile.OpenRead(result.CreatedFiles.Single());
         ZipArchiveEntry large = zip.GetEntry("a.bin")!;
-        large.CompressedLength.Should().BeGreaterThan(large.Length, "ZipArchive keeps the Deflate stream even when it grew");
+        large.ExternalAttributes.Should().Be(0, "ZipArchive wrote it");
+        large.CompressedLength.Should().Be(large.Length, "the probe stores random bytes there too (T-F592)");
     }
 
     [Fact]
@@ -134,7 +138,8 @@ public sealed class ZipArchiveServiceWriterChoiceTests : IDisposable
 
         using ZipArchive zip = ZipFile.OpenRead(result.CreatedFiles.Single());
         ZipArchiveEntry large = zip.GetEntry("large/a.bin")!;
-        large.CompressedLength.Should().BeGreaterThan(large.Length);
+        large.ExternalAttributes.Should().Be(0, "ZipArchive wrote it");
+        large.CompressedLength.Should().Be(large.Length);
     }
 
     [Fact]

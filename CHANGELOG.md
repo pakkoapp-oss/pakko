@@ -12,11 +12,16 @@ the technical account of any task named here.
 
 ## v1.13.1 — 2026-12-08
 
-Cancel shows itself while a large run stops, and Test no longer calls a tar.gz checked when its end
-was never read.
+Cancel shows itself while a large run stops, ZIP no longer spends time deflating what does not
+compress, and Test no longer calls a tar.gz checked when its end was never read.
 
 ### Changed
 
+- **T-F592** - a ZIP stores a file over 1 MiB as it is when a few samples from inside it do not
+  compress (video, photos, archives, installers), instead of deflating all of it first: 1 GiB of random
+  data with 0.9 GB of text archived 7 times faster at Fastest and 13 times at Optimal, the archive the
+  same size. At Optimal a file over 1 MiB that does not compress is no longer written larger than it is.
+  The archives are ordinary ZIPs: every reader opens Stored entries.
 - **T-F591** - pressing Cancel shows "Cancelling..." at once while the run waits for its workers and
   removes what it wrote: the App's bar turns indeterminate and Cancel and Pause go off, Explorer's
   operation window stays up until the run has stopped (Esc or the X again closes it at once), and

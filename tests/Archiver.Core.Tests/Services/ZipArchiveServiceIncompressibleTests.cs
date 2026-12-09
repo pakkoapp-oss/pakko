@@ -52,6 +52,20 @@ public sealed class ZipArchiveServiceIncompressibleTests : IDisposable
         return path;
     }
 
+    // T-F592: random bytes exactly where ZipStorePredictor samples, zeros everywhere else. Only the
+    // probe stores it: deflated whole, it shrinks to a small part of its size.
+    private string WriteProbeTrapFile(string name, int size)
+    {
+        byte[] content = new byte[size];
+        var random = new Random(592);
+        int count = ZipStorePredictor.SampleCount(size);
+        for (int i = 0; i < count; i++)
+            random.NextBytes(content.AsSpan((int)ZipStorePredictor.SampleOffset(size, count, i), ZipStorePredictor.SampleBytes));
+        string path = Path.Combine(_temp.Path, name);
+        File.WriteAllBytes(path, content);
+        return path;
+    }
+
     private async Task<string> ArchiveAsync(
         IReadOnlyList<string> sources, CompressionLevel level, ArchiveMode mode = ArchiveMode.SingleArchive, string? password = null)
     {
@@ -201,6 +215,59 @@ public sealed class ZipArchiveServiceIncompressibleTests : IDisposable
         (string _, LocatedZipEntry entry) = ReadRawEntries(archive).Should().ContainSingle().Subject;
         entry.RealCompressionMethod.Should().Be(DeflateMethod);
         entry.CompressedSize.Should().BeLessThan(size / 4);
+        await AssertRoundTripsAsync(archive, source);
+    }
+
+    // T-F592: above the in-memory threshold the probe decides before Deflate runs, on every writer:
+    // the parallel writer's chunk path (Fastest), ZipArchive (Optimal, one file), one archive per
+    // item, and AES.
+    [Theory]
+    [InlineData(CompressionLevel.Fastest, ArchiveMode.SingleArchive, false)]
+    [InlineData(CompressionLevel.Optimal, ArchiveMode.SingleArchive, false)]
+    [InlineData(CompressionLevel.SmallestSize, ArchiveMode.SingleArchive, false)]
+    [InlineData(CompressionLevel.Optimal, ArchiveMode.SeparateArchives, false)]
+    [InlineData(CompressionLevel.Optimal, ArchiveMode.SingleArchive, true)]
+    public async Task ArchiveAsync_AFileWhoseSamplesAreIncompressible_IsStoredWithoutDeflate(
+        CompressionLevel level, ArchiveMode mode, bool encrypted)
+    {
+        int size = (int)(ParallelSingleArchiveWriter.InMemoryCompressByteThreshold * 3);
+        string source = WriteProbeTrapFile("trap.bin", size);
+
+        string archive = await ArchiveAsync([source], level, mode, encrypted ? Password : null);
+
+        (string _, LocatedZipEntry entry) = ReadRawEntries(archive).Should().ContainSingle().Subject;
+        entry.RealCompressionMethod.Should().Be(StoredMethod);
+        entry.CompressedSize.Should().Be(size + (encrypted ? WinZipAesEncryptStream.Overhead : 0));
+        await AssertRoundTripsAsync(archive, source, encrypted ? Password : null);
+    }
+
+    // T-F592: at or under the threshold the file is deflated whole, and kept Deflate when that shrank it.
+    [Fact]
+    public async Task ArchiveAsync_AProbeTrapUnderTheThreshold_IsDeflated()
+    {
+        int size = (int)ParallelSingleArchiveWriter.InMemoryCompressByteThreshold;
+        string source = WriteProbeTrapFile("trap.bin", size);
+
+        string archive = await ArchiveAsync([source], CompressionLevel.Fastest);
+
+        (string _, LocatedZipEntry entry) = ReadRawEntries(archive).Should().ContainSingle().Subject;
+        entry.RealCompressionMethod.Should().Be(DeflateMethod);
+        await AssertRoundTripsAsync(archive, source);
+    }
+
+    // T-F592: ZipArchive (Optimal, one file) had no Stored fallback: random data came out Deflate
+    // and larger than the file.
+    [Fact]
+    public async Task ArchiveAsync_OneLargeRandomFileAtOptimal_IsStoredNotLarger()
+    {
+        int size = (int)(ParallelSingleArchiveWriter.InMemoryCompressByteThreshold * 3);
+        string source = WriteRandomFile("random.bin", size);
+
+        string archive = await ArchiveAsync([source], CompressionLevel.Optimal);
+
+        (string _, LocatedZipEntry entry) = ReadRawEntries(archive).Should().ContainSingle().Subject;
+        entry.RealCompressionMethod.Should().Be(StoredMethod);
+        entry.CompressedSize.Should().Be(size);
         await AssertRoundTripsAsync(archive, source);
     }
 }

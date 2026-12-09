@@ -1,0 +1,85 @@
+using System.IO.Compression;
+using Microsoft.Win32.SafeHandles;
+
+namespace Archiver.Core.Services.Zip;
+
+/// <summary>
+/// T-F592: decides, before Deflate runs, that a file is not worth compressing, so a ZIP entry is
+/// written Stored without spending the compression first. It deflates a few samples from inside the
+/// file at the archive's own level; only when every one keeps at least 98% of its size is the file
+/// stored. Samples sit inside the file, not at its ends: a container's header or directory (MSI, a
+/// ZIP's central directory) compresses while its body does not, and a body that compresses can sit
+/// behind a header that does not (docs/DECISIONS.md, "T-F592").
+/// A large file gets more samples, one per 8 MiB up to 256: eight samples all landing in a disk
+/// image's incompressible regions stored it in 0.7 % of placements; from 16 up, none did. Up to
+/// one sample in 32 may compress, so a compressed stream with a few stored blocks inside (a
+/// tar.gz) is still stored; under 32 samples (files under 256 MiB) none may.
+/// A file no larger than <see cref="ParallelSingleArchiveWriter.InMemoryCompressByteThreshold"/> is
+/// never probed: deflating it whole costs about what the samples would, and the writers' own rule
+/// (T-F299) stores it when that did not shrink it.
+/// </summary>
+internal static class ZipStorePredictor
+{
+    internal const int SampleBytes = 16 * 1024;
+    private const long BytesPerSample = 8L * 1024 * 1024;
+    private const int MinSamples = 8;
+    private const int MaxSamples = 256;
+
+    // A sample is incompressible when Deflate keeps at least 49/50 of it.
+    private const int KeptNumerator = 49;
+    private const int KeptDenominator = 50;
+
+    internal static bool Probes(long length, CompressionLevel level) =>
+        level != CompressionLevel.NoCompression && length > ParallelSingleArchiveWriter.InMemoryCompressByteThreshold;
+
+    internal static int SampleCount(long length) => (int)Math.Clamp(length / BytesPerSample, MinSamples, MaxSamples);
+
+    /// <summary>How many of <paramref name="count"/> samples may compress in a file still stored.</summary>
+    internal static int ToleratedCompressible(int count) => count / 32;
+
+    /// <summary>The start of sample <paramref name="index"/> of <paramref name="count"/>: centred at
+    /// (index + 1/2) / count of the file, kept inside it.</summary>
+    internal static long SampleOffset(long length, int count, int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(length, (long)SampleBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, count);
+        UInt128 centre = (UInt128)(ulong)length * (ulong)(2 * index + 1) / (ulong)(2 * count);
+        long start = (long)centre - SampleBytes / 2;
+        return Math.Clamp(start, 0, length - SampleBytes);
+    }
+
+    /// <summary>
+    /// True when the file behind <paramref name="source"/> should be stored. Reads by offset, so the
+    /// handle's own position does not move; a read error propagates to the writer's per-file handling.
+    /// A file shorter than its <paramref name="length"/> by now is compressed as usual.
+    /// </summary>
+    internal static bool ShouldStore(SafeFileHandle source, long length, CompressionLevel level)
+    {
+        if (!Probes(length, level))
+            return false;
+
+        int count = SampleCount(length);
+        int tolerated = ToleratedCompressible(count);
+        int compressible = 0;
+        byte[] sample = new byte[SampleBytes];
+        using var deflater = new DeflateEncoderPool.Deflater(DeflateEncoderPool.QualityOf(level));
+        for (int i = 0; i < count; i++)
+        {
+            long offset = SampleOffset(length, count, i);
+            int filled = 0;
+            while (filled < SampleBytes)
+            {
+                int read = RandomAccess.Read(source, sample.AsSpan(filled), offset + filled);
+                if (read == 0)
+                    return false;
+                filled += read;
+            }
+
+            int packed = deflater.Compress(sample).Length;
+            if ((long)packed * KeptDenominator < (long)SampleBytes * KeptNumerator && ++compressible > tolerated)
+                return false;
+        }
+        return true;
+    }
+}
