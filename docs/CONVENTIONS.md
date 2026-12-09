@@ -369,7 +369,7 @@ downstream service calls. Do not add path content checks to `ShellArgumentParser
 
 ## C++ Language Rules (Archiver.ShellExtension)
 
-- C++17 (`stdcpp17`), MSVC only, `v143` toolset — no portability requirement, this DLL is
+- C++17 (`stdcpp17`), MSVC only, Visual Studio's default toolset (`$(DefaultPlatformToolset)`) — no portability requirement, this DLL is
   Windows-only COM.
 - RAII everywhere. No manual `new`/`delete`, no owning raw pointers. COM objects are created
   via `Microsoft::WRL::Make<T>()` and held in `ComPtr<T>` — never a raw `IUnknown*` with manual

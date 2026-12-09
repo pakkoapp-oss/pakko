@@ -14983,6 +14983,27 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## The MSIX jobs on windows-2025-vs2026, the C++ projects on the default toolset (2026-12-09)
+
+**Seen:** after SDK 11.0.101 the push build of main (run 48184530836) failed only in `build-msix
+(arm64)`: LNK1322 (Cortex-A53 erratum 843419) linking ILCompiler 11.0.1's ARM64 object with VS
+2022's linker (MSVC 14.44, `windows-2022`). dotnet/runtime#133835 was closed "not planned": .NET 10
+and later are supported with Visual Studio 2026 only, whose linker takes the object. `build-cli`
+already linked ARM64 AOT on `windows-latest` without it.
+
+**Decided (the user, 2026-12-09):**
+- `build-msix`, `build-store-msix` and `bundle-store-msix` move from `windows-2022` to
+  `windows-2025-vs2026` (the image `windows-latest` also names; pinned by name, since that label
+  moved before, T-F122). `canary-server2022` stays on `windows-2022`: it tests that image's tar.exe.
+- That image has VS 2026's ARM64 toolset (v145) and v143 for x86/x64 only, no v143 ARM64 - the
+  MSB8020 that pinned `windows-2022` at T-F122. `Archiver.ShellExtension.vcxproj` and its test
+  project now say `$(DefaultPlatformToolset)`, as `Archiver.ArchiveHelper.vcxproj` did from the
+  start; with VS 2026 (the dev machine's and CI's) that is v145 (MSVC 14.52). Measured locally: x64
+  and ARM64 Release build, the 165 C++ tests pass; `LNK4070` is printed on v143 too.
+- **Rejected:** keeping v143 by installing its ARM64 component (`vs_installer` on hosted runners
+  reports success without installing, T-F122); going back to SDK 11.0.100 (no longer on the dev
+  machine, and it only postpones the same link).
+
 ## SDK 11.0.101, and a stored ZIP entry larger than declared (2026-12-09)
 
 **Why now:** an update removed SDK 11.0.100 from the dev machine (only 11.0.101 and runtime 11.0.1
