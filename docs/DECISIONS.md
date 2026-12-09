@@ -14983,6 +14983,75 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F592 - ZIP stores what does not compress before Deflate runs (2026-12-09)
+
+**Asked** (the user, 2026-12-09): a ZIP that looks at what it compresses instead of deflating every
+byte blindly; content found incompressible by deflating a few of its bytes, small files considered.
+**Before:** T-F299 deflated a whole file and stored it only afterwards when Deflate had not shrunk it
+(the size right, the CPU spent); `ZipArchive` (Optimal or SmallestSize, up to 64 files) had no Stored
+fallback at all, so random data came out Deflate and larger than the source (the 2026-10-01 closing
+checks above: 4.5 GiB at Optimal, 158 s, 1.4 MB larger). That is no longer true for a file over 1 MiB.
+
+**Measured** (scratch tool, .NET 11's zlib-ng, the same `DeflateEncoder` qualities as the writers):
+7,326 files from 64 KiB to 128 MiB, 17.6 GB (Program Files, the package cache, NuGet, wallpapers,
+fonts, this repo's tests); "incompressible" = the whole file at the archive's level keeps >= 0.98.
+
+| Probe | Fastest: CPU saved (of 406 s; ideal 201 s) | lost | Optimal: CPU saved (of 1,186 s; ideal 407 s) | lost |
+|---|---|---|---|---|
+| the first 64 KiB | 133 s | 71 MB; firmware, dictionaries, `.pak` lose up to half | - | - |
+| 16 KiB at head, middle and tail | 61 s | 0.5 MB | - | - |
+| **8 samples of 16 KiB inside the file, each >= 0.98, at the archive's level** | **185 s** | **1.3 MB of 7.0 GB** | **330 s** | **25 MB of 8.5 GB (0.3 %)** |
+
+- **The head alone is not enough:** firmware images (`.fd`), dictionaries (`.lex`) and `.pak` have an
+  incompressible head before a body that halves.
+- **The ends are wrappers:** a ZIP's or nupkg's tail is its central directory, an MSI's head its OLE
+  structure, so head and tail compress while the body does not; samples sit at (i + 1/2) / n of the file.
+- **The probe runs at the archive's level:** zlib-ng's level 1 uses static Huffman trees and called 90
+  files incompressible that Optimal shrinks (47 MB). SmallestSize probes at its own level: on the block
+  maps below, its sample verdicts differ from Optimal's in under 1 % of blocks, and it packs the
+  compressible files only 0-0.7 % smaller than Optimal, so the same threshold holds.
+- **Not taken: the file's signature first** (the user's suggestion, measured): on top of the samples
+  it saved ~4 s of 406 and was wrong where it acted - JPEGs with a large EXIF block deflate to 0.83,
+  PNGs to 0.77, and MP4, GIF, CAB and ZIP (a jar of Stored entries: 166 MB) can all compress. No
+  format in the data was "always compressed"; the samples catch the ones that are in about 1 ms.
+- **Small files are deflated whole** (the user: "consider small files"): the samples cost what
+  deflating 128 KiB costs, so the probe pays only from about 512 KiB (net CPU on the corpus: 64-128 KiB
+  -2.8 s, 128-512 KiB -3.7 s, 512 KiB-1 MiB +1.5 s, 1-4 MiB +8.6 s, over 4 MiB +163 s). The probe starts
+  above `ParallelSingleArchiveWriter.InMemoryCompressByteThreshold` (1 MiB), where the parallel writer
+  already deflates a file whole in memory and T-F299 stores what did not shrink - no second number.
+  `ZipArchive` keeps a file at or under 1 MiB as before (Deflate, a few bytes larger if random).
+- **Large files get more samples:** 128 KiB of samples in a multi-GB file can land only in a disk
+  image's incompressible regions. Block maps (per 1 MiB, every level) of three VHDX (3.7, 14 and 40 GB;
+  38 %, 20 % and 16 % of their 16 KiB samples incompressible at Optimal), a 1 GiB random file, 0.9 GB
+  of text, their 2 GB tar and its 1 GB tar.gz: with 8 samples the Fedora VHDX would be stored (1.1 GB
+  lost at Fastest) in 0.66 % of sample placements, from 16 samples up in none. With every sample
+  required, more samples stored the tar.gz less often (0.6 % of its blocks compress: 128 samples stored
+  it in 26 % of placements). The rule: one sample per 8 MiB, 8 to 256, and up to one in 32 may
+  compress - under 256 MiB that is none, the rule measured on the corpus. The VHDX, the tar and the text
+  were never stored; the tar.gz and the random file always.
+- **Where:** `Zip/ZipStorePredictor` is the one owner (`docs/ARCHITECTURE.md`), asked by the parallel
+  writer's chunk path (a stored file then takes T-F357's copy from its source, no chunk file; its CRC
+  pass reports progress, as T-F299's compression pass did) and by `AddEntryFromFileAsync`
+  (`CreateEntry(name, NoCompression)`). `ZipStorePredictorOwnerTests` lists every place in src that
+  picks a file entry's method. The decision depends on the content and level only (T-F31).
+- **Result** (release `pakko a`, the installed 1.13.0.4 against this branch, one run each):
+
+  | Source | Level | 1.13.0.4 | T-F592 | Archive size |
+  |---|---|---|---|---|
+  | 1 GiB random + 0.9 GB text | `-mx=1` | 43.6 s | 6.6 s | same bytes |
+  | the same | `-mx=5` | 88.2 s | 6.8 s | same bytes |
+  | 3.2 GB: that, the 1 GB tar.gz, 1,500 files of the .NET install | `-mx=1` | 98.9 s | 15.5 s | same bytes |
+  | the same | `-mx=5` | 182.5 s | 17.5 s | +5.0 MB (+0.23 %) |
+
+- **Tests whose subject moved:** `ZipArchiveServiceWriterChoiceTests` told the writers apart by
+  `ZipArchive`'s grown Deflate; both now store random data, so the marker is the external attributes
+  (`ZipArchive` writes 0, the hand-rolled writer FILE_ATTRIBUTE_ARCHIVE). Tests about the chunk path,
+  its cancellation, share-for-write and progress during Deflate wrote random bytes, which the probe now
+  stores without a chunk: they take `DeflatableBytes` (16 random letters) instead, and T-F299's own
+  fallback keeps a file built for it (random but for 1,500 zeros inside the first sample). A run with
+  the probe's hits logged by file name found the rest (stdout, sdel, writer choice) about sizes or
+  round trips that storing keeps.
+
 ## The MSIX jobs on windows-2025-vs2026, the C++ projects on the default toolset (2026-12-09)
 
 **Seen:** after SDK 11.0.101 the push build of main (run 48184530836) failed only in `build-msix

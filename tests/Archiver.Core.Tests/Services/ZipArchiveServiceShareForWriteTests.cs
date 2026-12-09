@@ -27,8 +27,8 @@ public sealed class ZipArchiveServiceShareForWriteTests : IDisposable
         Directory.CreateDirectory(dir);
         for (int i = 1; i < fileCount; i++)
             File.WriteAllText(Path.Combine(dir, $"f{i:D3}.txt"), $"file {i}");
-        byte[] content = new byte[heldSize];
-        new Random(heldSize).NextBytes(content);
+        // T-F592: deflatable, so 2 MiB still goes through a chunk file; random bytes the probe stores.
+        byte[] content = DeflatableBytes.Create(heldSize, heldSize);
         string held = Path.Combine(dir, "held.bin");
         File.WriteAllBytes(held, content);
         return (dir, held, content);

@@ -152,6 +152,75 @@ Add-SmokeStep 'CLI-018' {
     }
 }
 
+Add-SmokeStep 'CLI-084' {
+    # T-F592: a file whose samples do not compress is stored before Deflate runs, on both writers
+    # (ZipArchive for a few files at -mx=5/9 - 8 MiB beside a 64 MiB file is under its quarter -, the parallel writer at -mx=1 and for many files), and
+    # every archive opens in the readers people have: Windows' tar.exe and 7-Zip.
+    $folder = Get-StepFolder 'cli084'
+    $tarExe = Join-Path $env:SystemRoot 'System32\tar.exe'
+    $few = Join-Path $folder 'few'
+    $null = [System.IO.Directory]::CreateDirectory((Join-Path $few 'sub'))
+    Write-RandomFile -Path (Join-Path $few 'random.bin') -Length 64MB -Seed 592
+    $line = [System.Text.Encoding]::ASCII.GetBytes("The quick brown fox jumps over the lazy dog. 0123456789`n")
+    $text = [byte[]]::new(4MB)
+    for ($i = 0; $i -lt $text.Length; $i++) { $text[$i] = $line[$i % $line.Length] }
+    [System.IO.File]::WriteAllBytes((Join-Path $few 'text.txt'), $text)
+    $mixed = [byte[]]$text.Clone()
+    $head = [byte[]]::new(1MB)
+    [System.Random]::new(593).NextBytes($head)
+    [System.Array]::Copy($head, $mixed, $head.Length)
+    [System.IO.File]::WriteAllBytes((Join-Path $few 'mixed.bin'), $mixed)
+    Write-RandomFile -Path (Join-Path $few 'sub\small-random.bin') -Length 300KB -Seed 594
+    [System.IO.File]::WriteAllBytes((Join-Path $few 'sub\empty.txt'), [byte[]]::new(0))
+    $many = Join-Path $folder 'many'
+    $null = [System.IO.Directory]::CreateDirectory($many)
+    Copy-Item -LiteralPath (Join-Path $few 'random.bin'), (Join-Path $few 'mixed.bin') -Destination $many
+    for ($i = 0; $i -lt 70; $i++) { [System.IO.File]::WriteAllBytes((Join-Path $many "f$i.txt"), [byte[]]($text[0..(4KB + $i)])) }
+
+    $cases = @(
+        @{ Name = 'few-mx1'; Source = $few; Level = 1 },
+        @{ Name = 'few-mx5'; Source = $few; Level = 5 },
+        @{ Name = 'few-mx9'; Source = $few; Level = 9 },
+        @{ Name = 'many-mx5'; Source = $many; Level = 5 })
+    foreach ($case in $cases) {
+        $archive = Join-Path $folder "$($case.Name).zip"
+        $run = Invoke-Pakko @('a', "-mx=$($case.Level)", $archive, (Join-Path $case.Source '*'))
+        Assert-Smoke ($run.ExitCode -eq 0) "a $($case.Name): exit $($run.ExitCode) $($run.Text)"
+
+        $zip = [System.IO.Compression.ZipFile]::OpenRead($archive)
+        try {
+            $entries = @{}
+            foreach ($entry in $zip.Entries) { $entries[$entry.FullName] = $entry }
+            Assert-Smoke ($entries['random.bin'].CompressedLength -eq $entries['random.bin'].Length) "$($case.Name): random.bin packed to $($entries['random.bin'].CompressedLength) of $($entries['random.bin'].Length), not stored"
+            foreach ($name in @('text.txt', 'mixed.bin') | Where-Object { $entries.ContainsKey($_) }) {
+                Assert-Smoke ($entries[$name].CompressedLength * 2 -lt $entries[$name].Length) "$($case.Name): $name packed to $($entries[$name].CompressedLength) of $($entries[$name].Length)"
+            }
+        }
+        finally { $zip.Dispose() }
+
+        $run = Invoke-Pakko @('t', $archive)
+        Assert-Smoke ($run.ExitCode -eq 0) "t $($case.Name): exit $($run.ExitCode) $($run.Text)"
+        $readers = @(@{ Name = 'tar.exe'; Exe = $tarExe; Out = 'tar'; Args = { param($a, $o) @('-xf', $a, '-C', $o) } })
+        if (Test-Path -LiteralPath $Smoke.SevenZip) {
+            $reference = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('t', $archive)
+            Assert-Smoke ($reference.ExitCode -eq 0) "7za t $($case.Name): exit $($reference.ExitCode) $($reference.Output)"
+            $readers += @{ Name = '7za'; Exe = $Smoke.SevenZip; Out = '7z'; Args = { param($a, $o) @('x', '-y', "-o$o", $a) } }
+        }
+        foreach ($reader in $readers) {
+            $out = Join-Path $folder "$($case.Name).$($reader.Out)"
+            $null = [System.IO.Directory]::CreateDirectory($out)
+            $result = Invoke-Tool -Exe $reader.Exe -Arguments (& $reader.Args $archive $out)
+            Assert-Smoke ($result.ExitCode -eq 0) "$($reader.Name) extracting $($case.Name): exit $($result.ExitCode) $($result.Output)"
+            foreach ($file in Get-ChildItem -LiteralPath $case.Source -Recurse -File) {
+                $relative = $file.FullName.Substring($case.Source.Length + 1)
+                $copy = Join-Path $out $relative
+                Assert-Smoke (Test-Path -LiteralPath $copy) "$($reader.Name) did not extract $relative from $($case.Name)"
+                Assert-Smoke ((Get-FileHash -LiteralPath $copy).Hash -eq (Get-FileHash -LiteralPath $file.FullName).Hash) "$($reader.Name): $relative from $($case.Name) differs from its source"
+            }
+        }
+    }
+}
+
 Add-SmokeStep 'CLI-009' {
     $folder = Get-StepFolder 'cli009'
     $tree = Get-Fixture Tree

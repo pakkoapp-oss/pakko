@@ -1298,6 +1298,7 @@ flowchart TD
     S3 -- yes --> S4["ParallelSingleArchiveWriter — hand-rolled writer,<br/>the only one that encrypts (AES-256 AE-2), T-F35/T-F193,<br/>and stores an entry Deflate did not shrink (T-F299).<br/>Window min(MaxThreads, 16), or the core count clamped 2-16 (T-F411)"]
     S3 -- no --> S5["sequential ZipArchive writer"]
     S4 & S5 -.- SF["both writers: a source, or an entry below it, that EntryFilter leaves out<br/>is skipped with nothing reported, a folder with all it holds (DirectoryWalker LeftOut, T-F410).<br/>Every source opened FileShare.Read, ReadWrite with ReadFilesOpenForWriting (T-F411, -ssw)"]
+    S4 & S5 -.- SP["both writers: a file over 1 MiB whose samples ZipStorePredictor<br/>calls incompressible is stored without Deflate (T-F592); ZipArchive takes it<br/>as a NoCompression entry, a smaller file stays Deflate there"]
     S4 --> S6
     S5 --> S6{"cancelled? then: any entry in the .tmp?"}
     S6 -- "cancelled" --> SX["delete .tmp, rethrow OperationCanceledException"]

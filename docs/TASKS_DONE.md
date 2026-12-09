@@ -17901,6 +17901,31 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
   not be claimed, the LZMA 7z is refused naming the codec, and the helper's every-format check asks only
   for formats whose library `tar --version` names.
 
+### T-F592 - ZIP deflates every byte, even what cannot shrink (P2, user, 2026-12-09)
+
+- [x] **Status:** done 2026-12-09. The user: look at what the ZIP compresses instead of deflating every
+  byte blindly; decide by compressing a few bytes, with small files considered.
+  - `Zip/ZipStorePredictor`: a file over 1 MiB is stored without Deflate when its samples do not
+    compress - 16 KiB samples inside the file (one per 8 MiB, 8 to 256), each deflated at the
+    archive's level to >= 98 %, up to one in 32 allowed to compress. Smaller files are deflated whole,
+    as before (T-F299 stores them in the parallel writer when that did not shrink them). No file
+    signatures: measured, they added nothing and were wrong for JPEG, PNG, jar. Research and numbers:
+    `docs/DECISIONS.md`, "T-F592".
+  - Both writers ask it: the parallel writer (a stored file goes from its source through T-F357's copy,
+    no chunk file, its CRC pass on the progress bar) and `ZipArchive` (`CreateEntry(name,
+    NoCompression)`, which had no Stored fallback and grew random data). Guard:
+    `ZipStorePredictorOwnerTests`.
+  - Tests: `ZipStorePredictorTests` (levels, an incompressible head, compressible ends, one compressible
+    sample, the threshold +-1, sample counts and the one-in-32 tolerance, a file shorter than claimed),
+    and in `ZipArchiveServiceIncompressibleTests` a "probe trap" file (random at the sample offsets,
+    zeros elsewhere) stored on every writer and level, encrypted included, and deflated under the
+    threshold - seen red before the wiring (6 of 40). Smoke `CLI-084`: random, text and a random-headed
+    text file at `-mx=1`, `-mx=5`, `-mx=9` and through the parallel writer, then `pakko t`, `7za t`, and
+    extraction byte for byte by Windows' `tar.exe` and 7-Zip.
+  - `pakko a`, 1.13.0.4 against this build: 1 GiB random + 0.9 GB text 43.6 -> 6.6 s (`-mx=1`) and
+    88.2 -> 6.8 s (`-mx=5`), the same bytes; 3.2 GB mixed 98.9 -> 15.5 s and 182.5 -> 17.5 s, the
+    archive +0.23 % at `-mx=5`.
+
 ### T-F591 - Cancel shows nothing while a large run stops (P2, user, 2026-12-08)
 
 - [x] **Status:** done 2026-12-08. The user: cancelling a large ZIP left the App as it was, Pause

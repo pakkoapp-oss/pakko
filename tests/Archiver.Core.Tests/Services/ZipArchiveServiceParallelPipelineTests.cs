@@ -172,11 +172,8 @@ public sealed class ZipArchiveServiceParallelPipelineTests : IDisposable
         string sourceDir = CreateManyFilesDirectory("source", fileCount: 70);
         // A few files above the 4 MiB parallel-eligible threshold, interleaved by name so they
         // land in the middle of the sorted sequence, not just at the edges.
-        var rng = new Random(1);
-        byte[] largeContent1 = new byte[5 * 1024 * 1024];
-        byte[] largeContent2 = new byte[6 * 1024 * 1024];
-        rng.NextBytes(largeContent1);
-        rng.NextBytes(largeContent2);
+        byte[] largeContent1 = DeflatableBytes.Create(5 * 1024 * 1024, 1);
+        byte[] largeContent2 = DeflatableBytes.Create(6 * 1024 * 1024, 2);
         File.WriteAllBytes(Path.Combine(sourceDir, "file0030-large.bin"), largeContent1);
         File.WriteAllBytes(Path.Combine(sourceDir, "file0050-large.bin"), largeContent2);
 

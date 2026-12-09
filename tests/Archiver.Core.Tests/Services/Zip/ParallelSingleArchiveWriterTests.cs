@@ -2,7 +2,9 @@ using System.IO.Compression;
 using Archiver.Core.Models;
 using Archiver.Core.Services;
 using Archiver.Core.Services.Zip;
+using Archiver.Core.Tests.Helpers;
 using FluentAssertions;
+using Microsoft.Win32.SafeHandles;
 
 namespace Archiver.Core.Tests.Services.Zip;
 
@@ -474,13 +476,15 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
     // drain, so no chunk file is written for it at all.
     [Theory]
     [InlineData(CompressionLevel.NoCompression)]
-    [InlineData(CompressionLevel.Optimal)] // random data: Deflate does not shrink it (T-F299)
+    [InlineData(CompressionLevel.Optimal)] // the probe passes it, Deflate does not shrink it (T-F299)
     [InlineData(CompressionLevel.Fastest)]
     public async Task CompressToTempFileAsync_StoredEntry_KeepsTheSourceOpenAndWritesNoChunk(CompressionLevel level)
     {
         string sourceFile = Path.Combine(_tempDir, "big.bin");
-        byte[] content = BuildContent(2 * 1024 * 1024 + 17); // above the 1 MiB in-memory threshold
+        byte[] content = ProbeMissContent();
         File.WriteAllBytes(sourceFile, content);
+        using (SafeFileHandle probed = File.OpenHandle(sourceFile))
+            ZipStorePredictor.ShouldStore(probed, content.Length, level).Should().BeFalse("T-F299's fallback is what this covers");
         string chunkDir = Path.Combine(_tempDir, "chunks");
         Directory.CreateDirectory(chunkDir);
         var item = new FileWorkItem(sourceFile, "big.bin", FileWorkKind.File, content.Length, DateTime.Now);
@@ -699,8 +703,8 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
         string sourceDir = Path.Combine(_tempDir, "source");
         Directory.CreateDirectory(sourceDir);
         byte[] tinyContent = System.Text.Encoding.UTF8.GetBytes("tiny content");
-        byte[] justAboveThresholdContent = BuildContent(1024 * 1024 + 1024); // just over 1 MiB
-        byte[] wellAboveThresholdContent = BuildContent(3 * 1024 * 1024); // 3 MiB
+        byte[] justAboveThresholdContent = DeflatableBytes.Create(1024 * 1024 + 1024, 1); // just over 1 MiB
+        byte[] wellAboveThresholdContent = DeflatableBytes.Create(3 * 1024 * 1024, 2); // 3 MiB
         File.WriteAllBytes(Path.Combine(sourceDir, "tiny.bin"), tinyContent);
         File.WriteAllBytes(Path.Combine(sourceDir, "just-above.bin"), justAboveThresholdContent);
         File.WriteAllBytes(Path.Combine(sourceDir, "well-above.bin"), wellAboveThresholdContent);
@@ -727,10 +731,10 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
     {
         string sourceDir = Path.Combine(_tempDir, "source");
         Directory.CreateDirectory(sourceDir);
-        byte[] okContent = BuildContent(2 * 1024 * 1024);
+        byte[] okContent = DeflatableBytes.Create(2 * 1024 * 1024, 1);
         string lockedPath = Path.Combine(sourceDir, "locked.bin");
         File.WriteAllBytes(Path.Combine(sourceDir, "ok.bin"), okContent);
-        File.WriteAllBytes(lockedPath, BuildContent(2 * 1024 * 1024));
+        File.WriteAllBytes(lockedPath, DeflatableBytes.Create(2 * 1024 * 1024, 2));
 
         var reportedErrors = new List<ArchiveError>();
         string archivePath = TempArchivePath;
@@ -757,7 +761,7 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
         string sourceDir = Path.Combine(_tempDir, "source");
         Directory.CreateDirectory(sourceDir);
         for (int i = 0; i < 6; i++)
-            File.WriteAllBytes(Path.Combine(sourceDir, $"f{i}.bin"), BuildContent(4 * 1024 * 1024));
+            File.WriteAllBytes(Path.Combine(sourceDir, $"f{i}.bin"), DeflatableBytes.Create(4 * 1024 * 1024, i));
 
         using var cts = new CancellationTokenSource();
         string archivePath = TempArchivePath;
@@ -782,7 +786,7 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
         string sourceDir = Path.Combine(_tempDir, "source");
         Directory.CreateDirectory(sourceDir);
         for (int i = 0; i < 8; i++)
-            File.WriteAllBytes(Path.Combine(sourceDir, $"f{i}.bin"), BuildContent(8 * 1024 * 1024));
+            File.WriteAllBytes(Path.Combine(sourceDir, $"f{i}.bin"), DeflatableBytes.Create(8 * 1024 * 1024, i));
 
         string archivePath = TempArchivePath;
         // T-F500: looked at from inside the run (a synchronous progress report while a large file is
@@ -875,7 +879,7 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
     {
         string sourceDir = Path.Combine(_tempDir, "source");
         Directory.CreateDirectory(sourceDir);
-        byte[] content = BuildContent(48 * 1024 * 1024); // large + incompressible enough to take real time
+        byte[] content = DeflatableBytes.Create(48 * 1024 * 1024, 1); // large, and Deflate has real work in it
         File.WriteAllBytes(Path.Combine(sourceDir, "big.bin"), content);
         long totalBytes = content.Length;
 
@@ -1058,6 +1062,19 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
     // finds it regardless of the Hidden attribute (unlike Explorer's default view).
     private string[] FindChunkDirectories() =>
         Directory.GetDirectories(_tempDir, ".pakko-tmp-*");
+
+    // T-F592: random bytes but for 1,500 zeros inside the probe's first sample: that sample deflates
+    // under 0.98, so the probe passes the file on to Deflate, which saves less on the zeros than it
+    // adds over 32 MiB of random bytes - the file then takes T-F299's Stored fallback.
+    private static byte[] ProbeMissContent()
+    {
+        const int length = 32 * 1024 * 1024;
+        byte[] content = BuildContent(length);
+        int count = ZipStorePredictor.SampleCount(length);
+        int zeros = (int)ZipStorePredictor.SampleOffset(length, count, 0) + ZipStorePredictor.SampleBytes / 2;
+        Array.Clear(content, zeros, 1500);
+        return content;
+    }
 
     private static byte[] BuildContent(int length)
     {

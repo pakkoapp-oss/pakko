@@ -513,6 +513,12 @@ SeparateArchives at Fastest, a password at Optimal (Stored inside AES), 80 files
 file at Fastest stays Deflate. Method and sizes are read with `RawZipEntryLocator`; each case
 round-trips through Pakko's reader.
 
+**T-F592:** `ZipStorePredictorTests` (`Archiver.Core.Tests/Services/Zip/`) - the probe on its own;
+`ZipArchiveServiceIncompressibleTests` adds a "probe trap" file (random only at the sample offsets)
+that every writer and level stores, and that stays Deflate under the 1 MiB threshold.
+`ZipStorePredictorOwnerTests` keeps every method choice in src asking the predictor. A test that needs
+a large file to take the Deflate path uses `DeflatableBytes`, not random bytes.
+
 ### ZIP Extraction: Times, Headers, Destination
 
 **T-F298:** `ZipArchiveServiceExtractTimesTests` (`Archiver.Core.Tests/Services/`) — archives from

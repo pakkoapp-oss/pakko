@@ -645,6 +645,11 @@ internal static class ParallelSingleArchiveWriter
         ProgressTracker? tracker, CancellationToken cancellationToken)
     {
         ushort method = ZipEntryWriter.SelectMethod(settings.Level);
+        // T-F592: a file the probe calls incompressible is stored without deflating it first.
+        bool probedStore = method == ZipEntryWriter.DeflateMethod
+            && ZipStorePredictor.ShouldStore(source.SafeFileHandle, source.Length, settings.Level);
+        if (probedStore)
+            method = ZipEntryWriter.StoredMethod;
         byte[] buffer = new byte[CopyBufferSize];
 
         // T-F140: real live progress for this file comes from onBytesRead (per chunk, fed
@@ -653,12 +658,14 @@ internal static class ParallelSingleArchiveWriter
 
         // T-F357: an unencrypted entry stored as it is needs no chunk: one pass for its CRC,
         // and the drain copies it from this same handle, held until then (see WorkResult).
+        // T-F592: a probed one reports its bytes in that pass, as T-F299's fallback does in its
+        // compression pass, so a large file's progress does not wait for the drain.
         if (method == ZipEntryWriter.StoredMethod && settings.Password is null)
         {
             (long size, uint storedCrc) = await ZipEntryWriter.CopyWithCrcAsync(
                 source, Stream.Null, buffer, progress: null, totalBytes: 0, startOffset: 0,
-                item.EntryName, cancellationToken, pause: settings.Pause).ConfigureAwait(false);
-            return WorkResult.ForSourceStored(item.EntryName, source, storedCrc, size, item.LastWriteTime) with { ProgressOnCopy = true };
+                item.EntryName, cancellationToken, probedStore ? OnChunkRead : null, settings.Pause).ConfigureAwait(false);
+            return WorkResult.ForSourceStored(item.EntryName, source, storedCrc, size, item.LastWriteTime) with { ProgressOnCopy = !probedStore };
         }
 
         long uncompressedTotal, compressedSize;
