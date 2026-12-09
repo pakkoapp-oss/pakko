@@ -156,6 +156,7 @@ Add-SmokeStep 'CLI-084' {
     # T-F592: a file whose samples do not compress is stored before Deflate runs, on both writers
     # (ZipArchive for a few files at -mx=5/9 - 8 MiB beside a 64 MiB file is under its quarter -, the parallel writer at -mx=1 and for many files), and
     # every archive opens in the readers people have: Windows' tar.exe and 7-Zip.
+    if (-not (Test-Path -LiteralPath $Smoke.SevenZip)) { Skip-Smoke 'the vendored 7za.exe is not there' }
     $folder = Get-StepFolder 'cli084'
     $tarExe = Join-Path $env:SystemRoot 'System32\tar.exe'
     $few = Join-Path $folder 'few'
@@ -200,12 +201,11 @@ Add-SmokeStep 'CLI-084' {
 
         $run = Invoke-Pakko @('t', $archive)
         Assert-Smoke ($run.ExitCode -eq 0) "t $($case.Name): exit $($run.ExitCode) $($run.Text)"
-        $readers = @(@{ Name = 'tar.exe'; Exe = $tarExe; Out = 'tar'; Args = { param($a, $o) @('-xf', $a, '-C', $o) } })
-        if (Test-Path -LiteralPath $Smoke.SevenZip) {
-            $reference = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('t', $archive)
-            Assert-Smoke ($reference.ExitCode -eq 0) "7za t $($case.Name): exit $($reference.ExitCode) $($reference.Output)"
-            $readers += @{ Name = '7za'; Exe = $Smoke.SevenZip; Out = '7z'; Args = { param($a, $o) @('x', '-y', "-o$o", $a) } }
-        }
+        $reference = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('t', $archive)
+        Assert-Smoke ($reference.ExitCode -eq 0) "7za t $($case.Name): exit $($reference.ExitCode) $($reference.Output)"
+        $readers = @(
+            @{ Name = 'tar.exe'; Exe = $tarExe; Out = 'tar'; Args = { param($a, $o) @('-xf', $a, '-C', $o) } },
+            @{ Name = '7za'; Exe = $Smoke.SevenZip; Out = '7z'; Args = { param($a, $o) @('x', '-y', "-o$o", $a) } })
         foreach ($reader in $readers) {
             $out = Join-Path $folder "$($case.Name).$($reader.Out)"
             $null = [System.IO.Directory]::CreateDirectory($out)
