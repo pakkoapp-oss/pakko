@@ -7,7 +7,7 @@ namespace Archiver.Core.Tests.Services.Zip;
 // Every place in src that picks a file entry's method or level is listed with why, and the ones that
 // can see a file above the in-memory threshold ask the predictor: a new writer path that picks a
 // method without it is a failure here, not an archive that deflates a video again.
-public sealed class ZipStorePredictorOwnerTests
+public sealed partial class ZipStorePredictorOwnerTests
 {
     private static readonly string SrcRoot = Path.Combine(FindRepoRoot(), "src");
 
@@ -47,8 +47,11 @@ public sealed class ZipStorePredictorOwnerTests
     public void TheListedPlacesAboveTheThreshold_AskThePredictor()
     {
         foreach ((string file, int count) in Asks)
-            Regex.Count(Code(file), @"ZipStorePredictor\.ShouldStore\(").Should().Be(count, file);
+            ShouldStoreCall().Count(Code(file)).Should().Be(count, file);
     }
+
+    [GeneratedRegex(@"ZipStorePredictor\.ShouldStore\(")]
+    private static partial Regex ShouldStoreCall();
 
     private static IEnumerable<string> SourceFiles() =>
         Directory.EnumerateFiles(SrcRoot, "*.cs", SearchOption.AllDirectories)

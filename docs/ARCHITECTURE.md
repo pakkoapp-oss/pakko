@@ -1147,7 +1147,7 @@ internal static class ParallelSingleArchiveWriter
         Func<FileWorkItem, CancellationToken, Task<WorkResult>> compressToTempFile,
         int windowCapacity, long totalBytes, IProgress<ProgressReport>? progress,
         Action<ArchiveError> reportError, CancellationToken cancellationToken,
-        Action<long, string>? onCopied = null, // T-F577: a stored entry's bytes count as the drain copies them
+        Action<long, string>? onCopied = null, // T-F577/T-F592: a stored entry's CopyProgressBytes count as the drain copies them
         PauseGate? pause = null); // T-F578: awaited by the drain between entries and by ZipEntryWriter's copies
 }
 

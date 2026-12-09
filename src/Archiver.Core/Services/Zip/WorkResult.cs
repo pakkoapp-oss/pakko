@@ -39,9 +39,10 @@ internal sealed record WorkResult
     /// <summary>T-F357: owned by this result; the writer disposes it after copying, or the pipeline at its end.</summary>
     public FileStream? Source { get; init; }
 
-    /// <summary>T-F577: the worker read <see cref="Source"/> only for its CRC and reported none of it;
-    /// its bytes count as the writer copies them, so the bar follows the copy, not a read a window ahead.</summary>
-    public bool ProgressOnCopy { get; init; }
+    /// <summary>T-F577: how many of <see cref="Source"/>'s bytes count as the writer copies it, spread
+    /// over the copy's reads, so the bar follows the copy, not a read a window ahead. T-F592: the
+    /// worker's CRC read counts the rest, so the file's name and the speed do not stand through it.</summary>
+    public long CopyProgressBytes { get; init; }
     public CoreText? ErrorText { get; init; }
     public Exception? ErrorException { get; init; }
 
