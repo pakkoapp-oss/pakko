@@ -500,8 +500,17 @@ internal static class ParallelSingleArchiveWriter
     {
         using FileStream source = result.Source!;
         source.Seek(0, SeekOrigin.Begin);
-        Action<long>? onBytesWritten = result.ProgressOnCopy && onCopied is not null
-            ? bytes => onCopied(bytes, result.EntryName)
+        long copied = 0;
+        long counted = 0;
+        void CountCopied(long bytes)
+        {
+            copied += bytes;
+            long due = (long)((UInt128)(ulong)copied * (ulong)result.CopyProgressBytes / (ulong)result.UncompressedSize);
+            onCopied!(due - counted, result.EntryName);
+            counted = due;
+        }
+        Action<long>? onBytesWritten = result.CopyProgressBytes > 0 && result.UncompressedSize > 0 && onCopied is not null
+            ? CountCopied
             : null;
         await writer.WriteStoredEntryFromSourceAsync(
                 result.EntryName, source, result.UncompressedSize, result.Crc32, result.LastWriteTime, cancellationToken, onBytesWritten)
@@ -656,13 +665,21 @@ internal static class ParallelSingleArchiveWriter
 
         // T-F357: an unencrypted entry stored as it is needs no chunk: one pass for its CRC,
         // and the drain copies it from this same handle, held until then (see WorkResult).
-        // A probed one (T-F592) too: it has no Deflate pass, so its bytes count on the copy.
+        // T-F577/T-F592: each pass counts half of the bytes, so the bar moves through both.
         if (method == ZipEntryWriter.StoredMethod && settings.Password is null)
         {
+            long countedInCrcRead = 0;
+            void CountHalf(long delta)
+            {
+                long half = delta / 2;
+                countedInCrcRead += half;
+                OnChunkRead(half);
+            }
             (long size, uint storedCrc) = await ZipEntryWriter.CopyWithCrcAsync(
                 source, Stream.Null, buffer, progress: null, totalBytes: 0, startOffset: 0,
-                item.EntryName, cancellationToken, pause: settings.Pause).ConfigureAwait(false);
-            return WorkResult.ForSourceStored(item.EntryName, source, storedCrc, size, item.LastWriteTime) with { ProgressOnCopy = true };
+                item.EntryName, cancellationToken, CountHalf, settings.Pause).ConfigureAwait(false);
+            return WorkResult.ForSourceStored(item.EntryName, source, storedCrc, size, item.LastWriteTime)
+                with { CopyProgressBytes = size - countedInCrcRead };
         }
 
         long uncompressedTotal, compressedSize;

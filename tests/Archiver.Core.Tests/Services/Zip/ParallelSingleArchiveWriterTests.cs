@@ -585,8 +585,10 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
 
     // T-F577: a stored file's CRC read ran a window ahead of the copy, so the bar stood while the
     // writer copied a large file and jumped when it finished (409 GB, E: to E:, on-device 2026-12-04).
+    // T-F592: with nothing reported in the CRC read, the name and speed stood through it instead
+    // (409 GB, E: to E:, 2.5 MB/s shown, 2026-12-09); each read now carries half of its bytes.
     [Fact]
-    public async Task CompressToTempFileAsync_StoredFile_ReportsNoBytesAndLeavesThemToTheCopy()
+    public async Task CompressToTempFileAsync_StoredFile_ReportsHalfInItsCrcReadAndLeavesTheRestToTheCopy()
     {
         string sourceFile = Path.Combine(_tempDir, "big.bin");
         byte[] content = BuildContent(2 * 1024 * 1024);
@@ -601,8 +603,9 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
         try
         {
             result.Kind.Should().Be(WorkResultKind.SourceStored);
-            result.ProgressOnCopy.Should().BeTrue();
-            reports.Should().BeEmpty();
+            result.CopyProgressBytes.Should().Be(content.Length / 2);
+            reports.Should().NotBeEmpty()
+                .And.OnlyContain(r => r.BytesTransferred <= content.Length / 2 && r.CurrentFile == "big.bin");
         }
         finally
         {
@@ -610,13 +613,13 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
         }
     }
 
-    // T-F592: a file the probe stores has no Deflate pass to report; like a NoCompression file, its
-    // bytes count as the writer copies them (T-F577), or the bar would stand through the copy.
+    // T-F592: a file the probe stores has no Deflate pass to report; like a NoCompression file, half
+    // of its bytes count in its CRC read and half as the writer copies it (T-F577).
     [Theory]
     [InlineData(CompressionLevel.Fastest)]
     [InlineData(CompressionLevel.Optimal)]
     [InlineData(CompressionLevel.SmallestSize)]
-    public async Task CompressToTempFileAsync_ProbeStoredFile_ReportsNoBytesAndLeavesThemToTheCopy(CompressionLevel level)
+    public async Task CompressToTempFileAsync_ProbeStoredFile_ReportsHalfInItsCrcReadAndLeavesTheRestToTheCopy(CompressionLevel level)
     {
         string sourceFile = Path.Combine(_tempDir, "big.bin");
         byte[] content = BuildContent(2 * 1024 * 1024);
@@ -631,8 +634,9 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
         try
         {
             result.Kind.Should().Be(WorkResultKind.SourceStored);
-            result.ProgressOnCopy.Should().BeTrue();
-            reports.Should().BeEmpty();
+            result.CopyProgressBytes.Should().Be(content.Length / 2);
+            reports.Should().NotBeEmpty()
+                .And.OnlyContain(r => r.BytesTransferred <= content.Length / 2 && r.CurrentFile == "big.bin");
         }
         finally
         {
@@ -641,9 +645,11 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true, 4096L)]
-    [InlineData(false, 0L)] // T-F299's fallback: the worker's Deflate pass reported these bytes already
-    public async Task RunPipelineAsync_SourceStored_CountsTheCopiedBytesOnlyWhenTheCopyCarriesThem(bool progressOnCopy, long expected)
+    [InlineData(4096L)]
+    [InlineData(2048L)]  // the CRC read reported the other half
+    [InlineData(1001L)]  // spread over the copy's reads without losing a byte
+    [InlineData(0L)]     // T-F299's fallback: the worker's Deflate pass reported these bytes already
+    public async Task RunPipelineAsync_SourceStored_CountsWhatTheCopyCarries(long copyProgressBytes)
     {
         byte[] content = BuildContent(4096);
         string sourceFile = Path.Combine(_tempDir, "a.bin");
@@ -652,7 +658,7 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
         Func<FileWorkItem, CancellationToken, Task<WorkResult>> compressToTempFile = (item, _) =>
             Task.FromResult(WorkResult.ForSourceStored(item.EntryName,
                 new FileStream(sourceFile, FileMode.Open, FileAccess.Read, FileShare.Read),
-                crc, content.Length, item.LastWriteTime) with { ProgressOnCopy = progressOnCopy });
+                crc, content.Length, item.LastWriteTime) with { CopyProgressBytes = copyProgressBytes });
         FileWorkItem[] items = [new("a", "a.bin", FileWorkKind.File, ParallelSingleArchiveWriter.InMemoryCompressByteThreshold + 1, DateTime.Now)];
         long copied = 0;
 
@@ -661,7 +667,7 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
             totalBytes: content.Length, progress: null, reportError: _ => { }, CancellationToken.None,
             onCopied: (bytes, _) => copied += bytes);
 
-        copied.Should().Be(expected);
+        copied.Should().Be(copyProgressBytes);
         File.Delete(sourceFile);
     }
 

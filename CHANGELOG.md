@@ -22,6 +22,8 @@ compress, and Test no longer calls a tar.gz checked when its end was never read.
   data with 0.9 GB of text archived 7 times faster at Fastest and 13 times at Optimal, the archive the
   same size. At Optimal a file over 1 MiB that does not compress is no longer written larger than it is.
   The archives are ordinary ZIPs: every reader opens Stored entries.
+  While such a file (or any file at "No compression") is read for its checksum, the window now
+  shows its name and the speed instead of standing still.
 - **T-F591** - pressing Cancel shows "Cancelling..." at once while the run waits for its workers and
   removes what it wrote: the App's bar turns indeterminate and Cancel and Pause go off, Explorer's
   operation window stays up until the run has stopped (Esc or the X again closes it at once), and

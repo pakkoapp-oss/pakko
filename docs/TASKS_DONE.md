@@ -17912,7 +17912,7 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
     signatures: measured, they added nothing and were wrong for JPEG, PNG, jar. Research and numbers:
     `docs/DECISIONS.md`, "T-F592".
   - Both writers ask it: the parallel writer (a stored file goes from its source through T-F357's copy,
-    no chunk file, its bytes on the bar as they are copied, T-F577) and `ZipArchive` (`CreateEntry(name,
+    no chunk file) and `ZipArchive` (`CreateEntry(name,
     NoCompression)`, which had no Stored fallback and grew random data). Guard:
     `ZipStorePredictorOwnerTests`.
   - Tests: `ZipStorePredictorTests` (levels, an incompressible head, compressible ends, one compressible
@@ -17925,6 +17925,11 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
   - `pakko a`, 1.13.0.4 against this build: 1 GiB random + 0.9 GB text 43.6 -> 6.6 s (`-mx=1`) and
     88.2 -> 6.8 s (`-mx=5`), the same bytes; 3.2 GB mixed 98.9 -> 15.5 s and 182.5 -> 17.5 s, the
     archive +0.23 % at `-mx=5`.
+  - Progress of a stored file (the probe's and NoCompression's): half of its bytes count in the
+    worker's CRC read, half in the writer's copy (`WorkResult.CopyProgressBytes`). The user's run on
+    1.13.1.2 (409 GB, E: to E:) showed the file name and the speed standing through CRC reads that
+    reported nothing (2.5 MB/s shown while the process read 21 MB/s); T-F577's earlier choice (all on
+    the copy) had kept the bar from standing through the copy instead. Tests seen red (4).
   - On the dev package (1.13.1.2): `CLI-084` passed; a 4 GiB random file at `-mx=1` (the parallel
     writer) and at `-mx=5` (`ZipArchive`, Zip64, Store) passed `7za t` and `pakko t`, and the bar moved
     during the run (the user watched it). Not yet run: `CLI-084` on PakkoW10 (bsdtar 3.5.2).

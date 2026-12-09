@@ -15030,9 +15030,8 @@ fonts, this repo's tests); "incompressible" = the whole file at the archive's le
   compress - under 256 MiB that is none, the rule measured on the corpus. The VHDX, the tar and the text
   were never stored; the tar.gz and the random file always.
 - **Where:** `Zip/ZipStorePredictor` is the one owner (`docs/ARCHITECTURE.md`), asked by the parallel
-  writer's chunk path (a stored file then takes T-F357's copy from its source, no chunk file; with no
-  Deflate pass to report, its bytes count as the writer copies them, T-F577's rule, or the bar would
-  stand through the copy) and by `AddEntryFromFileAsync`
+  writer's chunk path (a stored file then takes T-F357's copy from its source, no chunk file) and by
+  `AddEntryFromFileAsync`
   (`CreateEntry(name, NoCompression)`). `ZipStorePredictorOwnerTests` lists every place in src that
   picks a file entry's method. The decision depends on the content and level only (T-F31).
 - **Result** (release `pakko a`, the installed 1.13.0.4 against this branch, one run each):
@@ -15044,6 +15043,14 @@ fonts, this repo's tests); "incompressible" = the whole file at the archive's le
   | 3.2 GB: that, the 1 GB tar.gz, 1,500 files of the .NET install | `-mx=1` | 98.9 s | 15.5 s | same bytes |
   | the same | `-mx=5` | 182.5 s | 17.5 s | +5.0 MB (+0.23 %) |
 
+- **Progress of a stored file: half in its CRC read, half in its copy.** T-F577 had moved all of a
+  NoCompression file's bytes to the copy, since the CRC read runs a window ahead and the bar then
+  stood through the copy. With the probe many more files take that path, and the user's run (409 GB,
+  E: to E:, the dev package 1.13.1.2, 2026-12-09) showed the other side: through a CRC read nothing
+  was reported, so the file name stood and the speed read 2.5 MB/s while the process read 21 MB/s and
+  wrote 14 MB/s. Each pass now counts half of the file's bytes (`WorkResult.CopyProgressBytes`, spread
+  over the copy's reads), so the name, the speed and the bar move through both and the total stays
+  the file's size; no frontend changed. NoCompression files take the same rule.
 - **Tests whose subject moved:** `ZipArchiveServiceWriterChoiceTests` told the writers apart by
   `ZipArchive`'s grown Deflate; both now store random data, so the marker is the external attributes
   (`ZipArchive` writes 0, the hand-rolled writer FILE_ATTRIBUTE_ARCHIVE). Tests about the chunk path,
