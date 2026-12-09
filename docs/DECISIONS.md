@@ -15030,8 +15030,9 @@ fonts, this repo's tests); "incompressible" = the whole file at the archive's le
   compress - under 256 MiB that is none, the rule measured on the corpus. The VHDX, the tar and the text
   were never stored; the tar.gz and the random file always.
 - **Where:** `Zip/ZipStorePredictor` is the one owner (`docs/ARCHITECTURE.md`), asked by the parallel
-  writer's chunk path (a stored file then takes T-F357's copy from its source, no chunk file; its CRC
-  pass reports progress, as T-F299's compression pass did) and by `AddEntryFromFileAsync`
+  writer's chunk path (a stored file then takes T-F357's copy from its source, no chunk file; with no
+  Deflate pass to report, its bytes count as the writer copies them, T-F577's rule, or the bar would
+  stand through the copy) and by `AddEntryFromFileAsync`
   (`CreateEntry(name, NoCompression)`). `ZipStorePredictorOwnerTests` lists every place in src that
   picks a file entry's method. The decision depends on the content and level only (T-F31).
 - **Result** (release `pakko a`, the installed 1.13.0.4 against this branch, one run each):

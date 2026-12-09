@@ -610,6 +610,36 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
         }
     }
 
+    // T-F592: a file the probe stores has no Deflate pass to report; like a NoCompression file, its
+    // bytes count as the writer copies them (T-F577), or the bar would stand through the copy.
+    [Theory]
+    [InlineData(CompressionLevel.Fastest)]
+    [InlineData(CompressionLevel.Optimal)]
+    [InlineData(CompressionLevel.SmallestSize)]
+    public async Task CompressToTempFileAsync_ProbeStoredFile_ReportsNoBytesAndLeavesThemToTheCopy(CompressionLevel level)
+    {
+        string sourceFile = Path.Combine(_tempDir, "big.bin");
+        byte[] content = BuildContent(2 * 1024 * 1024);
+        File.WriteAllBytes(sourceFile, content);
+        var reports = new List<ProgressReport>();
+        var tracker = new ParallelSingleArchiveWriter.ProgressTracker(new InlineProgress(reports.Add), content.Length);
+        var item = new FileWorkItem(sourceFile, "big.bin", FileWorkKind.File, content.Length, DateTime.Now);
+
+        WorkResult result = await ParallelSingleArchiveWriter.CompressToTempFileAsync(
+            item, _tempDir, new ParallelSingleArchiveWriter.CompressionSettings(level), tracker, CancellationToken.None);
+
+        try
+        {
+            result.Kind.Should().Be(WorkResultKind.SourceStored);
+            result.ProgressOnCopy.Should().BeTrue();
+            reports.Should().BeEmpty();
+        }
+        finally
+        {
+            result.Source?.Dispose();
+        }
+    }
+
     [Theory]
     [InlineData(true, 4096L)]
     [InlineData(false, 0L)] // T-F299's fallback: the worker's Deflate pass reported these bytes already

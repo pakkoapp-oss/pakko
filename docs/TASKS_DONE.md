@@ -17912,7 +17912,7 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
     signatures: measured, they added nothing and were wrong for JPEG, PNG, jar. Research and numbers:
     `docs/DECISIONS.md`, "T-F592".
   - Both writers ask it: the parallel writer (a stored file goes from its source through T-F357's copy,
-    no chunk file, its CRC pass on the progress bar) and `ZipArchive` (`CreateEntry(name,
+    no chunk file, its bytes on the bar as they are copied, T-F577) and `ZipArchive` (`CreateEntry(name,
     NoCompression)`, which had no Stored fallback and grew random data). Guard:
     `ZipStorePredictorOwnerTests`.
   - Tests: `ZipStorePredictorTests` (levels, an incompressible head, compressible ends, one compressible
