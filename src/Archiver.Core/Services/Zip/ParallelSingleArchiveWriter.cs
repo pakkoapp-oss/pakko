@@ -506,7 +506,7 @@ internal static class ParallelSingleArchiveWriter
         {
             copied += bytes;
             long due = (long)((UInt128)(ulong)copied * (ulong)result.CopyProgressBytes / (ulong)result.UncompressedSize);
-            onCopied!(due - counted, result.EntryName);
+            onCopied(due - counted, result.EntryName);
             counted = due;
         }
         Action<long>? onBytesWritten = result.CopyProgressBytes > 0 && result.UncompressedSize > 0 && onCopied is not null
