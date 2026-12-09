@@ -61,16 +61,13 @@ env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
-# test/build-cli/release stay on `windows-latest` (currently the windows-2025 image) -- it's
-# confirmed green there (3 consecutive runs). build-msix and build-store-msix both pin
-# `windows-2022` explicitly (T-F122, 2026-07-19; extended to build-store-msix at T-F129):
-# Archiver.ShellExtension.vcxproj pins PlatformToolset=v143, and
-# windows-2025's preinstalled VS has a newer default ARM64 toolset but not the ARM64 variant of
-# v143 specifically, so the ARM64 leg failed there with MSB8020 (confirmed after three failed
-# attempts to install the missing v143 ARM64 component via vs_installer.exe -- it kept reporting
-# success near-instantly without doing real work, because the *2026* toolset's ARM64 component
-# was already present, just not v143's). windows-2022 ships the ARM64 v143 toolset out of the
-# box, so build-msix needs no extra install step there.
+# test/build-cli/release stay on `windows-latest` (currently the windows-2025 image). build-msix,
+# build-store-msix and bundle-store-msix pin `windows-2025-vs2026` (2026-12-09): .NET 11's
+# ILCompiler 11.0.1 emits ARM64 objects that VS 2022's linker (MSVC 14.44, windows-2022) rejects
+# with LNK1322 (dotnet/runtime#133835: .NET 10+ is supported with Visual Studio 2026 only). That
+# image has VS 2026's ARM64 toolset (v145) but not v143's ARM64 variant, the MSB8020 that pinned
+# windows-2022 at T-F122; the C++ projects now build with $(DefaultPlatformToolset), as the archive
+# helper already did. The pin stays explicit, since `windows-latest` has moved images before.
 #
 # Pinning windows-2022 for *every* job (an earlier version of this fix) was reverted: doing so
 # also moved the `test` job there, and Archiver.Core.Tests' TarSignatureVerifier.Verify(tar.exe)
@@ -80,7 +77,7 @@ env:
 # valid Microsoft signature. The cause, found at T-F401: that image's tar.exe is signed through a
 # Windows catalog only, and the check then accepted embedded signatures only. It accepts both now;
 # canary.yml's canary-server2022 job runs it on windows-2022 every night. `test` stays on
-# windows-latest, since build-msix is the only job that actually needs windows-2022.
+# windows-latest.
 jobs:
   # T-F143 (SonarCloud S8264): `contents: read` is declared here at job level instead of at
   # workflow level (which used to apply to this job by default) — every other job in this file
@@ -295,7 +292,7 @@ jobs:
   build-msix:
     needs: [test, lint-ps1, sbom]
     if: github.event_name == 'push'
-    runs-on: windows-2022
+    runs-on: windows-2025-vs2026
     timeout-minutes: 30
     # T-F364: deterministic source paths (/_/) in the shipped binaries and PDBs; not in `test`,
     # whose coverage report needs the real source paths.
@@ -391,7 +388,7 @@ jobs:
   build-store-msix:
     needs: test
     if: github.event_name == 'workflow_dispatch'
-    runs-on: windows-2022
+    runs-on: windows-2025-vs2026
     timeout-minutes: 30
     # T-F364: deterministic source paths (/_/) in the shipped binaries and PDBs; not in `test`,
     # whose coverage report needs the real source paths.
@@ -457,7 +454,7 @@ jobs:
   bundle-store-msix:
     needs: build-store-msix
     if: github.event_name == 'workflow_dispatch'
-    runs-on: windows-2022
+    runs-on: windows-2025-vs2026
     timeout-minutes: 15
     permissions:
       contents: read
@@ -548,7 +545,7 @@ jobs:
   build-cli:
     needs: [test, sbom]
     if: github.event_name == 'push'
-    # T-F355: not windows-2022 like build-msix - this job runs the Subprocess layer, and on that
+    # T-F355: not windows-2022 - this job runs the Subprocess layer, and on that
     # image tar.exe carries no embedded Authenticode signature, which TarSignatureVerifier requires,
     # so every tar test fails there. The AOT ARM64 link uses the image's latest VS ARM64 tools.
     runs-on: windows-latest
