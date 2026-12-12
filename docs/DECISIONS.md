@@ -15028,7 +15028,8 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
   `-Tier store -PackageLifecycle -Tag v1.13.1` (v1.13.0's files as the previous release): 230 rows,
   128 OK, 0 FAIL, 11 skipped, 91 manual, 2,580 s. STO-002: against 1.13.0 the version only.
   Skipped: the ten elevated rows (`POL-001`..`POL-008`, `POL-011`, `PKG-005`), the elevation prompt
-  not answered; `REL-002`, the local main (9d97a36, the two Dependabot action bumps after the tag)
+  not answered, then rerun with `-Only` and the prompt accepted: 10 OK (appcert overall PASS, the two
+  known FAILs; 22 policy changes, both keys as before); `REL-002`, the local main (9d97a36, the two Dependabot action bumps after the tag)
   had no canary. STO-007 by reading: en-US "What's new" names T-F592, T-F591, T-F587 and T-F593, the
   changelog's v1.13.1 changes.
 
