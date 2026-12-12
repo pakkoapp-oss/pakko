@@ -278,7 +278,7 @@ function Set-DamagedRange {
 
 # Fixtures are made on first use and shared by the steps of one run.
 function Get-Fixture {
-    param([Parameter(Mandatory)][ValidateSet('Tree', 'Big', 'Many', 'ManyZip', 'BigZipWithSet')][string]$Name)
+    param([Parameter(Mandatory)][ValidateSet('Tree', 'Big', 'BigDeflatable', 'Many', 'ManyZip', 'BigZipWithSet')][string]$Name)
     if ($Smoke.Fixtures.ContainsKey($Name)) { return $Smoke.Fixtures[$Name] }
 
     $root = Get-StepFolder 'fixtures'
@@ -296,6 +296,17 @@ function Get-Fixture {
         'Big' {
             $value = Join-Path $root 'big.bin'
             Write-RandomFile -Path $value -Length 200MB -Seed 5
+        }
+        'BigDeflatable' {
+            # T-F592: random bytes are stored without Deflate, 200 MB in a few seconds; a step that
+            # needs the work to last deflates random letters from a 16-letter alphabet instead.
+            $value = Join-Path $root 'big-deflatable.txt'
+            $block = [byte[]]::new(1MB)
+            [System.Random]::new(6).NextBytes($block)
+            for ($i = 0; $i -lt $block.Length; $i++) { $block[$i] = 97 + ($block[$i] -band 15) }
+            $stream = [System.IO.File]::Create($value)
+            try { for ($i = 0; $i -lt 200; $i++) { $stream.Write($block, 0, $block.Length) } }
+            finally { $stream.Dispose() }
         }
         'Many' {
             $value = Join-Path $root 'many'

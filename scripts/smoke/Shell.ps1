@@ -182,7 +182,7 @@ Add-SmokeStep 'OPW-001' {
     # The 6000 files alone take a second once Windows has them cached, and the window comes up
     # only for work that lasts: the 200 MB file keeps it there whatever ran before this step.
     $many = Get-Fixture Many
-    $big = Get-Fixture Big
+    $big = Get-Fixture BigDeflatable
     $zip = Join-Path (Split-Path -Parent $many) ((Split-Path -Leaf (Split-Path -Parent $many)) + '.zip')
     Remove-Item -LiteralPath $zip -ErrorAction SilentlyContinue
     try {

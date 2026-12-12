@@ -121,7 +121,7 @@ Add-SmokeStep 'SHL-011' {
 
 Add-SmokeStep 'OPW-004' {
     $many = Get-Fixture Many
-    $big = Get-Fixture Big
+    $big = Get-Fixture BigDeflatable
     $zip = Join-Path (Split-Path -Parent $many) ((Split-Path -Leaf (Split-Path -Parent $many)) + '.zip')
     Remove-Item -LiteralPath $zip -ErrorAction SilentlyContinue
     $percent = '\d+\s?%'
