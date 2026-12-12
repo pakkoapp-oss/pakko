@@ -35,5 +35,7 @@ extraction fichiers sécurisée
 open source
 
 [What's new in this version]
+• Les archives ZIP se créent bien plus vite : les fichiers qui ne se compressent pas, comme les vidéos, les photos et les autres archives, sont stockés tels quels.
 • L'annulation se voit tout de suite : l'application, la fenêtre de l'Explorateur de fichiers et la commande pakko affichent « Annulation... » jusqu'à l'arrêt du travail.
 • Corrigé : le test d'une archive TAR.GZ ou TAR.ZST dont la fin est coupée ou suivie d'autres données ne dit plus que son contenu a été vérifié.
+• Corrigé : la fenêtre de progression de l'Explorateur de fichiers garde la taille à laquelle vous l'étirez.

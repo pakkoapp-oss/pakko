@@ -35,5 +35,7 @@ tar gz
 zip su slaptažodžiu
 
 [What's new in this version]
+• ZIP archyvai kuriami daug greičiau: failai, kurių nepavyksta suspausti, pavyzdžiui, vaizdo įrašai, nuotraukos ir kiti archyvai, įrašomi tokie, kokie yra.
 • Atšaukimas matomas iš karto: programa, langas Failų naršyklėje ir komanda pakko rodo „Atšaukiama...“, kol darbas sustoja.
 • Pataisyta: TAR.GZ ar TAR.ZST archyvo, kurio pabaiga nukirsta arba po kurio yra kitų duomenų, testas nebeteigia, kad turinys patikrintas.
+• Ištaisyta: eigos langas Failų naršyklėje išlaiko dydį, iki kurio jį ištempiate.

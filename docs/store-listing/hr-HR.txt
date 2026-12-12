@@ -35,5 +35,7 @@ zip s lozinkom
 otvoreni kod
 
 [What's new in this version]
+• ZIP arhive nastaju mnogo brže: datoteke koje se ne komprimiraju, poput videa, fotografija i drugih arhiva, spremaju se kakve jesu.
 • Otkazivanje se vidi odmah: aplikacija, prozor u Eksploreru za datoteke i naredba pakko prikazuju „Otkazivanje...” dok se rad ne zaustavi.
 • Ispravljeno: testiranje arhive TAR.GZ ili TAR.ZST čiji je kraj odrezan ili iza kojeg slijede drugi podaci više ne tvrdi da je sadržaj provjeren.
+• Ispravljeno: prozor napretka u Eksploreru za datoteke zadržava veličinu na koju ga razvučete.

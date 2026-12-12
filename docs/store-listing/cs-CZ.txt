@@ -35,5 +35,7 @@ ZIP s heslem
 ZIP kompresní nástroj
 
 [What's new in this version]
+• Archivy ZIP vznikají mnohem rychleji: soubory, které se nekomprimují, například video, fotky a jiné archivy, se uloží tak, jak jsou.
 • Rušení je vidět hned: aplikace, okno v Průzkumníkovi souborů a příkaz pakko ukazují „Rušení...“, dokud se práce nezastaví.
 • Opraveno: test archivu TAR.GZ nebo TAR.ZST s useknutým koncem nebo s dalšími daty za ním už netvrdí, že byl zkontrolován obsah.
+• Opraveno: okno průběhu v Průzkumníkovi souborů si ponechá velikost, na kterou ho roztáhnete.

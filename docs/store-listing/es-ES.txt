@@ -35,5 +35,7 @@ zip con contraseña
 código abierto
 
 [What's new in this version]
+• Los archivos comprimidos ZIP se crean mucho más rápido: los archivos que no se comprimen, como vídeos, fotos y otros archivos comprimidos, se guardan tal cual.
 • La cancelación se ve al instante: la aplicación, la ventana del Explorador de archivos y el comando pakko muestran «Cancelando...» hasta que el trabajo se detiene.
 • Corregido: la prueba de un archivo comprimido TAR.GZ o TAR.ZST cuyo final está cortado o va seguido de otros datos ya no dice que se comprobó su contenido.
+• Corregido: la ventana de progreso del Explorador de archivos conserva el tamaño al que la arrastra.

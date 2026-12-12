@@ -35,5 +35,7 @@ zip z geslom
 odprta koda
 
 [What's new in this version]
+• Arhivi ZIP nastanejo veliko hitreje: datoteke, ki se ne stisnejo, na primer videi, fotografije in drugi arhivi, se shranijo takšne, kot so.
 • Preklic je viden takoj: aplikacija, okno v Raziskovalcu in ukaz pakko prikazujejo »Preklicevanje ...«, dokler se delo ne ustavi.
 • Popravljeno: preizkus arhiva TAR.GZ ali TAR.ZST z odrezanim koncem ali z drugimi podatki za njim ne trdi več, da je bila vsebina preverjena.
+• Popravljeno: okno napredka v Raziskovalcu ohrani velikost, na katero ga povlečete.

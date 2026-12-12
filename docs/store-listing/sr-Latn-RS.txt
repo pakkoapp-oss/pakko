@@ -35,5 +35,7 @@ zip sa lozinkom
 otvoreni kod
 
 [What's new in this version]
+• ZIP arhive se prave mnogo brže: datoteke koje ne mogu da se kompresuju, poput videa, fotografija i drugih arhiva, čuvaju se kakve jesu.
 • Otkazivanje se vidi odmah: aplikacija, prozor u Istraživaču datoteka i komanda pakko prikazuju „Otkazivanje...” dok se rad ne zaustavi.
 • Ispravljeno: testiranje arhive TAR.GZ ili TAR.ZST čiji je kraj odsečen ili iza koje slede drugi podaci više ne tvrdi da je sadržaj proveren.
+• Ispravljeno: prozor napretka u Istraživaču datoteka zadržava veličinu na koju ga razvučete.

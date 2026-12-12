@@ -10,7 +10,7 @@ the technical account of any task named here.
 
 ---
 
-## v1.13.1 — 2026-12-08
+## v1.13.1 — 2026-12-12
 
 Cancel shows itself while a large run stops, ZIP no longer spends time deflating what does not
 compress, and Test no longer calls a tar.gz checked when its end was never read.

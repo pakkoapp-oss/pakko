@@ -35,5 +35,7 @@ zip dengan kata sandi
 sumber terbuka
 
 [What's new in this version]
+• Arsip ZIP dibuat jauh lebih cepat: file yang tidak bisa dikompres, seperti video, foto, dan arsip lain, disimpan apa adanya.
 • Pembatalan langsung terlihat: aplikasi, jendela File Explorer, dan perintah pakko menampilkan "Membatalkan..." hingga pekerjaan berhenti.
 • Diperbaiki: menguji arsip TAR.GZ atau TAR.ZST yang ujungnya terpotong atau diikuti data lain tidak lagi menyatakan isinya sudah diperiksa.
+• Diperbaiki: jendela kemajuan File Explorer mempertahankan ukuran yang Anda tarik.

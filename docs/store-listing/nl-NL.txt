@@ -35,5 +35,7 @@ tar gz
 zip met wachtwoord
 
 [What's new in this version]
+• ZIP-archieven worden veel sneller gemaakt: bestanden die niet te comprimeren zijn, zoals video, foto's en andere archieven, worden opgeslagen zoals ze zijn.
 • Annuleren is meteen zichtbaar: de app, het venster in Verkenner en de opdracht pakko tonen "Annuleren..." tot het werk is gestopt.
 • Opgelost: het testen van een TAR.GZ- of TAR.ZST-archief waarvan het einde is afgekapt of waarna andere gegevens volgen, meldt niet langer dat de inhoud is gecontroleerd.
+• Opgelost: het voortgangsvenster in Verkenner houdt de grootte waartoe u het sleept.

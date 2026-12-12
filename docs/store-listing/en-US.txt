@@ -35,5 +35,7 @@ sandboxed archive extraction
 open source
 
 [What's new in this version]
+• ZIP archives are created much faster: files that do not compress, such as video, photos and other archives, are stored as they are.
 • Cancelling shows at once: the app, the File Explorer window and the pakko command say "Cancelling..." until the work has stopped.
 • Fixed: testing a TAR.GZ or TAR.ZST archive whose end is cut off or followed by other data no longer says its contents were checked.
+• Fixed: the File Explorer progress window keeps the size you drag it to.

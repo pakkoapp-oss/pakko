@@ -35,5 +35,7 @@ ZIP s heslom
 otvorený zdrojový kód
 
 [What's new in this version]
+• Archívy ZIP vznikajú oveľa rýchlejšie: súbory, ktoré sa nedajú komprimovať, napríklad video, fotky a iné archívy, sa uložia tak, ako sú.
 • Rušenie je vidieť hneď: aplikácia, okno v Prieskumníkovi a príkaz pakko ukazujú „Rušenie...“, kým sa práca nezastaví.
 • Opravené: test archívu TAR.GZ alebo TAR.ZST s odrezaným koncom alebo s ďalšími údajmi za ním už netvrdí, že bol skontrolovaný obsah.
+• Opravené: okno priebehu v Prieskumníkovi si ponechá veľkosť, na ktorú ho roztiahnete.
