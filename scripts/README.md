@@ -13,7 +13,7 @@ They are not part of the build pipeline — run them manually from a PowerShell 
   post-build deploy in Visual Studio runs `pwsh.exe` (T-F371). The two end-user scripts in
   "Permission repair for archives opened by older Pakko versions" below stay on
   Windows PowerShell 5.1.
-- Visual Studio 2026 with Desktop C++ and the MSVC v143 x64/ARM64 build tools (the scripts find
+- Visual Studio 2026 with Desktop C++ and its default MSVC x64/ARM64 build tools (v145; the scripts find
   `MSBuild.exe` via `vswhere -latest`; it builds only the C++ shell extension)
 
 ---
@@ -255,7 +255,8 @@ and `pakko-win-<arch>.cdx.json`.
 A separate workflow, `.github/workflows/canary.yml`, runs daily (`cron: "17 6 * * *"`) plus
 `workflow_dispatch` on demand. Unlike `build.yml` above, it runs on a deliberately **floating**
 toolchain (`windows-latest`, a floating .NET 11 SDK, T-F364) instead of the pinned
-`windows-2022`/MSVC `v143` combination `build-msix` relies on for stability. The goal is to catch
+`windows-2025-vs2026` image `build-msix` relies on for stability (`windows-2022`/MSVC `v143` until
+2026-12-09). The goal is to catch
 SDK/NuGet/MSVC toolset drift on the day it actually happens, rather than waiting for someone to
 eventually bump `build.yml`'s pin and discover the break then (the exact class of surprise T-F122
 already produced once).
@@ -307,8 +308,8 @@ Center rejects it outright. Confirmed against a real submission attempt, 2026-08
 signed with the correct-Subject cert. See `docs/DECISIONS.md`'s T-F129 entry for the full trail.
 
 **Run it:** Actions tab → Build → Run workflow, against the tag/ref you're about to submit. Two
-architecture legs (`x64`, `arm64`) build+sign on `windows-2022` (`build-store-msix`, same
-ARM64-v143-toolset reasoning as `build-msix`) as single-architecture `.msixbundle`s, then a third
+architecture legs (`x64`, `arm64`) build+sign on `windows-2025-vs2026` (`build-store-msix`, the
+same image as `build-msix`) as single-architecture `.msixbundle`s, then a third
 job (`bundle-store-msix`) unbundles both, merges them into **one** real multi-architecture
 `.msixbundle`, and re-signs it — download that single `pakko-store-msixbundle` artifact from the
 run's Summary page and upload it to Partner Center's Packages step. **Not** attached to the public
@@ -330,8 +331,8 @@ also Microsoft's own documented shape for a multi-architecture Store app, not a 
 developer *can* build and smoke-test a Store-identity package locally (useful for verifying the
 fix before relying on CI, or if the cert ever needs rotating), but the artifact actually uploaded
 to Partner Center should always come from this CI job, not a local `Deploy.ps1` run — confirmed
-2026-08-01 that a real dev machine may simply be missing the ARM64 v143 C++ toolset MSVC needs
-(a genuine, not-uncommon local environment gap; `windows-2022` runners have it out of the box).
+2026-08-01 that a real dev machine may simply be missing the ARM64 C++ toolset MSVC needs
+(a genuine, not-uncommon local environment gap; the CI image has it out of the box).
 
 **Signing identity:** a second self-signed cert, Subject `CN=EF3EC84C-8287-4FC3-BB4F-FCCEBA116BCE`
 (thumbprint `CD8DE1646CBF5A52046001FB32B0B60B797E7497`), created via `Setup-StoreCert.ps1` and

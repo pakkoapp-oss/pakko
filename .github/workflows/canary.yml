@@ -1,7 +1,7 @@
 name: Canary
 
 # T-F187: daily build on a deliberately FLOATING toolchain (unlike build.yml's pinned
-# windows-2022/v143) to catch SDK/NuGet/MSVC drift before build.yml's own pin eventually needs
+# windows-2025-vs2026 image) to catch SDK/NuGet/MSVC drift before build.yml's own pin eventually needs
 # bumping -- the same class of break T-F122 already hit once (windows-latest silently relabeled
 # windows-2022 -> windows-2025 mid-project and broke the ARM64 leg).
 #
@@ -21,11 +21,10 @@ name: Canary
 # docs/DECISIONS.md's T-F187 entry for the full account, including why the streak can't simply be
 # read off the workflow run's own conclusion (it's the exact thing being masked).
 #
-# ARM64 is deliberately out of scope for canary-shellext: Archiver.ShellExtension.vcxproj
-# hardcodes PlatformToolset=v143, and build.yml's own header comment already documents that
-# windows-latest's current image lacks the ARM64 v143 variant (MSB8020, confirmed unfixable after
-# three attempts, T-F122). Escalating that here would open a tracking Issue that could never
-# auto-close, since the cause isn't transient. That gap stays tracked only via build.yml/T-F122.
+# ARM64 is out of scope for canary-shellext: it was left out while the C++ projects pinned
+# PlatformToolset=v143, whose ARM64 variant windows-latest lacks (MSB8020, T-F122). Since
+# 2026-12-09 they build with $(DefaultPlatformToolset) and build.yml's build-msix builds ARM64
+# on windows-2025-vs2026; adding an ARM64 leg here is a separate change.
 #
 # T-F240: no longer drift-only. The nightly run also carries the checks too slow or too
 # specialized for every push -- `Category=Slow` without the timing-ratio classes (canary-slow), the .NET suite on a real ARM64
@@ -461,9 +460,9 @@ jobs:
           nuget restore tests\Archiver.ShellExtension.Tests\Archiver.ShellExtension.Tests.vcxproj -SolutionDirectory .
           if ($LASTEXITCODE -ne 0) { throw "nuget restore failed (exit $LASTEXITCODE)" }
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
-          # VS 2026 ships v143 as a side toolset with its own version file; VS 2022's default is v143.
-          $verFile = Join-Path $vs 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.v143.default.txt'
-          if (-not (Test-Path $verFile)) { $verFile = Join-Path $vs 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt' }
+          # The projects build with $(DefaultPlatformToolset) (2026-12-09), so the runtime comes from
+          # the default toolset; v143's (side-installed in VS 2026) fails to load: 0xC0000139.
+          $verFile = Join-Path $vs 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt'
           $asanDir = Join-Path $vs "VC\Tools\MSVC\$((Get-Content $verFile -Raw).Trim())\bin\Hostx64\x64"
           if (-not (Test-Path (Join-Path $asanDir 'clang_rt.asan_dynamic-x86_64.dll'))) { throw "ASan runtime not found in $asanDir" }
           Write-Host "ASan runtime: $asanDir"
