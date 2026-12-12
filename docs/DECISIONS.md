@@ -15019,6 +15019,18 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
   must show none of the user's.
 - **Docs at release:** the store-listing lines and the changelog date (#312); `scripts/README.md`,
   canary's header and `Deploy.ps1`'s message no longer name v143 (#310).
+- **The tag and the store tier** (2026-12-12): `v1.13.1` on 36b474a1 (docs and smoke scripts only
+  after the canary-checked 5164b682; main's build on it green, run 48979931774); the tag's build (run
+  48982346877) published the release, nine assets, `SHA256SUMS` matching; the Store bundle built on
+  the tag (run 48984542627, `pakko-store-msixbundle`). The listing CSV filled from the files and
+  imported by the user; besides "What's new" it carried sv-SE's newer text and the search terms
+  without other products' names (es-ES, sk-SK), which the live listing still had.
+  `-Tier store -PackageLifecycle -Tag v1.13.1` (v1.13.0's files as the previous release): 230 rows,
+  128 OK, 0 FAIL, 11 skipped, 91 manual, 2,580 s. STO-002: against 1.13.0 the version only.
+  Skipped: the ten elevated rows (`POL-001`..`POL-008`, `POL-011`, `PKG-005`), the elevation prompt
+  not answered; `REL-002`, the local main (9d97a36, the two Dependabot action bumps after the tag)
+  had no canary. STO-007 by reading: en-US "What's new" names T-F592, T-F591, T-F587 and T-F593, the
+  changelog's v1.13.1 changes.
 
 ## T-F592 - ZIP stores what does not compress before Deflate runs (2026-12-09)
 
