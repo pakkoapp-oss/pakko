@@ -35,5 +35,7 @@ zip con password
 open source
 
 [What's new in this version]
+• Gli archivi ZIP si creano molto più in fretta: i file che non si comprimono, come video, foto e altri archivi, vengono salvati così come sono.
 • L'annullamento si vede subito: l'app, la finestra in Esplora file e il comando pakko mostrano «Annullamento...» finché il lavoro non si ferma.
 • Corretto: il test di un archivio TAR.GZ o TAR.ZST con la fine tagliata o seguita da altri dati non dice più che il contenuto è stato verificato.
+• Corretto: la finestra di avanzamento in Esplora file mantiene la dimensione a cui la trascini.

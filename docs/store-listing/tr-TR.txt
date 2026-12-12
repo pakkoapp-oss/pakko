@@ -35,5 +35,7 @@ parolalı zip
 açık kaynak
 
 [What's new in this version]
+• ZIP arşivleri çok daha hızlı oluşturulur: video, fotoğraf ve diğer arşivler gibi sıkıştırılamayan dosyalar olduğu gibi saklanır.
 • İptal hemen görünür: uygulama, Dosya Gezgini penceresi ve pakko komutu iş durana kadar "İptal ediliyor..." gösterir.
 • Düzeltildi: sonu kesik ya da ardından başka veri gelen bir TAR.GZ veya TAR.ZST arşivinin testi artık içeriğin denetlendiğini söylemiyor.
+• Düzeltildi: Dosya Gezgini'ndeki ilerleme penceresi, sürüklediğiniz boyutu korur.

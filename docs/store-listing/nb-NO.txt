@@ -35,5 +35,7 @@ tar gz
 zip med passord
 
 [What's new in this version]
+• ZIP-arkiver lages mye raskere: filer som ikke kan komprimeres, som video, bilder og andre arkiver, lagres som de er.
 • Avbryting vises med en gang: appen, vinduet i Filutforsker og kommandoen pakko viser «Avbryter...» til arbeidet har stoppet.
 • Rettet: test av et TAR.GZ- eller TAR.ZST-arkiv der slutten er kuttet eller følges av andre data, sier ikke lenger at innholdet er kontrollert.
+• Rettet: fremdriftsvinduet i Filutforsker beholder størrelsen du drar det til.

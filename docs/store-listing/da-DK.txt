@@ -35,5 +35,7 @@ zip med adgangskode
 open source
 
 [What's new in this version]
+• ZIP-arkiver oprettes meget hurtigere: filer, der ikke kan komprimeres, såsom video, fotos og andre arkiver, gemmes, som de er.
 • Annullering vises med det samme: appen, vinduet i Stifinder og kommandoen pakko viser "Annullerer...", indtil arbejdet er stoppet.
 • Rettet: test af et TAR.GZ- eller TAR.ZST-arkiv, hvis slutning er afskåret eller efterfulgt af andre data, siger ikke længere, at indholdet er kontrolleret.
+• Rettet: statusvinduet i Stifinder beholder den størrelse, du trækker det til.

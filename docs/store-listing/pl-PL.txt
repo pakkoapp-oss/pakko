@@ -35,5 +35,7 @@ zip z hasłem
 otwarty kod źródłowy
 
 [What's new in this version]
+• Archiwa ZIP powstają znacznie szybciej: pliki, których nie da się skompresować, na przykład wideo, zdjęcia i inne archiwa, są zapisywane bez zmian.
 • Anulowanie widać od razu: aplikacja, okno w Eksploratorze plików i polecenie pakko pokazują „Anulowanie...”, aż praca się zatrzyma.
 • Naprawiono: test archiwum TAR.GZ lub TAR.ZST z uciętym końcem albo z innymi danymi za nim nie twierdzi już, że zawartość została sprawdzona.
+• Naprawiono: okno postępu w Eksploratorze plików zachowuje rozmiar, do którego je przeciągniesz.

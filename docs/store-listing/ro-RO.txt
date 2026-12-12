@@ -35,5 +35,7 @@ zip cu parolă
 open source
 
 [What's new in this version]
+• Arhivele ZIP se creează mult mai repede: fișierele care nu se comprimă, cum ar fi videoclipurile, fotografiile și alte arhive, sunt stocate așa cum sunt.
 • Anularea se vede imediat: aplicația, fereastra din Explorer și comanda pakko afișează „Se anulează...” până când lucrul se oprește.
 • Remediat: testarea unei arhive TAR.GZ sau TAR.ZST cu sfârșitul tăiat sau urmată de alte date nu mai spune că a fost verificat conținutul.
+• Remediat: fereastra de progres din Explorer păstrează dimensiunea la care o trageți.

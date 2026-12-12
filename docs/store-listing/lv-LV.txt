@@ -35,5 +35,7 @@ zip ar paroli
 atvērtais pirmkods
 
 [What's new in this version]
+• ZIP arhīvi tiek izveidoti daudz ātrāk: faili, kurus nevar saspiest, piemēram, video, fotoattēli un citi arhīvi, tiek saglabāti, kādi tie ir.
 • Atcelšana redzama uzreiz: lietotne, logs failu pārlūkā un komanda pakko rāda “Notiek atcelšana...”, līdz darbs ir apturēts.
 • Labots: TAR.GZ vai TAR.ZST arhīva tests, kura beigas ir nogrieztas vai kam seko citi dati, vairs neapgalvo, ka saturs ir pārbaudīts.
+• Labots: progresa logs failu pārlūkā saglabā izmēru, līdz kuram to izvelkat.

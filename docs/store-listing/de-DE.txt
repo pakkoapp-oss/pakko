@@ -35,5 +35,7 @@ Zip mit Passwort
 Open Source
 
 [What's new in this version]
+• ZIP-Archive entstehen viel schneller: Dateien, die sich nicht komprimieren lassen, etwa Videos, Fotos und andere Archive, werden unverändert gespeichert.
 • Der Abbruch ist sofort sichtbar: die App, das Fenster im Datei-Explorer und der Befehl pakko zeigen „Wird abgebrochen...“, bis die Arbeit beendet ist.
 • Behoben: Der Test eines TAR.GZ- oder TAR.ZST-Archivs, dessen Ende abgeschnitten ist oder auf das andere Daten folgen, meldet den Inhalt nicht mehr als geprüft.
+• Behoben: Das Fortschrittsfenster im Datei-Explorer behält die Größe, auf die Sie es ziehen.

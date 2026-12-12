@@ -35,5 +35,7 @@ zip com palavra-passe
 código aberto
 
 [What's new in this version]
+• Os arquivos ZIP são criados muito mais depressa: os ficheiros que não se comprimem, como vídeos, fotografias e outros arquivos, são guardados tal como estão.
 • O cancelamento vê-se de imediato: a aplicação, a janela do Explorador de Ficheiros e o comando pakko mostram «A cancelar...» até o trabalho parar.
 • Corrigido: o teste de um arquivo TAR.GZ ou TAR.ZST com o fim cortado ou seguido de outros dados já não diz que o conteúdo foi verificado.
+• Corrigido: a janela de progresso do Explorador de Ficheiros mantém o tamanho para que a arrasta.

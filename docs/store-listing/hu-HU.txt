@@ -35,5 +35,7 @@ tar gz
 jelszavas zip
 
 [What's new in this version]
+• A ZIP-archívumok sokkal gyorsabban készülnek: a nem tömöríthető fájlok, például a videók, fényképek és más archívumok, változatlanul kerülnek bele.
 • A megszakítás azonnal látszik: az alkalmazás, a Fájlkezelő ablaka és a pakko parancs a „Megszakítás...” üzenetet mutatja, amíg a munka le nem áll.
 • Javítva: egy olyan TAR.GZ vagy TAR.ZST archívum tesztelése, amelynek vége le van vágva vagy más adat követi, már nem állítja, hogy a tartalom ellenőrizve lett.
+• Javítva: a Fájlkezelő folyamatablaka megtartja a méretet, amelyre húzza.

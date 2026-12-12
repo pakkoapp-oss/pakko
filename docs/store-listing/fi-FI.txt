@@ -35,5 +35,7 @@ zip salasanalla
 avoin lähdekoodi
 
 [What's new in this version]
+• ZIP-arkistot syntyvät paljon nopeammin: tiedostot, jotka eivät pakkaudu, kuten video, kuvat ja muut arkistot, tallennetaan sellaisenaan.
 • Peruutus näkyy heti: sovellus, Resurssienhallinnan ikkuna ja pakko-komento näyttävät ”Peruutetaan...”, kunnes työ on pysähtynyt.
 • Korjattu: TAR.GZ- tai TAR.ZST-arkiston testi, jonka loppu puuttuu tai jonka perässä on muuta dataa, ei enää kerro sisällön tarkistetuksi.
+• Korjattu: Resurssienhallinnan edistymisikkuna pitää koon, johon sen vedät.
