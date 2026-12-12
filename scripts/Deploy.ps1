@@ -111,7 +111,7 @@ if (-not $DeployOnly) {
         Select-Object -First 1
 
     if (-not $msbuildPath) {
-        Write-Error "MSBuild.exe not found. Install Visual Studio 2026 with the 'Desktop development with C++' workload and the MSVC v143 (14.44) x64/ARM64 build tools."
+        Write-Error "MSBuild.exe not found. Install Visual Studio 2026 with the 'Desktop development with C++' workload and its default MSVC x64/ARM64 build tools."
         exit 1
     }
 
