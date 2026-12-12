@@ -333,6 +333,7 @@ size in PKG-001). The factors were set from a measured run (`docs/DECISIONS.md`,
 | REL-005 | store | script | tag | The GitHub Release's notes | They begin with the tag's own section of `CHANGELOG.md` as it is at the tag | T-F240 |
 | REL-006 | store | script | tag | The four `.cdx.json` files | Present, valid CycloneDX, the tag's version | T-F364 |
 | REL-007 | store | script | tag | `scripts/New-WingetManifest.ps1` from the release's `SHA256SUMS`, `winget validate`, `winget install --manifest`, `pakko -v` through `WinGet\Links\pakko.exe`, `winget uninstall --manifest` | Valid; installs; `WinGet\Links\pakko.exe` is a symlink and prints the tag's version; the install folder is not on the user's PATH; the uninstall removes the files and the link. The only PATH change allowed is winget adding its Links folder (first portable install); the step puts the PATH back | T-F361 |
+| REL-008 | store | script | tag | `Pakko-x64.msixbundle`, `Pakko-arm64.msixbundle` and `Pakko-signing.cer` of the release, which the site links as `releases/latest/download/<name>` (T-F594) | Each copy has the hash of the tag's bundle of that architecture; the certificate is the bundles' signer; `docs/index.html` shows its thumbprint | T-F594 |
 
 ## STO - the Store
 

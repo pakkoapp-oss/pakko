@@ -31,6 +31,11 @@ machine first (see `scripts/README.md`). It exists for testing a specific pre-re
 for environments that can't use the Store. Public code-signing for this direct-download path is
 still being worked (see `docs/TASKS.md`'s T-F10).
 
+`Pakko-x64.msixbundle` and `Pakko-arm64.msixbundle` are the same two bundles under names that stay the
+same in every release, so `releases/latest/download/<name>` always gives the newest; `Pakko-signing.cer`
+is the public certificate they are signed with, taken from their signature. The steps to trust it are
+on the project site: https://pakkoapp-oss.github.io/pakko/#without-store
+
 The package needs the Windows App SDK 2.5 runtime (framework package
 `Microsoft.WindowsAppRuntime.2`, 2.5.1 or later). A Store install brings it along; if a sideloaded
 install reports a missing dependency, install that runtime from

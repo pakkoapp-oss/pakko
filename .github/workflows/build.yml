@@ -719,6 +719,22 @@ jobs:
             "artifacts/cli/pakko-win-arm64.zip",
             "artifacts/cli/SHA256SUMS"
           ) + $msixAssets
+          # The site links releases/latest/download/<name>, which needs a name that is the same in
+          # every release: a copy of each bundle under one, and the public certificate that signed
+          # them, taken from the bundle's own signature (no private key).
+          $stable = New-Item -ItemType Directory -Force -Path artifacts/stable
+          foreach ($architecture in 'x64', 'arm64') {
+            $bundle = @($msixAssets | Where-Object { $_ -like "*_$architecture.msixbundle" })
+            if ($bundle.Count -ne 1) { throw "Expected one *_$architecture.msixbundle, found $($bundle.Count)." }
+            $copy = Join-Path $stable "Pakko-$architecture.msixbundle"
+            Copy-Item -LiteralPath $bundle[0] -Destination $copy
+            $assets += $copy
+          }
+          $signer = (Get-AuthenticodeSignature -LiteralPath $msixAssets[0]).SignerCertificate
+          if (-not $signer) { throw "No signer certificate on $($msixAssets[0])." }
+          $cer = Join-Path $stable 'Pakko-signing.cer'
+          [System.IO.File]::WriteAllBytes($cer, $signer.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+          $assets += $cer
           # T-F365: the four CycloneDX SBOMs, each attested against its artifact.
           $sbomAssets = Get-ChildItem -Path artifacts/sbom -Filter *.cdx.json | Select-Object -ExpandProperty FullName
           if (@($sbomAssets).Count -ne 4) {

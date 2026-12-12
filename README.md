@@ -47,7 +47,8 @@ fixed upstream.
   zip per architecture, with a `SHA256SUMS` file, a component list (SBOM) and build attestations:
   [releases](https://github.com/pakkoapp-oss/pakko/releases). The MSIX is signed with the
   project's own development certificate, which you add to Windows' trusted certificates before
-  installing ([`scripts/README.md`](scripts/README.md); a publicly trusted certificate is planned,
+  installing; the newest bundle and that certificate are always at the same links, with the steps,
+  on the [project site](https://pakkoapp-oss.github.io/pakko/#without-store) ([`scripts/README.md`](scripts/README.md); a publicly trusted certificate is planned,
   see [`docs/SIGNING.md`](docs/SIGNING.md)).
 - **winget (command line only)**: the `pakko` zip is submitted to the winget catalog as
   `PavloRybchenko.PakkoCLI` ([pull request](https://github.com/microsoft/winget-pkgs/pull/449503)) and waits for a moderator; once it is

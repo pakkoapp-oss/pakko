@@ -80,8 +80,8 @@
           no WinRAR, no third-party compression code anywhere in the app.
         </p>
         <div class="cta-row">
-          <a class="btn btn-primary" href="https://apps.microsoft.com/detail/9p5mw010d8pr">Get it from Microsoft Store</a>
-          <a class="btn btn-ghost" href="https://github.com/pakkoapp-oss/pakko/releases/latest">Download from GitHub</a>
+          <a class="store-badge" href="https://apps.microsoft.com/detail/9p5mw010d8pr"><picture><source srcset="assets/store-badge/en-us-light.svg" media="(prefers-color-scheme: dark)"><img src="assets/store-badge/en-us-dark.svg" width="161" height="44" alt="Download from the Microsoft Store"></picture></a>
+          <a class="btn btn-ghost" href="#without-store">Install without the Store</a>
           <a class="btn btn-ghost" href="https://github.com/pakkoapp-oss/pakko">View source on GitHub</a>
         </div>
         <p class="audience-note">
@@ -220,17 +220,27 @@
       </div>
       <div class="downloads">
         <div class="dl-card">
-          <h3>GUI app (MSIX)</h3>
-          <p>Right-click Explorer integration, Archive Browser, system tray. Windows 10 version 2004+ or Windows 11, x64 or ARM64.</p>
-          <p class="note">Available on the Microsoft Store — no certificate trust step needed. A GitHub Release build
-          remains available for anyone who prefers it or is outside Store-supported regions; it is signed with the
-          project's development certificate, which you add to Windows' trusted certificates before installing.</p>
+          <h3>App from the Microsoft Store</h3>
+          <p>Right-click Explorer integration, Archive Browser, system tray, and the <code>pakko</code> command in any terminal. Windows 10 version 2004+ or Windows 11, x64 or ARM64.</p>
           <div class="cta-row">
-            <a class="btn btn-primary" href="https://apps.microsoft.com/detail/9p5mw010d8pr">Microsoft Store</a>
-            <a class="btn btn-ghost" href="https://github.com/pakkoapp-oss/pakko/releases/latest">GitHub release</a>
+            <a class="store-badge" href="https://apps.microsoft.com/detail/9p5mw010d8pr"><picture><source srcset="assets/store-badge/en-us-light.svg" media="(prefers-color-scheme: dark)"><img src="assets/store-badge/en-us-dark.svg" width="161" height="44" alt="Download from the Microsoft Store"></picture></a>
           </div>
+          <p class="note">Signed by Microsoft and kept up to date by Windows. No certificate step. From a terminal: <code>winget install 9P5MW010D8PR --source msstore</code>.</p>
         </div>
-        <div class="dl-card">
+        <div class="dl-card" id="without-store">
+          <h3>App without the Store</h3>
+          <p>The same app from the latest GitHub release, signed with the project's own certificate. Windows installs it once you trust that certificate.</p>
+          <ol class="steps">
+            <li>Download the bundle for your PC (Settings, System, About, "System type" says which):
+              <span class="step-actions"><a class="btn btn-primary" href="https://github.com/pakkoapp-oss/pakko/releases/latest/download/Pakko-x64.msixbundle">x64</a><a class="btn btn-ghost" href="https://github.com/pakkoapp-oss/pakko/releases/latest/download/Pakko-arm64.msixbundle">ARM64</a></span></li>
+            <li>Download <a href="https://github.com/pakkoapp-oss/pakko/releases/latest/download/Pakko-signing.cer">the signing certificate</a> into the same folder. In PowerShell as administrator, check that the first command prints <code>D2EC5F2C451ED0EBE94B8168A68E5B813954CC75</code>, then run the second:
+              <pre><code>(Get-PfxCertificate .\Pakko-signing.cer).Thumbprint
+Import-Certificate -FilePath .\Pakko-signing.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople</code></pre></li>
+            <li>Open the <code>.msixbundle</code> and choose Install.</li>
+          </ol>
+          <p class="note">Trusting the certificate lets Windows install any package it signs; to undo, delete it from Trusted People in <code>certlm.msc</code>. Updates are manual: download again from here. If Windows reports a missing Windows App Runtime, install version 2.5 from <a href="https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads">Microsoft's download page</a>.</p>
+        </div>
+        <div class="dl-card dl-wide">
           <h3>Command line (pakko.exe)</h3>
           <p>Self-contained, no installer, no admin rights. <code>pakko x archive.7z -o .\out</code></p>
           <p class="note">Same 7-Zip-familiar commands shown above. Submitted to winget, waiting for a moderator. See the <a href="https://github.com/pakkoapp-oss/pakko/blob/main/docs/CLI.md">full command reference</a>.</p>
