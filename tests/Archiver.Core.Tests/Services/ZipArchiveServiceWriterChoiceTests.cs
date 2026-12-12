@@ -214,7 +214,13 @@ public sealed class ZipArchiveServiceWriterChoiceTests : IDisposable
     [Fact]
     public async Task ArchiveAsync_LargeFiles_ProgressNeverGoesBackAndEndsAtOneHundred()
     {
-        string[] sources = [CreateRandomFile("a.bin", 1), CreateRandomFile("b.bin", 2)];
+        // T-F592: random bytes are stored without Deflate now, and on a fast runner (ARM64 canary,
+        // 2026-12-12) both files were done before a report between 0 and 100 came.
+        string[] sources =
+        [
+            CreateFileIn("large", "a.txt", DeflatableBytes.Create(LargeFileBytes, 1)),
+            CreateFileIn("large", "b.txt", DeflatableBytes.Create(LargeFileBytes, 2)),
+        ];
         var percents = new List<int>();
         var progress = new SynchronousProgress(report => { lock (percents) percents.Add(report.Percent); });
 

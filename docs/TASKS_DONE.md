@@ -17901,6 +17901,16 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
   not be claimed, the LZMA 7z is refused naming the codec, and the helper's every-format check asks only
   for formats whose library `tar --version` names.
 
+### T-F593 - Explorer's operation window snaps back from a size the user gave it (P3, user, 2026-12-12)
+
+- [x] **Status:** done 2026-12-12. The user: resizing the window from Explorer, it returns to its size
+  when the file data updates. `Render` fitted the window to its content on every progress update.
+  - `OperationUi.Core/WindowFit.ShouldFit`: the window fits itself again only before its first fit,
+    while it still has the client size it last fitted to, or when the view changes (a prompt, the
+    result); otherwise the user's size stays. `WindowFitTests` (4 of 7 seen red).
+  - Reproduced on device before the fix: resized to 786x393 through the `windows` MCP, back to
+    522x264 on the next update. `docs/SMOKE.md` OPW-009.
+
 ### T-F592 - ZIP deflates every byte, even what cannot shrink (P2, user, 2026-12-09)
 
 - [x] **Status:** done 2026-12-09. The user: look at what the ZIP compresses instead of deflating every

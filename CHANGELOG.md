@@ -32,6 +32,8 @@ compress, and Test no longer calls a tar.gz checked when its end was never read.
 
 ### Fixed
 
+- **T-F593** - Explorer's operation window keeps the size it was dragged to; each progress update
+  set it back to its own size.
 - **T-F587** - Test of a tar.gz whose gzip trailer is cut or followed by other bytes, or of a tar.zst
   with bytes after its last frame, says "Only the archive's structure was checked" instead of calling
   the contents checked (v1.13.0's known issue).
