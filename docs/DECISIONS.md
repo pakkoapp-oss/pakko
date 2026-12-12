@@ -14983,6 +14983,43 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## v1.13.1 - the release record (2026-12-12)
+
+- **Release commit.** 5164b682 on main (Identity 1.13.1.0, `CHANGELOG.md` dated 2026-12-12, the
+  Store listing's "What's new" in 37 languages: T-F592 and T-F593 added). Main's build (run
+  48970691345) green, `build-msix` x64 and arm64 on `windows-2025-vs2026`. The canary on that commit
+  (run 48970718579): every job `result=success`, `canary-failed-day` skipped, `canary-fuzz` success.
+- **The canary before it.** Three nights red (issue #309): `canary-asan` still put v143's ASan
+  runtime (14.44) on PATH while the projects build with v145 since 2026-12-09, so the test exe failed
+  to load, 0xC0000139 (#310). On the branch run two more showed: the ZIP progress test on ARM64,
+  whose random files T-F592 stores, so both were done before a report between 0 and 100 (#310 gives
+  it deflatable text); and `TarScan_ItsResult_HoldsNoFindingPerCleanEntry`, 18-33 B an entry
+  against 8 on the runner now and then since 2026-12-08, -6..-3 B locally: the budget is 64 B (the
+  user's OK, #311), a finding per clean entry costs over 100.
+- **PakkoW10** (Windows 10 19045, bsdtar 3.5.2), the CI CLI of 5164b682: CLI-084's four cases,
+  `--- 0 failed`: the random file stored, text and mixed under half, `pakko t` and `7za t` pass,
+  tar.exe and 7za extract every file with the source's hash. The VM's password had expired (42 days
+  after 2026-10-29); the user changed it from the console.
+- **The release tier** (dev package 1.13.1.4, `Deploy.ps1` 2026-12-12 12:30 with T-F593; main's
+  `pakko-msix-x64` and v1.13.0's files for `-PackageLifecycle`): 211 rows, 126 OK, 3 FAIL, 1 skipped,
+  81 manual, 2,480 s. PKG-006..009 OK (1.13.0.0 to 1.13.1.0).
+  - `OPW-001`, `OPW-004`: the 200 MB fixture is random bytes, which T-F592 stores in 2-3 s, so the
+    window was done before it showed a time left, and before the killed window's Win32 dialog could
+    come. Both now archive `BigDeflatable` (200 MB of random letters from 16, `Common.ps1`); the
+    other users of `Big` (CLI kill and PAR2 steps, BigZipWithSet, Perf) passed and keep it.
+  - `REL-001`: the local branch predated #311, so `Category=Slow` ran the 8 B budget.
+  - `REL-002`: skipped, the local commit had no canary.
+  The four rerun with `-Only` on 5164b682: 4 OK (OPW-001 window after 2.5 s, done in 26.8 s;
+  REL-002 run 48970718579).
+- **On device, T-F593:** Explorer's operation window on an 8.7 GB archive, resized to 786x393 through
+  the `windows` MCP: before the fix back to 522x264 at the next update, after it 786x393 to the end.
+- **A run of the user's was stopped.** `Deploy.ps1` uninstalls the package first, which ended the
+  user's minimized "Compressing: E" window from the night before (409 GB, E: to E:); whether it had
+  finished is unknown, the package's log went with it. Before a deploy, `Get-Process Archiver.*`
+  must show none of the user's.
+- **Docs at release:** the store-listing lines and the changelog date (#312); `scripts/README.md`,
+  canary's header and `Deploy.ps1`'s message no longer name v143 (#310).
+
 ## T-F592 - ZIP stores what does not compress before Deflate runs (2026-12-09)
 
 **Asked** (the user, 2026-12-09): a ZIP that looks at what it compresses instead of deflating every
@@ -15080,6 +15117,9 @@ already linked ARM64 AOT on `windows-latest` without it.
 - **Rejected:** keeping v143 by installing its ARM64 component (`vs_installer` on hosted runners
   reports success without installing, T-F122); going back to SDK 11.0.100 (no longer on the dev
   machine, and it only postpones the same link).
+- **Missed (2026-12-12):** `canary-asan` read v143's version file to find the ASan runtime, so it
+  loaded 14.44's DLL into a v145 build and failed three nights (0xC0000139, issue #309); it now
+  reads the default toolset's (`Microsoft.VCToolsVersion.default.txt`), PR #310.
 
 ## SDK 11.0.101, and a stored ZIP entry larger than declared (2026-12-09)
 
