@@ -14983,6 +14983,36 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F595 - bytes that already exist go into the archive 4 MiB at a time (2026-12-12)
+
+- **Seen:** the user's Explorer ZIP of 409 GB of photos and video from a USB 3 SSD into a file on the
+  same disk ran at 14-21 MB/s with 1.35 of 12 cores busy. An unbuffered read on that disk during the
+  run gave 307 MB/s (1 MiB blocks) and 123 MB/s (64 KB). The process made ~190 reads and ~190 writes a
+  second of 76 KB each: since T-F592 those files are Stored, and the merge thread copied them 80 KB at
+  a time, read then write. Chunk files took the same loop before T-F592.
+- **Measured** (NVMe, one file copied into another on the same disk, 150 MB windows, one run each, so
+  a direction, not a figure to quote): serial 80 KB 108 MB/s, 1 MiB 171, 4 MiB 196, 8 MiB 207;
+  overlapped 80 KB 165, 1 MiB 204, 4 MiB 210, 8 MiB 216.
+- **Chosen:** one fixed block of 4 MiB (`ZipEntryWriter.CopyBlockSize`), no size that changes with the
+  file (the user: a bigger block within reason, nothing dynamic): a file under 4 MiB is one read and
+  one write. On a spinning disk every block costs a move of the head between source and archive
+  (~10 ms), which a 1 MiB block (~7 ms of transfer) does not cover and 4 MiB does. The two buffers
+  are the writer's, allocated once (8 MiB for a run), not per entry.
+- **Overlap** (the next block read while one is written) only where every disk of the run answered
+  "no seek penalty" (`ZipArchiveService.EveryDiskHasNoSeekPenalty`). Not the reverse of T-F359's
+  `AnyDiskHasSeekPenalty`: a disk that does not answer (some USB enclosures, RAID, virtual disks) may
+  spin, and the risks are not even - a serial copy on an SSD loses a few percent, an overlapped one on
+  a spinning disk pulls the head two ways every block. This machine's C:, D: and E: all answer "none".
+  **Not measured on a spinning disk** (none here), as T-F359.
+- A read still running when a write, the pause or a cancel throws is awaited before the copy returns
+  (the caller then disposes the source); a block read ahead is not written after a cancel; no read
+  goes past the entry's size, so a source that grew still fails its entry.
+- `ZipArchive`'s path (`ZipArchiveService`'s own `PausableCopy` calls into `DeflateStream`) is not
+  touched: it compresses, it does not copy finished bytes.
+- **Open, for the user:** small files (up to 1 MiB) are still read by several workers at once on a
+  spinning disk (T-F359 serializes only the files that go through a chunk file); and a Stored file
+  is read twice (T-F357's CRC pass, then the copy).
+
 ## v1.13.1 - the release record (2026-12-12)
 
 - **Release commit.** 5164b682 on main (Identity 1.13.1.0, `CHANGELOG.md` dated 2026-12-12, the

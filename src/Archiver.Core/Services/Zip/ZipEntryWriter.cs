@@ -72,8 +72,6 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     internal static ushort SelectMethod(CompressionLevel compressionLevel) =>
         compressionLevel == CompressionLevel.NoCompression ? StoredMethod : DeflateMethod;
 
-    private const int CopyBufferSize = 81920; // matches ZipArchiveService.CopyBufferSize
-
     private const uint DirectoryExternalAttributes = 0x10; // FILE_ATTRIBUTE_DIRECTORY
     private const uint FileExternalAttributes = 0x20; // FILE_ATTRIBUTE_ARCHIVE
 
@@ -91,6 +89,22 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
 
     /// <summary>T-F578: awaited between the chunks this writer copies into the archive.</summary>
     internal PauseGate? Pause { get; init; }
+
+    /// <summary>
+    /// T-F595: bytes that already exist (a chunk file, a Stored source) go into the archive in blocks of
+    /// this size. 80 KB at a time cost about 2.5 ms an operation on a USB disk, about 15 MB/s in all; on
+    /// a disk with a seek penalty each block is also one move of the head between source and archive.
+    /// </summary>
+    internal const int CopyBlockSize = 4 * 1024 * 1024;
+
+    /// <summary>
+    /// T-F595: read the next block while the previous one is written. Off where a disk has a seek
+    /// penalty, where the read and the write would pull the one head two ways.
+    /// </summary>
+    internal bool OverlapCopy { get; init; }
+
+    private byte[]? _blockA;
+    private byte[]? _blockB;
 
     public int EntryCount => _records.Count;
 
@@ -138,7 +152,7 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
         long localHeaderOffset = _output.Position;
 
         WriteLocalFileHeader(entryName, lastWriteTime, crc32, compressedLength, uncompressedLength, method, needsZip64);
-        await PausableCopy.CopyAsync(compressedSource, _output, CopyBufferSize, Pause, ct).ConfigureAwait(false);
+        await CopyBlocksAsync(compressedSource, long.MaxValue, inspect: null, onBytesWritten: null, ct).ConfigureAwait(false);
 
         RecordEntry(entryName, lastWriteTime, crc32, method, compressedLength, uncompressedLength,
             localHeaderOffset, isDirectory: false);
@@ -160,25 +174,64 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
         WriteLocalFileHeader(entryName, lastWriteTime, crc32, size, size, method, needsZip64: size >= Zip64Threshold);
 
         var acc = new Crc32.Accumulator();
-        byte[] buffer = new byte[CopyBufferSize];
-        long left = size;
-        int read = 1;
-        while (left > 0 && read > 0)
-        {
-            read = await source.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), ct).ConfigureAwait(false);
-            acc.Update(buffer.AsSpan(0, read));
-            await _output.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
-            left -= read;
-            if (read > 0)
-                onBytesWritten?.Invoke(read);
-            if (Pause is not null)
-                await Pause.WaitAsync(ct).ConfigureAwait(false);
-        }
-        if (left != 0 || source.ReadByte() != -1 || acc.Finish() != crc32)
+        long copied = await CopyBlocksAsync(source, size, block => acc.Update(block.Span), onBytesWritten, ct).ConfigureAwait(false);
+        if (copied != size || source.ReadByte() != -1 || acc.Finish() != crc32)
             throw new IOException($"'{entryName}' changed while it was being archived.");
 
         RecordEntry(entryName, lastWriteTime, crc32, method, size, size, localHeaderOffset, isDirectory: false);
     }
+
+    // Never reads past limit, so a caller can still see that a source grew. A read still running when
+    // a write, the pause or the cancel throws is awaited before this returns: the caller then disposes
+    // the source, which that read may not outlive.
+    private async Task<long> CopyBlocksAsync(
+        Stream source, long limit, Action<ReadOnlyMemory<byte>>? inspect, Action<long>? onBytesWritten, CancellationToken ct)
+    {
+        byte[] current = _blockA ??= new byte[CopyBlockSize];
+        byte[] written = _blockB ??= new byte[CopyBlockSize];
+        long copied = 0;
+        Task<int>? reading = ReadBlockAsync(source, current, limit, ct);
+        try
+        {
+            while (true)
+            {
+                int read = await reading.ConfigureAwait(false);
+                reading = null;
+                if (read == 0)
+                    return copied;
+                ct.ThrowIfCancellationRequested(); // a block read ahead is not written after a cancel
+                copied += read;
+                inspect?.Invoke(current.AsMemory(0, read));
+                (current, written) = (written, current);
+                if (OverlapCopy)
+                    reading = ReadBlockAsync(source, current, limit - copied, ct);
+                await _output.WriteAsync(written.AsMemory(0, read), ct).ConfigureAwait(false);
+                onBytesWritten?.Invoke(read);
+                if (Pause is not null)
+                    await Pause.WaitAsync(ct).ConfigureAwait(false);
+                reading ??= ReadBlockAsync(source, current, limit - copied, ct);
+            }
+        }
+        finally
+        {
+            if (reading is not null)
+            {
+                try
+                {
+                    await reading.ConfigureAwait(false);
+                }
+                catch (Exception) // NOSONAR: S2221 - the copy already failed with its own exception; this read's adds nothing
+                {
+                    /* the exception already leaving this method is the one that counts */
+                }
+            }
+        }
+    }
+
+    private static Task<int> ReadBlockAsync(Stream source, byte[] block, long left, CancellationToken ct) =>
+        left <= 0
+            ? Task.FromResult(0)
+            : source.ReadAsync(block.AsMemory(0, (int)Math.Min(block.Length, left)), ct).AsTask();
 
     public Task WriteDirectoryPlaceholderAsync(string entryName, DateTime lastWriteTime, CancellationToken ct)
     {
