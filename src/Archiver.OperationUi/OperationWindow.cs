@@ -95,6 +95,7 @@ internal sealed partial class OperationWindow : IDisposable
     private bool _solidBackground;
     private DispatcherQueueTimer? _showTimer;
     private bool _closing;
+    private (int Width, int Height)? _fittedClient;
     private readonly TaskbarButton _taskbar;
 
     public OperationWindow(OperationWindowModel model, Action<WindowUpdate> execute)
@@ -197,7 +198,9 @@ internal sealed partial class OperationWindow : IDisposable
         _renderedResult = result;
         if (_window.AppWindow.IsVisible)
         {
-            FitToContent();
+            SizeInt32 client = _window.AppWindow.ClientSize;
+            if (WindowFit.ShouldFit(viewChanged, client.Width, client.Height, _fittedClient))
+                FitToContent();
             if (viewChanged)
                 FocusDefault();
         }
@@ -505,7 +508,10 @@ internal sealed partial class OperationWindow : IDisposable
         _root.Measure(new Size(WidthDip, double.PositiveInfinity));
         double heightDip = Math.Clamp(_root.DesiredSize.Height, MinHeightDip, MaxHeightDip);
         double scale = Scale();
-        _window.AppWindow.ResizeClient(new SizeInt32((int)Math.Round(WidthDip * scale), (int)Math.Round(heightDip * scale)));
+        var size = new SizeInt32((int)Math.Round(WidthDip * scale), (int)Math.Round(heightDip * scale));
+        _window.AppWindow.ResizeClient(size);
+        SizeInt32 client = _window.AppWindow.ClientSize;
+        _fittedClient = (client.Width, client.Height);
     }
 
     private void CenterOnWorkArea()
