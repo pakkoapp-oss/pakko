@@ -651,6 +651,27 @@ re-measured with T-F346's script before and after.
   disk (before/after on a few large files beside many small ones).
 - **Reported by:** the user's decision, 2026-10-06.
 
+### T-F595 - Stored entries and chunk files go into the archive 80 KB at a time, one after another (P2, user, 2026-12-12)
+
+- [ ] **Status:** open. Seen on the user's run of 2026-12-12: Explorer's default ZIP of
+  `E:\Disk D` (409 GB, ~84,000 files, mostly photos and video) into a file on the same USB 3 SSD
+  went at 14-21 MB/s, ETA 5-8 h, with 1.35 of 12 cores busy and no thread at 100 %.
+  - The disk was not the limit: an unbuffered read on the same disk during the run gave 307 MB/s in
+    1 MiB blocks and 123 MB/s in 64 KB blocks.
+  - The process counters: ~190 reads and ~190 writes a second, 76 KB each on average. Since T-F592
+    such files are Stored, and `ZipEntryWriter.WriteStoredEntryFromSourceAsync` copies them on the
+    one merge thread with an 81,920-byte buffer (`CopyBufferSize`), read then write, never both at
+    once. At ~2.5 ms an operation on USB that caps the run near 15 MB/s. Chunk files
+    (`WriteTempFileResultAsync`) take the same loop, so this predates T-F592; it now carries the
+    whole run.
+- [ ] Copy in blocks of about 1 MiB, and read the next block while the previous one is written
+  (both the Stored-from-source copy and the chunk-file merge). The archive's bytes stay the same.
+- [ ] Measure before and after with `scripts/Measure-Comparison.ps1` on a folder of photos on a USB
+  disk and on the NVMe disk, archive written to the same disk; no slowdown on NVMe.
+- [ ] Tests first: the copy is byte-identical for sizes around the block size (0, 1, block-1, block,
+  block+1, several blocks), the CRC check still fails a file changed during the copy, cancellation
+  stops between blocks, the progress for the copy still adds up to the entry's size.
+
 ## After v1.7.2
 
 ### T-F432 — Pakko's taskbar button shows no progress, as Explorer's copy does (P3)
