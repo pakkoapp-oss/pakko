@@ -653,7 +653,8 @@ re-measured with T-F346's script before and after.
 
 ### T-F595 - Stored entries and chunk files go into the archive 80 KB at a time, one after another (P2, user, 2026-12-12)
 
-- [ ] **Status:** open. Seen on the user's run of 2026-12-12: Explorer's default ZIP of
+- [~] **Status:** code done 2026-12-12, not yet measured on the user's disk; decisions in
+  `docs/DECISIONS.md`'s T-F595 entry. Seen on the user's run of 2026-12-12: Explorer's default ZIP of
   `E:\Disk D` (409 GB, ~84,000 files, mostly photos and video) into a file on the same USB 3 SSD
   went at 14-21 MB/s, ETA 5-8 h, with 1.35 of 12 cores busy and no thread at 100 %.
   - The disk was not the limit: an unbuffered read on the same disk during the run gave 307 MB/s in
@@ -664,13 +665,20 @@ re-measured with T-F346's script before and after.
     once. At ~2.5 ms an operation on USB that caps the run near 15 MB/s. Chunk files
     (`WriteTempFileResultAsync`) take the same loop, so this predates T-F592; it now carries the
     whole run.
-- [ ] Copy in blocks of about 1 MiB, and read the next block while the previous one is written
+- [x] Copy in fixed blocks of 4 MiB (the user: bigger within reason, nothing dynamic), and read the
+  next block while the previous one is written only where every disk answered "no seek penalty"
   (both the Stored-from-source copy and the chunk-file merge). The archive's bytes stay the same.
 - [ ] Measure before and after with `scripts/Measure-Comparison.ps1` on a folder of photos on a USB
   disk and on the NVMe disk, archive written to the same disk; no slowdown on NVMe.
-- [ ] Tests first: the copy is byte-identical for sizes around the block size (0, 1, block-1, block,
-  block+1, several blocks), the CRC check still fails a file changed during the copy, cancellation
-  stops between blocks, the progress for the copy still adds up to the entry's size.
+- [x] Tests first (`ZipEntryWriterBlockCopyTests`, `ZipArchiveServiceWriterChoiceTests`): the copy
+  is byte-identical for sizes around the block (1, block-1, block, block+1, several blocks), with and
+  without overlap; a grown file still fails; a cancel stops between blocks; progress adds up; a read
+  ahead ends before the call returns when a write fails; the buffers are allocated once; the archive
+  is the same with and without overlap. Six mutants, five caught; the sixth (the setting not passed to
+  the writer) is checked on the device.
+- [ ] On a spinning disk, small files (up to 1 MiB) are still read by several workers at once
+  (T-F359 serializes only files that go through a chunk file). The user, 2026-12-12: several threads
+  must not load a spinning disk. Read them one at a time there, compress side by side.
 
 ## After v1.7.2
 

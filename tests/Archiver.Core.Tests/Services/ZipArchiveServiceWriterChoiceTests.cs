@@ -267,6 +267,62 @@ public sealed class ZipArchiveServiceWriterChoiceTests : IDisposable
         asked.Should().BeEquivalentTo(@"E:\out", @"C:\");
     }
 
+    // T-F595: a disk that does not answer may spin, so the copy overlaps only where every disk said "none".
+    [Theory]
+    [InlineData(@"E:\out", false)]
+    [InlineData(@"D:\other", false)]
+    [InlineData("", true)]
+    public void EveryDiskHasNoSeekPenalty_OneDiskThatDoesNotSayNone_IsEnoughToSayNo(string silent, bool expected)
+    {
+        ZipArchiveService.EveryDiskHasNoSeekPenalty(path => path != silent, @"E:\out", [@"C:\data\a.bin", @"D:\other\g.bin"])
+            .Should().Be(expected);
+    }
+
+    [Fact]
+    public void EveryDiskHasNoSeekPenalty_ManySourcesInOneFolder_AsksOncePerFolder()
+    {
+        var asked = new List<string>();
+        string[] sources = [.. Enumerable.Range(0, 500).Select(i => $@"C:\data\f{i}.bin")];
+
+        ZipArchiveService.EveryDiskHasNoSeekPenalty(path => { asked.Add(path); return true; }, @"E:\out", sources).Should().BeTrue();
+
+        asked.Should().BeEquivalentTo(@"E:\out", @"C:\data");
+    }
+
+    // T-F595: the copy into the archive overlaps on an SSD and not elsewhere; the archive is the same.
+    [Fact]
+    public async Task ArchiveAsync_StoredFilesCopiedWithAndWithoutOverlap_TheArchiveIsTheSame()
+    {
+        for (int i = 0; i < 70; i++)
+            CreateFileIn("stored", $"s{i:D2}.txt", [(byte)i]);
+        for (int i = 0; i < 3; i++)
+        {
+            byte[] noise = new byte[2 * ZipEntryWriterBlockSize + 4321 * i];
+            new Random(i).NextBytes(noise);
+            CreateFileIn("stored", $"noise{i}.bin", noise);
+        }
+        string folder = Path.Combine(_temp.Path, "stored");
+        var overlapped = new ZipArchiveService(new GroupPolicyOptions()) { HasNoSeekPenalty = _ => true };
+        var serial = new ZipArchiveService(new GroupPolicyOptions()) { HasNoSeekPenalty = _ => false };
+        ArchiveOptions Options(string outFolder) => new()
+        {
+            SourcePaths = [folder], DestinationFolder = Path.Combine(_temp.Path, outFolder), ArchiveName = "stored",
+            CompressionLevel = CompressionLevel.Fastest,
+        };
+
+        ArchiveResult a = await overlapped.ArchiveAsync(Options("overlap"));
+        ArchiveResult b = await serial.ArchiveAsync(Options("serial"));
+
+        File.ReadAllBytes(a.CreatedFiles.Single()).Should().Equal(File.ReadAllBytes(b.CreatedFiles.Single()));
+        using ZipArchive zip = ZipFile.OpenRead(a.CreatedFiles.Single());
+        zip.Entries.Where(e => e.Name.StartsWith("noise", StringComparison.Ordinal))
+            .Should().HaveCount(3).And.OnlyContain(e => e.CompressedLength == e.Length);
+        foreach (ZipArchiveEntry entry in zip.Entries)
+            entry.Open().CopyTo(Stream.Null); // .NET checks each CRC
+    }
+
+    private const int ZipEntryWriterBlockSize = Archiver.Core.Services.Zip.ZipEntryWriter.CopyBlockSize;
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
