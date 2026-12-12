@@ -81,8 +81,8 @@
           жодного 7-Zip, WinRAR чи стороннього коду стиснення в застосунку.
         </p>
         <div class="cta-row">
-          <a class="btn btn-primary" href="https://apps.microsoft.com/detail/9p5mw010d8pr?hl=uk-UA&amp;gl=UA">Отримати в Microsoft Store</a>
-          <a class="btn btn-ghost" href="https://github.com/pakkoapp-oss/pakko/releases/latest">Завантажити з GitHub</a>
+          <a class="store-badge" href="https://apps.microsoft.com/detail/9p5mw010d8pr?hl=uk-UA&amp;gl=UA"><picture><source srcset="../assets/store-badge/uk-light.svg" media="(prefers-color-scheme: dark)"><img src="../assets/store-badge/uk-dark.svg" width="161" height="44" alt="Завантажити з Microsoft Store"></picture></a>
+          <a class="btn btn-ghost" href="#without-store">Встановити без Store</a>
           <a class="btn btn-ghost" href="https://github.com/pakkoapp-oss/pakko">Переглянути код на GitHub</a>
         </div>
         <p class="audience-note">
@@ -221,17 +221,27 @@
       </div>
       <div class="downloads">
         <div class="dl-card">
-          <h3>GUI-застосунок (MSIX)</h3>
-          <p>Контекстне меню Провідника, переглядач архівів, значок у системному лотку. Windows 10 версії 2004 або новіша чи Windows 11, x64 або ARM64.</p>
-          <p class="note">Доступний у Microsoft Store — окремо довіряти сертифікату не потрібно. Збірка з GitHub
-          лишається для тих, хто надає їй перевагу або живе поза регіонами Store; вона підписана сертифікатом
-          розробника проєкту, який перед встановленням треба додати до довірених сертифікатів Windows.</p>
+          <h3>Застосунок із Microsoft Store</h3>
+          <p>Контекстне меню Провідника, переглядач архівів, значок у системному лотку і команда <code>pakko</code> у будь-якому терміналі. Windows 10 версії 2004 або новіша чи Windows 11, x64 або ARM64.</p>
           <div class="cta-row">
-            <a class="btn btn-primary" href="https://apps.microsoft.com/detail/9p5mw010d8pr?hl=uk-UA&amp;gl=UA">Microsoft Store</a>
-            <a class="btn btn-ghost" href="https://github.com/pakkoapp-oss/pakko/releases/latest">Реліз на GitHub</a>
+            <a class="store-badge" href="https://apps.microsoft.com/detail/9p5mw010d8pr?hl=uk-UA&amp;gl=UA"><picture><source srcset="../assets/store-badge/uk-light.svg" media="(prefers-color-scheme: dark)"><img src="../assets/store-badge/uk-dark.svg" width="161" height="44" alt="Завантажити з Microsoft Store"></picture></a>
           </div>
+          <p class="note">Підписаний Microsoft, оновлюється самою Windows. Без кроку з сертифікатом. З термінала: <code>winget install 9P5MW010D8PR --source msstore</code>.</p>
         </div>
-        <div class="dl-card">
+        <div class="dl-card" id="without-store">
+          <h3>Застосунок без Store</h3>
+          <p>Той самий застосунок з останнього релізу на GitHub, підписаний власним сертифікатом проєкту. Windows встановить його, щойно ви довіритесь цьому сертифікату.</p>
+          <ol class="steps">
+            <li>Завантажте пакет для свого ПК (Параметри, Система, Про систему, «Тип системи» підкаже який):
+              <span class="step-actions"><a class="btn btn-primary" href="https://github.com/pakkoapp-oss/pakko/releases/latest/download/Pakko-x64.msixbundle">x64</a><a class="btn btn-ghost" href="https://github.com/pakkoapp-oss/pakko/releases/latest/download/Pakko-arm64.msixbundle">ARM64</a></span></li>
+            <li>Завантажте <a href="https://github.com/pakkoapp-oss/pakko/releases/latest/download/Pakko-signing.cer">сертифікат підпису</a> в ту саму теку. У PowerShell від імені адміністратора перевірте, що перша команда виводить <code>D2EC5F2C451ED0EBE94B8168A68E5B813954CC75</code>, потім виконайте другу:
+              <pre><code>(Get-PfxCertificate .\Pakko-signing.cer).Thumbprint
+Import-Certificate -FilePath .\Pakko-signing.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople</code></pre></li>
+            <li>Відкрийте <code>.msixbundle</code> і виберіть «Установити».</li>
+          </ol>
+          <p class="note">Довіра до сертифіката дозволяє Windows встановлювати будь-який підписаний ним пакет; щоб скасувати, видаліть його з «Довірених осіб» у <code>certlm.msc</code>. Оновлення вручну: завантажте знову звідси. Якщо Windows повідомить про відсутній Windows App Runtime, встановіть версію 2.5 зі <a href="https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads">сторінки завантажень Microsoft</a>.</p>
+        </div>
+        <div class="dl-card dl-wide">
           <h3>Командний рядок (pakko.exe)</h3>
           <p>Самодостатній, без інсталятора, без прав адміністратора. <code>pakko x archive.7z -o .\out</code></p>
           <p class="note">Ті самі команди у стилі 7-Zip, що й вище. Подано до winget, чекає на модератора. Див. <a href="https://github.com/pakkoapp-oss/pakko/blob/main/docs/CLI.md">повний довідник команд</a>.</p>

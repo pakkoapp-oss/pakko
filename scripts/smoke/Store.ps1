@@ -179,6 +179,23 @@ Add-SmokeStep 'REL-004' {
     }
 }
 
+Add-SmokeStep 'REL-008' {
+    # T-F594: the site links releases/latest/download/<name>; these copies must be the tag's own bundles,
+    # and the certificate the one that signed them.
+    $release = Get-SmokeRelease
+    $signer = $null
+    foreach ($architecture in 'x64', 'arm64') {
+        $bundle = Get-ReleaseFile $release "Archiver.App_$($release.Version).0_$architecture.msixbundle"
+        $copy = Get-ReleaseFile $release "Pakko-$architecture.msixbundle"
+        Assert-Smoke ((Get-FileHash -LiteralPath $copy).Hash -eq (Get-FileHash -LiteralPath $bundle).Hash) "Pakko-$architecture.msixbundle is not the tag's $architecture bundle"
+        $signer = (Get-AuthenticodeSignature -LiteralPath $bundle).SignerCertificate
+    }
+    $cer = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new((Get-ReleaseFile $release 'Pakko-signing.cer'))
+    Assert-Smoke ($cer.Thumbprint -eq $signer.Thumbprint) "Pakko-signing.cer is $($cer.Thumbprint), the bundles are signed by $($signer.Thumbprint)"
+    $site = Get-Content -LiteralPath (Join-Path $Smoke.Repo 'docs\index.html') -Raw
+    Assert-Smoke ($site.Contains($signer.Thumbprint)) "docs/index.html does not show the signing thumbprint $($signer.Thumbprint)"
+}
+
 Add-SmokeStep 'REL-005' {
     $release = Get-SmokeRelease
     $changelog = Invoke-Tool -Exe (Get-ToolPath git) -Arguments @('show', "$($release.Tag):CHANGELOG.md") -WorkingDirectory $Smoke.Repo

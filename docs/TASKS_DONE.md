@@ -17901,6 +17901,21 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
   not be claimed, the LZMA 7z is refused naming the codec, and the helper's every-format check asks only
   for formats whose library `tar --version` names.
 
+### T-F594 - the site links the newest bundle for an install without the Store (P3, user, 2026-12-12)
+
+- [x] **Status:** done 2026-12-12. The user: a link on the site to the latest bundle for anyone who
+  installs without the Store, the official Store badge beside it.
+  - The site has no JavaScript and makes no outside requests, so the link cannot ask GitHub for the
+    newest release: `build.yml`'s release job also uploads `Pakko-x64.msixbundle`,
+    `Pakko-arm64.msixbundle` (copies) and `Pakko-signing.cer` (the bundles' signer, public part), and
+    the site links `releases/latest/download/<name>`. Added to v1.13.1 by hand (the user's OK).
+  - Microsoft's badge script (`get.microsoft.com`) was offered and not used, for the same reason: its
+    static SVGs (en-us, uk; light and dark) are in `docs/assets/store-badge/`, picked by
+    `prefers-color-scheme`.
+  - `docs/index.html` and `docs/uk/index.html`: the badge leads the hero and the Store card; a card
+    "App without the Store" gives the bundles, the certificate with its thumbprint to check, the
+    `Import-Certificate` line and how to undo it. SMOKE REL-008.
+
 ### T-F593 - Explorer's operation window snaps back from a size the user gave it (P3, user, 2026-12-12)
 
 - [x] **Status:** done 2026-12-12. The user: resizing the window from Explorer, it returns to its size

@@ -382,6 +382,32 @@ section.divider { border-top: 1px solid var(--line); }
 .dl-card h3 { font-size: 1.15rem; }
 .dl-card .note { font-size: 0.85rem; margin-top: auto; }
 .dl-card code { font-family: var(--mono); background: var(--accent-tint); padding: 2px 6px; border-radius: 4px; font-size: 0.85em; color: var(--accent-ink); }
+.dl-wide { grid-column: 1 / -1; }
+.dl-card .cta-row + .note { margin-top: 0; }
+
+/* the Microsoft Store badge: Microsoft's own artwork, served from this site */
+.store-badge { display: inline-flex; border-radius: 6px; }
+.store-badge img { display: block; height: 46px; width: auto; }
+
+/* installing without the Store: a real sequence, so numbered */
+.steps { margin: 0; padding-left: 1.4em; display: grid; gap: var(--space-4); min-width: 0; }
+.steps li { padding-left: var(--space-1); min-width: 0; }
+.steps li > code { overflow-wrap: anywhere; }
+.steps li::marker { font-weight: 700; color: var(--accent); }
+.step-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.step-actions .btn { padding: 8px 18px; }
+.steps pre {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--code-bg);
+  color: var(--code-ink);
+  border: 1px solid var(--code-line);
+  border-radius: 8px;
+  overflow-x: auto;
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+.steps pre code { background: none; padding: 0; color: inherit; font-size: inherit; white-space: pre; }
 
 /* ---------- footer ---------- */
 .site-footer { border-top: 1px solid var(--line); padding-top: var(--space-6); padding-bottom: var(--space-7); }
