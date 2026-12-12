@@ -233,7 +233,9 @@ public sealed class CatalogMemoryBudgetTests(ITestOutputHelper output) : IDispos
         GC.KeepAlive(result);
         long perEntry = (after - before) / count;
         output.WriteLine($"{count} entries: {(after - before) >> 10} KiB live in the result, {perEntry} B an entry");
-        perEntry.Should().BeLessThanOrEqualTo(8, "a count of the clean entries, no finding each");
+        // Locally -6..-3 B; the canary runner read 18-33 B now and then (2026-12-08, 2026-12-12), none of it
+        // the result's (it holds a count). A finding kept for each clean entry costs over 100 B (T-F544).
+        perEntry.Should().BeLessThanOrEqualTo(64, "a count of the clean entries, no finding each");
     }
 
     // Synchronous (T-F162): the live bytes when the scan reports the middle entry done.
