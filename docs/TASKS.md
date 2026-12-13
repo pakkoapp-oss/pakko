@@ -685,7 +685,9 @@ re-measured with T-F346's script before and after.
 
 ### T-F596 - work files in an NTFS-compressed folder are compressed again by Windows (P1, user, 2026-12-13)
 
-- [~] **Status:** done 2026-12-13, awaiting the device check (CLI-085 passed on the CLI). The root of
+- [x] **Status:** done 2026-12-13. Device check 2026-12-13, dev package 1.13.1.6: an archive made by
+  the installed Shell in an NTFS-compressed folder on E: has no Compressed attribute (CLI-085 passed
+  on the CLI too). The root of
   the user's E: has the NTFS "Compressed" attribute, so the work root (`WorkRoot`, `.pakko-w-...`)
   and every chunk file and the archive written in it inherited it, and the kernel compressed with
   LZNT1 whatever was written there. Measured 2026-12-13, one 208 MB PDF read from the cache,
@@ -712,14 +714,16 @@ re-measured with T-F346's script before and after.
 
 ### T-F597 - the ZIP writer keeps 2-3 of 12 cores busy on large files; 7-Zip keeps 6 (P1, user, 2026-12-13)
 
-- [~] **Status:** done 2026-12-13, awaiting the device check. A file over 1 MiB that Deflate is to
+- [x] **Status:** done 2026-12-13, device-checked. A file over 1 MiB that Deflate is to
   compress (no password) is read once, in order, in 4 MiB chunks, each deflated on a worker and
   appended by the merge; no chunk file (`docs/DECISIONS.md`, "T-F597"). Books on E:, median of runs
   2-3: Optimal 111 s to 45 s, Fastest 55.5 s to 24 s; `7za -mx=5` 71 s at the same size (3,609 MB
   against 3,611). One 300 MB text file: 11.6 s to 1.5 s (Optimal), 24 s to 3.2 s (SmallestSize),
   +0.1 % in size. Photos on NVMe: 7.7 s to 6.9 s. `7za t` passes on each. Smoke CLI-086.
-- [ ] Device check: a large folder of PDFs archived from Explorer at the default level; the task
-  manager shows every core busy; the archive tests clean.
+- [x] Device check 2026-12-13, dev package 1.13.1.6: the installed `Archiver.Shell.exe --archive`
+  (Explorer's verb, launched directly) of 23 books, 2.3 GB, at the default level into an
+  NTFS-compressed folder on E:: 26.8 s, 7.1 cores busy on average (2.87 before), 8.9 at most;
+  `7za t` clean; no `.pakko-` folder left. The progress window was not seen (the screen was locked).
 - [x] **Before (2026-12-13):** Books (3.9 GB, 113 files over 1 MB, Optimal), archive in an uncompressed
   folder on E:, measured 2026-12-13: Pakko 113 s, 3.53 GB, 2.87 cores on average; 7-Zip's command
   line (`7za a -tzip -mx=5`, the vendored copy) 79 s, 3.52 GB, 6.3 cores. Fastest: Pakko 60 s,

@@ -15031,6 +15031,10 @@ until its last chunk, so it can be cut out.
 
 **Deflate did not shrink it (T-F299).** When the chunks add up to the file's size or more, the merge
 cuts the entry out and stores it from the source with the combined CRC, which the copy checks again.
+A source that cannot be opened there is that file's error; a failure during the copy fails the run,
+as T-F357's stored copy does, because it may be the archive's own disk (full) rather than the source.
+That copy reads outside T-F359's large-file gate while the producer may read the next large file:
+speed only, and only for a large file Deflate did not shrink, which the store probe mostly catches.
 
 **A worker or the merge that fails.** A worker's exception reaches the merge, which stops; the
 pipeline's `finally` now cancels the producer before waiting for it. Without that, a producer waiting
@@ -15051,6 +15055,14 @@ were checked by mutation: removing the end-of-run sweep fails
 `RunPipelineAsync_CancelledWhileChunksAreCopiedIntoTheArchive_ThrowsAndLeavesNoChunkFile`, removing
 the free-space check fails `CompressToTempFileAsync_DeclaredSizeExceedsFreeSpace_ReturnsErrorWithoutTouchingDisk`;
 a wrong CRC from the chunk file fails nothing, because an AE-2 entry carries no CRC by design.
+
+**The independent review (opus, read-only, 2026-12-13)** found no corrupt-archive path. One regression:
+the store probe's reads ran outside the per-file catch, so one large file under another process's
+byte-range lock (or a read error at a sampled offset) failed the whole archive with an error naming
+the destination; the open, the length and the probe now fail only that file
+(`FileThatCannotBeProbed_IsLeftOutWithAnError_AndTheRestIsWhole`, red before). Two cleanup tests
+asserted only that no chunk folder was left, which this path never makes; they now check that the
+source is closed.
 
 **Not done.** A wider window (78 s modelled) holds whole finished entries in memory and still leaves
 one thread on a large file. Verifying the deflated bytes as they are written is T-F603.
