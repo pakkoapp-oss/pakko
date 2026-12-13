@@ -14983,6 +14983,27 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F604 - `pakko a` with no `-t` takes the type from the name (2026-12-13)
+
+- **Reverses part of T-F296's rule** (user decision 2026-10-03: a name ending in a type Pakko writes
+  must agree with `-t`, so `a out.tar src` was exit 7 with "add -ttar"). The user (2026-12-13):
+  `pakko` should be as close to `7za` as it can be, and left the choice to the agent. Measured with
+  the vendored `7za` on a folder and on one file, no `-t`: `o.tar` is a tar, `o.7z` a 7z, `o.gz` of
+  one file a gzip, `o.xyz` a 7z; `o.tar.gz`, `o.tgz` and `o.gz` of a folder are exit 2 ("The
+  parameter is incorrect", its gzip takes one file); `-saa o.tar` writes `o.tar.7z`.
+- **Rule:** with no `-t` and no `-saa`, the name's type is the type: every type Pakko writes, the
+  tar family and its dot-free names, 7z and the bare streams. `.tar.gz`/`.tgz`/`.tar.zst` write
+  what the name says where `7za` fails, since the name leaves no doubt. A name ending in no type
+  Pakko writes stays a ZIP (Pakko's default, Declined in `docs/CLI.md`). A `-t` that contradicts the
+  name is still exit 7 (T-F296), and the type's own rules hold for a type taken from the name
+  (`-p` on `out.tar` is exit 7; a folder into `out.gz` is exit 2, as in `7za`).
+- **One place:** `CliCommandValidator.Validate` sets the format from the name before any other rule;
+  the "no -t was given, so it would be a ZIP" message and its switch table are gone.
+- **The defect it closes:** `a out.gz src` wrote a ZIP named `out.gz` (the name said gzip, the bytes
+  were ZIP), T-F294's defect again: the name check looked at `.gz`/`.bz2`/`.xz` only when `-t`
+  named a stream. `.zst`, `.rar` and other types Pakko does not write stay written as typed, as
+  T-F221 item 6 decided for a name that is no archive type of Pakko's.
+
 ## T-F597 - a large ZIP entry is deflated in chunks on every worker (2026-12-13)
 
 **Measured first.** A scratch build traced each entry (queued, started, done, merged) on the Books

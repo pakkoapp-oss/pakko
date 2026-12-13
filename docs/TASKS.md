@@ -797,8 +797,9 @@ re-measured with T-F346's script before and after.
 
 ### T-F604 - `pakko a` without `-t` takes the type from the archive name, as 7-Zip does (P2, user, 2026-12-13)
 
-- [ ] **Status:** open. The user (2026-12-13), after a bench script failed on it: `pakko` should be as
-  close to `7za` as it can be. Found running both on a folder of two files and on one file, no `-t`
+- [x] **Status:** done 2026-12-13 (`docs/DECISIONS.md`, "T-F604"); the user left the choice to the
+  agent. With no `-t` the name gives the type; smoke CLI-087. The user (2026-12-13), after a bench
+  script failed on it: `pakko` should be as close to `7za` as it can be. Found running both on a folder of two files and on one file, no `-t`
   (vendored `7za` against `pakko` 1.13.1 + T-F597):
 
   | Name | `7za a <name> <src>` | `pakko a <name> <src>` |
@@ -811,11 +812,11 @@ re-measured with T-F346's script before and after.
   | `o.zst` | exit 2, "Not implemented" | not checked |
   | `o.xyz` | 7z | ZIP (Declined in `docs/CLI.md`: ZIP is Pakko's default) |
 
-- [ ] The ZIP named `.gz` is T-F294's defect again (a file whose name says one format and whose
+- [x] The ZIP named `.gz` is T-F294's defect again (a file whose name says one format and whose
   bytes are another): `CliCommandValidator.TypeAgainstName` checks a single-file extension (`.gz`,
   `.bz2`, `.xz`, `.zst`) only when `-t` already names a single-file format. Fix it whatever is
   decided below; tests first in `Archiver.CLI.Tests`.
-- [ ] Decide, against T-F296's rule (user decision 2026-10-03: a name whose extension is a type
+- [x] Decided (yes, as recommended), against T-F296's rule (user decision 2026-10-03: a name whose extension is a type
   Pakko writes must agree with `-t`): with no `-t`, take the type from the name for every type Pakko
   writes (`.tar`, `.7z`, `.zip`, `.gz` of one file, and `.tar.gz`/`.tgz`, `.tar.zst`, where `7za`
   fails but the name leaves no doubt). Recommended: yes; exit 7 stays for a contradiction between
