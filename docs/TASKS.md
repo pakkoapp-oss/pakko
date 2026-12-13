@@ -653,8 +653,8 @@ re-measured with T-F346's script before and after.
 
 ### T-F595 - Stored entries and chunk files go into the archive 80 KB at a time, one after another (P2, user, 2026-12-12)
 
-- [~] **Status:** code done 2026-12-12, not yet measured on the user's disk; decisions in
-  `docs/DECISIONS.md`'s T-F595 entry. Seen on the user's run of 2026-12-12: Explorer's default ZIP of
+- [~] **Status:** code done and measured 2026-12-13; open: small files on a spinning disk (below);
+  decisions in `docs/DECISIONS.md`'s T-F595 entry. Seen on the user's run of 2026-12-12: Explorer's default ZIP of
   `E:\Disk D` (409 GB, ~84,000 files, mostly photos and video) into a file on the same USB 3 SSD
   went at 14-21 MB/s, ETA 5-8 h, with 1.35 of 12 cores busy and no thread at 100 %.
   - The disk was not the limit: an unbuffered read on the same disk during the run gave 307 MB/s in
@@ -665,20 +665,114 @@ re-measured with T-F346's script before and after.
     once. At ~2.5 ms an operation on USB that caps the run near 15 MB/s. Chunk files
     (`WriteTempFileResultAsync`) take the same loop, so this predates T-F592; it now carries the
     whole run.
-- [x] Copy in fixed blocks of 4 MiB (the user: bigger within reason, nothing dynamic), and read the
-  next block while the previous one is written only where every disk answered "no seek penalty"
-  (both the Stored-from-source copy and the chunk-file merge). The archive's bytes stay the same.
-- [ ] Measure before and after with `scripts/Measure-Comparison.ps1` on a folder of photos on a USB
-  disk and on the NVMe disk, archive written to the same disk; no slowdown on NVMe.
-- [x] Tests first (`ZipEntryWriterBlockCopyTests`, `ZipArchiveServiceWriterChoiceTests`): the copy
-  is byte-identical for sizes around the block (1, block-1, block, block+1, several blocks), with and
-  without overlap; a grown file still fails; a cancel stops between blocks; progress adds up; a read
-  ahead ends before the call returns when a write fails; the buffers are allocated once; the archive
-  is the same with and without overlap. Six mutants, five caught; the sixth (the setting not passed to
-  the writer) is checked on the device.
+- [x] Copy in fixed blocks of 4 MiB (the user: bigger within reason, nothing dynamic), read then
+  write (both the Stored-from-source copy and the chunk-file merge). The archive's bytes stay the
+  same. A first version also read the next block during the write; measured no faster, removed.
+- [x] Measured 2026-12-13 against 6293bafc, CLI builds side by side, archive into an uncompressed
+  folder on the same disk: photos and video 24.4 to 13.7 s on the USB SSD, 7.7 to 7.2 s on NVMe;
+  Books (Optimal) 119 to 100 s; every archive byte-identical (`docs/DECISIONS.md`, T-F595).
+- [x] Tests first (`ZipEntryWriterBlockCopyTests`): the copy is byte-identical for sizes around the
+  block (1, block-1, block, block+1, several blocks); no read starts while a block is written; a
+  grown file still fails; a cancel stops between blocks; progress adds up; the buffer is allocated
+  once.
 - [ ] On a spinning disk, small files (up to 1 MiB) are still read by several workers at once
   (T-F359 serializes only files that go through a chunk file). The user, 2026-12-12: several threads
   must not load a spinning disk. Read them one at a time there, compress side by side.
+- **2026-12-13, the user's second run (build 1.13.1.5), cancelled after ~9 GB:** ~27 MB/s on the bar
+  against 14-21 before; copies went in 2.5-4 MB operations, reads and writes side by side. But the
+  disk-level counters (`typeperf`, `PhysicalDisk(2 E:)`) showed E: idle 55-90 % of the time, queue
+  0.1-0.6: the disk was not the limit either. The larger causes are T-F596 and T-F597.
+
+### T-F596 - work files in an NTFS-compressed folder are compressed again by Windows (P1, user, 2026-12-13)
+
+- [ ] **Status:** open. The root of the user's E: has the NTFS "Compressed" attribute, so the work
+  root (`WorkRoot`, `.pakko-w-...`) and every chunk file and the archive written in it inherit it,
+  and the kernel compresses with LZNT1 whatever is written there. Measured 2026-12-13, one 208 MB PDF
+  read from the cache, `pakko a -mx=1`, Pakko 1.13.1.5, archive on E:, two runs each, alternated:
+  into an uncompressed folder 10.1 and 9.7 s (2.1 s kernel), into a compressed one 25.9 and 26.7 s
+  (17.2 and 17.5 s kernel). Source on E: and archive on NVMe D: 7.1 s, so only the write side
+  costs. (The Books folder went 279 s into the compressed root and 113 s into an uncompressed
+  folder, but the first run read cold and the second warm: not a clean pair.) Every archive format
+  Pakko writes there pays it, not only ZIP.
+- [ ] Pakko's own intermediate files (chunk files, the 7z writer's folder, anything else in the work
+  root that is not the result) are never NTFS-compressed: the one owner (`WorkRoot`) turns
+  compression off on the folders it makes (`FSCTL_SET_COMPRESSION`, `COMPRESSION_FORMAT_NONE`),
+  best-effort (FAT, exFAT, ReFS, a share: nothing to do).
+- [ ] Per role, not root-wide: the roles that are only Pakko's own scratch (the ZIP chunk folder,
+  `7z`, `si`, `list`) are made uncompressed; extraction's (`x`, `k`, `q`) keep what the destination
+  gives, since their files end up in it. The ZIP chunk folder is today made beside the archive's
+  temp file by `ParallelSingleArchiveWriter` itself (`Directory.CreateDirectory`), not through
+  `WorkRoot.Folder`: move it into the owner first (T-F602).
+- [ ] Decide, measured, for the archive itself (written in the work root and then renamed, so it
+  keeps whatever it got there): inherit the destination folder's compression as a file made there
+  would (today's behavior, the user's choice of folder), or write it uncompressed. Measure what the
+  archive alone costs, and how much LZNT1 saves on a ZIP, tar.gz, 7z and a plain tar.
+- [ ] Extraction is out of scope: extracted files keep the destination folder's compression, as the
+  user chose. Check only that extraction's staging (`.pakko-x-`, the quarantine) does not pay twice.
+- [ ] Tests first: a work folder made inside a compressed folder is not compressed; on a volume with
+  no compression the call changes nothing and does not fail. A smoke row: archive into a compressed
+  folder, the chunk folder not compressed (`compact` or `fsutil` shows it).
+
+### T-F597 - the ZIP writer keeps 2-3 of 12 cores busy on large files; 7-Zip keeps 6 (P1, user, 2026-12-13)
+
+- [ ] **Status:** open. Books (3.9 GB, 113 files over 1 MB, Optimal), archive in an uncompressed
+  folder on E:, measured 2026-12-13: Pakko 113 s, 3.53 GB, 2.87 cores on average; 7-Zip's command
+  line (`7za a -tzip -mx=5`, the vendored copy) 79 s, 3.52 GB, 6.3 cores. Fastest: Pakko 60 s,
+  3.68 GB, 2.0 cores; `7za -mx=1` 63 s, 3.53 GB, 5.2 cores (not equal size: compare at equal size).
+  Find where the workers wait before changing anything: a large file at the head of the ordered
+  window (`WindowCapacity` = cores, the channel and `computeGate`) holds the finished entries behind
+  it; a 208 MB PDF takes ~7 s alone at Fastest on one thread.
+- [ ] Measure first: per-worker busy time, how long the merge waits on the head, how long finished
+  entries wait in the window. Candidates, decided by that measurement: a window counted in bytes as
+  well as entries; compressing one large file in parallel in fixed chunks (as tar.gz does since
+  T-F579: deflate blocks with a full flush at fixed offsets, CRC combined), so the bytes never depend
+  on the machine.
+- [ ] Compared with 7-Zip's command line at the same level and at equal size, on NVMe and on the USB
+  disk, before and after. No slowdown on many small files (`Archive/ManySmallFiles`).
+
+### T-F598 - a Stored file is read twice: once for its CRC, once to copy it (P2, 2026-12-13)
+
+- [ ] **Status:** open, measure before deciding. Since T-F357 a worker reads a Stored file for its CRC
+  (the local header carries the CRC before the data), and the merge reads it again to copy it.
+  The process counters show reads at ~2x writes on such files. On the user's machine (30 GB RAM)
+  the second read is mostly served from the cache. On a file larger than the cache, or under memory
+  pressure, it reaches the disk again.
+- [ ] Measure with the cache cold (a file larger than free memory) whether the second read costs.
+  Only if it does: compute the CRC while copying and write it into the local header afterwards (the
+  archive is a seekable file, as `ZipArchive` itself does), same bytes as now, a file that changed
+  still fails.
+
+### T-F599 - a compressible file over 1 MiB crosses the disk four times (P3, 2026-12-13)
+
+- [ ] **Status:** open, after T-F597. Read, deflated into a chunk file, the chunk file read back,
+  written into the archive. Option: the entry at the head of the order deflates straight into the
+  archive. Decide with T-F597's measurement, which may change how large files are compressed.
+
+### T-F600 - the .NET tar, tar.gz, tar.zst and .gz writer gets the same copy rules as ZIP (P2, user, 2026-12-13)
+
+- [ ] **Status:** open. The user: whatever Pakko compresses through .NET gets the same optimizations.
+  `DotNetTarWriter` reads each file through `FixedLengthSource` in 1 MiB chunks, serially, into a
+  `FileStream` with a 64 KiB buffer; tar.gz and tar.zst then compress 4/16 MiB chunks in parallel
+  (`ChunkedCompressionStream`). Compared with T-F595: no 4 MiB blocks, no read ahead.
+- [ ] One owner of "copy existing bytes into the archive" (block size, read ahead only where every
+  disk answers no seek penalty, never past the length, the pause between blocks) used by both
+  writers, not two loops with different rules.
+- [ ] Measured on the same folders as T-F597 for tar, tar.gz and tar.zst, before and after, against
+  7-Zip's command line where it writes the format (`-ttar`, `-tgzip` of a tar) at the same level.
+  The bytes stay the same for any thread count.
+
+### T-F601 - "~315:21 remaining" reads as 315 hours (P3, user, 2026-12-13)
+
+- [ ] **Status:** open. `ProgressText` (Shell and App.Core) writes minutes and seconds, so a 5-hour
+  ETA shows `315:21`. Over an hour: `h:mm:ss`. Tests first, every locale's format string checked.
+
+### T-F602 - the ZIP pipeline from start to end, in one place, with nothing temporary in it (P2, user, 2026-12-13)
+
+- [ ] **Status:** open. The user: the pipeline must be clear end to end, no workarounds. Draw it in
+  `docs/DIAGRAMS.md` (walk, method choice and probe, in-memory, chunk file, Stored from source, the
+  ordered window, the merge, commit), list each special case with the task that added it, and decide
+  for each whether it is still needed after T-F595..T-F600. Remove what is not, through the usual
+  tests.
 
 ## After v1.7.2
 

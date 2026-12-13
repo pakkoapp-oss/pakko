@@ -276,7 +276,6 @@ public sealed class ZipArchiveService : IArchiveService
                 settings = settings with
                 {
                     OneLargeFileAtATime = AnyDiskHasSeekPenalty(run.HasSeekPenalty, options.DestinationFolder, sortedSourcePaths),
-                    OverlapCopy = EveryDiskHasNoSeekPenalty(run.HasNoSeekPenalty, options.DestinationFolder, sortedSourcePaths),
                 };
                 var callbacks = new Zip.ParallelSingleArchiveWriter.ReportCallbacks(skippedFiles.Add, errors.Add);
                 await Zip.ParallelSingleArchiveWriter.WriteAsync(
@@ -493,7 +492,6 @@ public sealed class ZipArchiveService : IArchiveService
             settings = settings with
             {
                 OneLargeFileAtATime = AnyDiskHasSeekPenalty(run.HasSeekPenalty, options.DestinationFolder, sortedSourcePaths),
-                OverlapCopy = EveryDiskHasNoSeekPenalty(run.HasNoSeekPenalty, options.DestinationFolder, sortedSourcePaths),
             };
         }
         int threadBudget = options.MaxThreads > 0 ? options.MaxThreads : Environment.ProcessorCount;
@@ -2612,18 +2610,11 @@ public sealed class ZipArchiveService : IArchiveService
     // files, and each question opens the volume. A drive root has no parent and is asked itself.
     internal static bool AnyDiskHasSeekPenalty(
         Func<string, bool> hasSeekPenalty, string destinationFolder, IEnumerable<string> sourcePaths) =>
-        FoldersToAskAboutTheirDisk(destinationFolder, sourcePaths).Any(hasSeekPenalty);
-
-    // T-F595: every disk must answer "none"; a disk that does not answer counts as one that may spin.
-    internal static bool EveryDiskHasNoSeekPenalty(
-        Func<string, bool> hasNoSeekPenalty, string destinationFolder, IEnumerable<string> sourcePaths) =>
-        FoldersToAskAboutTheirDisk(destinationFolder, sourcePaths).All(hasNoSeekPenalty);
-
-    private static IEnumerable<string> FoldersToAskAboutTheirDisk(string destinationFolder, IEnumerable<string> sourcePaths) =>
         sourcePaths
             .Select(path => Path.GetDirectoryName(path) is { Length: > 0 } parent ? parent : path)
             .Prepend(destinationFolder)
-            .Distinct(StringComparer.OrdinalIgnoreCase);
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Any(hasSeekPenalty);
 
     internal static bool UsesParallelWriter(
         Zip.ParallelSingleArchiveWriter.CompressionSettings settings, int fileCount, long totalBytes, long largestFileBytes,

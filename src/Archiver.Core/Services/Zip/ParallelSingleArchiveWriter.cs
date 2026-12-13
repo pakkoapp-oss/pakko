@@ -75,13 +75,6 @@ internal static class ParallelSingleArchiveWriter
         /// </summary>
         public bool OneLargeFileAtATime { get; init; }
 
-        /// <summary>
-        /// T-F595: <see cref="ZipEntryWriter.OverlapCopy"/> - only where every disk of the run answered
-        /// that it has no seek penalty. A disk that does not answer may spin: a serial copy loses a
-        /// few percent on an SSD, an overlapped one moves a spinning disk's head every block.
-        /// </summary>
-        public bool OverlapCopy { get; init; }
-
         /// <summary>T-F414: the name each source takes in the archive; null names it after itself.</summary>
         public SourceEntryNames? EntryNames { get; init; }
 
@@ -256,7 +249,7 @@ internal static class ParallelSingleArchiveWriter
                     (item, ct) => CompressEligibleFileAsync(item, settings, deflaters, tracker, ct),
                     compressToTempFile,
                     settings.WindowCapacity, totalBytes, progress, callbacks.ReportError, cancellationToken,
-                    onCopied: tracker.ReportBytes, pause: settings.Pause, overlapCopy: settings.OverlapCopy)
+                    onCopied: tracker.ReportBytes, pause: settings.Pause)
                 .ConfigureAwait(false);
         }
         finally
@@ -332,8 +325,7 @@ internal static class ParallelSingleArchiveWriter
         Action<ArchiveError> reportError,
         CancellationToken cancellationToken,
         Action<long, string>? onCopied = null,
-        PauseGate? pause = null,
-        bool overlapCopy = false)
+        PauseGate? pause = null)
     {
         var pipeline = Channel.CreateBounded<Task<WorkResult>>(
             new BoundedChannelOptions(windowCapacity) { SingleReader = true, SingleWriter = true });
@@ -401,7 +393,7 @@ internal static class ParallelSingleArchiveWriter
         int entries;
         try
         {
-            await using var writer = new ZipEntryWriter(tempPath) { Pause = pause, OverlapCopy = overlapCopy };
+            await using var writer = new ZipEntryWriter(tempPath) { Pause = pause };
 
             await foreach (Task<WorkResult>? task in pipeline.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
