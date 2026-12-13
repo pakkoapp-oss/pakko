@@ -134,6 +134,30 @@ public sealed class ChunkedDeflateTests : IDisposable
         ReadBack(archive, "small.txt").Should().Equal(smallData);
     }
 
+    // The store probe reads samples from inside the file before any chunk: a read error there is that
+    // file's error, as it was on the chunk-file path, not the whole archive's (independent review).
+    [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public async Task FileThatCannotBeProbed_IsLeftOutWithAnError_AndTheRestIsWhole()
+    {
+        string big = Source("big.txt", DeflatableBytes.Create(8 * Chunk, seed: 16));
+        byte[] smallData = DeflatableBytes.Create(2000, seed: 17);
+        string small = Source("small.txt", smallData);
+
+        List<ArchiveError> errors;
+        string archive;
+        using (var holder = new FileStream(big, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+        {
+            holder.Lock(0, holder.Length); // another process's byte-range lock: every read of the file fails
+            (archive, errors) = await WriteAsync([big, small], CompressionLevel.Optimal);
+        }
+
+        errors.Should().ContainSingle().Which.SourcePath.Should().Be(big);
+        using ZipArchive zip = ZipFile.OpenRead(archive);
+        zip.Entries.Select(e => e.FullName).Should().Equal("small.txt");
+        ReadBack(archive, "small.txt").Should().Equal(smallData);
+    }
+
     [Fact]
     public async Task FileThatGrowsWhileRead_IsLeftOutWithAnError()
     {
@@ -186,9 +210,10 @@ public sealed class ChunkedDeflateTests : IDisposable
     }
 
     // A worker that fails must fail the run: none of its chunk reaches the archive, and the caller
-    // (ZipArchiveService) commits nothing, as for any exception from the writer.
+    // (ZipArchiveService) commits nothing, as for any exception from the writer. The run's buffers
+    // stay bounded by the window and go with the run; the source is closed.
     [Fact]
-    public async Task AWorkerThatFails_FailsTheRun_AndGivesItsBuffersBack()
+    public async Task AWorkerThatFails_FailsTheRun_AndClosesTheSource()
     {
         string source = Source("big.txt", DeflatableBytes.Create(12 * Chunk, seed: 14));
         var buffers = new ChunkBufferPool(Chunk);
@@ -199,11 +224,11 @@ public sealed class ChunkedDeflateTests : IDisposable
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("worker failed");
         buffers.Created.Should().BeLessThanOrEqualTo(2 * 4 + 2);
-        Directory.GetDirectories(_dir, ".pakko-*").Should().BeEmpty();
+        using (new FileStream(source, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { /* opens only once Pakko closed it */ }
     }
 
     [Fact]
-    public async Task CancelMidFile_LeavesNoChunkFolder()
+    public async Task CancelMidFile_ClosesTheSource()
     {
         string source = Source("big.txt", DeflatableBytes.Create(16 * Chunk, seed: 13));
         using var cancel = new CancellationTokenSource();
@@ -212,7 +237,7 @@ public sealed class ChunkedDeflateTests : IDisposable
             afterChunkRead: (_, index) => { if (index == 3) cancel.Cancel(); }, cancellationToken: cancel.Token);
 
         await act.Should().ThrowAsync<OperationCanceledException>();
-        Directory.GetDirectories(_dir, ".pakko-*").Should().BeEmpty();
+        using (new FileStream(source, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { /* opens only once Pakko closed it */ }
     }
 
     private string Source(string name, byte[] data)

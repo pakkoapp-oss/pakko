@@ -553,24 +553,33 @@ internal static class ParallelSingleArchiveWriter
         FileWorkItem item, ChunkedDeflate chunked, SemaphoreSlim computeGate, ChannelWriter<Task<WorkResult>> pipeline,
         ConcurrentDictionary<Task<WorkResult>, byte> dispatchedTasks, CancellationToken cancellationToken)
     {
-        FileStream file;
+        // The open, the length and the store probe's reads are this file's to fail, as on the
+        // chunk-file path: one error for it, the rest of the archive goes on.
+        FileStream? file = null;
+        FixedLengthSource source;
+        long size;
         try
         {
             file = new FileStream(item.SourcePath, FileMode.Open, FileAccess.Read, chunked.SourceShare, bufferSize: 0, FileOptions.SequentialScan);
+            // FixedLengthSource throws once the file is shorter or longer than it was at its open (T-F579).
+            source = new FixedLengthSource(file, item.SourcePath, pause: null, onBytes: _ => { });
+            size = source.Length;
+            if (size <= InMemoryCompressByteThreshold || chunked.ShouldStore(file.SafeFileHandle, size))
+            {
+                await source.DisposeAsync().ConfigureAwait(false);
+                return false;
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            if (file is not null)
+                await file.DisposeAsync().ConfigureAwait(false);
             await pipeline.WriteAsync(Task.FromResult(ReadFailed(item, ex)), cancellationToken).ConfigureAwait(false);
             return true;
         }
 
-        // FixedLengthSource throws once the file is shorter or longer than it was at its open (T-F579).
-        using (var source = new FixedLengthSource(file, item.SourcePath, pause: null, onBytes: _ => { }))
+        await using (source.ConfigureAwait(false))
         {
-            long size = source.Length;
-            if (size <= InMemoryCompressByteThreshold || chunked.ShouldStore(file.SafeFileHandle, size))
-                return false;
-
             // T-F359: on a disk with a seek penalty, one large file is read at a time, across archives too (T-F497).
             if (chunked.LargeFileGate is { } largeFileGate)
                 await largeFileGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -708,19 +717,24 @@ internal static class ParallelSingleArchiveWriter
         }
 
         writer.AbandonStreamedEntry();
-        long start = writer.Position;
+        FileStream source;
         try
         {
-            using var source = new FileStream(chunk.SourcePath, FileMode.Open, FileAccess.Read, chunked.SourceShare, bufferSize: 0, FileOptions.SequentialScan);
-            await writer.WriteStoredEntryFromSourceAsync(chunk.EntryName, source, chunk.UncompressedSize, streamed.Crc, chunk.LastWriteTime, cancellationToken)
-                .ConfigureAwait(false);
-            return null;
+            source = new FileStream(chunk.SourcePath, FileMode.Open, FileAccess.Read, chunked.SourceShare, bufferSize: 0, FileOptions.SequentialScan);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            writer.Truncate(start);
             return ReadFailed(new FileWorkItem(chunk.SourcePath, chunk.EntryName, FileWorkKind.File, chunk.UncompressedSize, chunk.LastWriteTime), ex);
         }
+
+        // As T-F357's stored copy: a failure while copying (the source changed, the archive's disk
+        // is full) fails the run, since a failed write to the archive is not this file's error.
+        await using (source.ConfigureAwait(false))
+        {
+            await writer.WriteStoredEntryFromSourceAsync(chunk.EntryName, source, chunk.UncompressedSize, streamed.Crc, chunk.LastWriteTime, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        return null;
     }
 
     // T-F141: FileShare.Read, not FileShare.None. This chunk file was already fully written and

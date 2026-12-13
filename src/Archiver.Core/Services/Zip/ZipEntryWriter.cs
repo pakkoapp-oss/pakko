@@ -251,12 +251,9 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
         Truncate(entry.Offset);
     }
 
-    /// <summary>T-F597: where the next entry starts, for <see cref="Truncate"/>.</summary>
-    internal long Position => _output.Position;
-
     /// <summary>T-F597: cuts the archive back to <paramref name="offset"/>, an entry's start that no
     /// recorded entry lies beyond.</summary>
-    internal void Truncate(long offset)
+    private void Truncate(long offset)
     {
         _output.SetLength(offset);
         _output.Position = offset;
