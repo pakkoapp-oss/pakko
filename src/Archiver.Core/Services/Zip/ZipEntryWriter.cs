@@ -98,6 +98,10 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     internal const int CopyBlockSize = 4 * 1024 * 1024;
 
     private byte[]? _block;
+    private StreamedEntry? _streamed;
+
+    // T-F597: an entry whose deflated chunks are written as they come; its header is completed at the end.
+    private sealed record StreamedEntry(string Name, DateTime LastWriteTime, long UncompressedSize, long Offset, bool Zip64);
 
     public int EntryCount => _records.Count;
 
@@ -195,6 +199,66 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
                 await Pause.WaitAsync(ct).ConfigureAwait(false);
         }
         return copied;
+    }
+
+    /// <summary>
+    /// T-F597: starts a deflated entry whose bytes come in chunks (<see cref="AppendStreamedAsync"/>):
+    /// its local header is written now and completed by <see cref="FinishStreamedEntry"/>, which
+    /// needs a seekable output - this writer's own file. Zip64 is decided here, by the largest
+    /// deflate stream <paramref name="uncompressedSize"/> can give, since the compressed size is
+    /// not known yet; the central directory, as for every entry, follows the real sizes.
+    /// </summary>
+    internal void BeginStreamedEntry(string entryName, DateTime lastWriteTime, long uncompressedSize)
+    {
+        if (_streamed is not null)
+            throw new InvalidOperationException($"'{_streamed.Name}' is still being written.");
+        bool zip64 = uncompressedSize >= Zip64Threshold || DeflateEncoder.GetMaxCompressedLength(uncompressedSize) >= Zip64Threshold;
+        long offset = _output.Position;
+        WriteLocalFileHeader(entryName, lastWriteTime, 0, 0, uncompressedSize, new EntryMethod(DeflateMethod), zip64);
+        _streamed = new StreamedEntry(entryName, lastWriteTime, uncompressedSize, offset, zip64);
+    }
+
+    /// <summary>T-F597: the next deflated chunk of the entry <see cref="BeginStreamedEntry"/> started.</summary>
+    internal async Task AppendStreamedAsync(ReadOnlyMemory<byte> chunk, CancellationToken ct)
+    {
+        if (_streamed is null)
+            throw new InvalidOperationException("No entry is being written.");
+        await _output.WriteAsync(chunk, ct).ConfigureAwait(false);
+        if (Pause is not null)
+            await Pause.WaitAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>T-F597: writes the started entry's CRC and compressed size into its header and records it.</summary>
+    internal void FinishStreamedEntry(uint crc32, long compressedSize)
+    {
+        StreamedEntry entry = _streamed ?? throw new InvalidOperationException("No entry is being written.");
+        _streamed = null;
+        var method = new EntryMethod(DeflateMethod);
+        long end = _output.Position;
+        _output.Position = entry.Offset;
+        WriteLocalFileHeader(entry.Name, entry.LastWriteTime, crc32, compressedSize, entry.UncompressedSize, method, entry.Zip64);
+        _output.Position = end;
+        RecordEntry(entry.Name, entry.LastWriteTime, crc32, method, compressedSize, entry.UncompressedSize, entry.Offset, isDirectory: false);
+    }
+
+    /// <summary>T-F597: removes the started entry from the archive, header and all: its source
+    /// changed or could not be read, or its chunks did not shrink it.</summary>
+    internal void AbandonStreamedEntry()
+    {
+        StreamedEntry entry = _streamed ?? throw new InvalidOperationException("No entry is being written.");
+        _streamed = null;
+        Truncate(entry.Offset);
+    }
+
+    /// <summary>T-F597: where the next entry starts, for <see cref="Truncate"/>.</summary>
+    internal long Position => _output.Position;
+
+    /// <summary>T-F597: cuts the archive back to <paramref name="offset"/>, an entry's start that no
+    /// recorded entry lies beyond.</summary>
+    internal void Truncate(long offset)
+    {
+        _output.SetLength(offset);
+        _output.Position = offset;
     }
 
     public Task WriteDirectoryPlaceholderAsync(string entryName, DateTime lastWriteTime, CancellationToken ct)

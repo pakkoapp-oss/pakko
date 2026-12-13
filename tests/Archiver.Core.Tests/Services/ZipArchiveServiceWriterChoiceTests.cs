@@ -27,40 +27,41 @@ public sealed class ZipArchiveServiceWriterChoiceTests : IDisposable
 
     public void Dispose() => _temp.Dispose();
 
+    // T-F597: a file larger than an in-memory entry is deflated in chunks on every core, read once in
+    // order with no chunk file: one 300 MB text file at Optimal took 1.5 s against ZipArchive's 11.6.
     [Theory]
-    [InlineData(1, 300, 300, false)]   // one file: nothing to run beside it
-    [InlineData(2, 301, 300, false)]   // a large file and a small one
-    [InlineData(2, 116, 100, false)]   // 16 MiB beside 100: under a quarter of the largest
-    [InlineData(2, 14, 7, false)]      // 7 MiB beside the largest: under the floor
-    [InlineData(2, 16, 8, true)]       // 8 MiB beside the largest
-    [InlineData(3, 300, 100, true)]
-    [InlineData(2, 125, 100, true)]    // exactly a quarter
-    [InlineData(64, 640, 10, true)]
-    public void UsesParallelWriter_FewFiles_DependsOnTheBytesBesideTheLargest(
-        int fileCount, long totalMiB, long largestMiB, bool expected)
+    [InlineData(1, 300 * MiB, 300 * MiB)]
+    [InlineData(2, 301 * MiB, 300 * MiB)]
+    [InlineData(2, 2 * MiB + 1, MiB + 1)]
+    public void UsesParallelWriter_AFileOverTheInMemorySize_IsParallelOnAnyDisk(int fileCount, long totalBytes, long largestBytes)
     {
-        ZipArchiveService.UsesParallelWriter(Optimal, fileCount, totalMiB * MiB, largestMiB * MiB, freeBytes: long.MaxValue, () => true)
-            .Should().Be(expected);
+        ZipArchiveService.UsesParallelWriter(Optimal, fileCount, totalBytes, largestBytes,
+            () => throw new InvalidOperationException("the disk must not be asked")).Should().BeTrue();
+    }
+
+    // T-F352, for files compressed whole in memory: what runs beside the largest is what can gain.
+    [Theory]
+    [InlineData(1, MiB, MiB, false)]          // one file: nothing to run beside it
+    [InlineData(8, 8 * MiB, MiB, false)]      // 7 MiB beside the largest: under the floor
+    [InlineData(9, 9 * MiB, MiB, true)]       // 8 MiB beside the largest
+    [InlineData(64, 64 * MiB, MiB, true)]
+    public void UsesParallelWriter_FilesInMemory_DependOnTheBytesBesideTheLargest(
+        int fileCount, long totalBytes, long largestBytes, bool expected)
+    {
+        ZipArchiveService.UsesParallelWriter(Optimal, fileCount, totalBytes, largestBytes, () => true).Should().Be(expected);
     }
 
     [Fact]
-    public void UsesParallelWriter_NotEnoughRoomForTheChunkFiles_StaysSequential()
+    public void UsesParallelWriter_FilesInMemory_OnADiskWithASeekPenaltyOrUnknown_StaySequential()
     {
-        ZipArchiveService.UsesParallelWriter(Optimal, 3, 300 * MiB, 100 * MiB, freeBytes: 600 * MiB, () => true).Should().BeTrue();
-        ZipArchiveService.UsesParallelWriter(Optimal, 3, 300 * MiB, 100 * MiB, freeBytes: 600 * MiB - 1, () => true).Should().BeFalse();
-    }
-
-    [Fact]
-    public void UsesParallelWriter_DiskWithASeekPenaltyOrUnknown_StaysSequential()
-    {
-        ZipArchiveService.UsesParallelWriter(Optimal, 3, 300 * MiB, 100 * MiB, long.MaxValue, () => false).Should().BeFalse();
+        ZipArchiveService.UsesParallelWriter(Optimal, 9, 9 * MiB, MiB, () => false).Should().BeFalse();
     }
 
     [Fact]
     public void UsesParallelWriter_NoCompression_StaysSequential()
     {
-        // Nothing to compute in parallel; the chunk files would only add a second copy.
-        ZipArchiveService.UsesParallelWriter(new(CompressionLevel.NoCompression), 3, 300 * MiB, 100 * MiB, long.MaxValue, () => true)
+        // Nothing to compute in parallel.
+        ZipArchiveService.UsesParallelWriter(new(CompressionLevel.NoCompression), 3, 300 * MiB, 100 * MiB, () => true)
             .Should().BeFalse();
     }
 
@@ -72,14 +73,16 @@ public sealed class ZipArchiveServiceWriterChoiceTests : IDisposable
     public void UsesParallelWriter_ManyFilesPasswordOrFastest_AlwaysParallel(int fileCount, CompressionLevel level, string? password)
     {
         // What shipped before T-F352 does not depend on the disk, and does not ask about it.
-        ZipArchiveService.UsesParallelWriter(new(level, password), fileCount, 1024, 1024, freeBytes: 0,
+        ZipArchiveService.UsesParallelWriter(new(level, password), fileCount, 1024, 1024,
             () => throw new InvalidOperationException("the disk must not be asked")).Should().BeTrue();
     }
 
     [Theory]
     [InlineData("out")]    // the destination
     [InlineData("large")]  // the sources
-    public async Task ArchiveAsync_TwoLargeFilesOnADiskWithASeekPenalty_StaysOnTheSequentialWriter(string slowFolder)
+    // T-F597: a large file is read once, in order, by one reader, so a disk with a seek penalty takes
+    // the parallel writer too; T-F359's gate still lets one large file through at a time.
+    public async Task ArchiveAsync_TwoLargeFilesOnADiskWithASeekPenalty_TakeTheParallelWriter(string slowFolder)
     {
         string[] sources = [CreateRandomFile("a.bin", 1), CreateRandomFile("b.bin", 2)];
         string slowRoot = Path.Combine(_temp.Path, slowFolder);
@@ -94,8 +97,8 @@ public sealed class ZipArchiveServiceWriterChoiceTests : IDisposable
         });
 
         using ZipArchive zip = ZipFile.OpenRead(result.CreatedFiles.Single());
-        zip.Entries.Should().HaveCount(2).And.OnlyContain(e => e.ExternalAttributes == 0, "ZipArchive wrote them");
-        zip.Entries.Should().OnlyContain(e => e.CompressedLength == e.Length, "the probe stores random bytes there too (T-F592)");
+        zip.Entries.Should().HaveCount(2).And.OnlyContain(e => e.ExternalAttributes == ArchiveAttribute, "the parallel writer wrote them");
+        zip.Entries.Should().OnlyContain(e => e.CompressedLength == e.Length, "the probe stores random bytes (T-F592)");
     }
 
     [Fact]
@@ -116,7 +119,8 @@ public sealed class ZipArchiveServiceWriterChoiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ArchiveAsync_OneLargeFileAndASmallOne_StaysOnTheSequentialWriter()
+    // T-F597: one large file is deflated in chunks on every core, so it takes the parallel writer.
+    public async Task ArchiveAsync_OneLargeFileAndASmallOne_TakeTheParallelWriter()
     {
         string[] sources = [CreateRandomFile("a.bin", 1), _temp.CreateFile("note.txt")];
 
@@ -124,12 +128,12 @@ public sealed class ZipArchiveServiceWriterChoiceTests : IDisposable
 
         using ZipArchive zip = ZipFile.OpenRead(result.CreatedFiles.Single());
         ZipArchiveEntry large = zip.GetEntry("a.bin")!;
-        large.ExternalAttributes.Should().Be(0, "ZipArchive wrote it");
-        large.CompressedLength.Should().Be(large.Length, "the probe stores random bytes there too (T-F592)");
+        large.ExternalAttributes.Should().Be(ArchiveAttribute, "the parallel writer wrote it");
+        large.CompressedLength.Should().Be(large.Length, "the probe stores random bytes (T-F592)");
     }
 
     [Fact]
-    public async Task ArchiveAsync_FolderWithOneLargeFileAndASmallOne_StaysOnTheSequentialWriter()
+    public async Task ArchiveAsync_FolderWithOneLargeFileAndASmallOne_TakesTheParallelWriter()
     {
         string folder = Path.GetDirectoryName(CreateRandomFile("a.bin", 1))!;
         CreateFileIn("large", "note.txt", [1]);
@@ -138,7 +142,7 @@ public sealed class ZipArchiveServiceWriterChoiceTests : IDisposable
 
         using ZipArchive zip = ZipFile.OpenRead(result.CreatedFiles.Single());
         ZipArchiveEntry large = zip.GetEntry("large/a.bin")!;
-        large.ExternalAttributes.Should().Be(0, "ZipArchive wrote it");
+        large.ExternalAttributes.Should().Be(ArchiveAttribute, "the parallel writer wrote it");
         large.CompressedLength.Should().Be(large.Length);
     }
 

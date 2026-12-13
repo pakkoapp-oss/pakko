@@ -14983,6 +14983,65 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F597 - a large ZIP entry is deflated in chunks on every worker (2026-12-13)
+
+**Measured first.** A scratch build traced each entry (queued, started, done, merged) on the Books
+folder (3.9 GB, 113 files over 1 MB, Optimal, 112 s): the producer waited 101 s on a full window, the
+merge 92 s on the entry at the head of the order. Large PDF and DjVu files took 10-18 s each on one
+thread while the entries behind them were finished and waiting. A model fed the measured times
+reproduced the run (113 s); a window of 48 entries gave 78 s, a window bounded by bytes needed 1-2 GiB
+pending; deflating large files in chunks across the workers, window unchanged, gave 37-45 s.
+
+**DeflateEncoder's API (quoted from dotnet/runtime main, `DeflateEncoder.cs`).**
+`Compress(source, destination, out consumed, out written, isFinalBlock)` maps `true` to
+`FlushCode.Finish` and `false` to `NoFlush`; `Flush(destination, out written)` is always
+`SyncFlush`. A chunk that is not the last is `Compress(false)` then `Flush`: it ends byte-aligned with
+no final block, as pigz does; the last is `Compress(true)`. The chunks concatenated are one Deflate
+stream; a scratch probe inflated it with `DeflateStream` and `7za t` at levels 1, 6 and 9.
+
+**Chunk size 4 MiB.** Each chunk starts with an empty window. Measured cost: +0.001 % on PDF, +0.07 %
+on 11 MiB of text at level 6; parallel 1.67 s against 13.7 s serial on a 208 MB PDF. Smaller chunks
+cost more size for no time won; larger ones leave workers idle at a file's end.
+
+**The pipeline.** The producer reads a file over `InMemoryCompressByteThreshold` that
+`ZipStorePredictor` leaves to Deflate (no password) in order, one `FileStream`, through
+`FixedLengthSource` (the one owner of "read at the length fixed at the open"), into a buffer from
+`ChunkBufferPool`. Each chunk takes a slot of `computeGate` and is queued as its own task: a worker
+takes a `Deflater` from the run's `DeflateEncoderPool` (its T-F499 scrub keeps a chunk's bytes a
+function of its input alone, so T-F31's identical archives hold) and computes the chunk's CRC. The
+merge (`ZipEntryWriter.BeginStreamedEntry`/`AppendStreamedAsync`/`FinishStreamedEntry`) writes the
+local header with CRC and size 0, appends the chunks, combines the CRCs (`Crc32.Combine`, T-F128),
+then seeks back and writes them. Memory: two buffers per slot of the window, whatever the file's size.
+Reading in order from one reader keeps a disk with a seek penalty sequential, and T-F359's
+large-file gate still lets one such file through at a time.
+
+**Zip64.** The local header must choose before the compressed size is known: Zip64 when the size or
+`DeflateEncoder.GetMaxCompressedLength(size)` reaches 4 GiB. The central directory decides from the
+actual sizes, as for every other entry; readers take the central record (7-Zip, .NET, Explorer).
+
+**A file that changed while read.** A short read or a byte past the length opened fails the file:
+the merge truncates the archive back to the entry's local header and reports the file, and the rest
+of the archive stands. T-F357's stored copy from the source fails the whole run instead; there the
+header with the CRC is written before the copy and nothing could rewrite it. Here the entry is open
+until its last chunk, so it can be cut out.
+
+**Deflate did not shrink it (T-F299).** When the chunks add up to the file's size or more, the merge
+cuts the entry out and stores it from the source with the combined CRC, which the copy checks again.
+
+**A worker or the merge that fails.** A worker's exception reaches the merge, which stops; the
+pipeline's `finally` now cancels the producer before waiting for it. Without that, a producer waiting
+on the full window never woke: the merge no longer read it. The same hold-up would have followed any
+write failure in the merge (a full disk) before this task. Test: `AWorkerThatFails_FailsTheRun_AndGivesItsBuffersBack`
+(30 s timeout, red without the cancel).
+
+**The writer choice (T-F352).** One large file now gains on every core: 300 MB of text at Optimal
+took 1.5 s against ZipArchive's 11.6 s, 100 MB + 4 MB 0.7 s against 4.7 s. So a file over 1 MiB takes
+the parallel writer on any disk. T-F352's rule stays for files of at most 1 MiB, and its free-space
+check is gone: chunk files are left only for encrypted entries, which always took the parallel writer.
+
+**Not done.** A wider window (78 s modelled) holds whole finished entries in memory and still leaves
+one thread on a large file. Verifying the deflated bytes as they are written is T-F603.
+
 ## T-F601 - time left and time taken, rounded in words (2026-12-13)
 
 The operation window and the App's footer wrote the time left as minutes and seconds, so a 400 GB

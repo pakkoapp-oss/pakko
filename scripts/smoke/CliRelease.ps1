@@ -153,9 +153,9 @@ Add-SmokeStep 'CLI-018' {
 }
 
 Add-SmokeStep 'CLI-084' {
-    # T-F592: a file whose samples do not compress is stored before Deflate runs, on both writers
-    # (ZipArchive for a few files at -mx=5/9 - 8 MiB beside a 64 MiB file is under its quarter -, the parallel writer at -mx=1 and for many files), and
-    # every archive opens in the readers people have: Windows' tar.exe and 7-Zip.
+    # T-F592: a file whose samples do not compress is stored before Deflate runs (since T-F597 every
+    # case here takes the parallel writer: a file over 1 MiB is deflated in chunks), and every
+    # archive opens in the readers people have: Windows' tar.exe and 7-Zip.
     if (-not (Test-Path -LiteralPath $Smoke.SevenZip)) { Skip-Smoke 'the vendored 7za.exe is not there' }
     $folder = Get-StepFolder 'cli084'
     $tarExe = Join-Path $env:SystemRoot 'System32\tar.exe'
@@ -219,6 +219,44 @@ Add-SmokeStep 'CLI-084' {
             }
         }
     }
+}
+
+Add-SmokeStep 'CLI-086' {
+    # T-F597: a large compressible file is deflated in 4 MiB chunks on every worker and appended in
+    # order; plain at -mx=5 and -mx=9, and with a password (an encrypted entry keeps its chunk file).
+    if (-not (Test-Path -LiteralPath $Smoke.SevenZip)) { Skip-Smoke 'the vendored 7za.exe is not there' }
+    $folder = Get-StepFolder 'cli086'
+    $source = Join-Path $folder 'src'
+    $null = [System.IO.Directory]::CreateDirectory($source)
+    $line = [System.Text.Encoding]::ASCII.GetBytes("Chunked deflate, line by line: 0123456789 abcdefghij`n")
+    $text = [byte[]]::new(48MB + 12345)
+    for ($i = 0; $i -lt $text.Length; $i++) { $text[$i] = $line[($i + [int]($i / 65536)) % $line.Length] }
+    [System.IO.File]::WriteAllBytes((Join-Path $source 'large.txt'), $text)
+    Write-RandomFile -Path (Join-Path $source 'random.bin') -Length 9MB -Seed 597
+    $password = 'Smoke597'
+    $cases = @(
+        @{ Name = 'mx5'; Args = @('-mx=5'); Test = @() },
+        @{ Name = 'mx9'; Args = @('-mx=9'); Test = @() },
+        @{ Name = 'mx5-aes'; Args = @('-mx=5', "-p$password"); Test = @("-p$password") })
+    foreach ($case in $cases) {
+        $archive = Join-Path $folder "$($case.Name).zip"
+        $run = Invoke-Pakko (@('a') + $case.Args + @($archive, (Join-Path $source '*')))
+        Assert-Smoke ($run.ExitCode -eq 0) "a $($case.Name): exit $($run.ExitCode) $($run.Text)"
+        $listing = Invoke-Tool -Exe $Smoke.SevenZip -Arguments (@('l', '-slt') + $case.Test + @($archive))
+        Assert-Smoke ($listing.ExitCode -eq 0) "7za l $($case.Name): exit $($listing.ExitCode) $($listing.Output)"
+        $run = Invoke-Pakko (@('t') + $case.Test + @($archive))
+        Assert-Smoke ($run.ExitCode -eq 0) "t $($case.Name): exit $($run.ExitCode) $($run.Text)"
+        $out = Join-Path $folder "$($case.Name).7z"
+        $result = Invoke-Tool -Exe $Smoke.SevenZip -Arguments (@('x', '-y', "-o$out") + $case.Test + @($archive))
+        Assert-Smoke ($result.ExitCode -eq 0) "7za x $($case.Name): exit $($result.ExitCode) $($result.Output)"
+        foreach ($name in @('large.txt', 'random.bin')) {
+            Assert-Smoke ((Get-FileHash -LiteralPath (Join-Path $out $name)).Hash -eq (Get-FileHash -LiteralPath (Join-Path $source $name)).Hash) "7za: $name from $($case.Name) differs from its source"
+        }
+        Assert-Smoke ((Get-Item -LiteralPath $archive).Length -lt $text.Length / 4 + 10MB) "$($case.Name) is $((Get-Item -LiteralPath $archive).Length) bytes: large.txt did not shrink"
+    }
+    $left = @(Get-ChildItem -LiteralPath $folder -Force -Filter '.pakko-*')
+    Assert-Smoke ($left.Count -eq 0) "work folders left: $($left.Name -join ', ')"
+    'three archives: 7za tests and extracts each byte for byte'
 }
 
 Add-SmokeStep 'CLI-009' {

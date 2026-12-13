@@ -2,7 +2,7 @@ using Archiver.Core.Models;
 
 namespace Archiver.Core.Services.Zip;
 
-internal enum WorkResultKind { Compressed, TempFileCompressed, SourceStored, DirectoryPlaceholder, Error }
+internal enum WorkResultKind { Compressed, TempFileCompressed, SourceStored, DirectoryPlaceholder, Error, Chunk }
 
 /// <summary>
 /// Outcome of processing one <see cref="FileWorkItem"/>, produced by a (possibly parallel)
@@ -69,6 +69,29 @@ internal sealed record WorkResult
     public static WorkResult ForDirectoryPlaceholder(string entryName, DateTime lastWriteTime) => new()
     {
         Kind = WorkResultKind.DirectoryPlaceholder, EntryName = entryName, LastWriteTime = lastWriteTime,
+    };
+
+    /// <summary>T-F597: which chunk of its file a <see cref="WorkResultKind.Chunk"/> result is, from 0.</summary>
+    public long ChunkIndex { get; init; }
+
+    /// <summary>T-F597: true for a file's last chunk.</summary>
+    public bool IsLastChunk { get; init; }
+
+    /// <summary>T-F597: the deflated chunk, rented from the run's <see cref="ChunkBufferPool"/>,
+    /// <see cref="ChunkLength"/> bytes of it; the merge gives it back once written.</summary>
+    public byte[]? ChunkBuffer { get; init; }
+
+    public int ChunkLength { get; init; }
+
+    /// <summary>T-F597: how many of the file's bytes the chunk holds; <see cref="Crc32"/> is theirs.</summary>
+    public int ChunkSourceLength { get; init; }
+
+    public static WorkResult ForChunk( // NOSONAR: S107 - independent fields of one chunk
+        FileWorkItem item, long fileSize, long index, bool last, byte[] buffer, int length, int sourceLength, uint crc32) => new()
+    {
+        Kind = WorkResultKind.Chunk, EntryName = item.EntryName, SourcePath = item.SourcePath, LastWriteTime = item.LastWriteTime,
+        UncompressedSize = fileSize, ChunkIndex = index, IsLastChunk = last, ChunkBuffer = buffer, ChunkLength = length,
+        ChunkSourceLength = sourceLength, Crc32 = crc32, Method = ZipEntryWriter.DeflateMethod,
     };
 
     public static WorkResult ForError(string sourcePath, CoreText text, Exception? exception) => new()

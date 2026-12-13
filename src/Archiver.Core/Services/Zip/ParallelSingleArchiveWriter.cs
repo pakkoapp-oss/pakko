@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Threading.Channels;
+using Microsoft.Win32.SafeHandles;
 using Archiver.Core.IO;
 using Archiver.Core.Models;
 
@@ -40,6 +41,14 @@ internal static class ParallelSingleArchiveWriter
     // the temp-file path removed the reason a size ceiling existed at all — see DECISIONS.md's
     // T-F35 follow-up entry.
     public const long InMemoryCompressByteThreshold = 1L * 1024 * 1024;
+
+    /// <summary>
+    /// T-F597: a deflated file larger than <see cref="InMemoryCompressByteThreshold"/> is read in
+    /// chunks of this size and each is deflated on its own worker. Measured on .NET 11 (T-F597): 4 MiB
+    /// costs +0.001 % on a 208 MB PDF and +0.07 % on 11 MiB of text at level 6 against one stream; 1 MiB
+    /// costs +0.4 % on the text.
+    /// </summary>
+    public const int DefaultChunkBytes = 4 * 1024 * 1024;
 
     private const string ChunkFolderPrefix = ArchiveTempFile.ChunkFolderPrefix;
     private const int FileReadBufferSize = 65536;
@@ -102,6 +111,18 @@ internal static class ParallelSingleArchiveWriter
 
         /// <summary>How every source file is opened: 7-Zip's OpenShared - writers allowed only with -ssw.</summary>
         public FileShare SourceShare => ReadFilesOpenForWriting ? FileShare.ReadWrite : FileShare.Read;
+
+        /// <summary>T-F597: how much of a large file each chunk holds; tests set it small.</summary>
+        internal int ChunkBytes { get; init; } = DefaultChunkBytes;
+
+        /// <summary>T-F597, tests: the buffers of the run's chunks; null makes the run its own.</summary>
+        internal ChunkBufferPool? ChunkBuffers { get; init; }
+
+        /// <summary>T-F597, tests: called after a chunk is read, with the entry's name and the chunk's index.</summary>
+        internal Action<string, int>? AfterChunkRead { get; init; }
+
+        /// <summary>T-F597, tests: called on the worker before a chunk is deflated, with the entry's name and the chunk's index.</summary>
+        internal Action<string, int>? BeforeChunkDeflate { get; init; }
 
         /// <summary>T-F411: <see cref="ArchiveOptions.StopOnUnreadableSource"/>; read by the
         /// one-archive-per-source loop, which commits each archive itself.</summary>
@@ -242,6 +263,14 @@ internal static class ParallelSingleArchiveWriter
         if (largeFileGate is not null)
             compressToTempFile = OneAtATime(compressToTempFile, largeFileGate);
 
+        // T-F597: an encrypted entry keeps the chunk file, where its AES salt and code are made.
+        ChunkedDeflate? chunked = settings.Level == CompressionLevel.NoCompression || settings.Password is not null
+            ? null
+            : new ChunkedDeflate(
+                settings.ChunkBuffers ?? new ChunkBufferPool(settings.ChunkBytes), deflaters, settings.SourceShare,
+                (handle, length) => ZipStorePredictor.ShouldStore(handle, length, settings.Level),
+                tracker.ReportBytes, settings.AfterChunkRead, settings.BeforeChunkDeflate, largeFileGate);
+
         try
         {
             return await RunPipelineAsync(
@@ -249,7 +278,7 @@ internal static class ParallelSingleArchiveWriter
                     (item, ct) => CompressEligibleFileAsync(item, settings, deflaters, tracker, ct),
                     compressToTempFile,
                     settings.WindowCapacity, totalBytes, progress, callbacks.ReportError, cancellationToken,
-                    onCopied: tracker.ReportBytes, pause: settings.Pause)
+                    onCopied: tracker.ReportBytes, pause: settings.Pause, chunked: chunked)
                 .ConfigureAwait(false);
         }
         finally
@@ -325,7 +354,8 @@ internal static class ParallelSingleArchiveWriter
         Action<ArchiveError> reportError,
         CancellationToken cancellationToken,
         Action<long, string>? onCopied = null,
-        PauseGate? pause = null)
+        PauseGate? pause = null,
+        ChunkedDeflate? chunked = null)
     {
         var pipeline = Channel.CreateBounded<Task<WorkResult>>(
             new BoundedChannelOptions(windowCapacity) { SingleReader = true, SingleWriter = true });
@@ -354,13 +384,17 @@ internal static class ParallelSingleArchiveWriter
         // until the end held the sum of all small files in memory (2,000 of 900 KB: 2.5 GB).
         var dispatchedTasks = new ConcurrentDictionary<Task<WorkResult>, byte>();
 
+        // A merge that stops early (a failed write, a failed worker) must not leave the producer
+        // waiting on a full window: the finally below cancels it before waiting for it.
+        using var stopProducer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        CancellationToken producerToken = stopProducer.Token;
         var producer = Task.Run(async () =>
         {
             try
             {
                 foreach (FileWorkItem item in items)
                 {
-                    if (cancellationToken.IsCancellationRequested) break;
+                    if (producerToken.IsCancellationRequested) break;
 
                     Task<WorkResult> resultTask;
                     if (ZipEntryWriter.NameProblem(item.EntryName, item.SourcePath) is { } nameProblem)
@@ -371,16 +405,21 @@ internal static class ParallelSingleArchiveWriter
                     {
                         resultTask = Task.FromResult(WorkResult.ForDirectoryPlaceholder(item.EntryName, item.LastWriteTime));
                     }
+                    else if (chunked is not null && item.FileSize > InMemoryCompressByteThreshold
+                        && await ProduceChunksAsync(item, chunked, computeGate, pipeline.Writer, dispatchedTasks, producerToken).ConfigureAwait(false))
+                    {
+                        continue;
+                    }
                     else
                     {
-                        await computeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                        await computeGate.WaitAsync(producerToken).ConfigureAwait(false);
                         bool inMemory = item.FileSize <= InMemoryCompressByteThreshold;
                         Func<FileWorkItem, CancellationToken, Task<WorkResult>> compressor = inMemory ? compressInMemory : compressToTempFile;
-                        resultTask = RunGatedAsync(item, compressor, computeGate, pendingTempFiles, cancellationToken);
+                        resultTask = RunGatedAsync(item, compressor, computeGate, pendingTempFiles, producerToken);
                         dispatchedTasks.TryAdd(resultTask, 0);
                     }
 
-                    await pipeline.Writer.WriteAsync(resultTask, cancellationToken).ConfigureAwait(false);
+                    await pipeline.Writer.WriteAsync(resultTask, producerToken).ConfigureAwait(false);
                 }
                 pipeline.Writer.Complete();
             }
@@ -388,12 +427,13 @@ internal static class ParallelSingleArchiveWriter
             {
                 pipeline.Writer.Complete(ex);
             }
-        }, cancellationToken);
+        }, producerToken);
 
         int entries;
         try
         {
             await using var writer = new ZipEntryWriter(tempPath) { Pause = pause };
+            var streamed = new StreamedFile();
 
             await foreach (Task<WorkResult>? task in pipeline.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
@@ -402,9 +442,16 @@ internal static class ParallelSingleArchiveWriter
                 if (pause is not null)
                     await pause.WaitAsync(cancellationToken).ConfigureAwait(false);
                 WorkResult result = await task.ConfigureAwait(false);
+                if (streamed.Open && result.Kind is not (WorkResultKind.Chunk or WorkResultKind.Error))
+                    throw new InvalidOperationException($"'{result.EntryName}' came between the chunks of '{streamed.SourcePath}'.");
 
                 switch (result.Kind)
                 {
+                    case WorkResultKind.Chunk:
+                        if (await WriteChunkAsync(writer, result, streamed, chunked!, cancellationToken).ConfigureAwait(false) is { } failed)
+                            reportError(CoreMessages.Error(failed.SourcePath, failed.ErrorText!, failed.ErrorException));
+                        break;
+
                     case WorkResultKind.Compressed:
                         await writer.WriteCompressedEntryAsync(result.EntryName, result.Compressed, result.LastWriteTime, cancellationToken)
                             .ConfigureAwait(false);
@@ -424,6 +471,12 @@ internal static class ParallelSingleArchiveWriter
                         break;
 
                     case WorkResultKind.Error:
+                        // T-F597: a file that failed between its chunks leaves nothing in the archive.
+                        if (streamed.Open)
+                        {
+                            writer.AbandonStreamedEntry();
+                            streamed.Open = false;
+                        }
                         reportError(CoreMessages.Error(result.SourcePath,
                             result.ErrorText ?? CoreMessages.Text(MessageCode.UnknownArchivingError), result.ErrorException));
                         break;
@@ -451,6 +504,7 @@ internal static class ParallelSingleArchiveWriter
             // moment (e.g. the consumer loop exited early on cancellation, before draining
             // everything the producer had already dispatched) could add to pendingTempFiles AFTER
             // the sweep below already ran, leaving a real orphaned temp file on disk.
+            await stopProducer.CancelAsync().ConfigureAwait(false);
             try { await producer.ConfigureAwait(false); } catch { /* best-effort */ }
             foreach (Task<WorkResult> dispatched in dispatchedTasks.Keys)
             {
@@ -470,6 +524,203 @@ internal static class ParallelSingleArchiveWriter
             }
         }
         return entries;
+    }
+
+    /// <summary>T-F597: what the pipeline needs to deflate a large file in chunks.</summary>
+    internal sealed record ChunkedDeflate(
+        ChunkBufferPool Buffers, DeflateEncoderPool Deflaters, FileShare SourceShare,
+        Func<SafeFileHandle, long, bool> ShouldStore, Action<long, string>? OnRead, Action<string, int>? AfterChunkRead,
+        Action<string, int>? BeforeChunkDeflate, SemaphoreSlim? LargeFileGate);
+
+    // T-F597: the merge's state between the chunks of one file.
+    private sealed class StreamedFile
+    {
+        public bool Open { get; set; }
+        public string SourcePath { get; set; } = "";
+        public uint Crc { get; set; }
+        public long Compressed { get; set; }
+        public long NextIndex { get; set; }
+    }
+
+    /// <summary>
+    /// T-F597: reads <paramref name="item"/> in order, one chunk per compute slot, and queues a task
+    /// that deflates each. Reading here, not on the workers, keeps one sequential read per file
+    /// (scattered reads would move a disk head between them, T-F595) and puts the check that the
+    /// file stayed the size it had when opened in one place. False when the file is not chunked: the
+    /// store probe keeps it whole, or it is no longer larger than one in-memory entry.
+    /// </summary>
+    private static async Task<bool> ProduceChunksAsync(
+        FileWorkItem item, ChunkedDeflate chunked, SemaphoreSlim computeGate, ChannelWriter<Task<WorkResult>> pipeline,
+        ConcurrentDictionary<Task<WorkResult>, byte> dispatchedTasks, CancellationToken cancellationToken)
+    {
+        FileStream file;
+        try
+        {
+            file = new FileStream(item.SourcePath, FileMode.Open, FileAccess.Read, chunked.SourceShare, bufferSize: 0, FileOptions.SequentialScan);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await pipeline.WriteAsync(Task.FromResult(ReadFailed(item, ex)), cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+
+        // FixedLengthSource throws once the file is shorter or longer than it was at its open (T-F579).
+        using (var source = new FixedLengthSource(file, item.SourcePath, pause: null, onBytes: _ => { }))
+        {
+            long size = source.Length;
+            if (size <= InMemoryCompressByteThreshold || chunked.ShouldStore(file.SafeFileHandle, size))
+                return false;
+
+            // T-F359: on a disk with a seek penalty, one large file is read at a time, across archives too (T-F497).
+            if (chunked.LargeFileGate is { } largeFileGate)
+                await largeFileGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await ProduceFileChunksAsync(item, source, size, chunked, computeGate, pipeline, dispatchedTasks, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                chunked.LargeFileGate?.Release();
+            }
+            return true;
+        }
+    }
+
+    private static async Task ProduceFileChunksAsync( // NOSONAR: S107 - ProduceChunksAsync's state, split from it for its gate
+        FileWorkItem item, FixedLengthSource source, long size, ChunkedDeflate chunked, SemaphoreSlim computeGate,
+        ChannelWriter<Task<WorkResult>> pipeline, ConcurrentDictionary<Task<WorkResult>, byte> dispatchedTasks, CancellationToken cancellationToken)
+    {
+        int chunkBytes = chunked.Buffers.ChunkBytes;
+        long offset = 0;
+        for (long index = 0; ; index++)
+        {
+            await computeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            byte[] input = chunked.Buffers.Rent();
+            int wanted = (int)Math.Min(chunkBytes, size - offset);
+            bool last = offset + wanted == size;
+            WorkResult? failure = null;
+            try
+            {
+                source.ReadExactly(input.AsSpan(0, wanted));
+                if (last)
+                    source.ReadByte();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                failure = ReadFailed(item, ex);
+            }
+            if (failure is not null)
+            {
+                chunked.Buffers.Return(input);
+                computeGate.Release();
+                await pipeline.WriteAsync(Task.FromResult(failure), cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            chunked.OnRead?.Invoke(wanted, item.EntryName);
+            chunked.AfterChunkRead?.Invoke(item.EntryName, (int)index);
+            Task<WorkResult> task = DeflateChunkAsync(item, size, index, last, input, wanted, chunked, computeGate, cancellationToken);
+            dispatchedTasks.TryAdd(task, 0);
+            await pipeline.WriteAsync(task, cancellationToken).ConfigureAwait(false);
+            offset += wanted;
+            if (last)
+                return;
+        }
+    }
+
+    private static WorkResult ReadFailed(FileWorkItem item, Exception ex) => ex is UnauthorizedAccessException
+        ? WorkResult.ForError(item.SourcePath, CoreMessages.Text(MessageCode.AccessDenied, CoreMessages.Detail(ex)), ex)
+        : WorkResult.ForError(item.SourcePath, CoreMessages.Text(MessageCode.CannotAccessFile, CoreMessages.Detail(ex)), ex);
+
+    // Releases the compute slot and the read buffer however the deflate ends, as RunGatedAsync does.
+    private static async Task<WorkResult> DeflateChunkAsync( // NOSONAR: S107 - one chunk's independent fields
+        FileWorkItem item, long fileSize, long index, bool last, byte[] input, int length,
+        ChunkedDeflate chunked, SemaphoreSlim computeGate, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await Task.Run(() =>
+            {
+                chunked.BeforeChunkDeflate?.Invoke(item.EntryName, (int)index);
+                var crc = new Crc32.Accumulator();
+                crc.Update(input.AsSpan(0, length));
+                byte[] output = chunked.Buffers.Rent();
+                DeflateEncoderPool.Deflater deflater = chunked.Deflaters.Rent();
+                int written;
+                try
+                {
+                    written = deflater.CompressChunk(input.AsSpan(0, length), output, last);
+                }
+                catch
+                {
+                    deflater.Dispose();
+                    throw;
+                }
+                chunked.Deflaters.Return(deflater);
+                return WorkResult.ForChunk(item, fileSize, index, last, output, written, length, crc.Finish());
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            chunked.Buffers.Return(input);
+            computeGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// T-F597: writes one deflated chunk. The first starts the entry, the last completes its header;
+    /// a file whose chunks did not shrink it is stored from its source instead (T-F299), and if the
+    /// source no longer matches the CRC its chunks gave, the entry is left out: the error is returned.
+    /// </summary>
+    private static async Task<WorkResult?> WriteChunkAsync(
+        ZipEntryWriter writer, WorkResult chunk, StreamedFile streamed, ChunkedDeflate chunked, CancellationToken cancellationToken)
+    {
+        if (chunk.ChunkIndex == 0)
+        {
+            if (streamed.Open)
+                throw new InvalidOperationException($"'{chunk.SourcePath}' started inside '{streamed.SourcePath}'.");
+            writer.BeginStreamedEntry(chunk.EntryName, chunk.LastWriteTime, chunk.UncompressedSize);
+            (streamed.Open, streamed.SourcePath, streamed.Crc, streamed.Compressed, streamed.NextIndex) = (true, chunk.SourcePath, chunk.Crc32, 0, 1);
+        }
+        else if (!streamed.Open || streamed.SourcePath != chunk.SourcePath || chunk.ChunkIndex != streamed.NextIndex)
+        {
+            // The one producer queues a file's chunks in order; anything else would put bytes out of place.
+            throw new InvalidOperationException($"Chunk {chunk.ChunkIndex} of '{chunk.SourcePath}' came out of order.");
+        }
+        else
+        {
+            streamed.Crc = Crc32.Combine(streamed.Crc, chunk.Crc32, chunk.ChunkSourceLength);
+            streamed.NextIndex++;
+        }
+
+        byte[] buffer = chunk.ChunkBuffer!;
+        await writer.AppendStreamedAsync(buffer.AsMemory(0, chunk.ChunkLength), cancellationToken).ConfigureAwait(false);
+        chunked.Buffers.Return(buffer);
+        streamed.Compressed += chunk.ChunkLength;
+        if (!chunk.IsLastChunk)
+            return null;
+
+        streamed.Open = false;
+        if (streamed.Compressed < chunk.UncompressedSize)
+        {
+            writer.FinishStreamedEntry(streamed.Crc, streamed.Compressed);
+            return null;
+        }
+
+        writer.AbandonStreamedEntry();
+        long start = writer.Position;
+        try
+        {
+            using var source = new FileStream(chunk.SourcePath, FileMode.Open, FileAccess.Read, chunked.SourceShare, bufferSize: 0, FileOptions.SequentialScan);
+            await writer.WriteStoredEntryFromSourceAsync(chunk.EntryName, source, chunk.UncompressedSize, streamed.Crc, chunk.LastWriteTime, cancellationToken)
+                .ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            writer.Truncate(start);
+            return ReadFailed(new FileWorkItem(chunk.SourcePath, chunk.EntryName, FileWorkKind.File, chunk.UncompressedSize, chunk.LastWriteTime), ex);
+        }
     }
 
     // T-F141: FileShare.Read, not FileShare.None. This chunk file was already fully written and
