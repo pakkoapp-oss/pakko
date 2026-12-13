@@ -1983,3 +1983,30 @@ Add-SmokeStep 'CLI-087' {
     Assert-Smoke ($run.ExitCode -eq 7 -and -not (Test-Path -LiteralPath (Join-Path $folder 'n.zst'))) "a n.zst: exit $($run.ExitCode) $($run.Text)"
     'four names written in their own type; a .gz of a folder and a .zst refused'
 }
+
+Add-SmokeStep 'CLI-088' {
+    # T-F600: a gzip chunk that does not compress is written at level 0; the tar.gz still opens
+    # in Windows' tar.exe and in 7za, byte for byte.
+    $folder = Get-StepFolder 'cli088'
+    $source = Join-Path $folder 'src'
+    $null = [System.IO.Directory]::CreateDirectory($source)
+    Write-RandomFile -Path (Join-Path $source 'random.bin') -Length 12MB -Seed 600
+    [System.IO.File]::WriteAllText((Join-Path $source 'text.txt'), ('stored and deflated chunks side by side ' * 200000))
+    $archive = Join-Path $folder 'mixed.tar.gz'
+    $run = Invoke-Pakko @('a', '-ttgz', '-mx=5', $archive, $source)
+    Assert-Smoke ($run.ExitCode -eq 0) "a: exit $($run.ExitCode) $($run.Text)"
+    $length = (Get-Item -LiteralPath $archive).Length
+    Assert-Smoke ($length -ge 12MB -and $length -lt 12MB + 1MB) "mixed.tar.gz is $length bytes: the random file should be kept whole and the text shrunk"
+    $out = Join-Path $folder 'out'
+    $null = [System.IO.Directory]::CreateDirectory($out)
+    $tar = Invoke-Tool -Exe (Join-Path $env:SystemRoot 'System32\tar.exe') -Arguments @('-xf', $archive, '-C', $out)
+    Assert-Smoke ($tar.ExitCode -eq 0) "tar.exe -xf: exit $($tar.ExitCode) $($tar.Output)"
+    foreach ($name in @('random.bin', 'text.txt')) {
+        Assert-Smoke ((Get-FileHash -LiteralPath (Join-Path $out "src\$name")).Hash -eq (Get-FileHash -LiteralPath (Join-Path $source $name)).Hash) "tar.exe: $name differs from its source"
+    }
+    if (Test-Path -LiteralPath $Smoke.SevenZip) {
+        $test = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('t', $archive)
+        Assert-Smoke ($test.ExitCode -eq 0) "7za t: exit $($test.ExitCode) $($test.Output)"
+    }
+    "mixed.tar.gz $length bytes; tar.exe extracts both files byte for byte"
+}

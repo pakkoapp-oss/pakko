@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.IO.Compression;
+using Archiver.Core.Services.Zip;
 
 namespace Archiver.Core.IO;
 
@@ -60,12 +61,20 @@ internal sealed class ChunkedCompressionStream : Stream
         _ => throw new ArgumentOutOfRangeException(nameof(codec), codec, null),
     };
 
+    /// <summary>
+    /// T-F600: a gzip chunk that does not compress is written at level 0 (stored blocks), by T-F592's
+    /// rule on its own bytes, so the choice never depends on the window; zlib comes to stored blocks
+    /// for such bytes too, but only after searching all of them for matches.
+    /// </summary>
+    internal static int LevelFor(ChunkCodec codec, int level, ReadOnlyMemory<byte> input) =>
+        codec == ChunkCodec.Gzip && ZipStorePredictor.ShouldStore(input, level) ? 0 : level;
+
     // .NET's gzip header has no time and no name (T-F413's rule for a bare .gz).
     private static ArraySegment<byte> Compress(ChunkCodec codec, int level, ReadOnlyMemory<byte> input)
     {
         var compressed = new MemoryStream(input.Length / 2 + 4096);
         using (Stream coder = codec == ChunkCodec.Gzip
-            ? new GZipStream(compressed, new ZLibCompressionOptions { CompressionLevel = level }, leaveOpen: true)
+            ? new GZipStream(compressed, new ZLibCompressionOptions { CompressionLevel = LevelFor(codec, level, input) }, leaveOpen: true)
             : new ZstandardStream(compressed, new ZstandardCompressionOptions { Quality = level, AppendChecksum = true }, leaveOpen: true))
         {
             coder.Write(input.Span);

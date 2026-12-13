@@ -179,27 +179,12 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     }
 
     // Read, then write, one block at a time: reading the next block during the write measured no
-    // faster (T-F595), and on a spinning disk it would pull the one head two ways. Never reads past
-    // limit, so a caller can still see that a source grew.
-    private async Task<long> CopyBlocksAsync(
-        Stream source, long limit, Action<ReadOnlyMemory<byte>>? inspect, Action<long>? onBytesWritten, CancellationToken ct)
-    {
-        byte[] block = _block ??= new byte[CopyBlockSize];
-        long copied = 0;
-        while (limit - copied > 0)
-        {
-            int read = await source.ReadAsync(block.AsMemory(0, (int)Math.Min(block.Length, limit - copied)), ct).ConfigureAwait(false);
-            if (read == 0)
-                break;
-            copied += read;
-            inspect?.Invoke(block.AsMemory(0, read));
-            await _output.WriteAsync(block.AsMemory(0, read), ct).ConfigureAwait(false);
-            onBytesWritten?.Invoke(read);
-            if (Pause is not null)
-                await Pause.WaitAsync(ct).ConfigureAwait(false);
-        }
-        return copied;
-    }
+    // faster (T-F595), and on a spinning disk it would pull the one head two ways.
+    private Task<long> CopyBlocksAsync(
+        Stream source, long limit, Action<ReadOnlyMemory<byte>>? inspect, Action<long>? onBytesWritten, CancellationToken ct) =>
+        PausableCopy.CopyBlocksAsync(
+            source, _output, _block ??= new byte[CopyBlockSize], limit,
+            new CopyHooks(Pause, inspect, onBytesWritten is null ? null : n => onBytesWritten(n)), ct);
 
     /// <summary>
     /// T-F597: starts a deflated entry whose bytes come in chunks (<see cref="AppendStreamedAsync"/>):
@@ -270,41 +255,18 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     }
 
     /// <summary>
-    /// Reads from <paramref name="source"/> in <paramref name="buffer"/>-sized chunks, updating a
-    /// running CRC-32 as it goes, writing each chunk straight to <paramref name="destination"/> —
-    /// used both by this writer (no longer directly — see history) and by
-    /// <c>ParallelSingleArchiveWriter</c>'s temp-file compression worker, so a file's CRC is
-    /// computed in the same single read pass as compression instead of a second full read.
+    /// Copies <paramref name="source"/> into <paramref name="destination"/> in
+    /// <paramref name="buffer"/>-sized blocks, taking its CRC-32 on the way, so a file's CRC comes from
+    /// the same single read as its compression; <c>ParallelSingleArchiveWriter</c>'s chunk file.
     /// </summary>
-    internal static async Task<(long Total, uint Crc32)> CopyWithCrcAsync( // NOSONAR: S107 — same reasoning as WriteCompressedEntryFromStreamAsync above (independent fields, not a clustering S107 fix would help)
+    internal static async Task<(long Total, uint Crc32)> CopyWithCrcAsync(
         FileStream source, Stream destination, byte[] buffer,
-        IProgress<ProgressReport>? progress, long totalBytes, long startOffset, string entryName,
         CancellationToken ct, Action<long>? onBytesRead = null, PauseGate? pause = null)
     {
         var acc = new Crc32.Accumulator();
-        long total = 0;
-        int read;
-        while ((read = await source.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
-        {
-            if (pause is not null)
-                await pause.WaitAsync(ct).ConfigureAwait(false);
-            acc.Update(buffer.AsSpan(0, read));
-            await destination.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
-            total += read;
-            onBytesRead?.Invoke(read);
-
-            if (progress != null && totalBytes > 0)
-            {
-                long transferred = startOffset + total;
-                progress.Report(new ProgressReport
-                {
-                    Percent = (int)(transferred * 100L / totalBytes),
-                    BytesTransferred = transferred,
-                    TotalBytes = totalBytes,
-                    CurrentFile = entryName,
-                });
-            }
-        }
+        long total = await PausableCopy.CopyBlocksAsync(
+            source, destination, buffer, long.MaxValue,
+            new CopyHooks(pause, bytes => acc.Update(bytes.Span), onBytesRead is null ? null : n => onBytesRead(n)), ct).ConfigureAwait(false);
         return (total, acc.Finish());
     }
 

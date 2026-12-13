@@ -14983,6 +14983,35 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F600 - the .NET tar writers: what the measurements changed (2026-12-13)
+
+- **The task's stated cause was not it.** T-F600 assumed the tar writer lacked T-F595's 4 MiB blocks
+  and read ahead. Measured (`docs/TASKS.md`, "T-F600"): 4 MiB source chunks in place of 1 MiB gave
+  nothing on NVMe, tar of Books on the HDD is 31.3 s against `7za`'s 32.3 s, one 300 MB or 2.1 GB
+  file is level with `7za`. Both block sizes stay as they are (ZIP's 4 MiB, a tar source's 1 MiB).
+- **Where tar.gz lost: bytes that do not compress.** Photos (2.1 GB of JPEG): 11.6 s and 116 CPU
+  seconds at `-mx=5` to save 0.3 %, where the ZIP of them takes 6.9 s, because T-F592 stores them.
+  zlib comes to stored blocks for such bytes too, but only after searching each for matches. Now
+  `ChunkedCompressionStream.LevelFor` writes a gzip chunk (4 MiB) at zlib level 0 when
+  `ZipStorePredictor` says so on the chunk's own bytes: the same 49/50 rule and samples as a ZIP
+  file, one owner (`ShouldStore(ReadOnlyMemory<byte>, quality)`), so the choice depends on nothing
+  but the chunk and the level, never on the window. Each chunk stays one gzip member; Windows'
+  `tar.exe`, `7za` and .NET read it. Photos 11.6 s to 4.6 s (12 CPU seconds), +0.26 % in size
+  (2,133 to 2,138.5 MB); Books 21.8 s to 21.5 s (on the HDD), 210 to 177 CPU seconds, +0.11 %;
+  text and many small files: the same bytes as before. `7za a -ttar -so | 7za a -tgzip -si -mx=5` of
+  the photos: 140 s, 2,133 MB. Zstandard is left alone: no .NET tar.zst here to measure (the
+  helper writes it, T-F579).
+- **Per entry:** 3,000 files of 64 KiB, the output to a file: Pakko's tar 0.6 s, `7za` 0.4 s (an
+  earlier 1.09 s was the bench piping Pakko's output through PowerShell). Opening the sources and
+  the archive for overlapped I/O, so `ReadAsync` needs no pool thread, measured slower (0.9 s); left
+  as it is. Each entry carries a pax header (.NET's `PaxTarEntry`), about 1 KiB more than `7za`'s.
+- **One copy loop (structure, not speed):** `PausableCopy.CopyBlocksAsync` reads a block, lets a
+  hook see it (a CRC), writes it, reports it and waits at the gate, never past a limit. It replaces
+  the loops in `FixedLengthSource.CopyToAsync`, `ZipEntryWriter.CopyBlocksAsync` and
+  `CopyWithCrcAsync` (whose progress parameters every caller passed empty) and backs
+  `PausableCopy.CopyAsync`. The archive helper's feed keeps its own: a write its pipe refuses ends
+  the feed with the helper's own error. `PausableCopyOwnerTests` lists every other wait at the gate.
+
 ## T-F604 - `pakko a` with no `-t` takes the type from the name (2026-12-13)
 
 - **Reverses part of T-F296's rule** (user decision 2026-10-03: a name ending in a type Pakko writes

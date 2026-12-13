@@ -42,6 +42,24 @@ public sealed class ZipStorePredictorTests : IDisposable
         return ZipStorePredictor.ShouldStore(fs.SafeFileHandle, claimedLength ?? content.Length, level);
     }
 
+    // T-F600: bytes in memory (a gzip chunk of a tar.gz) are judged by the same rule as a file.
+    [Theory]
+    [MemberData(nameof(Levels))]
+    public void BytesInMemory_GetTheFilesDecision(CompressionLevel level)
+    {
+        int quality = DeflateEncoderPool.QualityOf(level);
+        byte[] mixed = [.. Random(Size / 2), .. Text(Size / 2)];
+        foreach (byte[] content in new[] { Random(Size), Text(Size), mixed })
+            ZipStorePredictor.ShouldStore(content, quality).Should().Be(ShouldStore(content, level));
+    }
+
+    [Fact]
+    public void BytesInMemory_AtTheThresholdOrAtLevelZero_AreNotProbed()
+    {
+        ZipStorePredictor.ShouldStore(Random((int)Threshold), 6).Should().BeFalse();
+        ZipStorePredictor.ShouldStore(Random(Size), 0).Should().BeFalse();
+    }
+
     [Theory]
     [MemberData(nameof(Levels))]
     public void RandomData_IsStored(CompressionLevel level) =>
