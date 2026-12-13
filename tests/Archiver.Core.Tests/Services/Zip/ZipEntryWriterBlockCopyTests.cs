@@ -5,7 +5,7 @@ using FluentAssertions;
 
 namespace Archiver.Core.Tests.Services.Zip;
 
-// Records the size of every write; WriteGate, when set, holds each write until it is released.
+// Records the size of every write; BeforeWrite, when set, runs before each one.
 internal sealed class RecordingStream : MemoryStream
 {
     public List<int> Writes { get; } = [];
@@ -50,31 +50,20 @@ internal sealed class DiscardingStream : Stream
     }
 }
 
-// A source whose reads are counted; OnRead runs before each read returns its bytes.
+// A source whose reads are counted.
 internal sealed class ObservedSource(byte[] data) : MemoryStream(data, writable: false)
 {
-    public int ReadsStarted;
-    public int ReadsFinished;
-    public Func<int, Task>? OnRead { get; init; }
+    public int ReadsStarted { get; private set; }
 
-    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
-        int index = Interlocked.Increment(ref ReadsStarted);
-        try
-        {
-            if (OnRead is not null)
-                await OnRead(index).ConfigureAwait(false);
-            return await base.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            Interlocked.Increment(ref ReadsFinished);
-        }
+        ReadsStarted++;
+        return base.ReadAsync(buffer, cancellationToken);
     }
 }
 
 // T-F595: entries whose bytes already exist (a chunk file, or a Stored source) go into the archive in
-// whole blocks, and, unless the disk has a seek penalty, the next block is read while one is written.
+// whole blocks, read then written, one at a time.
 public sealed class ZipEntryWriterBlockCopyTests : IDisposable
 {
     private const int Block = ZipEntryWriter.CopyBlockSize;
@@ -113,24 +102,15 @@ public sealed class ZipEntryWriterBlockCopyTests : IDisposable
         return copy.ToArray();
     }
 
-    public static TheoryData<int, bool> Sizes()
-    {
-        var data = new TheoryData<int, bool>();
-        foreach (int size in new[] { 1, Block - 1, Block, Block + 1, 3 * Block + 7 })
-        {
-            data.Add(size, true);
-            data.Add(size, false);
-        }
-        return data;
-    }
+    public static TheoryData<int> Sizes() => new(1, Block - 1, Block, Block + 1, 3 * Block + 7);
 
     [Theory]
     [MemberData(nameof(Sizes))]
-    public async Task StoredFromSource_AnySizeAroundTheBlock_ArchivesTheSameBytesInWholeBlocks(int size, bool overlap)
+    public async Task StoredFromSource_AnySizeAroundTheBlock_ArchivesTheSameBytesInWholeBlocks(int size)
     {
         byte[] data = Data(size, size);
         var output = new RecordingStream();
-        await using (var writer = new ZipEntryWriter(output) { OverlapCopy = overlap })
+        await using (var writer = new ZipEntryWriter(output))
         {
             using var source = new FileStream(SourceFile(data), FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: false);
             await writer.WriteStoredEntryFromSourceAsync("a.bin", source, size, Crc(data), DateTime.Now, CancellationToken.None);
@@ -142,11 +122,11 @@ public sealed class ZipEntryWriterBlockCopyTests : IDisposable
 
     [Theory]
     [MemberData(nameof(Sizes))]
-    public async Task FromChunkStream_AnySizeAroundTheBlock_CopiesTheSameBytesInWholeBlocks(int size, bool overlap)
+    public async Task FromChunkStream_AnySizeAroundTheBlock_CopiesTheSameBytesInWholeBlocks(int size)
     {
         byte[] data = Data(size, size + 1);
         var output = new RecordingStream();
-        await using (var writer = new ZipEntryWriter(output) { OverlapCopy = overlap })
+        await using (var writer = new ZipEntryWriter(output))
         {
             using var source = new MemoryStream(data, writable: false);
             await writer.WriteCompressedEntryFromStreamAsync(
@@ -158,43 +138,9 @@ public sealed class ZipEntryWriterBlockCopyTests : IDisposable
         output.Writes.Max().Should().Be(Math.Min(size, Block));
     }
 
+    // On a disk with a seek penalty a read during the write would move the head between them each block.
     [Fact]
-    public async Task Overlap_TheNextBlockIsReadWhileTheFirstIsWritten()
-    {
-        byte[] data = Data(3 * Block, 7);
-        var secondReadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var source = new ObservedSource(data) { OnRead = index => { if (index == 2) secondReadStarted.TrySetResult(); return Task.CompletedTask; } };
-        bool secondReadBeforeFirstWriteEnded = false;
-        var output = new RecordingStream
-        {
-            BeforeWrite = async index =>
-            {
-                if (index != 1) return; // the local header is written synchronously, not counted
-                try
-                {
-                    await secondReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                    secondReadBeforeFirstWriteEnded = true;
-                }
-                catch (TimeoutException)
-                {
-                    secondReadBeforeFirstWriteEnded = false;
-                }
-            },
-        };
-
-        await using (var writer = new ZipEntryWriter(output) { OverlapCopy = true })
-        {
-            await writer.WriteCompressedEntryFromStreamAsync(
-                "a.bin", source, data.Length, data.Length, Crc(data), new ZipEntryWriter.EntryMethod(ZipEntryWriter.StoredMethod),
-                DateTime.Now, CancellationToken.None);
-        }
-
-        secondReadBeforeFirstWriteEnded.Should().BeTrue();
-    }
-
-    // On a disk with a seek penalty the head would move between the read and the write each block.
-    [Fact]
-    public async Task NoOverlap_NoReadStartsWhileABlockIsWritten()
+    public async Task NoReadStartsWhileABlockIsWritten()
     {
         byte[] data = Data(3 * Block, 8);
         var source = new ObservedSource(data);
@@ -209,7 +155,7 @@ public sealed class ZipEntryWriterBlockCopyTests : IDisposable
             },
         };
 
-        await using (var writer = new ZipEntryWriter(output) { OverlapCopy = false })
+        await using (var writer = new ZipEntryWriter(output))
         {
             await writer.WriteCompressedEntryFromStreamAsync(
                 "a.bin", source, data.Length, data.Length, Crc(data), new ZipEntryWriter.EntryMethod(ZipEntryWriter.StoredMethod),
@@ -220,31 +166,10 @@ public sealed class ZipEntryWriterBlockCopyTests : IDisposable
     }
 
     [Fact]
-    public async Task Overlap_AWriteFails_TheReadAheadEndsBeforeTheCallReturns()
-    {
-        byte[] data = Data(3 * Block, 9);
-        var source = new ObservedSource(data) { OnRead = index => index == 2 ? Task.Delay(300) : Task.CompletedTask };
-        var output = new RecordingStream
-        {
-            BeforeWrite = index => index == 1 ? Task.FromException(new IOException("disk full")) : Task.CompletedTask,
-        };
-
-        await using var writer = new ZipEntryWriter(output) { OverlapCopy = true };
-        Func<Task> act = () => writer.WriteCompressedEntryFromStreamAsync(
-            "a.bin", source, data.Length, data.Length, Crc(data), new ZipEntryWriter.EntryMethod(ZipEntryWriter.StoredMethod),
-            DateTime.Now, CancellationToken.None);
-
-        await act.Should().ThrowAsync<IOException>().WithMessage("disk full");
-        source.ReadsFinished.Should().Be(source.ReadsStarted);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task StoredFromSource_TheFileGrewPastItsSize_Throws(bool overlap)
+    public async Task StoredFromSource_TheFileGrewPastItsSize_Throws()
     {
         byte[] data = Data(2 * Block + 10, 10);
-        await using var writer = new ZipEntryWriter(new MemoryStream()) { OverlapCopy = overlap };
+        await using var writer = new ZipEntryWriter(new MemoryStream());
         using var source = new FileStream(SourceFile(data), FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: false);
         int size = 2 * Block;
 
@@ -254,15 +179,13 @@ public sealed class ZipEntryWriterBlockCopyTests : IDisposable
         await act.Should().ThrowAsync<IOException>().WithMessage("*changed while it was being archived*");
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task StoredFromSource_CancelledAfterTheFirstBlock_StopsThere(bool overlap)
+    [Fact]
+    public async Task StoredFromSource_CancelledAfterTheFirstBlock_StopsThere()
     {
         byte[] data = Data(4 * Block, 11);
         using var cts = new CancellationTokenSource();
         var output = new RecordingStream();
-        await using var writer = new ZipEntryWriter(output) { OverlapCopy = overlap };
+        await using var writer = new ZipEntryWriter(output);
         using var source = new FileStream(SourceFile(data), FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: false);
         long reported = 0;
 
@@ -275,13 +198,11 @@ public sealed class ZipEntryWriterBlockCopyTests : IDisposable
         output.Writes.Count(w => w == Block).Should().Be(1);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task StoredFromSource_ProgressAddsUpToTheSize(bool overlap)
+    [Fact]
+    public async Task StoredFromSource_ProgressAddsUpToTheSize()
     {
         byte[] data = Data(2 * Block + 123, 12);
-        await using var writer = new ZipEntryWriter(new MemoryStream()) { OverlapCopy = overlap };
+        await using var writer = new ZipEntryWriter(new MemoryStream());
         using var source = new FileStream(SourceFile(data), FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: false);
         long reported = 0;
 
@@ -306,16 +227,16 @@ public sealed class ZipEntryWriterBlockAllocationTests : IDisposable
         if (Directory.Exists(_tempDir)) Directory.Delete(_tempDir, recursive: true);
     }
 
-    // The two block buffers are the writer's, not each entry's: 8 MiB a file on 84,000 files was the alternative.
+    // The block buffer is the writer's, not each entry's: 4 MiB a file on 84,000 files was the alternative.
     [Fact]
-    public async Task ManyEntries_AllocateTheBlockBuffersOnce()
+    public async Task ManyEntries_AllocateTheBlockBufferOnce()
     {
         byte[] data = new byte[Block + 1];
         new Random(13).NextBytes(data);
         string path = Path.Combine(_tempDir, "a.bin");
         File.WriteAllBytes(path, data);
         uint crc = Crc32.Compute(new MemoryStream(data));
-        await using var writer = new ZipEntryWriter(new DiscardingStream()) { OverlapCopy = false };
+        await using var writer = new ZipEntryWriter(new DiscardingStream());
         async Task OneAsync(string name)
         {
             using var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: false);

@@ -92,19 +92,12 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
 
     /// <summary>
     /// T-F595: bytes that already exist (a chunk file, a Stored source) go into the archive in blocks of
-    /// this size. 80 KB at a time cost about 2.5 ms an operation on a USB disk, about 15 MB/s in all; on
-    /// a disk with a seek penalty each block is also one move of the head between source and archive.
+    /// this size rather than 80 KB: fewer operations for the same bytes, and on a disk with a seek
+    /// penalty each block is one move of the head between source and archive.
     /// </summary>
     internal const int CopyBlockSize = 4 * 1024 * 1024;
 
-    /// <summary>
-    /// T-F595: read the next block while the previous one is written. Off where a disk has a seek
-    /// penalty, where the read and the write would pull the one head two ways.
-    /// </summary>
-    internal bool OverlapCopy { get; init; }
-
-    private byte[]? _blockA;
-    private byte[]? _blockB;
+    private byte[]? _block;
 
     public int EntryCount => _records.Count;
 
@@ -181,57 +174,28 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
         RecordEntry(entryName, lastWriteTime, crc32, method, size, size, localHeaderOffset, isDirectory: false);
     }
 
-    // Never reads past limit, so a caller can still see that a source grew. A read still running when
-    // a write, the pause or the cancel throws is awaited before this returns: the caller then disposes
-    // the source, which that read may not outlive.
+    // Read, then write, one block at a time: reading the next block during the write measured no
+    // faster (T-F595), and on a spinning disk it would pull the one head two ways. Never reads past
+    // limit, so a caller can still see that a source grew.
     private async Task<long> CopyBlocksAsync(
         Stream source, long limit, Action<ReadOnlyMemory<byte>>? inspect, Action<long>? onBytesWritten, CancellationToken ct)
     {
-        byte[] current = _blockA ??= new byte[CopyBlockSize];
-        byte[] written = _blockB ??= new byte[CopyBlockSize];
+        byte[] block = _block ??= new byte[CopyBlockSize];
         long copied = 0;
-        Task<int>? reading = ReadBlockAsync(source, current, limit, ct);
-        try
+        while (limit - copied > 0)
         {
-            while (true)
-            {
-                int read = await reading.ConfigureAwait(false);
-                reading = null;
-                if (read == 0)
-                    return copied;
-                ct.ThrowIfCancellationRequested(); // a block read ahead is not written after a cancel
-                copied += read;
-                inspect?.Invoke(current.AsMemory(0, read));
-                (current, written) = (written, current);
-                if (OverlapCopy)
-                    reading = ReadBlockAsync(source, current, limit - copied, ct);
-                await _output.WriteAsync(written.AsMemory(0, read), ct).ConfigureAwait(false);
-                onBytesWritten?.Invoke(read);
-                if (Pause is not null)
-                    await Pause.WaitAsync(ct).ConfigureAwait(false);
-                reading ??= ReadBlockAsync(source, current, limit - copied, ct);
-            }
+            int read = await source.ReadAsync(block.AsMemory(0, (int)Math.Min(block.Length, limit - copied)), ct).ConfigureAwait(false);
+            if (read == 0)
+                break;
+            copied += read;
+            inspect?.Invoke(block.AsMemory(0, read));
+            await _output.WriteAsync(block.AsMemory(0, read), ct).ConfigureAwait(false);
+            onBytesWritten?.Invoke(read);
+            if (Pause is not null)
+                await Pause.WaitAsync(ct).ConfigureAwait(false);
         }
-        finally
-        {
-            if (reading is not null)
-            {
-                try
-                {
-                    await reading.ConfigureAwait(false);
-                }
-                catch (Exception) // NOSONAR: S2221 - the copy already failed with its own exception; this read's adds nothing
-                {
-                    /* the exception already leaving this method is the one that counts */
-                }
-            }
-        }
+        return copied;
     }
-
-    private static Task<int> ReadBlockAsync(Stream source, byte[] block, long left, CancellationToken ct) =>
-        left <= 0
-            ? Task.FromResult(0)
-            : source.ReadAsync(block.AsMemory(0, (int)Math.Min(block.Length, left)), ct).AsTask();
 
     public Task WriteDirectoryPlaceholderAsync(string entryName, DateTime lastWriteTime, CancellationToken ct)
     {

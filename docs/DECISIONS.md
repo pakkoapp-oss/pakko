@@ -14996,22 +14996,35 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **Chosen:** one fixed block of 4 MiB (`ZipEntryWriter.CopyBlockSize`), no size that changes with the
   file (the user: a bigger block within reason, nothing dynamic): a file under 4 MiB is one read and
   one write. On a spinning disk every block costs a move of the head between source and archive
-  (~10 ms), which a 1 MiB block (~7 ms of transfer) does not cover and 4 MiB does. The two buffers
-  are the writer's, allocated once (8 MiB for a run), not per entry.
-- **Overlap** (the next block read while one is written) only where every disk of the run answered
-  "no seek penalty" (`ZipArchiveService.EveryDiskHasNoSeekPenalty`). Not the reverse of T-F359's
-  `AnyDiskHasSeekPenalty`: a disk that does not answer (some USB enclosures, RAID, virtual disks) may
-  spin, and the risks are not even - a serial copy on an SSD loses a few percent, an overlapped one on
-  a spinning disk pulls the head two ways every block. This machine's C:, D: and E: all answer "none".
-  **Not measured on a spinning disk** (none here), as T-F359.
-- A read still running when a write, the pause or a cancel throws is awaited before the copy returns
-  (the caller then disposes the source); a block read ahead is not written after a cancel; no read
-  goes past the entry's size, so a source that grew still fails its entry.
+  (~10 ms), which a 1 MiB block (~7 ms of transfer) does not cover and 4 MiB does. The buffer is the
+  writer's, allocated once (4 MiB for a run), not per entry.
+- **Read then write, one block at a time.** The first version also read the next block while one
+  was written, where every disk answered "no seek penalty". Measured 2026-12-13 with three CLI builds
+  published side by side (6293bafc; this branch with the overlap forced off; this branch), median of
+  the repeated runs, `-mx=1` unless noted, every archive byte-identical across the three:
+
+  | Data | Before | 4 MiB, serial | 4 MiB, overlap |
+  |---|---|---|---|
+  | 2.1 GB of photos and video, E: to E: (USB SSD) | 24.4 s | 13.7 s | 13.7 s |
+  | the same, NVMe D: to D: | 7.7 s | 7.2 s | 6.9 s |
+  | Books, 3.9 GB, Optimal, E: to E: | 119 s | 100 s | 116 s |
+
+  The block size carries the gain; the overlap is inside the run-to-run spread, so it went, with
+  its disk check: no second rule for which disks may overlap, and a spinning disk never gets two
+  requests from one copy.
+- No read goes past the entry's size, so a source that grew still fails its entry.
 - `ZipArchive`'s path (`ZipArchiveService`'s own `PausableCopy` calls into `DeflateStream`) is not
   touched: it compresses, it does not copy finished bytes.
 - **Open, for the user:** small files (up to 1 MiB) are still read by several workers at once on a
   spinning disk (T-F359 serializes only the files that go through a chunk file); and a Stored file
   is read twice (T-F357's CRC pass, then the copy).
+- **Corrected 2026-12-13:** the "Seen" above named the 80 KB copy as the limit of that run. It was not
+  the main one. The run wrote into the root of E:, which has the NTFS "Compressed" attribute, so the
+  kernel compressed every chunk file and the archive again (T-F596: one 208 MB file, 10 s into an
+  uncompressed folder on E:, 26 s into a compressed one, 2 s against 17 s of kernel time). On the
+  second run (1.13.1.5) the disk-level counters showed E: idle 55-90 % of the time; the process
+  counters' extra reads are mostly cache hits (T-F598). What the 4 MiB blocks give on their own is
+  the table above, measured against 6293bafc into an uncompressed folder.
 
 ## v1.13.1 - the release record (2026-12-12)
 
