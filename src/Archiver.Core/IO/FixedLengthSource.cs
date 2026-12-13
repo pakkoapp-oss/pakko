@@ -78,18 +78,10 @@ internal sealed class FixedLengthSource : Stream
         ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
     /// <summary>The whole file in chunks, each awaited at the gate and reported; it throws as <see cref="ReadAsync(Memory{byte}, CancellationToken)"/> does.</summary>
-    public override async Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken)
-    {
-        byte[] buffer = new byte[(int)Math.Clamp(_length - _position, 1, ChunkBytes)];
-        int read;
-        while ((read = await ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
-        {
-            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-            _onBytes(read);
-            if (_pause is not null)
-                await _pause.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-    }
+    public override Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken) =>
+        PausableCopy.CopyBlocksAsync(
+            this, destination, new byte[(int)Math.Clamp(_length - _position, 1, ChunkBytes)], long.MaxValue,
+            new CopyHooks(_pause, OnCopied: _onBytes), cancellationToken);
 
     private int Counted(int read)
     {

@@ -941,8 +941,7 @@ internal static class ParallelSingleArchiveWriter
                 OnChunkRead(half);
             }
             (long size, uint storedCrc) = await ZipEntryWriter.CopyWithCrcAsync(
-                source, Stream.Null, buffer, progress: null, totalBytes: 0, startOffset: 0,
-                item.EntryName, cancellationToken, CountHalf, settings.Pause).ConfigureAwait(false);
+                source, Stream.Null, buffer, cancellationToken, CountHalf, settings.Pause).ConfigureAwait(false);
             return WorkResult.ForSourceStored(item.EntryName, source, storedCrc, size, item.LastWriteTime)
                 with { CopyProgressBytes = size - countedInCrcRead };
         }
@@ -1003,16 +1002,14 @@ internal static class ParallelSingleArchiveWriter
             if (method == ZipEntryWriter.StoredMethod)
             {
                 return await ZipEntryWriter.CopyWithCrcAsync(
-                    source, target, buffer, progress: null, totalBytes: 0, startOffset: 0,
-                    entryName, cancellationToken, onBytesRead, settings.Pause).ConfigureAwait(false);
+                    source, target, buffer, cancellationToken, onBytesRead, settings.Pause).ConfigureAwait(false);
             }
 
             var deflate = new DeflateStream(target, settings.Level, leaveOpen: true);
             await using (deflate.ConfigureAwait(false))
             {
                 return await ZipEntryWriter.CopyWithCrcAsync(
-                    source, deflate, buffer, progress: null, totalBytes: 0, startOffset: 0,
-                    entryName, cancellationToken, onBytesRead, settings.Pause).ConfigureAwait(false);
+                    source, deflate, buffer, cancellationToken, onBytesRead, settings.Pause).ConfigureAwait(false);
             }
         }
     }

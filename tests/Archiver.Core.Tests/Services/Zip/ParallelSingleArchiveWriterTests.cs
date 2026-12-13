@@ -894,8 +894,7 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
         using var destination = new MemoryStream();
 
         (long total, _) = await ZipEntryWriter.CopyWithCrcAsync(
-            source, destination, new byte[chunkSize], progress: null, totalBytes: 0, startOffset: 0,
-            "multi-chunk.bin", CancellationToken.None, onBytesRead: deltas.Add);
+            source, destination, new byte[chunkSize], CancellationToken.None, onBytesRead: deltas.Add);
 
         total.Should().Be(content.Length);
         deltas.Should().HaveCountGreaterThan(1, "a file spanning several chunk-sized reads must report more than one delta");

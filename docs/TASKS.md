@@ -769,16 +769,38 @@ re-measured with T-F346's script before and after.
 
 ### T-F600 - the .NET tar, tar.gz, tar.zst and .gz writer gets the same copy rules as ZIP (P2, user, 2026-12-13)
 
-- [ ] **Status:** open. The user: whatever Pakko compresses through .NET gets the same optimizations.
+- [x] **Status:** done 2026-12-13 (`docs/DECISIONS.md`, "T-F600"): a gzip chunk that does not
+  compress is written at level 0 by T-F592's rule (photos tar.gz 11.6 s to 4.6 s, +0.26 %); one
+  block-copy loop, `PausableCopy.CopyBlocksAsync`; smoke CLI-088. Block size and read ahead were not
+  the cause. The user: whatever Pakko compresses through .NET gets the same optimizations.
   `DotNetTarWriter` reads each file through `FixedLengthSource` in 1 MiB chunks, serially, into a
   `FileStream` with a 64 KiB buffer; tar.gz and tar.zst then compress 4/16 MiB chunks in parallel
   (`ChunkedCompressionStream`). Compared with T-F595: no 4 MiB blocks, no read ahead.
-- [ ] One owner of "copy existing bytes into the archive" (block size, read ahead only where every
+- [x] One owner of "copy existing bytes into the archive" (block size, read ahead only where every
   disk answers no seek penalty, never past the length, the pause between blocks) used by both
   writers, not two loops with different rules.
-- [ ] Measured on the same folders as T-F597 for tar, tar.gz and tar.zst, before and after, against
+- [x] Measured on the same folders as T-F597 for tar, tar.gz and tar.zst, before and after, against
   7-Zip's command line where it writes the format (`-ttar`, `-tgzip` of a tar) at the same level.
   The bytes stay the same for any thread count.
+- [x] **Measured before (2026-12-13,** `pakko` 1.13.1 + T-F597; medians of runs 2-n, archive beside
+  its source): the stated cause is not it. Block size and read ahead do not matter for tar: 4 MiB
+  source chunks in place of 1 MiB gave nothing (photos on NVMe, min 3.82 s against 3.35 s); Books
+  (3.9 GB, HDD E:) tar 31.3 s, `7za -ttar` 32.3 s; one 300 MB file 0.45 s each; one 2.1 GB file 4.9
+  s against 4.6 s (noise: all three tools had 8-15 s runs from the NVMe write cache). Photos (2.1 GB,
+  273 files, NVMe): tar min 3.35 s, `7za` 3.04 s.
+  - **tar.gz on bytes that do not compress:** photos 12.7 s at `-mx=1`, 16.1 s at `-mx=5`, 2,133 MB
+    (157 CPU-seconds to save 0.3 %); the ZIP of them 6.9 s (T-F592 stores them). `7za a -ttar -so |
+    7za a -tgzip -si`: 116 s at `-mx=1`, 140 s at `-mx=5` (one thread), 2,133 MB. Books tar.gz 45 s
+    (`7za` 416 s); one 300 MB text file 1.4 s (`7za` 86.8 s).
+  - **Per entry:** 3,000 files of 64 KiB: tar 1.09 s, `pakko a -mx=0` ZIP 0.59 s, `7za -ttar` 0.77 s,
+    `7za -tzip -mx=0` 0.85 s: about 0.17 ms an entry in the tar writer itself.
+  - tar.zst of the photos: 9.3 s, written by the archive helper here, not .NET (T-F579); `7za` writes
+    no zstd.
+- [x] **Plan from the numbers:** (1) a gzip chunk that does not compress is written at zlib level 0
+  (stored blocks, still one gzip member), decided by T-F592's rule on the chunk's own bytes
+  (`ZipStorePredictor`, one owner of the 49/50 rule), so the bytes stay the same for any window;
+  (2) find the tar writer's cost an entry; (3) the one owner of the copy loop above, as structure
+  (A/B shows no slowdown).
 
 ### T-F601 - "~315:21 remaining" reads as 315 hours (P3, user, 2026-12-13)
 

@@ -54,27 +54,46 @@ internal static class ZipStorePredictor
     /// handle's own position does not move; a read error propagates to the writer's per-file handling.
     /// A file shorter than its <paramref name="length"/> by now is compressed as usual.
     /// </summary>
-    internal static bool ShouldStore(SafeFileHandle source, long length, CompressionLevel level)
-    {
-        if (!Probes(length, level))
-            return false;
-
-        int count = SampleCount(length);
-        int tolerated = ToleratedCompressible(count);
-        int compressible = 0;
-        byte[] sample = new byte[SampleBytes];
-        using var deflater = new DeflateEncoderPool.Deflater(DeflateEncoderPool.QualityOf(level));
-        for (int i = 0; i < count; i++)
+    internal static bool ShouldStore(SafeFileHandle source, long length, CompressionLevel level) =>
+        Probes(length, level) && SamplesKeepTheirSize(length, DeflateEncoderPool.QualityOf(level), (offset, sample) =>
         {
-            long offset = SampleOffset(length, count, i);
             int filled = 0;
-            while (filled < SampleBytes)
+            while (filled < sample.Length)
             {
-                int read = RandomAccess.Read(source, sample.AsSpan(filled), offset + filled);
+                int read = RandomAccess.Read(source, sample[filled..], offset + filled);
                 if (read == 0)
                     return false;
                 filled += read;
             }
+            return true;
+        });
+
+    /// <summary>
+    /// T-F600: the same decision over bytes in memory, a gzip chunk of a tar.gz or .gz, at zlib's
+    /// <paramref name="quality"/> (0-9); it depends on nothing but those bytes and that quality.
+    /// </summary>
+    internal static bool ShouldStore(ReadOnlyMemory<byte> data, int quality) =>
+        quality > 0 && data.Length > ParallelSingleArchiveWriter.InMemoryCompressByteThreshold
+        && SamplesKeepTheirSize(data.Length, quality, (offset, sample) =>
+        {
+            data.Span.Slice((int)offset, sample.Length).CopyTo(sample);
+            return true;
+        });
+
+    // Fills a sample from offset; false when the source ended before it.
+    private delegate bool FillSample(long offset, Span<byte> sample);
+
+    private static bool SamplesKeepTheirSize(long length, int quality, FillSample fill)
+    {
+        int count = SampleCount(length);
+        int tolerated = ToleratedCompressible(count);
+        int compressible = 0;
+        byte[] sample = new byte[SampleBytes];
+        using var deflater = new DeflateEncoderPool.Deflater(quality);
+        for (int i = 0; i < count; i++)
+        {
+            if (!fill(SampleOffset(length, count, i), sample))
+                return false;
 
             int packed = deflater.Compress(sample).Length;
             if ((long)packed * KeptDenominator < (long)SampleBytes * KeptNumerator && ++compressible > tolerated)

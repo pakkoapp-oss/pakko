@@ -68,6 +68,35 @@ public sealed class ChunkedCompressionStreamTests
 
     // --- Happy path ---
 
+    // T-F600: a gzip chunk that does not compress is written at level 0, by T-F592's rule on its own
+    // bytes; zlib would come to stored blocks too, after searching every one for matches.
+    [Fact]
+    public void AGzipChunkThatDoesNotCompress_IsWrittenAtLevelZero()
+    {
+        byte[] random = new byte[ChunkedCompressionStream.ChunkBytes(ChunkCodec.Gzip)];
+        new Random(600).NextBytes(random);
+
+        ChunkedCompressionStream.LevelFor(ChunkCodec.Gzip, 4, random).Should().Be(0);
+        ChunkedCompressionStream.LevelFor(ChunkCodec.Gzip, 4, Data(random.Length)).Should().Be(4);
+        ChunkedCompressionStream.LevelFor(ChunkCodec.Gzip, 4, random.AsMemory(0, 1 << 20)).Should().Be(4, "a chunk of 1 MiB or less is not probed, as a ZIP entry");
+        ChunkedCompressionStream.LevelFor(ChunkCodec.Zstandard, 9, random).Should().Be(9, "Zstandard is not measured to need it");
+    }
+
+    [Fact]
+    public async Task ChunksStoredAndCompressed_ReadBackExactly_AndDoNotDependOnTheWindow()
+    {
+        int chunk = ChunkedCompressionStream.ChunkBytes(ChunkCodec.Gzip);
+        byte[] random = new byte[2 * chunk];
+        new Random(600).NextBytes(random);
+        byte[] data = [.. Data(chunk + 777), .. random, .. Data(chunk / 2, seed: 2)];
+
+        byte[] one = await CompressAsync(data, ChunkCodec.Gzip, 4, window: 1, writeSize: 65536);
+        byte[] eight = await CompressAsync(data, ChunkCodec.Gzip, 4, window: 8, writeSize: 1 << 20);
+
+        eight.Should().Equal(one);
+        Decompress(one, ChunkCodec.Gzip).Should().Equal(data);
+    }
+
     [Theory]
     [InlineData(false, 2)]
     [InlineData(false, 9)]
