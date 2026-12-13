@@ -14983,6 +14983,28 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F596 - an archive is written without NTFS compression (2026-12-13)
+
+- **Seen:** the root of the user's E: has the NTFS "Compressed" attribute. Every operation's work
+  root was made in it and inherited it, and so did the archive and the chunk files written there:
+  the kernel compressed each byte with LZNT1 on the writing thread. One 208 MB file at `-mx=1`: 10 s
+  into a plain folder, 26 s into a compressed one, 2 s against 17 s of kernel time; the read side
+  costs nothing extra.
+- **What it saves:** LZNT1 on 6 GB of finished ZIP archives saved 2.4 MB (0.04 %): a ZIP, a 7z, a
+  tar.gz is already compressed. It would save on a plain tar or a ZIP at "No compression" of text.
+- **Chosen by the user:** the archive is always written without it, every format; the plain tar and
+  "No compression" cases were put to the user and accepted. The work root of a creation turns the
+  attribute off on itself (`NtfsCompression.TurnOffFor`, in `WorkRoot.ForArchiveNear`), so whatever
+  the writers make in it (archive, chunk folder, 7z writer folder, exclusion list, PAR2 files)
+  inherits that, and the rename into place keeps it. One place, not one per writer: the archive file
+  is created by five writers and by tar.exe and the archive helper.
+- **Extraction keeps the folder's choice:** its roots (`WorkRoot.Near`) are untouched; extracted files
+  are renamed out of the staging folder and must end up as a file made there would.
+- **Best-effort:** a folder without the attribute is not opened; a volume that has no compression
+  (FAT, exFAT, ReFS, a share) or a refused call leaves the archive as before, only slower.
+- **Measured** (CLI builds side by side, 2.1 GB of photos and video, `-mx=1`, into a compressed
+  folder on the USB SSD): 80.6 s before, 13.3 s after, the same bytes.
+
 ## T-F595 - bytes that already exist go into the archive 4 MiB at a time (2026-12-12)
 
 - **Seen:** the user's Explorer ZIP of 409 GB of photos and video from a USB 3 SSD into a file on the

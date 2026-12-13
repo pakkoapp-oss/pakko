@@ -685,33 +685,30 @@ re-measured with T-F346's script before and after.
 
 ### T-F596 - work files in an NTFS-compressed folder are compressed again by Windows (P1, user, 2026-12-13)
 
-- [ ] **Status:** open. The root of the user's E: has the NTFS "Compressed" attribute, so the work
-  root (`WorkRoot`, `.pakko-w-...`) and every chunk file and the archive written in it inherit it,
-  and the kernel compresses with LZNT1 whatever is written there. Measured 2026-12-13, one 208 MB PDF
-  read from the cache, `pakko a -mx=1`, Pakko 1.13.1.5, archive on E:, two runs each, alternated:
-  into an uncompressed folder 10.1 and 9.7 s (2.1 s kernel), into a compressed one 25.9 and 26.7 s
-  (17.2 and 17.5 s kernel). Source on E: and archive on NVMe D: 7.1 s, so only the write side
-  costs. (The Books folder went 279 s into the compressed root and 113 s into an uncompressed
-  folder, but the first run read cold and the second warm: not a clean pair.) Every archive format
-  Pakko writes there pays it, not only ZIP.
-- [ ] Pakko's own intermediate files (chunk files, the 7z writer's folder, anything else in the work
-  root that is not the result) are never NTFS-compressed: the one owner (`WorkRoot`) turns
-  compression off on the folders it makes (`FSCTL_SET_COMPRESSION`, `COMPRESSION_FORMAT_NONE`),
-  best-effort (FAT, exFAT, ReFS, a share: nothing to do).
-- [ ] Per role, not root-wide: the roles that are only Pakko's own scratch (the ZIP chunk folder,
-  `7z`, `si`, `list`) are made uncompressed; extraction's (`x`, `k`, `q`) keep what the destination
-  gives, since their files end up in it. The ZIP chunk folder is today made beside the archive's
-  temp file by `ParallelSingleArchiveWriter` itself (`Directory.CreateDirectory`), not through
-  `WorkRoot.Folder`: move it into the owner first (T-F602).
-- [ ] Decide, measured, for the archive itself (written in the work root and then renamed, so it
-  keeps whatever it got there): inherit the destination folder's compression as a file made there
-  would (today's behavior, the user's choice of folder), or write it uncompressed. Measure what the
-  archive alone costs, and how much LZNT1 saves on a ZIP, tar.gz, 7z and a plain tar.
-- [ ] Extraction is out of scope: extracted files keep the destination folder's compression, as the
-  user chose. Check only that extraction's staging (`.pakko-x-`, the quarantine) does not pay twice.
-- [ ] Tests first: a work folder made inside a compressed folder is not compressed; on a volume with
-  no compression the call changes nothing and does not fail. A smoke row: archive into a compressed
-  folder, the chunk folder not compressed (`compact` or `fsutil` shows it).
+- [~] **Status:** done 2026-12-13, awaiting the device check (CLI-085 passed on the CLI). The root of
+  the user's E: has the NTFS "Compressed" attribute, so the work root (`WorkRoot`, `.pakko-w-...`)
+  and every chunk file and the archive written in it inherited it, and the kernel compressed with
+  LZNT1 whatever was written there. Measured 2026-12-13, one 208 MB PDF read from the cache,
+  `pakko a -mx=1`, Pakko 1.13.1.5, archive on E:, two runs each, alternated: into an uncompressed
+  folder 10.1 and 9.7 s (2.1 s kernel), into a compressed one 25.9 and 26.7 s (17.2 and 17.5 s
+  kernel). Source on E: and archive on NVMe D: 7.1 s, so only the write side costs. LZNT1 saved
+  2.4 MB on 6 GB of finished ZIP archives (0.04 %).
+- [x] The user, 2026-12-13: the archive itself is always written without NTFS compression, whatever
+  the format. The work root of a creation (`ArchiveTempFile.WorkRootFor` -> `WorkRoot.ForArchiveNear`)
+  turns the attribute off on itself (`NtfsCompression.TurnOffFor`, `FSCTL_SET_COMPRESSION`,
+  best-effort: a folder without the attribute is not touched, a volume without it changes nothing),
+  so the archive, the chunk folder, the 7z writer's folder, the exclusion list and PAR2's files made
+  in it are not compressed; the rename keeps that.
+- [x] Extraction's roots (`WorkRoot.Near`: staging, quarantine, `-si`) are untouched: extracted files
+  keep the destination folder's compression, as the user chose.
+- [x] Tests first (`NtfsCompressionTests`, four seen red): the archive root's file and folder in a
+  compressed folder are not compressed; a ZIP through `ZipArchive` and through the parallel writer and
+  a tar.gz written into one are not; an extraction root and an extracted file keep it; a plain folder
+  changes nothing. Smoke CLI-085 (FAIL on 6293bafc's CLI, OK on this one).
+- [x] Measured: 2.1 GB of photos and video, `-mx=1`, into a compressed folder on E:: 80.6 s before,
+  13.3 s after (median of runs 2-3), the same bytes.
+- [ ] The ZIP chunk folder is still made by `ParallelSingleArchiveWriter` itself
+  (`Directory.CreateDirectory` beside the temporary archive), not through `WorkRoot.Folder` (T-F602).
 
 ### T-F597 - the ZIP writer keeps 2-3 of 12 cores busy on large files; 7-Zip keeps 6 (P1, user, 2026-12-13)
 
@@ -766,13 +763,23 @@ re-measured with T-F346's script before and after.
 - [ ] **Status:** open. `ProgressText` (Shell and App.Core) writes minutes and seconds, so a 5-hour
   ETA shows `315:21`. Over an hour: `h:mm:ss`. Tests first, every locale's format string checked.
 
-### T-F602 - the ZIP pipeline from start to end, in one place, with nothing temporary in it (P2, user, 2026-12-13)
+### T-F602 - every archive Pakko writes through .NET: its pipeline from start to end, with nothing temporary in it (P2, user, 2026-12-13)
 
-- [ ] **Status:** open. The user: the pipeline must be clear end to end, no workarounds. Draw it in
-  `docs/DIAGRAMS.md` (walk, method choice and probe, in-memory, chunk file, Stored from source, the
-  ordered window, the merge, commit), list each special case with the task that added it, and decide
-  for each whether it is still needed after T-F595..T-F600. Remove what is not, through the usual
-  tests.
+- [ ] **Status:** open. The user: the pipeline must be clear end to end, no workarounds, and this
+  holds for every format Pakko creates through .NET, not only ZIP (2026-12-13): ZIP (both writers,
+  `ZipArchive` and `ParallelSingleArchiveWriter`), tar, tar.gz, tar.zst and a bare .gz
+  (`DotNetTarWriter`, `ChunkedCompressionStream`, `BareGzipEngine`), and the PAR2 files written beside
+  an archive.
+- [ ] Draw each in `docs/DIAGRAMS.md` from the walk to the commit: walk, method or codec choice (the
+  probe for ZIP), how a source is read (`FixedLengthSource`, the in-memory path, chunk files, Stored
+  from source), what runs in parallel and what keeps the order, how bytes reach the archive, the work
+  root, the commit. One diagram per writer, the shared parts drawn once.
+- [ ] List each special case with the task that added it, and decide for each whether it is still
+  needed after T-F595..T-F600; remove what is not, through the usual tests. Rules two writers share
+  (reading a source at its opened length, copying finished bytes in blocks, the pause between blocks,
+  the work root and its compression) live in one owner each, not one loop per writer.
+- [ ] Known already: the ZIP chunk folder is made by `ParallelSingleArchiveWriter` itself, beside the
+  temporary archive, not through `WorkRoot.Folder` (T-F596).
 
 ## After v1.7.2
 
