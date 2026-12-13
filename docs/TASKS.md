@@ -795,6 +795,33 @@ re-measured with T-F346's script before and after.
   `RoughDurationTests`. `CliTimeStats` (`-bt`) is 7-Zip's own format and stays.
 - [ ] On the device: the operation window and the App's footer on a long run, in uk and en.
 
+### T-F604 - `pakko a` without `-t` takes the type from the archive name, as 7-Zip does (P2, user, 2026-12-13)
+
+- [ ] **Status:** open. The user (2026-12-13), after a bench script failed on it: `pakko` should be as
+  close to `7za` as it can be. Found running both on a folder of two files and on one file, no `-t`
+  (vendored `7za` against `pakko` 1.13.1 + T-F597):
+
+  | Name | `7za a <name> <src>` | `pakko a <name> <src>` |
+  |---|---|---|
+  | `o.tar` | tar | exit 7, "add -ttar" |
+  | `o.7z` | 7z | exit 7, "add -t7z" |
+  | `o.tar.gz`, `o.tgz` | exit 2, "The parameter is incorrect" | exit 7, "add -ttar.gz" |
+  | `o.gz`, a folder | exit 2, "The parameter is incorrect" | exit 0, **a ZIP named `o.gz`** |
+  | `o.gz`, one file | gzip | exit 0, **a ZIP named `o.gz`** |
+  | `o.zst` | exit 2, "Not implemented" | not checked |
+  | `o.xyz` | 7z | ZIP (Declined in `docs/CLI.md`: ZIP is Pakko's default) |
+
+- [ ] The ZIP named `.gz` is T-F294's defect again (a file whose name says one format and whose
+  bytes are another): `CliCommandValidator.TypeAgainstName` checks a single-file extension (`.gz`,
+  `.bz2`, `.xz`, `.zst`) only when `-t` already names a single-file format. Fix it whatever is
+  decided below; tests first in `Archiver.CLI.Tests`.
+- [ ] Decide, against T-F296's rule (user decision 2026-10-03: a name whose extension is a type
+  Pakko writes must agree with `-t`): with no `-t`, take the type from the name for every type Pakko
+  writes (`.tar`, `.7z`, `.zip`, `.gz` of one file, and `.tar.gz`/`.tgz`, `.tar.zst`, where `7za`
+  fails but the name leaves no doubt). Recommended: yes; exit 7 stays for a contradiction between
+  `-t` and the name, and for `.gz` of a folder (7-Zip refuses it too). `docs/CLI.md` (the `a` name
+  rule, the 7-Zip comparison table), `--help`, smoke rows.
+
 ### T-F603 - verify an archive's bytes as it is created, an option of advanced creation (P3, user, 2026-12-13)
 
 - [ ] **Status:** open, backlog. The user (2026-12-13), asking what guards T-F597's chunked deflate:
