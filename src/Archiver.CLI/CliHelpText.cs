@@ -60,9 +60,10 @@ public static class CliHelpText
                            tar.bz2, tar.xz, tar.zst, tar.lzma; or tgz, tbz2,
                            txz, tzst                                            (a)
                            With no -t the name gives the type (out.tar.gz,
-                           out.7z, out.gz), as in 7-Zip; a name ending in a
-                           type must match a -t that is given; any other
-                           extension is written as typed. 7z is written by Windows' own
+                           out.7z, out.gz), as in 7-Zip, and a format Pakko
+                           only reads (out.rar, out.zst) needs a -t; a name
+                           ending in a type must match a -t that is given;
+                           any other extension is written as typed. 7z is written by Windows' own
                            tar.exe, where it can, and never with a password.
                            gzip, bzip2, xz: one file compressed without tar
                            (out.gz, or x.tar.gz from x.tar), as 7-Zip's

@@ -14999,18 +14999,28 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
   `tar.exe`, `7za` and .NET read it. Photos 11.6 s to 4.6 s (12 CPU seconds), +0.26 % in size
   (2,133 to 2,138.5 MB); Books 21.8 s to 21.5 s (on the HDD), 210 to 177 CPU seconds, +0.11 %;
   text and many small files: the same bytes as before. `7za a -ttar -so | 7za a -tgzip -si -mx=5` of
-  the photos: 140 s, 2,133 MB. Zstandard is left alone: no .NET tar.zst here to measure (the
-  helper writes it, T-F579).
-- **Per entry:** 3,000 files of 64 KiB, the output to a file: Pakko's tar 0.6 s, `7za` 0.4 s (an
-  earlier 1.09 s was the bench piping Pakko's output through PowerShell). Opening the sources and
-  the archive for overlapped I/O, so `ReadAsync` needs no pool thread, measured slower (0.9 s); left
-  as it is. Each entry carries a pax header (.NET's `PaxTarEntry`), about 1 KiB more than `7za`'s.
+  the photos: 140 s, 2,133 MB.
+- **Zstandard, measured on the codec itself** (`ChunkedCompressionStream` into a null stream, 512 MiB,
+  12 chunks at once; .NET writes tar.zst only where neither the helper nor tar.exe writes zstd,
+  T-F579): random bytes at level 19 (SmallestSize) took 38 s and 340 CPU seconds, at 9 0.78 s, at 2
+  0.41 s, at 1 0.30 s, each 100.00 % of the input; text at 19 3.0 s. Zstandard has no stored level,
+  so a chunk the same rule finds incompressible (its samples judged at Deflate's Optimal quality) is
+  written at level 1: random bytes at 19 now 0.31 s; text unchanged.
+- **Per entry, still open:** 3,000 files of 64 KiB, repeated: Pakko's tar 0.64 s, its ZIP at
+  `-mx=0` 0.43 s, `7za -ttar` 0.41 s: about 0.07 ms an entry in the tar writer (neither run prints
+  a line per entry; an earlier 1.09 s ran right after 2 GB archives were written). Opening the
+  sources and the archive for overlapped I/O measured slower (0.9 s). Each entry carries a pax
+  header (.NET's `PaxTarEntry`), about 1 KiB more than `7za`'s. Left to T-F602.
 - **One copy loop (structure, not speed):** `PausableCopy.CopyBlocksAsync` reads a block, lets a
   hook see it (a CRC), writes it, reports it and waits at the gate, never past a limit. It replaces
   the loops in `FixedLengthSource.CopyToAsync`, `ZipEntryWriter.CopyBlocksAsync` and
   `CopyWithCrcAsync` (whose progress parameters every caller passed empty) and backs
   `PausableCopy.CopyAsync`. The archive helper's feed keeps its own: a write its pipe refuses ends
   the feed with the helper's own error. `PausableCopyOwnerTests` lists every other wait at the gate.
+- **The length check stays in two places:** `FixedLengthSource` (a tar source: the length at its
+  open) and `ZipEntryWriter.WriteStoredEntryFromSourceAsync` (a Stored ZIP entry: the size and CRC
+  its local header already carries, taken by an earlier read, T-F357). They check different
+  promises; T-F598 (the CRC taken during the copy) would change the second, so it is decided there.
 
 ## T-F604 - `pakko a` with no `-t` takes the type from the name (2026-12-13)
 

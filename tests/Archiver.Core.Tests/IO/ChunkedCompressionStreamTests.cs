@@ -79,22 +79,37 @@ public sealed class ChunkedCompressionStreamTests
         ChunkedCompressionStream.LevelFor(ChunkCodec.Gzip, 4, random).Should().Be(0);
         ChunkedCompressionStream.LevelFor(ChunkCodec.Gzip, 4, Data(random.Length)).Should().Be(4);
         ChunkedCompressionStream.LevelFor(ChunkCodec.Gzip, 4, random.AsMemory(0, 1 << 20)).Should().Be(4, "a chunk of 1 MiB or less is not probed, as a ZIP entry");
-        ChunkedCompressionStream.LevelFor(ChunkCodec.Zstandard, 9, random).Should().Be(9, "Zstandard is not measured to need it");
     }
 
+    // T-F600: Zstandard has no stored level; at 19 it spent 340 CPU seconds on 512 MiB of random
+    // bytes, at 1 it passes them through as raw blocks in 1.6.
     [Fact]
-    public async Task ChunksStoredAndCompressed_ReadBackExactly_AndDoNotDependOnTheWindow()
+    public void AZstandardChunkThatDoesNotCompress_IsWrittenAtLevelOne()
     {
-        int chunk = ChunkedCompressionStream.ChunkBytes(ChunkCodec.Gzip);
+        byte[] random = new byte[ChunkedCompressionStream.ChunkBytes(ChunkCodec.Zstandard)];
+        new Random(600).NextBytes(random);
+
+        ChunkedCompressionStream.LevelFor(ChunkCodec.Zstandard, 19, random).Should().Be(1);
+        ChunkedCompressionStream.LevelFor(ChunkCodec.Zstandard, 9, random).Should().Be(1);
+        ChunkedCompressionStream.LevelFor(ChunkCodec.Zstandard, 19, Data(random.Length)).Should().Be(19);
+    }
+
+    [Theory]
+    [InlineData(false, 4)]
+    [InlineData(true, 19)]
+    public async Task ChunksStoredAndCompressed_ReadBackExactly_AndDoNotDependOnTheWindow(bool zstd, int level)
+    {
+        ChunkCodec codec = zstd ? ChunkCodec.Zstandard : ChunkCodec.Gzip;
+        int chunk = ChunkedCompressionStream.ChunkBytes(codec);
         byte[] random = new byte[2 * chunk];
         new Random(600).NextBytes(random);
         byte[] data = [.. Data(chunk + 777), .. random, .. Data(chunk / 2, seed: 2)];
 
-        byte[] one = await CompressAsync(data, ChunkCodec.Gzip, 4, window: 1, writeSize: 65536);
-        byte[] eight = await CompressAsync(data, ChunkCodec.Gzip, 4, window: 8, writeSize: 1 << 20);
+        byte[] one = await CompressAsync(data, codec, level, window: 1, writeSize: 65536);
+        byte[] eight = await CompressAsync(data, codec, level, window: 8, writeSize: 1 << 20);
 
         eight.Should().Equal(one);
-        Decompress(one, ChunkCodec.Gzip).Should().Equal(data);
+        Decompress(one, codec).Should().Equal(data);
     }
 
     [Theory]

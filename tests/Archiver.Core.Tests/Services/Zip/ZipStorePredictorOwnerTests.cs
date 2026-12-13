@@ -22,7 +22,7 @@ public sealed partial class ZipStorePredictorOwnerTests
     [
         ("Archiver.Core/Services/Zip/ParallelSingleArchiveWriter.cs", 2), // T-F597: the chunk file (encrypted) and the chunked deflate
         ("Archiver.Core/Services/ZipArchiveService.cs", 1),
-        ("Archiver.Core/IO/ChunkedCompressionStream.cs", 1), // T-F600: a gzip chunk of a tar.gz or .gz
+        ("Archiver.Core/IO/ChunkedCompressionStream.cs", 2), // T-F600: a gzip chunk (tar.gz, .gz) and a Zstandard one
     ];
 
     [Fact]

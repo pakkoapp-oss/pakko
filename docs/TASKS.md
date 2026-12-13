@@ -770,8 +770,9 @@ re-measured with T-F346's script before and after.
 ### T-F600 - the .NET tar, tar.gz, tar.zst and .gz writer gets the same copy rules as ZIP (P2, user, 2026-12-13)
 
 - [x] **Status:** done 2026-12-13 (`docs/DECISIONS.md`, "T-F600"): a gzip chunk that does not
-  compress is written at level 0 by T-F592's rule (photos tar.gz 11.6 s to 4.6 s, +0.26 %); one
-  block-copy loop, `PausableCopy.CopyBlocksAsync`; smoke CLI-088. Block size and read ahead were not
+  compress is written at level 0 by T-F592's rule (photos tar.gz 11.6 s to 4.6 s, +0.26 %), a
+  Zstandard one at level 1 (random bytes at level 19: 38 s to 0.31 s for 512 MiB); one block-copy
+  loop, `PausableCopy.CopyBlocksAsync`; smoke CLI-088. The cost an entry is left to T-F602. Block size and read ahead were not
   the cause. The user: whatever Pakko compresses through .NET gets the same optimizations.
   `DotNetTarWriter` reads each file through `FixedLengthSource` in 1 MiB chunks, serially, into a
   `FileStream` with a 64 KiB buffer; tar.gz and tar.zst then compress 4/16 MiB chunks in parallel
@@ -792,15 +793,16 @@ re-measured with T-F346's script before and after.
     (157 CPU-seconds to save 0.3 %); the ZIP of them 6.9 s (T-F592 stores them). `7za a -ttar -so |
     7za a -tgzip -si`: 116 s at `-mx=1`, 140 s at `-mx=5` (one thread), 2,133 MB. Books tar.gz 45 s
     (`7za` 416 s); one 300 MB text file 1.4 s (`7za` 86.8 s).
-  - **Per entry:** 3,000 files of 64 KiB: tar 1.09 s, `pakko a -mx=0` ZIP 0.59 s, `7za -ttar` 0.77 s,
-    `7za -tzip -mx=0` 0.85 s: about 0.17 ms an entry in the tar writer itself.
+  - **Per entry:** 3,000 files of 64 KiB, output to a file, repeated: tar 0.64 s, `pakko a -mx=0` ZIP
+    0.43 s, `7za -ttar` 0.41 s: about 0.07 ms an entry in the tar writer itself (a first run, 1.09 s,
+    came right after 2 GB archives were written).
   - tar.zst of the photos: 9.3 s, written by the archive helper here, not .NET (T-F579); `7za` writes
     no zstd.
 - [x] **Plan from the numbers:** (1) a gzip chunk that does not compress is written at zlib level 0
   (stored blocks, still one gzip member), decided by T-F592's rule on the chunk's own bytes
   (`ZipStorePredictor`, one owner of the 49/50 rule), so the bytes stay the same for any window;
   (2) find the tar writer's cost an entry; (3) the one owner of the copy loop above, as structure
-  (A/B shows no slowdown).
+  (A/B shows no slowdown). (2) is not found: moved to T-F602.
 
 ### T-F601 - "~315:21 remaining" reads as 315 hours (P3, user, 2026-12-13)
 
@@ -872,6 +874,8 @@ re-measured with T-F346's script before and after.
   needed after T-F595..T-F600; remove what is not, through the usual tests. Rules two writers share
   (reading a source at its opened length, copying finished bytes in blocks, the pause between blocks,
   the work root and its compression) live in one owner each, not one loop per writer.
+- [ ] From T-F600: the tar writer costs about 0.07 ms an entry more than the ZIP writer at `-mx=0`
+  (3,000 files: 0.64 s against 0.43 s, `7za -ttar` 0.41 s); overlapped I/O was slower. Find where.
 - [ ] Known already: the ZIP chunk folder is made by `ParallelSingleArchiveWriter` itself, beside the
   temporary archive, not through `WorkRoot.Folder` (T-F596). Since T-F597 only an encrypted entry
   writes a chunk file (T-F599); an unencrypted file reaches `CompressToTempFileAsync` only when it
