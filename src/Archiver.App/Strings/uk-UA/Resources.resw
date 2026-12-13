@@ -237,10 +237,10 @@
     <value>Буде стиснуто елементів: {0} — у вказану вище папку</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>Стиснуто за {0} с — архівів: {1}</value>
+    <value>Стиснуто за {0} — архівів: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>Видобуто за {0} с — архівів: {1}</value>
+    <value>Видобуто за {0} — архівів: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>Завершено з проблемами: {0}</value>
@@ -612,11 +612,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/с</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>Залишилось ~{0} с</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>Залишилось ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} с</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} хв</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} год</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} год {1} хв</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>Вибрати папку</value>

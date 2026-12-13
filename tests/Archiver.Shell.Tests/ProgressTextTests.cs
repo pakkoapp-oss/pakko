@@ -49,14 +49,19 @@ public sealed class ProgressTextTests : IDisposable
             .Should().Be(expected);
     }
 
-    // T-F431: the operation window's time left, worded as the App's footer.
+    // T-F431: the operation window's time left, worded as the App's footer. T-F601: rounded as an
+    // estimate is read; five hours used to show as "315:21".
     [Theory]
-    [InlineData("en-US", 4.5, "~4 sec remaining")]
-    [InlineData("en-US", 59.9, "~59 sec remaining")]
-    [InlineData("en-US", 60, "~1:00 remaining")]
-    [InlineData("en-US", 125, "~2:05 remaining")]
+    [InlineData("en-US", 4.5, "~5 s remaining")]
+    [InlineData("en-US", 57, "~55 s remaining")]
+    [InlineData("en-US", 58, "~1 min remaining")]
+    [InlineData("en-US", 125, "~2 min remaining")]
+    [InlineData("en-US", 3_599, "~1 h remaining")]
+    [InlineData("en-US", 3_725, "~1 h 2 min remaining")]
     [InlineData("uk-UA", 30, "Залишилось ~30 с")]
-    [InlineData("uk-UA", 3_725, "Залишилось ~62:05")]
+    [InlineData("uk-UA", 18_921, "Залишилось ~5 год 15 хв")]
+    [InlineData("ja-JP", 18_921, "残り約 5 時間 15 分")]
+    [InlineData("sw-KE", 120, "Zimebaki ~dakika 2")]
     public void FormatTimeLeft_UsesTheLanguagesWords(string culture, double seconds, string expected)
     {
         CultureInfo.CurrentUICulture = CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
@@ -72,7 +77,7 @@ public sealed class ProgressTextTests : IDisposable
         estimate.SecondsLeft(0, DateTime.UtcNow.AddSeconds(-10));
 
         ProgressText.FormatStatus(new Archiver.Core.Models.ProgressReport { Percent = 50 }, null, estimate)
-            .Should().Be("50%  ·  ~10 sec remaining");
+            .Should().Be("50%  ·  ~10 s remaining");
     }
 
     [Fact]

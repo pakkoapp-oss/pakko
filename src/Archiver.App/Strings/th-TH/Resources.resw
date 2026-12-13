@@ -435,10 +435,10 @@
     <value>ไม่สามารถเปิด "{0}" โดยตรงได้อย่างปลอดภัย ต้องการแตกไฟล์ไปยังโฟลเดอร์ข้างไฟล์บีบอัดแทนหรือไม่</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>บีบอัดเสร็จใน {0} วินาที — ไฟล์บีบอัด: {1}</value>
+    <value>บีบอัดเสร็จใน {0} — ไฟล์บีบอัด: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>แตกไฟล์เสร็จใน {0} วินาที — ไฟล์บีบอัด: {1}</value>
+    <value>แตกไฟล์เสร็จใน {0} — ไฟล์บีบอัด: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>เสร็จสิ้นโดยมีปัญหา: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/s</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>เหลืออีก ~{0} วินาที</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>เหลืออีก ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} วินาที</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} นาที</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} ชม.</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} ชม. {1} นาที</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>เลือกโฟลเดอร์</value>

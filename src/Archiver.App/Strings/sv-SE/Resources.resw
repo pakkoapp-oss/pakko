@@ -435,10 +435,10 @@
     <value>"{0}" kan inte öppnas säkert direkt. Vill du extrahera den till en mapp bredvid arkivet i stället?</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>Komprimerat på {0} s — arkiv: {1}</value>
+    <value>Komprimerat på {0} — arkiv: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>Extraherat på {0} s — arkiv: {1}</value>
+    <value>Extraherat på {0} — arkiv: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>Slutförd med problem: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/s</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>~{0} s kvar</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>~{0} kvar</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} s</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} min</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} tim</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} tim {1} min</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>Välj mapp</value>

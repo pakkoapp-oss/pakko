@@ -435,10 +435,10 @@
     <value>"{0}" کو براہ راست محفوظ طریقے سے نہیں کھولا جا سکتا۔ کیا اس کے بجائے اسے آرکائیو کے ساتھ والے فولڈر میں نکالیں؟</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>{0} سیکنڈ میں کمپریس ہوا — آرکائیوز: {1}</value>
+    <value>{0} میں کمپریس ہوا — آرکائیوز: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>{0} سیکنڈ میں نکالا گیا — آرکائیوز: {1}</value>
+    <value>{0} میں نکالا گیا — آرکائیوز: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>مسائل کے ساتھ مکمل ہوا: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/s</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>~{0} سیکنڈ باقی</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>~{0} باقی</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} سیکنڈ</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} منٹ</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} گھنٹے</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} گھنٹے {1} منٹ</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>فولڈر منتخب کریں</value>

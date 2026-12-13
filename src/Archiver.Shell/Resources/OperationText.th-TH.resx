@@ -96,11 +96,20 @@
   <data name="StatusCheckingArchive" xml:space="preserve">
     <value>กำลังตรวจสอบเนื้อหาของไฟล์บีบอัด...</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>เหลืออีก ~{0} วินาที</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>เหลืออีก ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} วินาที</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} นาที</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} ชม.</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} ชม. {1} นาที</value>
   </data>
   <data name="WindowPause" xml:space="preserve">
     <value>หยุดชั่วคราว</value>

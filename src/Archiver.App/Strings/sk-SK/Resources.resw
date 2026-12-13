@@ -435,10 +435,10 @@
     <value>"{0}" nemožno bezpečne otvoriť priamo. Extrahovať ho namiesto toho do priečinka vedľa archívu?</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>Skomprimované za {0} s — archívy: {1}</value>
+    <value>Skomprimované za {0} — archívy: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>Extrahované za {0} s — archívy: {1}</value>
+    <value>Extrahované za {0} — archívy: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>Dokončené s problémami: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/s</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>Zostáva ~{0} s</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>Zostáva ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} s</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} min</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} h</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} h {1} min</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>Vybrať priečinok</value>

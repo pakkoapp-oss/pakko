@@ -32,9 +32,10 @@ public sealed class ProgressTextTests
     [InlineData(0.5, 50, "")]          // under a second elapsed: no estimate yet
     [InlineData(10, 0, "")]            // nothing done: no estimate
     [InlineData(10, 75, "")]           // 3.3 s left: not worth showing
-    [InlineData(10, 50, "~10 sec remaining")]
-    [InlineData(60, 50, "~1:00 remaining")]
-    [InlineData(2437, 50, "~40:37 remaining")]
+    [InlineData(10, 50, "~10 s remaining")]
+    [InlineData(60, 50, "~1 min remaining")]
+    [InlineData(2437, 50, "~41 min remaining")]
+    [InlineData(18921, 50, "~5 h 15 min remaining")] // T-F601: was "315:21", read as hours
     public void Remaining_EstimatesFromElapsedAndPercent(double elapsedSeconds, int percent, string expected)
     {
         ProgressText.Remaining(TimeSpan.FromSeconds(elapsedSeconds), percent).Should().Be(expected);
@@ -44,8 +45,8 @@ public sealed class ProgressTextTests
     // since they ended — 25 s of listing at 0% would otherwise inflate it — also when the tar part
     // starts partway up the bar (a mixed zip+tar selection).
     [Theory]
-    [InlineData(10, 50, 0, "~10 sec remaining")]
-    [InlineData(10, 75, 50, "~10 sec remaining")]
+    [InlineData(10, 50, 0, "~10 s remaining")]
+    [InlineData(10, 75, 50, "~10 s remaining")]
     [InlineData(10, 50, 50, "")]       // nothing done since the start point: no estimate
     public void Remaining_FromAStartPercent_UsesOnlyTheProgressSinceThen(double elapsedSeconds, int percent, int startPercent, string expected)
     {
@@ -56,7 +57,7 @@ public sealed class ProgressTextTests
     [Fact]
     public void Remaining_WithinTheFirstPercent_EstimatesFromTheFraction()
     {
-        ProgressText.Remaining(TimeSpan.FromSeconds(10), 0.25, 0).Should().Be("~66:30 remaining");
+        ProgressText.Remaining(TimeSpan.FromSeconds(10), 0.25, 0).Should().Be("~1 h 7 min remaining");
     }
 
     private sealed class CultureScope : IDisposable

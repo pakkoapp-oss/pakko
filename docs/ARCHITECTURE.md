@@ -174,6 +174,7 @@ src/
 │   │   ├── ExtractionStaging.cs        ← T-F227/T-F263: a fresh staging folder, the "x" role of
 │   │   │                                  the run's WorkRoot (T-F528), + the
 │   │   │                                  T-F161/T-F170 commit (CommitInto); ZIP and tar
+│   │   ├── RoughDuration.cs            ← T-F601: time left and time taken as people read them, in each window's DurationWords
 │   │   ├── ArchiveTempFile.cs          ← T-F312: the temp file a new archive is written to
 │   │   │                                  (a-<guid>.tmp in the run's hidden WorkRoot, T-F528) and
 │   │   │                                  its commit, retried ~1.5 s while either file is held; ZIP

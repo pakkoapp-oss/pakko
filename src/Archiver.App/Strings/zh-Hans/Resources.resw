@@ -435,10 +435,10 @@
     <value>无法直接安全地打开“{0}”。改为将其解压到压缩包旁边的文件夹吗?</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>已在 {0} 秒内压缩 — 压缩包: {1}</value>
+    <value>已在 {0}内压缩 — 压缩包: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>已在 {0} 秒内解压 — 压缩包: {1}</value>
+    <value>已在 {0}内解压 — 压缩包: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>已完成，但存在问题: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/秒</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>剩余约 {0} 秒</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>剩余约 {0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} 秒</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} 分钟</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} 小时</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} 小时 {1} 分钟</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>选择文件夹</value>

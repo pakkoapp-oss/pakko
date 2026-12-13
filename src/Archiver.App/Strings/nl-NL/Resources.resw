@@ -435,10 +435,10 @@
     <value>"{0}" kan niet veilig direct worden geopend. In plaats daarvan uitpakken naar een map naast het archief?</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>Gecomprimeerd in {0} s — archieven: {1}</value>
+    <value>Gecomprimeerd in {0} — archieven: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>Uitgepakt in {0} s — archieven: {1}</value>
+    <value>Uitgepakt in {0} — archieven: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>Voltooid met problemen: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/s</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>Nog ~{0} sec</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>Nog ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} sec</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} min</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} u</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} u {1} min</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>Map kiezen</value>

@@ -435,10 +435,10 @@
     <value>Nie można bezpiecznie otworzyć "{0}" bezpośrednio. Czy zamiast tego wypakować go do folderu obok archiwum?</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>Skompresowano w {0} s — archiwa: {1}</value>
+    <value>Skompresowano w {0} — archiwa: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>Wypakowano w {0} s — archiwa: {1}</value>
+    <value>Wypakowano w {0} — archiwa: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>Zakończono z problemami: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/s</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>Pozostało ~{0} s</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>Pozostało ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} s</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} min</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} godz.</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} godz. {1} min</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>Wybierz folder</value>

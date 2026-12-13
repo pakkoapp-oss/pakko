@@ -435,10 +435,10 @@
     <value>"{0}" не може да бъде отворен безопасно директно. Да се извлече ли в папка до архива?</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>Компресирано за {0} с — архиви: {1}</value>
+    <value>Компресирано за {0} — архиви: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>Извлечено за {0} с — архиви: {1}</value>
+    <value>Извлечено за {0} — архиви: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>Завършено с проблеми: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/с</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>Остават ~{0} сек</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>Остават ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} сек</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} мин</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} ч</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} ч {1} мин</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>Избор на папка</value>

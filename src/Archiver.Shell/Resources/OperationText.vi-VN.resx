@@ -96,11 +96,20 @@
   <data name="StatusCheckingArchive" xml:space="preserve">
     <value>Đang kiểm tra nội dung tệp nén...</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>Còn ~{0} giây</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>Còn ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} giây</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} phút</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} giờ</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} giờ {1} phút</value>
   </data>
   <data name="WindowPause" xml:space="preserve">
     <value>Tạm dừng</value>

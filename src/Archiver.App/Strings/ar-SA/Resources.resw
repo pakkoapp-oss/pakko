@@ -435,10 +435,10 @@
     <value>لا يمكن فتح "{0}" مباشرة بأمان. هل تريد استخراجه إلى مجلد بجوار الأرشيف بدلاً من ذلك؟</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>تم الضغط في {0} ث — الأرشيفات: {1}</value>
+    <value>تم الضغط في {0} — الأرشيفات: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>تم الاستخراج في {0} ث — الأرشيفات: {1}</value>
+    <value>تم الاستخراج في {0} — الأرشيفات: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>اكتمل مع وجود مشكلات: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/s</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>متبقٍ ~{0} ث</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>متبقٍ ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} ث</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} د</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} س</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} س {1} د</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>اختيار مجلد</value>

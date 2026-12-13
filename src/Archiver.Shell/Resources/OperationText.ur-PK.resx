@@ -96,11 +96,20 @@
   <data name="StatusCheckingArchive" xml:space="preserve">
     <value>آرکائیو کے مندرجات کی جانچ ہو رہی ہے...</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>~{0} سیکنڈ باقی</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>~{0} باقی</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} سیکنڈ</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} منٹ</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} گھنٹے</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} گھنٹے {1} منٹ</value>
   </data>
   <data name="WindowPause" xml:space="preserve">
     <value>روکیں</value>

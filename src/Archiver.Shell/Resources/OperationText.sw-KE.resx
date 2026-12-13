@@ -96,11 +96,20 @@
   <data name="StatusCheckingArchive" xml:space="preserve">
     <value>Inakagua yaliyomo kwenye kumbukumbu...</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>Zimebaki sekunde ~{0}</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>Zimebaki ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>sekunde {0}</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>dakika {0}</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>saa {0}</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>saa {0} dakika {1}</value>
   </data>
   <data name="WindowPause" xml:space="preserve">
     <value>Sitisha</value>

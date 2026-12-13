@@ -96,11 +96,20 @@
   <data name="StatusCheckingArchive" xml:space="preserve">
     <value>Kontrollerer arkivets indhold...</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>~{0} sek. tilbage</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>~{0} tilbage</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} sek.</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} min.</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} t.</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} t. {1} min.</value>
   </data>
   <data name="WindowPause" xml:space="preserve">
     <value>Pause</value>

@@ -435,10 +435,10 @@
     <value>Không thể mở trực tiếp "{0}" một cách an toàn. Thay vào đó, giải nén vào thư mục bên cạnh tệp nén?</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>Đã nén trong {0} giây — tệp nén: {1}</value>
+    <value>Đã nén trong {0} — tệp nén: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>Đã giải nén trong {0} giây — tệp nén: {1}</value>
+    <value>Đã giải nén trong {0} — tệp nén: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>Hoàn tất với một số vấn đề: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/s</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>Còn ~{0} giây</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>Còn ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} giây</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} phút</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} giờ</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} giờ {1} phút</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>Chọn thư mục</value>

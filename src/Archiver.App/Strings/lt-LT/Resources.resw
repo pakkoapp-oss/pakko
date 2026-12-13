@@ -435,10 +435,10 @@
     <value>"{0}" negalima saugiai atverti tiesiogiai. Ar išskleisti jį į aplanką šalia archyvo?</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>Suspausta per {0} s — archyvų: {1}</value>
+    <value>Suspausta per {0} — archyvų: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>Išskleista per {0} s — archyvų: {1}</value>
+    <value>Išskleista per {0} — archyvų: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>Baigta su problemomis: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/s</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>Liko ~{0} s</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>Liko ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} s</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} min.</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} val.</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} val. {1} min.</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>Pasirinkti aplanką</value>

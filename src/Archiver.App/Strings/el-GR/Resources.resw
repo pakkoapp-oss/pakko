@@ -435,10 +435,10 @@
     <value>Το "{0}" δεν μπορεί να ανοιχτεί με ασφάλεια απευθείας. Να εξαχθεί σε φάκελο δίπλα στο αρχείο συμπίεσης;</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>Συμπιέστηκαν σε {0} δευτ. — αρχεία συμπίεσης: {1}</value>
+    <value>Συμπιέστηκαν σε {0} — αρχεία συμπίεσης: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>Εξήχθησαν σε {0} δευτ. — αρχεία συμπίεσης: {1}</value>
+    <value>Εξήχθησαν σε {0} — αρχεία συμπίεσης: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>Ολοκληρώθηκε με προβλήματα: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/s</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>Απομένουν ~{0} δευτ.</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>Απομένουν ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} δευτ.</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} λεπ.</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} ώ.</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} ώ. {1} λεπ.</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>Επιλογή φακέλου</value>

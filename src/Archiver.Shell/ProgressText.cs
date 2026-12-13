@@ -31,10 +31,11 @@ internal static class ProgressText
         return $"{r.Percent}%  ·  {bytesPart}{speedPart}{timePart}";
     }
 
-    /// <summary>Whole seconds under a minute, "m:ss" from a minute on, as the App's footer.</summary>
-    public static string FormatTimeLeft(double seconds) => seconds < 60
-        ? OperationTextLocalizer.Get("RemainingSeconds", (int)seconds)
-        : OperationTextLocalizer.Get("RemainingMinutes", $"{(int)(seconds / 60)}:{(int)(seconds % 60):D2}");
+    /// <summary>The time left as a <see cref="RoughDuration"/> estimate, as the App's footer (T-F601).</summary>
+    public static string FormatTimeLeft(double seconds) => OperationTextLocalizer.Get("RemainingTime",
+        RoughDuration.Estimate(seconds).Format(DurationWords.Parse(
+            OperationTextLocalizer.Template("DurationSeconds"), OperationTextLocalizer.Template("DurationMinutes"),
+            OperationTextLocalizer.Template("DurationHours"), OperationTextLocalizer.Template("DurationHoursMinutes"))));
 
     // T-F208: the unit follows the display language (resx), the number the regional format.
     public static string FormatBytes(long bytes) => FormatSize(bytes);

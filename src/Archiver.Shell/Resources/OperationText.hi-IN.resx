@@ -96,11 +96,20 @@
   <data name="StatusCheckingArchive" xml:space="preserve">
     <value>संग्रह की सामग्री जाँची जा रही है...</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>~{0} सेकंड शेष</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>~{0} शेष</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} सेकंड</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} मिनट</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} घंटे</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} घंटे {1} मिनट</value>
   </data>
   <data name="WindowPause" xml:space="preserve">
     <value>रोकें</value>

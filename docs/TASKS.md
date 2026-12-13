@@ -767,8 +767,18 @@ re-measured with T-F346's script before and after.
 
 ### T-F601 - "~315:21 remaining" reads as 315 hours (P3, user, 2026-12-13)
 
-- [ ] **Status:** open. `ProgressText` (Shell and App.Core) writes minutes and seconds, so a 5-hour
-  ETA shows `315:21`. Over an hour: `h:mm:ss`. Tests first, every locale's format string checked.
+- [~] **Status:** done, awaiting the device check. `ProgressText` (Shell and App.Core) wrote minutes
+  and seconds, so a 5-hour ETA showed `315:21`, and the App's result line "Compressed in 18921 s".
+- [x] The user chose (2026-12-13), after a designer's review: rounded, no live elapsed time. One
+  owner, `Core/Services/RoughDuration` (`Estimate`: 5-second steps under a minute, then minutes,
+  then hours and minutes; `Elapsed`: whole seconds under a minute, at least 1), written in each
+  window's `DurationWords`: "~5 h 15 min remaining", "Compressed in 1 h 2 min". The Shell window,
+  the App's footer and its result line call it.
+- [x] 37 locales, App and Shell alike: four `Duration*` keys, `RemainingMinutes` renamed
+  `RemainingTime`, `RemainingSeconds` removed, the result lines take the duration in place of
+  "{0} s". Tests first (both `ProgressTextTests`, `OutcomeAndEncryptionSummaryTests`, seen red),
+  `RoughDurationTests`. `CliTimeStats` (`-bt`) is 7-Zip's own format and stays.
+- [ ] On the device: the operation window and the App's footer on a long run, in uk and en.
 
 ### T-F602 - every archive Pakko writes through .NET: its pipeline from start to end, with nothing temporary in it (P2, user, 2026-12-13)
 

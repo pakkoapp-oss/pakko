@@ -435,10 +435,10 @@
     <value>"{0}" kann nicht sicher direkt geöffnet werden. Stattdessen in einen Ordner neben dem Archiv extrahieren?</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>Komprimiert in {0} s — Archive: {1}</value>
+    <value>Komprimiert in {0} — Archive: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>Extrahiert in {0} s — Archive: {1}</value>
+    <value>Extrahiert in {0} — Archive: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>Mit Problemen abgeschlossen: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/s</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>Noch ~{0} s</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>Noch ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} s</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} Min.</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} Std.</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} Std. {1} Min.</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>Ordner auswählen</value>
