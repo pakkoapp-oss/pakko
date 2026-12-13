@@ -1979,5 +1979,7 @@ Add-SmokeStep 'CLI-087' {
     }
     $run = Invoke-Pakko @('a', (Join-Path $folder 'dir.gz'), $source)
     Assert-Smoke ($run.ExitCode -eq 2 -and -not (Test-Path -LiteralPath (Join-Path $folder 'dir.gz'))) "a dir.gz of a folder: exit $($run.ExitCode) $($run.Text)"
-    'four names written in their own type; a .gz of a folder refused'
+    $run = Invoke-Pakko @('a', (Join-Path $folder 'n.zst'), $file)
+    Assert-Smoke ($run.ExitCode -eq 7 -and -not (Test-Path -LiteralPath (Join-Path $folder 'n.zst'))) "a n.zst: exit $($run.ExitCode) $($run.Text)"
+    'four names written in their own type; a .gz of a folder and a .zst refused'
 }

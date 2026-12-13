@@ -1028,6 +1028,41 @@ public sealed class CliArgumentParserTests
         result.ArchiveFormat.Should().Be(expected);
     }
 
+    // A name of a format Pakko reads but does not write would be a ZIP under that name; 7za refuses
+    // its own such names ("Not implemented" for .zst, .lzma, .cab).
+    [Theory]
+    [InlineData("out.rar")]
+    [InlineData("out.zst")]
+    [InlineData("OUT.CAB")]
+    [InlineData("out.iso")]
+    [InlineData("out.lzma")]
+    [InlineData("out.Z")]
+    [InlineData("out.tbz")]
+    public void Archive_NameOfAFormatPakkoOnlyReads_WithoutTypeSwitch_IsACommandLineError(string name)
+    {
+        ParsedCliCommand result = CliArgumentParser.Parse(["a", name, "file1.txt"]);
+
+        result.Type.Should().Be(CliCommandType.Invalid);
+        result.ErrorMessage.Should().Contain(name).And.Contain("does not write");
+    }
+
+    [Theory]
+    [InlineData("-tzip", "out.rar")]
+    [InlineData("-ttar", "out.zst")]
+    public void Archive_NameOfAFormatPakkoOnlyReads_WithATypeSwitch_IsWrittenAsTyped(string typeSwitch, string name) =>
+        CliArgumentParser.Parse(["a", typeSwitch, name, "file1.txt"]).Type.Should().Be(CliCommandType.Archive);
+
+    [Theory]
+    [InlineData("app.jar")]
+    [InlineData("app.apk")]
+    public void Archive_NameOfAZipContainer_WithoutTypeSwitch_IsAZip(string name)
+    {
+        ParsedCliCommand result = CliArgumentParser.Parse(["a", name, "file1.txt"]);
+
+        result.Type.Should().Be(CliCommandType.Archive, result.ErrorMessage);
+        result.ArchiveFormat.Should().Be(ArchiveContainerFormat.Zip);
+    }
+
     // 7za -saa writes "s.tar.7z" for "s.tar": the type's extension is added, so the name names no type.
     [Fact]
     public void Archive_NameWithoutTypeSwitch_UnderSaa_StaysAZip()

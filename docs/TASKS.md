@@ -798,7 +798,7 @@ re-measured with T-F346's script before and after.
 ### T-F604 - `pakko a` without `-t` takes the type from the archive name, as 7-Zip does (P2, user, 2026-12-13)
 
 - [x] **Status:** done 2026-12-13 (`docs/DECISIONS.md`, "T-F604"); the user left the choice to the
-  agent. With no `-t` the name gives the type; smoke CLI-087. The user (2026-12-13), after a bench
+  agent. With no `-t` the name gives the type; a format Pakko only reads is exit 7; smoke CLI-087. The user (2026-12-13), after a bench
   script failed on it: `pakko` should be as close to `7za` as it can be. Found running both on a folder of two files and on one file, no `-t`
   (vendored `7za` against `pakko` 1.13.1 + T-F597):
 
@@ -809,7 +809,8 @@ re-measured with T-F346's script before and after.
   | `o.tar.gz`, `o.tgz` | exit 2, "The parameter is incorrect" | exit 7, "add -ttar.gz" |
   | `o.gz`, a folder | exit 2, "The parameter is incorrect" | exit 0, **a ZIP named `o.gz`** |
   | `o.gz`, one file | gzip | exit 0, **a ZIP named `o.gz`** |
-  | `o.zst` | exit 2, "Not implemented" | not checked |
+  | `o.zst`, `o.lzma`, `o.cab` | exit 2, "Not implemented" | exit 0, **a ZIP under that name** |
+  | `o.rar`, `o.iso`, `o.lz`, `o.Z` | 7z (its default) | exit 0, a ZIP under that name |
   | `o.xyz` | 7z | ZIP (Declined in `docs/CLI.md`: ZIP is Pakko's default) |
 
 - [x] The ZIP named `.gz` is T-F294's defect again (a file whose name says one format and whose
