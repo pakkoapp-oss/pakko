@@ -28,14 +28,24 @@ public sealed partial class WorkRoot : IDisposable
         [(Prefix, ""), (".pakko-x-", ""), (".pakko-a-", ".tmp"), (".pakko-tmp-", ""), (".pakko-7z-", "")];
 
     private readonly string _destination;
+    private readonly bool _uncompressed;
     private readonly Lock _gate = new();
     private string? _root;
 
-    private WorkRoot(string destination) => _destination = destination;
+    private WorkRoot(string destination, bool uncompressed)
+    {
+        _destination = destination;
+        _uncompressed = uncompressed;
+    }
 
     /// <summary>The work root of an operation whose output goes into <paramref name="destination"/>
-    /// (which need not exist yet). Nothing is created before the first role.</summary>
-    public static WorkRoot Near(string destination) => new(destination);
+    /// (which need not exist yet). Nothing is created before the first role. What is made in it takes
+    /// the destination folder's NTFS compression, as the files an extraction moves there must.</summary>
+    public static WorkRoot Near(string destination) => new(destination, uncompressed: false);
+
+    /// <summary><see cref="Near"/> for an archive and the files it is made from: nothing made in this
+    /// root is NTFS-compressed, even in a compressed folder (T-F596).</summary>
+    internal static WorkRoot ForArchiveNear(string destination) => new(destination, uncompressed: true);
 
     /// <summary>A new folder for <paramref name="role"/> in the root; files made in it inherit the
     /// destination folder's permissions. Thread-safe.</summary>
@@ -64,6 +74,8 @@ public sealed partial class WorkRoot : IDisposable
             CreateNewFolder(root);
             _root = root;
             new DirectoryInfo(root).Attributes |= FileAttributes.Hidden;
+            if (_uncompressed)
+                NtfsCompression.TurnOffFor(root);
             return root;
         }
     }

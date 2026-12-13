@@ -25,8 +25,9 @@ internal static class ArchiveTempFile
     /// <summary>The work root of an archive written to <paramref name="destPath"/>: next to it. Every
     /// creation makes one (T-F379: a small one too), and its first role sweeps what killed runs left
     /// there; one archive per item makes one per destination folder for the whole run (T-F497: a
-    /// sweep per archive listed a folder of thousands of entries thousands of times).</summary>
-    public static WorkRoot WorkRootFor(string destPath) => WorkRoot.Near(FolderOf(destPath));
+    /// sweep per archive listed a folder of thousands of entries thousands of times). Nothing in it is
+    /// NTFS-compressed (T-F596).</summary>
+    public static WorkRoot WorkRootFor(string destPath) => WorkRoot.ForArchiveNear(FolderOf(destPath));
 
     /// <summary>A new temporary path in <paramref name="work"/>; the file itself is not created.</summary>
     public static string NewPath(WorkRoot work) => work.NewFile("a", ".tmp");

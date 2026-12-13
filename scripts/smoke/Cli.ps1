@@ -1934,3 +1934,30 @@ Add-SmokeStep 'CLI-056' {
     [System.IO.Directory]::Delete($long + $root, $true)
     "$($cases.Count) cases, every one safe; the plain name works in each role"
 }
+
+Add-SmokeStep 'CLI-085' {
+    # T-F596: in an NTFS-compressed folder the archive and Pakko's work files are written without the
+    # attribute (Windows would compress them again for 0.04 %); an extraction there keeps the folder's.
+    $folder = Get-StepFolder 'cli085'
+    $source = Join-Path $folder 'src'
+    $null = [System.IO.Directory]::CreateDirectory($source)
+    [System.IO.File]::WriteAllText((Join-Path $source 'a.txt'), ('compressible text ' * 300000))
+    $target = Join-Path $folder 'compressed'
+    $null = [System.IO.Directory]::CreateDirectory($target)
+    $compact = Invoke-Tool -Exe (Join-Path $env:SystemRoot 'System32\compact.exe') -Arguments @('/c', $target)
+    Assert-Smoke ($compact.ExitCode -eq 0 -and (Get-Item -LiteralPath $target).Attributes.HasFlag([System.IO.FileAttributes]::Compressed)) "compact /c: exit $($compact.ExitCode) $($compact.Output)"
+    foreach ($case in @(@{ Name = 'c1.zip'; Args = @('a', '-mx=1') }, @{ Name = 'c5.zip'; Args = @('a', '-mx=5') }, @{ Name = 'c.tar.gz'; Args = @('a', '-ttgz') })) {
+        $archive = Join-Path $target $case.Name
+        $run = Invoke-Pakko ($case.Args + @($archive, $source))
+        Assert-Smoke ($run.ExitCode -eq 0) "pakko $($case.Args -join ' ') $($case.Name): exit $($run.ExitCode) $($run.Text)"
+        Assert-Smoke (-not (Get-Item -LiteralPath $archive).Attributes.HasFlag([System.IO.FileAttributes]::Compressed)) "$($case.Name) is NTFS-compressed"
+    }
+    $out = Join-Path $target 'out'
+    $run = Invoke-Pakko @('x', (Join-Path $target 'c5.zip'), "-o$out")
+    Assert-Smoke ($run.ExitCode -eq 0) "x: exit $($run.ExitCode) $($run.Text)"
+    $extracted = Get-ChildItem -LiteralPath $out -Recurse -File -Filter 'a.txt' | Select-Object -First 1
+    Assert-Smoke ($extracted -and $extracted.Attributes.HasFlag([System.IO.FileAttributes]::Compressed)) "the extracted a.txt does not keep the folder's compression"
+    $left = @(Get-ChildItem -LiteralPath $target -Force -Filter '.pakko-*')
+    Assert-Smoke ($left.Count -eq 0) "work folders left: $($left.Name -join ', ')"
+    'three archives written uncompressed, the extracted file compressed'
+}
