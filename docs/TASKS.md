@@ -818,7 +818,9 @@ re-measured with T-F346's script before and after.
   (reading a source at its opened length, copying finished bytes in blocks, the pause between blocks,
   the work root and its compression) live in one owner each, not one loop per writer.
 - [ ] Known already: the ZIP chunk folder is made by `ParallelSingleArchiveWriter` itself, beside the
-  temporary archive, not through `WorkRoot.Folder` (T-F596).
+  temporary archive, not through `WorkRoot.Folder` (T-F596). Since T-F597 only an encrypted entry
+  writes a chunk file (T-F599); an unencrypted file reaches `CompressToTempFileAsync` only when it
+  shrank to 1 MiB or less between the walk and its open, or the predictor stores it.
 
 ## After v1.7.2
 

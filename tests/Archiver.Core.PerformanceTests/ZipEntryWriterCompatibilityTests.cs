@@ -73,6 +73,73 @@ public sealed class ZipEntryWriterCompatibilityTests : IDisposable
         }
     }
 
+    // T-F597: a streamed entry just under 4 GiB, whose Deflate bound is not, chooses Zip64 in its
+    // local header before the compressed size is known; its central record must carry both sizes in
+    // Zip64 too. Synthetic declared size, the container bytes only, as the test below.
+    [Fact]
+    public async Task StreamedEntry_UnderTheThresholdButNotItsBound_IsZip64InBothHeaders()
+    {
+        const long declared = uint.MaxValue - 4096L;
+        System.IO.Compression.DeflateEncoder.GetMaxCompressedLength(declared).Should().BeGreaterThanOrEqualTo(uint.MaxValue);
+        string archivePath = Path.Combine(_temp.Path, "streamed-zip64.zip");
+
+        await using (var writer = new ZipEntryWriter(archivePath))
+        {
+            writer.BeginStreamedEntry("streamed.bin", DateTime.UtcNow, declared);
+            await writer.AppendStreamedAsync("tiny"u8.ToArray(), CancellationToken.None);
+            writer.FinishStreamedEntry(crc32: 0x12345678, compressedSize: 4);
+        }
+
+        byte[] bytes = await File.ReadAllBytesAsync(archivePath);
+        BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(4, 2)).Should().Be(45, "the local header is Zip64");
+        BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(18, 4)).Should().Be(uint.MaxValue);
+        int central = bytes.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x50, 0x4B, 0x01, 0x02]);
+        central.Should().BePositive();
+        BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(central + 6, 2)).Should().Be(45, "the central record follows its local header");
+        BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(central + 20, 4)).Should().Be(uint.MaxValue, "compressed size in Zip64");
+        BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(central + 24, 4)).Should().Be(uint.MaxValue, "uncompressed size in Zip64");
+        int nameLength = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(central + 28, 2));
+        int extra = central + 46 + nameLength;
+        BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(extra, 2)).Should().Be(0x0001);
+        BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(extra + 2, 2)).Should().Be(16);
+        BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(extra + 4, 8)).Should().Be((ulong)declared);
+        BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(extra + 12, 8)).Should().Be(4UL);
+    }
+
+    // T-F597: the same case with real bytes - a compressible file just under 4 GiB deflated in chunks -
+    // read by 7-Zip and by .NET, which checks the CRC at the entry's end.
+    [Fact]
+    [Trait("Category", "VeryLarge")]
+    public async Task ChunkedEntry_JustUnder4GiB_IsReadBy7ZipAndDotNet()
+    {
+        const long size = uint.MaxValue - 4096L;
+        string source = Path.Combine(_temp.Path, "source");
+        Directory.CreateDirectory(source);
+        byte[] block = new byte[4 * 1024 * 1024];
+        var random = new Random(597);
+        for (int i = 0; i < block.Length; i++)
+            block[i] = (byte)('a' + random.Next(16));
+        using (var file = new FileStream(Path.Combine(source, "large.txt"), FileMode.CreateNew))
+        {
+            for (long written = 0; written < size; written += block.Length)
+                file.Write(block, 0, (int)Math.Min(block.Length, size - written));
+        }
+        string archivePath = Path.Combine(_temp.Path, "chunked-4g.zip");
+
+        await ParallelSingleArchiveWriter.WriteAsync(
+            archivePath, [source], CompressionLevel.Fastest, size,
+            new ParallelSingleArchiveWriter.ReportCallbacks(_ => { }, e => throw new InvalidOperationException(e.Message)),
+            progress: null, CancellationToken.None);
+
+        SevenZipRunner.Test(archivePath);
+        using ZipArchive archive = ZipFile.OpenRead(archivePath);
+        ZipArchiveEntry entry = archive.Entries.Should().ContainSingle().Subject;
+        entry.Length.Should().Be(size);
+        entry.CompressedLength.Should().BeLessThan(size);
+        await using Stream data = await entry.OpenAsync();
+        await data.CopyToAsync(Stream.Null);
+    }
+
     [Fact]
     public async Task WriteCompressedEntryFromStreamAsync_LargeDeclaredSizes_EmitsCorrectZip64Fields()
     {
