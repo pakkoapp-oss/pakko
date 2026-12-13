@@ -102,6 +102,18 @@ public sealed class ChunkedDeflateTests : IDisposable
         File.ReadAllBytes(second).Should().Equal(File.ReadAllBytes(first));
     }
 
+    // T-F31 across machines: a chunk's bytes depend on its input alone, not on how many workers ran.
+    [Fact]
+    public async Task OneWorkerAndFour_WriteTheSameBytes()
+    {
+        string source = Source("big.txt", DeflatableBytes.Create(7 * Chunk + 11, seed: 15));
+
+        (string one, _) = await WriteAsync([source], CompressionLevel.Optimal, maxThreads: 1);
+        (string four, _) = await WriteAsync([source], CompressionLevel.Optimal, maxThreads: 4);
+
+        File.ReadAllBytes(four).Should().Equal(File.ReadAllBytes(one));
+    }
+
     [Fact]
     public async Task FileThatShrinksWhileRead_IsLeftOutWithAnError_AndTheRestIsWhole()
     {

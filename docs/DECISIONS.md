@@ -15016,8 +15016,12 @@ Reading in order from one reader keeps a disk with a seek penalty sequential, an
 large-file gate still lets one such file through at a time.
 
 **Zip64.** The local header must choose before the compressed size is known: Zip64 when the size or
-`DeflateEncoder.GetMaxCompressedLength(size)` reaches 4 GiB. The central directory decides from the
-actual sizes, as for every other entry; readers take the central record (7-Zip, .NET, Explorer).
+`DeflateEncoder.GetMaxCompressedLength(size)` reaches 4 GiB. The central record follows that choice
+(both sizes in its Zip64 field, version 45), one rule per entry, so a file just under 4 GiB whose
+Deflate bound is not never has a Zip64 local header beside a plain central record; every other entry
+decides both from its actual sizes, as before. Tests: `StreamedEntry_UnderTheThresholdButNotItsBound_IsZip64InBothHeaders`
+(the bytes, red without the rule) and `ChunkedEntry_JustUnder4GiB_IsReadBy7ZipAndDotNet` (VeryLarge:
+4 GiB of text deflated in chunks, `7za t` and .NET's CRC check).
 
 **A file that changed while read.** A short read or a byte past the length opened fails the file:
 the merge truncates the archive back to the entry's local header and reports the file, and the rest
@@ -15038,6 +15042,15 @@ write failure in the merge (a full disk) before this task. Test: `AWorkerThatFai
 took 1.5 s against ZipArchive's 11.6 s, 100 MB + 4 MB 0.7 s against 4.7 s. So a file over 1 MiB takes
 the parallel writer on any disk. T-F352's rule stays for files of at most 1 MiB, and its free-space
 check is gone: chunk files are left only for encrypted entries, which always took the parallel writer.
+
+**The free-space check stays (a change to the approved plan).** The plan removed
+`NotEnoughSpaceToCompress` with the chunk file. An encrypted entry still writes one, as large as its
+source, so the check still guards that path and stays; only `UsesParallelWriter`'s free-space
+condition, which no longer guards anything, is gone. The other existing tests of the chunk-file path
+were checked by mutation: removing the end-of-run sweep fails
+`RunPipelineAsync_CancelledWhileChunksAreCopiedIntoTheArchive_ThrowsAndLeavesNoChunkFile`, removing
+the free-space check fails `CompressToTempFileAsync_DeclaredSizeExceedsFreeSpace_ReturnsErrorWithoutTouchingDisk`;
+a wrong CRC from the chunk file fails nothing, because an AE-2 entry carries no CRC by design.
 
 **Not done.** A wider window (78 s modelled) holds whole finished entries in memory and still leaves
 one thread on a large file. Verifying the deflated bytes as they are written is T-F603.

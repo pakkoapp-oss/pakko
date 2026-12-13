@@ -238,7 +238,8 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
         _output.Position = entry.Offset;
         WriteLocalFileHeader(entry.Name, entry.LastWriteTime, crc32, compressedSize, entry.UncompressedSize, method, entry.Zip64);
         _output.Position = end;
-        RecordEntry(entry.Name, entry.LastWriteTime, crc32, method, compressedSize, entry.UncompressedSize, entry.Offset, isDirectory: false);
+        RecordEntry(entry.Name, entry.LastWriteTime, crc32, method, compressedSize, entry.UncompressedSize, entry.Offset, isDirectory: false,
+            sizesInZip64: entry.Zip64);
     }
 
     /// <summary>T-F597: removes the started entry from the archive, header and all: its source
@@ -357,11 +358,11 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
 
     private void RecordEntry( // NOSONAR: S107 — same reasoning as WriteCompressedEntryFromStreamAsync above (independent fields, not a clustering S107 fix would help)
         string entryName, DateTime lastWriteTime, uint crc32, EntryMethod method, long compressedSize,
-        long uncompressedSize, long localHeaderOffset, bool isDirectory)
+        long uncompressedSize, long localHeaderOffset, bool isDirectory, bool sizesInZip64 = false)
     {
         _records.Add(new CentralDirectoryRecord(
             entryName, method, DosDateTime.Encode(lastWriteTime), crc32, compressedSize, uncompressedSize,
-            localHeaderOffset, isDirectory));
+            localHeaderOffset, isDirectory, sizesInZip64));
     }
 
     public async ValueTask DisposeAsync()
@@ -390,7 +391,8 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
 
     private void WriteCentralDirectoryRecord(CentralDirectoryRecord record)
     {
-        bool needsZip64 = record.CompressedSize >= Zip64Threshold
+        bool needsZip64 = record.SizesInZip64
+            || record.CompressedSize >= Zip64Threshold
             || record.UncompressedSize >= Zip64Threshold
             || record.LocalHeaderOffset >= Zip64Threshold;
 
@@ -409,8 +411,8 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
         WriteUInt16((ushort)(record.DosDateTime & 0xFFFF));
         WriteUInt16((ushort)(record.DosDateTime >> 16));
         WriteUInt32(record.Method.HeaderCrc32(record.Crc32));
-        WriteUInt32(needsZip64 && record.CompressedSize >= Zip64Threshold ? Zip32Marker : (uint)record.CompressedSize);
-        WriteUInt32(needsZip64 && record.UncompressedSize >= Zip64Threshold ? Zip32Marker : (uint)record.UncompressedSize);
+        WriteUInt32(record.CompressedSizeInZip64 ? Zip32Marker : (uint)record.CompressedSize);
+        WriteUInt32(record.UncompressedSizeInZip64 ? Zip32Marker : (uint)record.UncompressedSize);
         WriteUInt16((ushort)nameBytes.Length);
         WriteUInt16((ushort)extra.Length);
         WriteUInt16(0); // file comment length
@@ -430,12 +432,12 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
         using var ms = new MemoryStream();
         byte[] sizeBuf = new byte[8];
 
-        if (record.UncompressedSize >= Zip64Threshold)
+        if (record.UncompressedSizeInZip64)
         {
             WriteUInt64To(sizeBuf, 0, (ulong)record.UncompressedSize);
             ms.Write(sizeBuf);
         }
-        if (record.CompressedSize >= Zip64Threshold)
+        if (record.CompressedSizeInZip64)
         {
             WriteUInt64To(sizeBuf, 0, (ulong)record.CompressedSize);
             ms.Write(sizeBuf);
@@ -560,5 +562,11 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
 
     private sealed record CentralDirectoryRecord(
         string EntryName, EntryMethod Method, uint DosDateTime, uint Crc32, long CompressedSize,
-        long UncompressedSize, long LocalHeaderOffset, bool IsDirectory);
+        long UncompressedSize, long LocalHeaderOffset, bool IsDirectory, bool SizesInZip64)
+    {
+        // T-F597: a streamed entry's local header chose Zip64 before its compressed size was known;
+        // its central record carries both sizes in Zip64 as well, one rule per entry.
+        public bool UncompressedSizeInZip64 => SizesInZip64 || UncompressedSize >= Zip64Threshold;
+        public bool CompressedSizeInZip64 => SizesInZip64 || CompressedSize >= Zip64Threshold;
+    }
 }
