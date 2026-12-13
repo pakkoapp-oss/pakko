@@ -435,10 +435,10 @@
     <value>A(z) "{0}" nem nyitható meg közvetlenül biztonságosan. Kibontja inkább az archívum melletti mappába?</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>Tömörítve {0} mp alatt — archívumok: {1}</value>
+    <value>Tömörítve {0} alatt — archívumok: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>Kibontva {0} mp alatt — archívumok: {1}</value>
+    <value>Kibontva {0} alatt — archívumok: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>Befejezve, hibák: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/s</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>Hátralévő idő: ~{0} mp</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>Hátralévő idő: ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} mp</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} perc</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} óra</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} óra {1} perc</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>Mappa kiválasztása</value>

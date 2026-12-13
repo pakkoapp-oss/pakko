@@ -96,11 +96,20 @@
   <data name="StatusCheckingArchive" xml:space="preserve">
     <value>Az archívum tartalmának ellenőrzése...</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>Hátralévő idő: ~{0} mp</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>Hátralévő idő: ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} mp</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} perc</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} óra</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} óra {1} perc</value>
   </data>
   <data name="WindowPause" xml:space="preserve">
     <value>Szüneteltetés</value>

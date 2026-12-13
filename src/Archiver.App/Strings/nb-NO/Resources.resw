@@ -435,10 +435,10 @@
     <value>"{0}" kan ikke åpnes trygt direkte. Vil du pakke den ut til en mappe ved siden av arkivet i stedet?</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>Komprimert på {0} s — arkiver: {1}</value>
+    <value>Komprimert på {0} — arkiver: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>Pakket ut på {0} s — arkiver: {1}</value>
+    <value>Pakket ut på {0} — arkiver: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>Fullført med problemer: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/s</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>~{0} sek igjen</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>~{0} igjen</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} sek</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} min</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} t</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} t {1} min</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>Velg mappe</value>

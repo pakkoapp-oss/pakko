@@ -96,11 +96,20 @@
   <data name="StatusCheckingArchive" xml:space="preserve">
     <value>Arşivin içeriği denetleniyor...</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>~{0} sn kaldı</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>~{0} kaldı</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} sn</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} dk</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} sa</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} sa {1} dk</value>
   </data>
   <data name="WindowPause" xml:space="preserve">
     <value>Duraklat</value>

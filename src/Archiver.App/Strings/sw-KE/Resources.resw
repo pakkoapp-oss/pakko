@@ -435,10 +435,10 @@
     <value>"{0}" haiwezi kufunguliwa moja kwa moja kwa usalama. Badala yake itoe kwenye folda iliyo kando ya kumbukumbu?</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>Imebanwa kwa sekunde {0} — kumbukumbu: {1}</value>
+    <value>Imebanwa kwa {0} — kumbukumbu: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>Imetolewa kwa sekunde {0} — kumbukumbu: {1}</value>
+    <value>Imetolewa kwa {0} — kumbukumbu: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>Imekamilika na matatizo: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/s</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>Zimebaki sekunde ~{0}</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>Zimebaki ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>sekunde {0}</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>dakika {0}</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>saa {0}</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>saa {0} dakika {1}</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>Chagua folda</value>

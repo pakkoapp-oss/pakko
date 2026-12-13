@@ -96,11 +96,20 @@
   <data name="StatusCheckingArchive" xml:space="preserve">
     <value>בודק את תוכן הארכיון...</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>נותרו ~{0} שנ׳</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>נותרו ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} שנ׳</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} דק׳</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} שע׳</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} שע׳ {1} דק׳</value>
   </data>
   <data name="WindowPause" xml:space="preserve">
     <value>השהה</value>

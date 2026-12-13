@@ -96,11 +96,20 @@
   <data name="StatusCheckingArchive" xml:space="preserve">
     <value>正在检查压缩包内容...</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>剩余约 {0} 秒</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>剩余约 {0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} 秒</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} 分钟</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} 小时</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} 小时 {1} 分钟</value>
   </data>
   <data name="WindowPause" xml:space="preserve">
     <value>暂停</value>

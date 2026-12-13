@@ -435,10 +435,10 @@
     <value>"{0}" tidak dapat dibuka langsung dengan aman. Ekstrak ke folder di sebelah arsip saja?</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>Dikompres dalam {0} dtk — arsip: {1}</value>
+    <value>Dikompres dalam {0} — arsip: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>Diekstrak dalam {0} dtk — arsip: {1}</value>
+    <value>Diekstrak dalam {0} — arsip: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>Selesai dengan masalah: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/s</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>Sisa ~{0} dtk</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>Sisa ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} dtk</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} mnt</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} jam</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} jam {1} mnt</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>Pilih folder</value>

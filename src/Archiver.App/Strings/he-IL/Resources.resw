@@ -435,10 +435,10 @@
     <value>לא ניתן לפתוח את "{0}" ישירות באופן בטוח. לחלץ אותו במקום זאת לתיקייה ליד הארכיון?</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>נדחס תוך {0} שנ' — ארכיונים: {1}</value>
+    <value>נדחס תוך {0} — ארכיונים: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>חולץ תוך {0} שנ' — ארכיונים: {1}</value>
+    <value>חולץ תוך {0} — ארכיונים: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>הושלם עם בעיות: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/s</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>נותרו ~{0} שנ׳</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>נותרו ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} שנ׳</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} דק׳</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} שע׳</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} שע׳ {1} דק׳</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>בחירת תיקייה</value>

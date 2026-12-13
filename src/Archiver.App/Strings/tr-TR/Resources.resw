@@ -435,10 +435,10 @@
     <value>"{0}" doğrudan güvenli şekilde açılamıyor. Bunun yerine arşivin yanındaki bir klasöre ayıklansın mı?</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>{0} sn içinde sıkıştırıldı — arşiv: {1}</value>
+    <value>{0} içinde sıkıştırıldı — arşiv: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>{0} sn içinde ayıklandı — arşiv: {1}</value>
+    <value>{0} içinde ayıklandı — arşiv: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>Sorunlarla tamamlandı: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/sn</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>~{0} sn kaldı</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>~{0} kaldı</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} sn</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} dk</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} sa</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} sa {1} dk</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>Klasör seç</value>

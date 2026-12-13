@@ -435,10 +435,10 @@
     <value>"{0}" nu poate fi deschis direct în siguranță. Îl extrageți în schimb într-un folder de lângă arhivă?</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>Comprimat în {0} s — arhive: {1}</value>
+    <value>Comprimat în {0} — arhive: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>Extras în {0} s — arhive: {1}</value>
+    <value>Extras în {0} — arhive: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>Finalizat cu probleme: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/s</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>Au mai rămas ~{0} s</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>Au mai rămas ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} s</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} min</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} h</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} h {1} min</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>Alegeți folderul</value>

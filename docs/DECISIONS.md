@@ -14983,6 +14983,26 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F601 - time left and time taken, rounded in words (2026-12-13)
+
+The operation window and the App's footer wrote the time left as minutes and seconds, so a 400 GB
+run showed "~315:21", which the user read as hours; the App's result line said "Compressed in
+18921 s". A clock with hours ("5:15:21") was written first and dropped: a designer's review
+(Explorer and Finder show a rough time left in words; 7-Zip and WinRAR show elapsed and remaining as
+clocks, in a taller window) found seconds on a five-hour estimate to be noise that reads as an exact
+forecast. The user asked whether to show the time elapsed too ("elapsed X, about Y left"); after the
+review they chose rounded words with no live elapsed time: it tells nothing to act on and the
+status line has no room for it. The time taken shows once, at the end.
+
+- `RoughDuration` (Core) is the one rounding: an estimate in 5-second steps under a minute (it moves
+  by more than that between reports), whole minutes under an hour, then hours and minutes, a whole
+  hour as "1 h"; a measured duration keeps whole seconds under a minute. Each window passes its
+  language's `DurationWords`.
+- Units are abbreviations, so no template has a noun to inflect after a number (T-F329). A locale
+  that wrote seconds two ways now writes one: bg "сек", da "sek.", nb "sek", nl "sec", he "שנ׳"
+  (the result line had "s"/"'" there); en drops "sec" for "s". fi and et put the duration after
+  "ajassa"/"ajaga" (a case ending on the last unit would not read).
+
 ## T-F596 - an archive is written without NTFS compression (2026-12-13)
 
 - **Seen:** the root of the user's E: has the NTFS "Compressed" attribute. Every operation's work

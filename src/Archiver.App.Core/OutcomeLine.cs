@@ -33,11 +33,11 @@ public sealed record OutcomeLine(
         _ => "OutcomeProblems",
     };
 
-    /// <summary>The line's format arguments: seconds and count for a clean run, what was skipped
-    /// when nothing was done, else the problem count.</summary>
-    public IReadOnlyList<int> TextArgs => Outcome switch
+    /// <summary>The line's format arguments: how long it took (<see cref="ProgressText.Took"/>) and
+    /// the count for a clean run, what was skipped when nothing was done, else the problem count.</summary>
+    public IReadOnlyList<object> TextArgs => Outcome switch
     {
-        OperationOutcome.Completed => [Seconds, CreatedCount],
+        OperationOutcome.Completed => [ProgressText.Took(Seconds), CreatedCount],
         OperationOutcome.NothingDone => [ProblemCount + UserSkippedCount],
         _ => [ProblemCount],
     };

@@ -96,11 +96,20 @@
   <data name="StatusCheckingArchive" xml:space="preserve">
     <value>Перевірка вмісту архіву...</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>Залишилось ~{0} с</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>Залишилось ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} с</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} хв</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} год</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} год {1} хв</value>
   </data>
   <data name="WindowPause" xml:space="preserve">
     <value>Пауза</value>

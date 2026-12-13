@@ -435,10 +435,10 @@
     <value>"{0}" を直接安全に開くことはできません。代わりにアーカイブの隣のフォルダーに展開しますか?</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>{0} 秒で圧縮しました — アーカイブ: {1}</value>
+    <value>{0}で圧縮しました — アーカイブ: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>{0} 秒で展開しました — アーカイブ: {1}</value>
+    <value>{0}で展開しました — アーカイブ: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>問題ありで完了: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/秒</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>残り約 {0} 秒</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>残り約 {0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} 秒</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} 分</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} 時間</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} 時間 {1} 分</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>フォルダーを選択</value>

@@ -435,10 +435,10 @@
     <value>Não é possível abrir "{0}" diretamente em segurança. Extraí-lo antes para uma pasta junto ao arquivo?</value>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>Comprimido em {0} s — arquivos: {1}</value>
+    <value>Comprimido em {0} — arquivos: {1}</value>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>Extraído em {0} s — arquivos: {1}</value>
+    <value>Extraído em {0} — arquivos: {1}</value>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>Concluído com problemas: {0}</value>
@@ -611,11 +611,20 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/s</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>Faltam ~{0} s</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>Faltam ~{0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} s</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} min</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} h</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} h {1} min</value>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>Escolher pasta</value>

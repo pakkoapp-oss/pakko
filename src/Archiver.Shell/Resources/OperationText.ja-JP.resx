@@ -96,11 +96,20 @@
   <data name="StatusCheckingArchive" xml:space="preserve">
     <value>アーカイブの内容を確認中...</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>残り約 {0} 秒</value>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>残り約 {0}</value>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} 秒</value>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} 分</value>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} 時間</value>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} 時間 {1} 分</value>
   </data>
   <data name="WindowPause" xml:space="preserve">
     <value>一時停止</value>

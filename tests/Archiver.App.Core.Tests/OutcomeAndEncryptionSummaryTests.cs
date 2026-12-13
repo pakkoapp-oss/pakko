@@ -22,8 +22,24 @@ public sealed class OutcomeAndEncryptionSummaryTests
         line.HasDetails.Should().BeFalse();
         line.ShowInFolderPath.Should().Be(@"C:\out\a.zip");
         line.TextKey.Should().Be("OutcomeCompressed");
-        line.TextArgs.Should().Equal(3, 2);
+        Text("Compressed in {0} - archives: {1}", line).Should().Be("Compressed in 3 s - archives: 2");
     }
+
+    // T-F601: a long run read "Compressed in 3725 s".
+    [Theory]
+    [InlineData(59.4, "59 s")]
+    [InlineData(89, "1 min")]
+    [InlineData(3725, "1 h 2 min")]
+    [InlineData(7200, "2 h")]
+    public void Outcome_LongRun_SaysHoursAndMinutes(double seconds, string expected)
+    {
+        var line = OutcomeLine.From(new ArchiveResult { CreatedFiles = [@"C:\out\a.zip"] }, TimeSpan.FromSeconds(seconds), extract: false, Dest);
+
+        Text("{0}", line).Should().Be(expected);
+    }
+
+    private static string Text(string template, OutcomeLine line) =>
+        string.Format(System.Globalization.CultureInfo.InvariantCulture, template, [.. line.TextArgs.Cast<object>()]);
 
     [Fact]
     public void Outcome_CleanExtract_SaysExtracted()
@@ -33,7 +49,7 @@ public sealed class OutcomeAndEncryptionSummaryTests
         var line = OutcomeLine.From(result, TimeSpan.FromSeconds(1), extract: true, Dest);
 
         line.TextKey.Should().Be("OutcomeExtracted");
-        line.TextArgs.Should().Equal(1, 1);
+        Text("Extracted in {0} - archives: {1}", line).Should().Be("Extracted in 1 s - archives: 1");
     }
 
     // T-F383: "Extracted in 10 s - archives: 0" after Skip for every conflict.
@@ -75,7 +91,7 @@ public sealed class OutcomeAndEncryptionSummaryTests
         var line = OutcomeLine.From(result, TimeSpan.FromSeconds(1), extract: true, Dest);
 
         line.TextKey.Should().Be("OutcomeExtracted");
-        line.TextArgs.Should().Equal(1, 1);
+        Text("Extracted in {0} - archives: {1}", line).Should().Be("Extracted in 1 s - archives: 1");
     }
 
     [Fact]

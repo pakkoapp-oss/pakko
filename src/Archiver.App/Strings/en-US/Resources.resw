@@ -251,12 +251,12 @@
     <comment>Footer line shown before the operation starts. {0} is a count. Keep it after a colon: no noun can agree with a number inside a template.</comment>
   </data>
   <data name="OutcomeCompressed" xml:space="preserve">
-    <value>Compressed in {0} s — archives: {1}</value>
-    <comment>Footer line after a clean run. {0} is whole seconds, {1} the number of archives created.</comment>
+    <value>Compressed in {0} — archives: {1}</value>
+    <comment>Footer line after a clean run. {0} is how long it took, written with its units (see DurationMinutes), {1} the number of archives created.</comment>
   </data>
   <data name="OutcomeExtracted" xml:space="preserve">
-    <value>Extracted in {0} s — archives: {1}</value>
-    <comment>Footer line after a clean run. {0} is whole seconds, {1} the number of archives extracted.</comment>
+    <value>Extracted in {0} — archives: {1}</value>
+    <comment>Footer line after a clean run. {0} is how long it took, written with its units (see DurationMinutes), {1} the number of archives extracted.</comment>
   </data>
   <data name="OutcomeProblems" xml:space="preserve">
     <value>Finished with problems: {0}</value>
@@ -656,13 +656,25 @@
   <data name="SpeedPerSecond" xml:space="preserve">
     <value>{0}/s</value>
   </data>
-  <data name="RemainingSeconds" xml:space="preserve">
-    <value>~{0} sec remaining</value>
-    <comment>Progress line. {0} is whole seconds, below 60.</comment>
-  </data>
-  <data name="RemainingMinutes" xml:space="preserve">
+  <data name="RemainingTime" xml:space="preserve">
     <value>~{0} remaining</value>
-    <comment>Progress line. {0} is a time already written as minutes:seconds, for example 3:20.</comment>
+    <comment>Progress line. {0} is a time already written with its units, for example 2 min or 1 h 5 min.</comment>
+  </data>
+  <data name="DurationSeconds" xml:space="preserve">
+    <value>{0} s</value>
+    <comment>A duration under a minute. {0} is whole seconds.</comment>
+  </data>
+  <data name="DurationMinutes" xml:space="preserve">
+    <value>{0} min</value>
+    <comment>A duration under an hour. {0} is whole minutes.</comment>
+  </data>
+  <data name="DurationHours" xml:space="preserve">
+    <value>{0} h</value>
+    <comment>A duration of whole hours. {0} is the hours.</comment>
+  </data>
+  <data name="DurationHoursMinutes" xml:space="preserve">
+    <value>{0} h {1} min</value>
+    <comment>A duration of an hour or more. {0} is the hours, {1} the minutes after them.</comment>
   </data>
   <data name="DestinationBrowseButtonName" xml:space="preserve">
     <value>Choose folder</value>

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Archiver.Core.Services;
 
 namespace Archiver.App.Core;
 
@@ -11,16 +12,16 @@ namespace Archiver.App.Core;
 public static class ProgressText
 {
     private static CompositeFormat _perSecond = CompositeFormat.Parse("{0}/s");
-    private static CompositeFormat _secondsRemaining = CompositeFormat.Parse("~{0} sec remaining");
-    private static CompositeFormat _minutesRemaining = CompositeFormat.Parse("~{0} remaining");
+    private static CompositeFormat _remaining = CompositeFormat.Parse("~{0} remaining");
+    private static DurationWords _durations = DurationWords.English;
 
-    /// <summary>Called once by the App: the per-second template takes a size as {0}; the
-    /// remaining templates take whole seconds, and minutes as "m:ss".</summary>
-    public static void Configure(string perSecond, string secondsRemaining, string minutesRemaining)
+    /// <summary>Called once by the App: the per-second template takes a size as {0}, the remaining
+    /// template a <see cref="RoughDuration"/> written in <paramref name="durations"/>.</summary>
+    public static void Configure(string perSecond, string remaining, DurationWords durations)
     {
         _perSecond = CompositeFormat.Parse(perSecond);
-        _secondsRemaining = CompositeFormat.Parse(secondsRemaining);
-        _minutesRemaining = CompositeFormat.Parse(minutesRemaining);
+        _remaining = CompositeFormat.Parse(remaining);
+        _durations = durations;
     }
 
     /// <summary>A transfer speed, e.g. "54,5 MB/s".</summary>
@@ -40,12 +41,11 @@ public static class ProgressText
         if (elapsed.TotalSeconds < 1.0 || percent <= startPercent)
             return string.Empty;
         double remaining = elapsed.TotalSeconds * (100 - percent) / (percent - startPercent);
-        return remaining switch
-        {
-            < 4 => string.Empty,
-            < 60 => string.Format(CultureInfo.CurrentCulture, _secondsRemaining, (int)remaining),
-            _ => string.Format(CultureInfo.CurrentCulture, _minutesRemaining,
-                $"{(int)(remaining / 60)}:{(int)(remaining % 60):D2}"),
-        };
+        return remaining < 4
+            ? string.Empty
+            : string.Format(CultureInfo.CurrentCulture, _remaining, RoughDuration.Estimate(remaining).Format(_durations));
     }
+
+    /// <summary>How long a finished operation took (T-F601), e.g. "1 h 2 min".</summary>
+    public static string Took(int seconds) => RoughDuration.Elapsed(seconds).Format(_durations);
 }
