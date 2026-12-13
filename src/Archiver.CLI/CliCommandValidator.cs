@@ -20,12 +20,23 @@ public static class CliCommandValidator
 
     // T-F604: with no -t, 7za takes the type from the name ("a o.tar" writes a tar, "a o.gz file" a
     // gzip). Under -saa the type's extension is added to the name, so the name names no type there.
+    // A name of a format Pakko only reads would be a ZIP under that name: refused, as 7za refuses the
+    // formats it reads but cannot write (.zst, .lzma, .cab: "Not implemented").
     private static ParsedCliCommand WithTheNamesType(ParsedCliCommand command)
     {
         if (command.ArchiveTypeSwitch is not null || command.ArchiveNameMode == CliArchiveNameMode.Always || command.ArchivePathArg is null)
             return command;
         string name = Path.GetFileName(command.ArchivePathArg);
-        return (FormatOfName(name) ?? StreamFormatOfName(name)) is { } format ? command with { ArchiveFormat = format } : command;
+        if ((FormatOfName(name) ?? StreamFormatOfName(name)) is { } format)
+            return command with { ArchiveFormat = format };
+        ArchiveFormat read = ArchiveFormatDetector.FormatFromExtension(name);
+        return read is ArchiveFormat.Unknown or ArchiveFormat.Zip
+            ? command
+            : new ParsedCliCommand
+            {
+                Type = CliCommandType.Invalid,
+                ErrorMessage = $"the archive name '{name}' ends in {Path.GetExtension(name)}, a format Pakko reads but does not write; name it for a type Pakko writes, or give -t to write that type under this name",
+            };
     }
 
     private static string? ArchiveRules(ParsedCliCommand command)

@@ -15001,8 +15001,14 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
   the "no -t was given, so it would be a ZIP" message and its switch table are gone.
 - **The defect it closes:** `a out.gz src` wrote a ZIP named `out.gz` (the name said gzip, the bytes
   were ZIP), T-F294's defect again: the name check looked at `.gz`/`.bz2`/`.xz` only when `-t`
-  named a stream. `.zst`, `.rar` and other types Pakko does not write stay written as typed, as
-  T-F221 item 6 decided for a name that is no archive type of Pakko's.
+  named a stream.
+- **A format Pakko reads but does not write** (`.rar`, `.zst`, `.cab`, `.iso`, `.lzma`, `.Z`, `.lz`,
+  `.cpio`, `.deb`, ...: `ArchiveFormatDetector`'s extension list, the ZIP containers `.jar`/`.apk`
+  aside) with no `-t` is exit 7, where it was a ZIP under that name. `7za` refuses the formats it
+  knows but cannot write (`.zst`, `.lzma`, `.cab`: "Not implemented", exit 2) and writes its default
+  7z under a name it does not know (`.rar`, `.iso`, `.lz`, `.Z`, `.arj`); Pakko knows all of these
+  names, so it refuses each. An extension Pakko does not know stays a ZIP, as `7za` writes a 7z. With
+  a `-t` the name is still written as typed (T-F221 item 6).
 
 ## T-F597 - a large ZIP entry is deflated in chunks on every worker (2026-12-13)
 
