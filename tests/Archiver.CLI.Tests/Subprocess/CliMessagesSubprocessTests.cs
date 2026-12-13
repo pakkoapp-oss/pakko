@@ -138,17 +138,41 @@ public sealed class CliMessagesSubprocessTests
         Directory.GetFiles(dir).Select(Path.GetFileName).Should().Equal(expectedFile);
     }
 
-    // T-F294/T-F296: the name says tar.gz but no -t was given — a ZIP under that name is refused.
-    [Fact]
-    public void Archive_TarNameWithoutType_IsACommandLineErrorAndWritesNothing()
+    // T-F604: without -t the name says the type, as in 7za: never a ZIP under a tar or gzip name.
+    [Theory]
+    [InlineData("out.tar.gz", false)]
+    [InlineData("out.tgz", false)]
+    [InlineData("out.gz", false)]
+    [InlineData("out.tar", true)]
+    public void Archive_NameWithoutType_IsWrittenInTheNamesType(string name, bool tar)
     {
         string dir = CliFixtureFiles.CreateScratchDir();
+        string archive = Path.Combine(dir, name);
 
-        (int exitCode, _, string stdErr) = CliProcessRunner.Run("a", Path.Combine(dir, "out.tar.gz"), CliFixtureFiles.SourceFileA);
+        (int exitCode, _, string stdErr) = CliProcessRunner.Run("a", archive, CliFixtureFiles.SourceFileA);
 
-        exitCode.Should().Be(7);
-        stdErr.Should().Contain("-ttar.gz");
-        Directory.GetFiles(dir).Should().BeEmpty();
+        exitCode.Should().Be(0, stdErr);
+        byte[] bytes = File.ReadAllBytes(archive);
+        if (tar)
+            System.Text.Encoding.ASCII.GetString(bytes, 257, 5).Should().Be("ustar");
+        else
+            bytes.AsSpan(0, 2).ToArray().Should().Equal(0x1F, 0x8B);
+    }
+
+    // 7za refuses a folder for a bare .gz too ("The parameter is incorrect", exit 2).
+    [Fact]
+    public void Archive_BareGzNameOfAFolder_IsRefusedAndWritesNothing()
+    {
+        string dir = CliFixtureFiles.CreateScratchDir();
+        string source = Path.Combine(dir, "src");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "a.txt"), "a");
+
+        (int exitCode, _, string stdErr) = CliProcessRunner.Run("a", Path.Combine(dir, "out.gz"), source);
+
+        exitCode.Should().Be(2);
+        stdErr.Should().Contain("gzip compresses a single file");
+        File.Exists(Path.Combine(dir, "out.gz")).Should().BeFalse();
     }
     [Fact]
     public void Hash_Folder_PrintsPathsRelativeToTheFoldersParent()

@@ -1961,3 +1961,23 @@ Add-SmokeStep 'CLI-085' {
     Assert-Smoke ($left.Count -eq 0) "work folders left: $($left.Name -join ', ')"
     'three archives written uncompressed, the extracted file compressed'
 }
+
+Add-SmokeStep 'CLI-087' {
+    # T-F604: with no -t the name gives the type, as 7za takes it; a bare .gz of a folder is refused, as in 7za.
+    $folder = Get-StepFolder 'cli087'
+    $source = Join-Path $folder 'src'
+    $null = [System.IO.Directory]::CreateDirectory($source)
+    $file = Join-Path $source 'a.txt'
+    [System.IO.File]::WriteAllText($file, ('named type ' * 1000))
+    foreach ($case in @(@{ Name = 'n.tar'; Tar = $true }, @{ Name = 'n.tar.gz'; Tar = $false }, @{ Name = 'n.tgz'; Tar = $false }, @{ Name = 'n.gz'; Tar = $false })) {
+        $archive = Join-Path $folder $case.Name
+        $run = Invoke-Pakko @('a', $archive, $file)
+        Assert-Smoke ($run.ExitCode -eq 0) "a $($case.Name): exit $($run.ExitCode) $($run.Text)"
+        $bytes = [System.IO.File]::ReadAllBytes($archive)
+        $ok = if ($case.Tar) { [System.Text.Encoding]::ASCII.GetString($bytes, 257, 5) -eq 'ustar' } else { $bytes[0] -eq 0x1F -and $bytes[1] -eq 0x8B }
+        Assert-Smoke $ok "$($case.Name) is not the type its name says"
+    }
+    $run = Invoke-Pakko @('a', (Join-Path $folder 'dir.gz'), $source)
+    Assert-Smoke ($run.ExitCode -eq 2 -and -not (Test-Path -LiteralPath (Join-Path $folder 'dir.gz'))) "a dir.gz of a folder: exit $($run.ExitCode) $($run.Text)"
+    'four names written in their own type; a .gz of a folder refused'
+}

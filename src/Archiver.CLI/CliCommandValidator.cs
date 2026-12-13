@@ -12,8 +12,20 @@ public static class CliCommandValidator
     /// <summary>The command, or an <see cref="CliCommandType.Invalid"/> one naming the first broken rule.</summary>
     public static ParsedCliCommand Validate(ParsedCliCommand command)
     {
+        if (command.Type == CliCommandType.Archive)
+            command = WithTheNamesType(command);
         string? error = command.Type == CliCommandType.Archive ? ArchiveRules(command) : null;
         return error is null ? command : new ParsedCliCommand { Type = CliCommandType.Invalid, ErrorMessage = error };
+    }
+
+    // T-F604: with no -t, 7za takes the type from the name ("a o.tar" writes a tar, "a o.gz file" a
+    // gzip). Under -saa the type's extension is added to the name, so the name names no type there.
+    private static ParsedCliCommand WithTheNamesType(ParsedCliCommand command)
+    {
+        if (command.ArchiveTypeSwitch is not null || command.ArchiveNameMode == CliArchiveNameMode.Always || command.ArchivePathArg is null)
+            return command;
+        string name = Path.GetFileName(command.ArchivePathArg);
+        return (FormatOfName(name) ?? StreamFormatOfName(name)) is { } format ? command with { ArchiveFormat = format } : command;
     }
 
     private static string? ArchiveRules(ParsedCliCommand command)
@@ -23,7 +35,7 @@ public static class CliCommandValidator
         if (password && command.ArchiveFormat == ArchiveContainerFormat.SevenZip)
             return "not supported by Pakko: -p with -t7z — Pakko cannot encrypt a 7z archive; only ZIP archives can be password-protected";
         if (password && ArchiveFormatPolicy.IsSingleFileFormat(command.ArchiveFormat))
-            return $"not supported by Pakko: -p with {command.ArchiveTypeSwitch} — gzip, bzip2 and xz have no encryption; only ZIP archives can be password-protected";
+            return $"not supported by Pakko: -p with {command.ArchiveTypeSwitch ?? "a name ending in " + ArchiveNaming.GetExtension(command.ArchiveFormat)} — gzip, bzip2 and xz have no encryption; only ZIP archives can be password-protected";
         if (password && command.ArchiveFormat != ArchiveContainerFormat.Zip)
             return "not supported by Pakko: -p on a tar-family archive — only ZIP archives can be password-protected";
 
@@ -52,9 +64,7 @@ public static class CliCommandValidator
 
         string fullExtension = ArchiveNaming.GetExtension(nameFormat);
         string extension = name.EndsWith(fullExtension, StringComparison.OrdinalIgnoreCase) ? fullExtension : Path.GetExtension(name);
-        return command.ArchiveTypeSwitch is { } typeSwitch
-            ? $"the archive name '{name}' ends in {extension}, but {typeSwitch} asks for {ArchiveNaming.GetExtension(command.ArchiveFormat)}; make the name and the type agree"
-            : $"the archive name '{name}' ends in {extension}, but no -t was given, so it would be a ZIP; add {SwitchFor(nameFormat)}";
+        return $"the archive name '{name}' ends in {extension}, but {command.ArchiveTypeSwitch} asks for {ArchiveNaming.GetExtension(command.ArchiveFormat)}; make the name and the type agree";
     }
 
     // The dot-free spellings of the -t aliases, as tar users name such files.
@@ -103,16 +113,4 @@ public static class CliCommandValidator
         Enum.GetValues<ArchiveContainerFormat>().Where(ArchiveFormatPolicy.IsSingleFileFormat)
             .Cast<ArchiveContainerFormat?>()
             .FirstOrDefault(f => name.EndsWith(ArchiveNaming.GetExtension(f!.Value), StringComparison.OrdinalIgnoreCase));
-
-    private static string SwitchFor(ArchiveContainerFormat format) => format switch
-    {
-        ArchiveContainerFormat.Tar => "-ttar",
-        ArchiveContainerFormat.TarGz => "-ttar.gz (or -ttgz)",
-        ArchiveContainerFormat.TarBz2 => "-ttar.bz2 (or -ttbz2)",
-        ArchiveContainerFormat.TarXz => "-ttar.xz (or -ttxz)",
-        ArchiveContainerFormat.TarZst => "-ttar.zst (or -ttzst)",
-        ArchiveContainerFormat.TarLzma => "-ttar.lzma",
-        ArchiveContainerFormat.SevenZip => "-t7z",
-        _ => "-tzip",
-    };
 }

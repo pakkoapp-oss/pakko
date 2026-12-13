@@ -168,14 +168,14 @@ public sealed class CliSevenZipSubprocessTests : IAsyncLifetime
         File.Exists(Archive(name)).Should().BeFalse();
     }
 
-    [Fact]
-    public void Archive_ANameEndingInSevenZipWithNoType_ExitsSevenWithTheSwitchToAdd()
+    // T-F604: as 7za, the name gives the type when -t does not.
+    [SevenZipWriterFact]
+    public void Archive_ANameEndingInSevenZipWithNoType_WritesASevenZip()
     {
         (int exitCode, _, string stdErr) = CliProcessRunner.Run("a", Archive("backup.7z"), Source("a.txt"));
 
-        exitCode.Should().Be(7);
-        stdErr.Should().Contain("-t7z");
-        File.Exists(Archive("backup.7z")).Should().BeFalse();
+        exitCode.Should().Be(0, stdErr);
+        File.ReadAllBytes(Archive("backup.7z")).AsSpan(0, 6).ToArray().Should().Equal(0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C);
     }
 
     // --- T-F397: 'pakko t' on a 7z, through tar.exe reading every entry ---

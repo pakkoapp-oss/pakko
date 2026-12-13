@@ -59,10 +59,10 @@ public static class CliHelpText
           -t<type>         Archive type: zip (default), 7z, tar, tar.gz,
                            tar.bz2, tar.xz, tar.zst, tar.lzma; or tgz, tbz2,
                            txz, tzst                                            (a)
-                           A name ending in one of these types, or in .tgz,
-                           .tbz2, .txz, .tzst, must match it (out.tar.gz needs
-                           -ttar.gz, out.7z needs -t7z); any other extension
-                           is written as typed. 7z is written by Windows' own
+                           With no -t the name gives the type (out.tar.gz,
+                           out.7z, out.gz), as in 7-Zip; a name ending in a
+                           type must match a -t that is given; any other
+                           extension is written as typed. 7z is written by Windows' own
                            tar.exe, where it can, and never with a password.
                            gzip, bzip2, xz: one file compressed without tar
                            (out.gz, or x.tar.gz from x.tar), as 7-Zip's

@@ -1005,20 +1005,51 @@ public sealed class CliArgumentParserTests
 
     // --- T-F294/T-F296: the archive type and the name's own extension must agree ---
 
+    // T-F604: without -t, a name ending in a type Pakko writes is that type, as 7za takes it from the name.
     [Theory]
-    [InlineData("out.tar.gz")]
-    [InlineData("out.tar")]
-    [InlineData("OUT.TAR.XZ")]
-    [InlineData("backup.tgz")]
-    [InlineData("backup.tbz2")]
-    [InlineData("backup.txz")]
-    [InlineData("backup.tzst")]
-    public void Archive_TarNameWithoutTypeSwitch_IsACommandLineError(string name)
+    [InlineData("out.tar.gz", ArchiveContainerFormat.TarGz)]
+    [InlineData("out.tar", ArchiveContainerFormat.Tar)]
+    [InlineData("OUT.TAR.XZ", ArchiveContainerFormat.TarXz)]
+    [InlineData("backup.tgz", ArchiveContainerFormat.TarGz)]
+    [InlineData("backup.tbz2", ArchiveContainerFormat.TarBz2)]
+    [InlineData("backup.txz", ArchiveContainerFormat.TarXz)]
+    [InlineData("backup.tzst", ArchiveContainerFormat.TarZst)]
+    [InlineData("out.tar.zst", ArchiveContainerFormat.TarZst)]
+    [InlineData("out.tar.lzma", ArchiveContainerFormat.TarLzma)]
+    [InlineData("out.7z", ArchiveContainerFormat.SevenZip)]
+    [InlineData("out.zip", ArchiveContainerFormat.Zip)]
+    [InlineData("backup.out", ArchiveContainerFormat.Zip)]
+    [InlineData("out", ArchiveContainerFormat.Zip)]
+    public void Archive_NameWithoutTypeSwitch_TakesItsTypeFromTheName(string name, ArchiveContainerFormat expected)
     {
         ParsedCliCommand result = CliArgumentParser.Parse(["a", name, "file1.txt"]);
 
+        result.Type.Should().Be(CliCommandType.Archive, result.ErrorMessage);
+        result.ArchiveFormat.Should().Be(expected);
+    }
+
+    // 7za -saa writes "s.tar.7z" for "s.tar": the type's extension is added, so the name names no type.
+    [Fact]
+    public void Archive_NameWithoutTypeSwitch_UnderSaa_StaysAZip()
+    {
+        ParsedCliCommand result = CliArgumentParser.Parse(["a", "-saa", "out.tar", "file1.txt"]);
+
+        result.Type.Should().Be(CliCommandType.Archive, result.ErrorMessage);
+        result.ArchiveFormat.Should().Be(ArchiveContainerFormat.Zip);
+    }
+
+    // The rules of the type hold for a type taken from the name, and the message names no empty switch.
+    [Theory]
+    [InlineData("out.tar")]
+    [InlineData("out.tgz")]
+    [InlineData("out.7z")]
+    [InlineData("out.gz")]
+    public void Archive_PasswordOnANameThatIsNoZip_IsACommandLineError(string name)
+    {
+        ParsedCliCommand result = CliArgumentParser.Parse(["a", "-psecret", name, "file1.txt"]);
+
         result.Type.Should().Be(CliCommandType.Invalid);
-        result.ErrorMessage.Should().Contain(name).And.Contain("no -t");
+        result.ErrorMessage.Should().Contain("only ZIP archives can be password-protected").And.NotContain("with  ");
     }
 
     [Theory]

@@ -114,13 +114,14 @@ public sealed class CliSevenZipSwitchTests
         result.ErrorMessage.Should().Contain("-m0").And.Contain("-t7z");
     }
 
+    // T-F604: as 7za, the name gives the type when -t does not.
     [Fact]
-    public void Archive_ANameEndingInSevenZipWithoutAType_IsRefusedWithTheSwitchToAdd()
+    public void Archive_ANameEndingInSevenZipWithoutAType_IsASevenZip()
     {
         ParsedCliCommand result = CliArgumentParser.Parse(["a", "backup.7z", "file1.txt"]);
 
-        result.Type.Should().Be(CliCommandType.Invalid);
-        result.ErrorMessage.Should().Contain("backup.7z").And.Contain("-t7z");
+        result.Type.Should().Be(CliCommandType.Archive, result.ErrorMessage);
+        result.ArchiveFormat.Should().Be(ArchiveContainerFormat.SevenZip);
     }
 
     [Theory]

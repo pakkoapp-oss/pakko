@@ -65,7 +65,7 @@ public sealed class CliSingleFileTypeTests
     }
 
     // T-F221 item 6 (the user's decision) stands: a bare .gz is no archive type of a name, so
-    // another -t writes it as typed, and so does no -t at all.
+    // another -t writes it as typed.
     [Theory]
     [InlineData("-ttar", "out.gz")]
     [InlineData("-tzip", "out.xz")]
@@ -73,13 +73,19 @@ public sealed class CliSingleFileTypeTests
     public void BareStreamExtension_WithAnArchiveType_IsWrittenAsTyped(string type, string name) =>
         Parse("a", type, name, "file1.txt").Type.Should().Be(CliCommandType.Archive);
 
-    [Fact]
-    public void BareStreamExtension_WithoutType_IsAZipAsBefore()
+    // T-F604: without -t the name decides, as 7za makes a gzip of "a out.gz file"; a ZIP named
+    // .gz was T-F294's defect again.
+    [Theory]
+    [InlineData("out.gz", ArchiveContainerFormat.GZip)]
+    [InlineData("OUT.GZ", ArchiveContainerFormat.GZip)]
+    [InlineData("out.bz2", ArchiveContainerFormat.BZip2)]
+    [InlineData("out.xz", ArchiveContainerFormat.Xz)]
+    public void BareStreamExtension_WithoutType_IsThatStream(string name, ArchiveContainerFormat expected)
     {
-        ParsedCliCommand result = Parse("a", "out.gz", "file1.txt");
+        ParsedCliCommand result = Parse("a", name, "file1.txt");
 
-        result.Type.Should().Be(CliCommandType.Archive);
-        result.ArchiveFormat.Should().Be(ArchiveContainerFormat.Zip);
+        result.Type.Should().Be(CliCommandType.Archive, result.ErrorMessage);
+        result.ArchiveFormat.Should().Be(expected);
     }
 
     [Theory]
