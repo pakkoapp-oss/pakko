@@ -14983,11 +14983,32 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
-## T-F600 - the .NET tar writers: what the measurements changed (2026-12-13)
+## T-F598 - a stored file is read once, through the chunks (2026-12-13)
+
+- **Measured first, the cache cold.** One 40 GiB file of random bytes on E: (a SATA SSD on USB, no
+  seek penalty reported), more than the 30 GB of memory, archived to C: (NVMe): reading it alone
+  118 s; `pakko a -mx=5` (stored by T-F592's probe) 290 s and 299 s; `pakko a -mx=0` (one file:
+  `ZipArchive`, one read) 154 s; `7za a -tzip -mx=0` 147 s. The worker read the file whole for its
+  CRC, which the local header carries before the data (T-F357), and the merge read it again to copy
+  it; past the cache the second read went to the disk.
+- **Decision.** A file over 1 MiB the probe stores, and at NoCompression every such file, goes through
+  T-F597's chunks: the producer reads it once in order, a worker takes each chunk's CRC (no deflate,
+  the read buffer is the chunk), the merge appends them and writes the header afterwards
+  (`BeginStreamedEntry` and `FinishStreamedEntry`, now by method). Zip64 for a stored entry is decided
+  by its size alone, as before (`StreamedNeedsZip64`), so the bytes are the same: photos at `-mx=5`
+  and `-mx=0` and the 40 GiB file hash and measure the same.
+- **A file that changes while read** is left out with an error for it and the rest of the archive goes
+  on, T-F597's rule, where T-F357's copy failed the run: the header is written after the data, so the
+  entry can be cut back. A read error is that file's error, as it was in the worker's CRC pass.
+- **After:** 40 GiB cold 129, 131, 206 and 230 s (the slow runs right after another 40 GB was written
+  to C:; `7za` 149 s between them); photos (273 files, 2.1 GB, warm) `-mx=5` 4.1 to 2.5 s, `-mx=0`
+  4.7 to 4.0 s. T-F299's fallback (chunks that did not shrink) still copies from the source: its
+  deflate pass is the first read, and the CRC its chunks gave proves the file did not change between.
+
 
 - **The task's stated cause was not it.** T-F600 assumed the tar writer lacked T-F595's 4 MiB blocks
   and read ahead. Measured (`docs/TASKS.md`, "T-F600"): 4 MiB source chunks in place of 1 MiB gave
-  nothing on NVMe, tar of Books on the HDD is 31.3 s against `7za`'s 32.3 s, one 300 MB or 2.1 GB
+  nothing on NVMe, tar of Books on E: (a SATA SSD on USB) is 31.3 s against `7za`'s 32.3 s, one 300 MB or 2.1 GB
   file is level with `7za`. Both block sizes stay as they are (ZIP's 4 MiB, a tar source's 1 MiB).
 - **Where tar.gz lost: bytes that do not compress.** Photos (2.1 GB of JPEG): 11.6 s and 116 CPU
   seconds at `-mx=5` to save 0.3 %, where the ZIP of them takes 6.9 s, because T-F592 stores them.
@@ -14997,7 +15018,7 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
   file, one owner (`ShouldStore(ReadOnlyMemory<byte>, quality)`), so the choice depends on nothing
   but the chunk and the level, never on the window. Each chunk stays one gzip member; Windows'
   `tar.exe`, `7za` and .NET read it. Photos 11.6 s to 4.6 s (12 CPU seconds), +0.26 % in size
-  (2,133 to 2,138.5 MB); Books 21.8 s to 21.5 s (on the HDD), 210 to 177 CPU seconds, +0.11 %;
+  (2,133 to 2,138.5 MB); Books 21.8 s to 21.5 s (on E:), 210 to 177 CPU seconds, +0.11 %;
   text and many small files: the same bytes as before. `7za a -ttar -so | 7za a -tgzip -si -mx=5` of
   the photos: 140 s, 2,133 MB.
 - **Zstandard, measured on the codec itself** (`ChunkedCompressionStream` into a null stream, 512 MiB,

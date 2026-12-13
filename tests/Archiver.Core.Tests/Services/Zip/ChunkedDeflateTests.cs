@@ -196,6 +196,83 @@ public sealed class ChunkedDeflateTests : IDisposable
         ReadBack(archive, "mixed.bin").Should().Equal(data);
     }
 
+    // T-F598: a file stored as it is goes through the same chunks, read once: before, a worker read it
+    // whole for its CRC and the merge read it again to copy it (40 GiB, cache cold: 290 s, 154 s once).
+    [Theory]
+    [InlineData(CompressionLevel.Optimal, 5 * Chunk + 3)]
+    [InlineData(CompressionLevel.Optimal, 5 * Chunk)]
+    [InlineData(CompressionLevel.NoCompression, 5 * Chunk + 3)]
+    [InlineData(CompressionLevel.NoCompression, 4 * Chunk + 1)]
+    public async Task StoredFile_IsReadOnceInChunks_AndReadsBack(CompressionLevel level, int size)
+    {
+        byte[] data = RandomBytes(size, seed: size);
+        string source = Source("photo.jpg", data);
+        var reports = new List<ProgressReport>();
+        int chunksRead = 0;
+
+        (string archive, List<ArchiveError> errors) = await WriteAsync([source], level,
+            afterChunkRead: (_, _) => chunksRead++, progress: new Inline(reports.Add));
+
+        errors.Should().BeEmpty();
+        chunksRead.Should().Be((size + Chunk - 1) / Chunk, "each byte is read once, by the producer");
+        Directory.GetDirectories(_dir, ".pakko-*").Should().BeEmpty();
+        using (ZipArchive zip = ZipFile.OpenRead(archive))
+            zip.GetEntry("photo.jpg")!.CompressedLength.Should().Be(size);
+        ReadBack(archive, "photo.jpg").Should().Equal(data);
+        reports.Should().OnlyContain(r => r.BytesTransferred <= r.TotalBytes);
+        reports[^1].Percent.Should().Be(100);
+    }
+
+    // T-F598: a streamed entry decides Zip64 before its data, by its method: a stored one by its size
+    // alone, as WriteStoredEntryFromSourceAsync did, so the stored bytes stay the same at 4 GiB - 1.
+    [Theory]
+    [InlineData(ZipEntryWriter.StoredMethod, 0xFFFFFFFEL, false)]
+    [InlineData(ZipEntryWriter.StoredMethod, 0xFFFFFFFFL, true)]
+    [InlineData(ZipEntryWriter.DeflateMethod, 0xFFFFFFFEL, true)]
+    [InlineData(ZipEntryWriter.DeflateMethod, 1L << 20, false)]
+    public void StreamedEntry_DecidesZip64ByItsMethod(ushort method, long size, bool zip64) =>
+        ZipEntryWriter.StreamedNeedsZip64(method, size).Should().Be(zip64);
+
+    [Theory]
+    [InlineData(CompressionLevel.Optimal)]
+    [InlineData(CompressionLevel.NoCompression)]
+    public async Task StoredFile_OneWorkerAndFour_WriteTheSameBytes(CompressionLevel level)
+    {
+        string source = Source("photo.jpg", RandomBytes(7 * Chunk + 11, seed: 21));
+        string small = Source("small.txt", DeflatableBytes.Create(1000, seed: 22));
+
+        (string one, _) = await WriteAsync([source, small], level, maxThreads: 1);
+        (string four, _) = await WriteAsync([source, small], level, maxThreads: 4);
+
+        File.ReadAllBytes(four).Should().Equal(File.ReadAllBytes(one));
+    }
+
+    [Theory]
+    [InlineData(CompressionLevel.Optimal, false)]
+    [InlineData(CompressionLevel.Optimal, true)]
+    [InlineData(CompressionLevel.NoCompression, false)]
+    [InlineData(CompressionLevel.NoCompression, true)]
+    public async Task StoredFileThatChangesWhileRead_IsLeftOutWithAnError_AndTheRestIsWhole(CompressionLevel level, bool grows)
+    {
+        string big = Source("photo.jpg", RandomBytes(8 * Chunk, seed: 23));
+        byte[] smallData = DeflatableBytes.Create(2000, seed: 24);
+        string small = Source("small.txt", smallData);
+
+        (string archive, List<ArchiveError> errors) = await WriteAsync([big, small], level,
+            afterChunkRead: (name, index) =>
+            {
+                if (name != "photo.jpg" || index != 2)
+                    return;
+                using var fs = new FileStream(big, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+                fs.SetLength(grows ? 8 * Chunk + 100 : 4 * Chunk + 5);
+            });
+
+        errors.Should().ContainSingle().Which.SourcePath.Should().Be(big);
+        using ZipArchive zip = ZipFile.OpenRead(archive);
+        zip.Entries.Select(e => e.FullName).Should().Equal("small.txt");
+        ReadBack(archive, "small.txt").Should().Equal(smallData);
+    }
+
     [Fact]
     public async Task ManyChunks_KeepNoMoreBuffersThanTheWindowNeeds()
     {
@@ -266,6 +343,13 @@ public sealed class ChunkedDeflateTests : IDisposable
             archive, [.. sources.Order(StringComparer.Ordinal)], settings, total,
             new ParallelSingleArchiveWriter.ReportCallbacks(_ => { }, e => { lock (errors) errors.Add(e); }), progress, cancellationToken);
         return (archive, errors);
+    }
+
+    private static byte[] RandomBytes(int size, int seed)
+    {
+        byte[] data = new byte[size];
+        new Random(seed).NextBytes(data);
+        return data;
     }
 
     private static byte[] ReadBack(string archive, string name)

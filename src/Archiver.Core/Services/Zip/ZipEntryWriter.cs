@@ -101,7 +101,7 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     private StreamedEntry? _streamed;
 
     // T-F597: an entry whose deflated chunks are written as they come; its header is completed at the end.
-    private sealed record StreamedEntry(string Name, DateTime LastWriteTime, long UncompressedSize, long Offset, bool Zip64);
+    private sealed record StreamedEntry(string Name, DateTime LastWriteTime, long UncompressedSize, long Offset, bool Zip64, ushort Method);
 
     public int EntryCount => _records.Count;
 
@@ -187,23 +187,35 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
             new CopyHooks(Pause, inspect, onBytesWritten is null ? null : n => onBytesWritten(n)), ct);
 
     /// <summary>
-    /// T-F597: starts a deflated entry whose bytes come in chunks (<see cref="AppendStreamedAsync"/>):
-    /// its local header is written now and completed by <see cref="FinishStreamedEntry"/>, which
-    /// needs a seekable output - this writer's own file. Zip64 is decided here, by the largest
-    /// deflate stream <paramref name="uncompressedSize"/> can give, since the compressed size is
-    /// not known yet; the central directory, as for every entry, follows the real sizes.
+    /// T-F597: starts an entry whose bytes come in chunks (<see cref="AppendStreamedAsync"/>), deflated
+    /// or, T-F598, stored as they are: its local header is written now and completed by
+    /// <see cref="FinishStreamedEntry"/>, which needs a seekable output - this writer's own file.
+    /// Zip64 is decided here, before the data (<see cref="StreamedNeedsZip64"/>); the central
+    /// directory, as for every entry, follows the real sizes.
     /// </summary>
-    internal void BeginStreamedEntry(string entryName, DateTime lastWriteTime, long uncompressedSize)
+    internal void BeginStreamedEntry(string entryName, DateTime lastWriteTime, long uncompressedSize, ushort method)
     {
         if (_streamed is not null)
             throw new InvalidOperationException($"'{_streamed.Name}' is still being written.");
-        bool zip64 = uncompressedSize >= Zip64Threshold || DeflateEncoder.GetMaxCompressedLength(uncompressedSize) >= Zip64Threshold;
+        bool zip64 = StreamedNeedsZip64(method, uncompressedSize);
         long offset = _output.Position;
-        WriteLocalFileHeader(entryName, lastWriteTime, 0, 0, uncompressedSize, new EntryMethod(DeflateMethod), zip64);
-        _streamed = new StreamedEntry(entryName, lastWriteTime, uncompressedSize, offset, zip64);
+        WriteLocalFileHeader(entryName, lastWriteTime, 0, 0, uncompressedSize, new EntryMethod(method), zip64);
+        _streamed = new StreamedEntry(entryName, lastWriteTime, uncompressedSize, offset, zip64, method);
     }
 
-    /// <summary>T-F597: the next deflated chunk of the entry <see cref="BeginStreamedEntry"/> started.</summary>
+    /// <summary>
+    /// A stored entry's compressed size is its size, so its size alone decides, as for
+    /// <see cref="WriteStoredEntryFromSourceAsync"/>; a deflated one's is not known yet, so the
+    /// largest deflate stream the size can give decides.
+    /// </summary>
+    internal static bool StreamedNeedsZip64(ushort method, long uncompressedSize) => method switch
+    {
+        StoredMethod => uncompressedSize >= Zip64Threshold,
+        DeflateMethod => uncompressedSize >= Zip64Threshold || DeflateEncoder.GetMaxCompressedLength(uncompressedSize) >= Zip64Threshold,
+        _ => throw new ArgumentOutOfRangeException(nameof(method), method, null),
+    };
+
+    /// <summary>T-F597: the next chunk of the entry <see cref="BeginStreamedEntry"/> started.</summary>
     internal async Task AppendStreamedAsync(ReadOnlyMemory<byte> chunk, CancellationToken ct)
     {
         if (_streamed is null)
@@ -218,7 +230,7 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     {
         StreamedEntry entry = _streamed ?? throw new InvalidOperationException("No entry is being written.");
         _streamed = null;
-        var method = new EntryMethod(DeflateMethod);
+        var method = new EntryMethod(entry.Method);
         long end = _output.Position;
         _output.Position = entry.Offset;
         WriteLocalFileHeader(entry.Name, entry.LastWriteTime, crc32, compressedSize, entry.UncompressedSize, method, entry.Zip64);

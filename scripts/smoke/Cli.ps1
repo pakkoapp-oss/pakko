@@ -2010,3 +2010,28 @@ Add-SmokeStep 'CLI-088' {
     }
     "mixed.tar.gz $length bytes; tar.exe extracts both files byte for byte"
 }
+
+Add-SmokeStep 'CLI-089' {
+    # T-F598: a stored file over 1 MiB goes through the chunks, read once; its header is written after
+    # the data. 7za must read the method, sizes and CRC back, at -mx=5 (the probe stores it) and -mx=0.
+    $folder = Get-StepFolder 'cli089'
+    $source = Join-Path $folder 'photo.jpg'
+    Write-RandomFile -Path $source -Length 9MB -Seed 598
+    $hash = (Get-FileHash -LiteralPath $source).Hash
+    foreach ($level in @('5', '0')) {
+        $archive = Join-Path $folder "stored$level.zip"
+        $run = Invoke-Pakko @('a', "-mx=$level", $archive, $source)
+        Assert-Smoke ($run.ExitCode -eq 0) "a -mx=$($level): exit $($run.ExitCode) $($run.Text)"
+        if (Test-Path -LiteralPath $Smoke.SevenZip) {
+            $list = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('l', '-slt', $archive)
+            Assert-Smoke ($list.Output -match 'Method = Store') "-mx=$($level): 7za does not list the entry as stored: $($list.Output)"
+            $test = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('t', $archive)
+            Assert-Smoke ($test.ExitCode -eq 0) "-mx=$($level): 7za t exit $($test.ExitCode) $($test.Output)"
+        }
+        $out = Join-Path $folder "out$level"
+        $x = Invoke-Pakko @('x', $archive, "-o$out")
+        Assert-Smoke ($x.ExitCode -eq 0) "x -mx=$($level): exit $($x.ExitCode) $($x.Text)"
+        Assert-Smoke ((Get-FileHash -LiteralPath (Join-Path $out 'photo.jpg')).Hash -eq $hash) "-mx=$($level): photo.jpg differs after extraction"
+    }
+    'a stored 9 MiB file at -mx=5 and -mx=0: 7za lists Store and tests it; extracted byte for byte'
+}

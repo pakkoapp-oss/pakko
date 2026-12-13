@@ -499,7 +499,9 @@ pass (untagged, fast) — no new Slow/VeryLarge tier was needed for T-F35 itself
 - T-F357 (`ParallelSingleArchiveWriterTests`): a Stored entry at NoCompression, Optimal and Fastest
   (random data) keeps its source open (write and delete refused) and writes no chunk; a
   compressible file and an encrypted incompressible one keep the chunk and free the source; a
-  `SourceStored` whose CRC, length or end of file disagrees throws in the drain; Cancel while
+  `SourceStored` whose CRC, length or end of file disagrees throws in the drain (since T-F598 a
+  stored file over 1 MiB goes through the chunks instead, `ChunkedDeflateTests.StoredFile_*`: read
+  once, the same bytes on 1 and 4 workers, a file that changes left out alone); Cancel while
   sources wait for the drain releases every one. `ZipArchiveServiceIncompressibleTests.
   ArchiveAsync_LargeStoredAndDeflatedFiles_...` (single and separate): methods, round trip,
   sources deletable when `ArchiveAsync` returns. `WriteAsync_StoredFileOver4GiB_...`

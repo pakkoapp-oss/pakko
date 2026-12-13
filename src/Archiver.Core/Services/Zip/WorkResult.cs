@@ -87,11 +87,11 @@ internal sealed record WorkResult
     public int ChunkSourceLength { get; init; }
 
     public static WorkResult ForChunk( // NOSONAR: S107 - independent fields of one chunk
-        FileWorkItem item, long fileSize, long index, bool last, byte[] buffer, int length, int sourceLength, uint crc32) => new()
+        FileWorkItem item, long fileSize, long index, bool last, byte[] buffer, int length, int sourceLength, uint crc32, ushort method) => new()
     {
         Kind = WorkResultKind.Chunk, EntryName = item.EntryName, SourcePath = item.SourcePath, LastWriteTime = item.LastWriteTime,
         UncompressedSize = fileSize, ChunkIndex = index, IsLastChunk = last, ChunkBuffer = buffer, ChunkLength = length,
-        ChunkSourceLength = sourceLength, Crc32 = crc32, Method = ZipEntryWriter.DeflateMethod,
+        ChunkSourceLength = sourceLength, Crc32 = crc32, Method = method,
     };
 
     public static WorkResult ForError(string sourcePath, CoreText text, Exception? exception) => new()

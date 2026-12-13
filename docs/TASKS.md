@@ -749,12 +749,14 @@ re-measured with T-F346's script before and after.
 
 ### T-F598 - a Stored file is read twice: once for its CRC, once to copy it (P2, 2026-12-13)
 
-- [ ] **Status:** open, measure before deciding. Since T-F357 a worker reads a Stored file for its CRC
+- [x] **Status:** done 2026-12-13 (`docs/DECISIONS.md`, "T-F598"): a stored file over 1 MiB goes
+  through T-F597's chunks, read once; 40 GiB with the cache cold 290-299 s to 129-230 s (`7za` 147 s),
+  photos `-mx=5` 4.1 to 2.5 s, the same bytes. Since T-F357 a worker read a Stored file for its CRC
   (the local header carries the CRC before the data), and the merge reads it again to copy it.
   The process counters show reads at ~2x writes on such files. On the user's machine (30 GB RAM)
   the second read is mostly served from the cache. On a file larger than the cache, or under memory
   pressure, it reaches the disk again.
-- [ ] Measure with the cache cold (a file larger than free memory) whether the second read costs.
+- [x] Measure with the cache cold (a file larger than free memory) whether the second read costs.
   Only if it does: compute the CRC while copying and write it into the local header afterwards (the
   archive is a seekable file, as `ZipArchive` itself does), same bytes as now, a file that changed
   still fails.
@@ -786,7 +788,7 @@ re-measured with T-F346's script before and after.
 - [x] **Measured before (2026-12-13,** `pakko` 1.13.1 + T-F597; medians of runs 2-n, archive beside
   its source): the stated cause is not it. Block size and read ahead do not matter for tar: 4 MiB
   source chunks in place of 1 MiB gave nothing (photos on NVMe, min 3.82 s against 3.35 s); Books
-  (3.9 GB, HDD E:) tar 31.3 s, `7za -ttar` 32.3 s; one 300 MB file 0.45 s each; one 2.1 GB file 4.9
+  (3.9 GB, E:, a SATA SSD on USB) tar 31.3 s, `7za -ttar` 32.3 s; one 300 MB file 0.45 s each; one 2.1 GB file 4.9
   s against 4.6 s (noise: all three tools had 8-15 s runs from the NVMe write cache). Photos (2.1 GB,
   273 files, NVMe): tar min 3.35 s, `7za` 3.04 s.
   - **tar.gz on bytes that do not compress:** photos 12.7 s at `-mx=1`, 16.1 s at `-mx=5`, 2,133 MB
@@ -878,8 +880,10 @@ re-measured with T-F346's script before and after.
   (3,000 files: 0.64 s against 0.43 s, `7za -ttar` 0.41 s); overlapped I/O was slower. Find where.
 - [ ] Known already: the ZIP chunk folder is made by `ParallelSingleArchiveWriter` itself, beside the
   temporary archive, not through `WorkRoot.Folder` (T-F596). Since T-F597 only an encrypted entry
-  writes a chunk file (T-F599); an unencrypted file reaches `CompressToTempFileAsync` only when it
-  shrank to 1 MiB or less between the walk and its open, or the predictor stores it.
+  writes a chunk file (T-F599); since T-F598 an unencrypted file reaches `CompressToTempFileAsync`
+  only when it shrank to 1 MiB or less between the walk and its open, and only that keeps
+  `WorkResultKind.SourceStored` (a CRC pass, then the copy) alive: route it to the in-memory path and
+  remove `SourceStored`, if the in-memory path bounds a file that grew back.
 
 ## After v1.7.2
 
