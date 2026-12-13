@@ -719,8 +719,15 @@ re-measured with T-F346's script before and after.
   Find where the workers wait before changing anything: a large file at the head of the ordered
   window (`WindowCapacity` = cores, the channel and `computeGate`) holds the finished entries behind
   it; a 208 MB PDF takes ~7 s alone at Fastest on one thread.
-- [ ] Measure first: per-worker busy time, how long the merge waits on the head, how long finished
-  entries wait in the window. Candidates, decided by that measurement: a window counted in bytes as
+- [x] **Measured 2026-12-13** (a scratch build tracing each entry: queued, started, done, merged;
+  Books, Optimal, 112 s): the producer waited 101 s on a full window and the merge 92 s on the head
+  entry; one or two files compressed at once for 46 % of the run, all twelve for 10 %. The longest
+  head waits were the large PDFs and DjVu files, 10-18 s each on one thread. A model fed the measured
+  times reproduces the run (window 12: 113 s); a window of 48 items gives 78 s, a window bounded by
+  source bytes needs 1-2 GiB pending for 45-60 s; large files deflated in 4 MiB chunks across the
+  workers, window unchanged, give about 37-45 s. Chunks cost nothing measurable in size: +0.00 % on
+  PDF and DjVu, +0.07 % on 11 MiB of text at level 6 (+0.00 % with the previous 32 KiB as a
+  dictionary). Next: a plan for chunked deflate of large files (the advisor at both ends). Candidates, decided by that measurement: a window counted in bytes as
   well as entries; compressing one large file in parallel in fixed chunks (as tar.gz does since
   T-F579: deflate blocks with a full flush at fixed offsets, CRC combined), so the bytes never depend
   on the machine.
