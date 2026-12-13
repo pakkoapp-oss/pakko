@@ -263,7 +263,6 @@ public sealed class ZipArchiveService : IArchiveService
             Pause = options.Pause,
         };
         bool useParallelPipeline = UsesParallelWriter(settings, totalFileCount, totalSourceBytes, largestFileBytes,
-            ArchiveEntrySecurity.GetAvailableFreeSpace(options.DestinationFolder),
             () => run.HasNoSeekPenalty(options.DestinationFolder) && sortedSourcePaths.TrueForAll(p => run.HasNoSeekPenalty(p)));
 
         try
@@ -2618,22 +2617,24 @@ public sealed class ZipArchiveService : IArchiveService
 
     internal static bool UsesParallelWriter(
         Zip.ParallelSingleArchiveWriter.CompressionSettings settings, int fileCount, long totalBytes, long largestFileBytes,
-        long freeBytes, Func<bool> disksHaveNoSeekPenalty)
+        Func<bool> disksHaveNoSeekPenalty)
     {
         if (settings.RequiresHandRolledWriter || fileCount > ParallelPipelineFileCountThreshold)
             return true;
 
-        // T-F352: a few large files. The parallel writer compresses whole files side by side, so
-        // what it can gain is the work beside the largest file; it pays with chunk files as large
-        // as the sources and a second copy into the archive. Stored-only archives gain nothing.
-        // Only on disks known to have no seek penalty: several files read and written side by
-        // side move a spinning disk's head, and that case was not measured.
+        // Stored-only archives gain nothing.
         if (settings.Level == CompressionLevel.NoCompression)
             return false;
-        long besideLargest = totalBytes - largestFileBytes;
-        return besideLargest >= ParallelPipelineBesideLargestBytesThreshold
-            && besideLargest >= largestFileBytes / 4
-            && freeBytes / 2 >= totalBytes
+
+        // T-F597: a file larger than an in-memory entry is deflated in chunks on every core, read
+        // once in order and written with no chunk file, so even one such file gains, on any disk.
+        if (largestFileBytes > Zip.ParallelSingleArchiveWriter.InMemoryCompressByteThreshold)
+            return true;
+
+        // T-F352: only files compressed whole in memory are left, with no chunk files to make room
+        // for. What the parallel writer can gain is the work beside the largest file, and only on
+        // disks known to have no seek penalty: small files read side by side move a disk's head.
+        return totalBytes - largestFileBytes >= ParallelPipelineBesideLargestBytesThreshold
             && disksHaveNoSeekPenalty();
     }
 

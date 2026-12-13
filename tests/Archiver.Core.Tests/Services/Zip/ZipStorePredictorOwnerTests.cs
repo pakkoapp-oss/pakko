@@ -20,7 +20,7 @@ public sealed partial class ZipStorePredictorOwnerTests
 
     private static readonly (string File, int Count)[] Asks =
     [
-        ("Archiver.Core/Services/Zip/ParallelSingleArchiveWriter.cs", 1),
+        ("Archiver.Core/Services/Zip/ParallelSingleArchiveWriter.cs", 2), // T-F597: the chunk file (encrypted) and the chunked deflate
         ("Archiver.Core/Services/ZipArchiveService.cs", 1),
     ];
 

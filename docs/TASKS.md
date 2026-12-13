@@ -712,7 +712,15 @@ re-measured with T-F346's script before and after.
 
 ### T-F597 - the ZIP writer keeps 2-3 of 12 cores busy on large files; 7-Zip keeps 6 (P1, user, 2026-12-13)
 
-- [ ] **Status:** open. Books (3.9 GB, 113 files over 1 MB, Optimal), archive in an uncompressed
+- [~] **Status:** done 2026-12-13, awaiting the device check. A file over 1 MiB that Deflate is to
+  compress (no password) is read once, in order, in 4 MiB chunks, each deflated on a worker and
+  appended by the merge; no chunk file (`docs/DECISIONS.md`, "T-F597"). Books on E:, median of runs
+  2-3: Optimal 111 s to 45 s, Fastest 55.5 s to 24 s; `7za -mx=5` 71 s at the same size (3,609 MB
+  against 3,611). One 300 MB text file: 11.6 s to 1.5 s (Optimal), 24 s to 3.2 s (SmallestSize),
+  +0.1 % in size. Photos on NVMe: 7.7 s to 6.9 s. `7za t` passes on each. Smoke CLI-086.
+- [ ] Device check: a large folder of PDFs archived from Explorer at the default level; the task
+  manager shows every core busy; the archive tests clean.
+- [x] **Before (2026-12-13):** Books (3.9 GB, 113 files over 1 MB, Optimal), archive in an uncompressed
   folder on E:, measured 2026-12-13: Pakko 113 s, 3.53 GB, 2.87 cores on average; 7-Zip's command
   line (`7za a -tzip -mx=5`, the vendored copy) 79 s, 3.52 GB, 6.3 cores. Fastest: Pakko 60 s,
   3.68 GB, 2.0 cores; `7za -mx=1` 63 s, 3.53 GB, 5.2 cores (not equal size: compare at equal size).
@@ -731,8 +739,9 @@ re-measured with T-F346's script before and after.
   well as entries; compressing one large file in parallel in fixed chunks (as tar.gz does since
   T-F579: deflate blocks with a full flush at fixed offsets, CRC combined), so the bytes never depend
   on the machine.
-- [ ] Compared with 7-Zip's command line at the same level and at equal size, on NVMe and on the USB
-  disk, before and after. No slowdown on many small files (`Archive/ManySmallFiles`).
+- [x] Compared with 7-Zip's command line at the same level and at equal size, on NVMe and on the USB
+  disk, before and after (above). No slowdown on many small files: the perf suite's
+  `Archive/ManySmallFiles` passes unchanged (small files take the in-memory path as before).
 
 ### T-F598 - a Stored file is read twice: once for its CRC, once to copy it (P2, 2026-12-13)
 
@@ -748,9 +757,11 @@ re-measured with T-F346's script before and after.
 
 ### T-F599 - a compressible file over 1 MiB crosses the disk four times (P3, 2026-12-13)
 
-- [ ] **Status:** open, after T-F597. Read, deflated into a chunk file, the chunk file read back,
-  written into the archive. Option: the entry at the head of the order deflates straight into the
-  archive. Decide with T-F597's measurement, which may change how large files are compressed.
+- [ ] **Status:** open, the encrypted case only. Read, deflated into a chunk file, the chunk file
+  read back, written into the archive. T-F597 removed it for every unencrypted entry (chunks deflated
+  in memory, appended in order); an encrypted entry still takes the chunk file, where its AES salt
+  and authentication code are made. Option: encrypt each deflated chunk in the merge as it is
+  appended (one AES-CTR stream and HMAC across the entry).
 
 ### T-F600 - the .NET tar, tar.gz, tar.zst and .gz writer gets the same copy rules as ZIP (P2, user, 2026-12-13)
 
@@ -779,6 +790,17 @@ re-measured with T-F346's script before and after.
   "{0} s". Tests first (both `ProgressTextTests`, `OutcomeAndEncryptionSummaryTests`, seen red),
   `RoughDurationTests`. `CliTimeStats` (`-bt`) is 7-Zip's own format and stays.
 - [ ] On the device: the operation window and the App's footer on a long run, in uk and en.
+
+### T-F603 - verify an archive's bytes as it is created, an option of advanced creation (P3, user, 2026-12-13)
+
+- [ ] **Status:** open, backlog. The user (2026-12-13), asking what guards T-F597's chunked deflate:
+  a failed read or a failed worker is caught (the entry is cut out, or the run fails and nothing is
+  committed), but the deflated bytes are not inflated again to check them against the CRC taken from
+  the source; a reader does that on extraction or Test. Wanted later, "when the need comes": an
+  option in advanced creation (App's dialog, the CLI's switch, Group Policy if it fits) that checks
+  each entry after it is written, and its cost measured (one more pass over the compressed bytes).
+- [ ] Decide the form: inflate each chunk on its worker before it is queued, or Test the finished
+  archive before the commit; measure both on the Books set.
 
 ### T-F602 - every archive Pakko writes through .NET: its pipeline from start to end, with nothing temporary in it (P2, user, 2026-12-13)
 

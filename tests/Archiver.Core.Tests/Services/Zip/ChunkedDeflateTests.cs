@@ -1,0 +1,247 @@
+using System.IO.Compression;
+using Archiver.Core.Models;
+using Archiver.Core.Services.Zip;
+using Archiver.Core.Tests.Helpers;
+using FluentAssertions;
+
+namespace Archiver.Core.Tests.Services.Zip;
+
+// T-F597: a large file is deflated in chunks across the workers, read once in order by the
+// producer, and written into the archive without a chunk file.
+public sealed class ChunkedDeflateTests : IDisposable
+{
+    private const int Chunk = 256 * 1024;
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+
+    public ChunkedDeflateTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_dir)) Directory.Delete(_dir, recursive: true);
+    }
+
+    [Theory]
+    [InlineData(CompressionLevel.Fastest)]
+    [InlineData(CompressionLevel.Optimal)]
+    [InlineData(CompressionLevel.SmallestSize)]
+    public void Deflater_ChunksSideBySide_InflateToTheInput(CompressionLevel level)
+    {
+        byte[] data = DeflatableBytes.Create(3 * Chunk + 17, seed: 1);
+        using var pool = new DeflateEncoderPool(level);
+        DeflateEncoderPool.Deflater deflater = pool.Rent();
+        deflater.Compress(DeflatableBytes.Create(5000, seed: 9));
+        byte[] output = new byte[DeflateEncoderPool.Deflater.ChunkOutputBound(Chunk)];
+        using var joined = new MemoryStream();
+        for (int offset = 0; offset < data.Length; offset += Chunk)
+        {
+            int length = Math.Min(Chunk, data.Length - offset);
+            int written = deflater.CompressChunk(data.AsSpan(offset, length), output, last: offset + length == data.Length);
+            joined.Write(output, 0, written);
+        }
+        pool.Return(deflater);
+
+        joined.Position = 0;
+        using var inflate = new DeflateStream(joined, CompressionMode.Decompress);
+        using var back = new MemoryStream();
+        inflate.CopyTo(back);
+        back.ToArray().Should().Equal(data);
+    }
+
+    [Fact]
+    public void Deflater_AChunk_IsTheSameAfterAnyEarlierInput()
+    {
+        byte[] chunk = DeflatableBytes.Create(Chunk, seed: 2);
+        using var pool = new DeflateEncoderPool(CompressionLevel.Optimal);
+        DeflateEncoderPool.Deflater fresh = pool.Rent();
+        DeflateEncoderPool.Deflater used = new(DeflateEncoderPool.QualityOf(CompressionLevel.Optimal));
+        used.Compress(DeflatableBytes.Create(70_000, seed: 3));
+        byte[] a = new byte[DeflateEncoderPool.Deflater.ChunkOutputBound(Chunk)];
+        byte[] b = new byte[a.Length];
+
+        int lengthA = fresh.CompressChunk(chunk, a, last: false);
+        int lengthB = used.CompressChunk(chunk, b, last: false);
+        used.Dispose();
+        pool.Return(fresh);
+
+        b.AsSpan(0, lengthB).ToArray().Should().Equal(a.AsSpan(0, lengthA).ToArray());
+    }
+
+    [Theory]
+    [InlineData(5 * Chunk)]
+    [InlineData(5 * Chunk + 1)]
+    [InlineData(5 * Chunk - 1)]
+    public async Task LargeFile_IsDeflatedWithoutAChunkFile_AndReadsBack(int size)
+    {
+        byte[] data = DeflatableBytes.Create(size, seed: size);
+        string source = Source("big.txt", data);
+        var reports = new List<ProgressReport>();
+        int chunksRead = 0;
+
+        (string archive, List<ArchiveError> errors) = await WriteAsync([source], CompressionLevel.Optimal,
+            afterChunkRead: (_, _) => chunksRead++, progress: new Inline(reports.Add));
+
+        errors.Should().BeEmpty();
+        chunksRead.Should().Be((size + Chunk - 1) / Chunk);
+        Directory.GetDirectories(_dir, ".pakko-*").Should().BeEmpty("no chunk folder is made for a deflated file");
+        ReadBack(archive, "big.txt").Should().Equal(data);
+        using (ZipArchive zip = ZipFile.OpenRead(archive))
+            zip.GetEntry("big.txt")!.CompressedLength.Should().BeLessThan(size);
+        reports.Should().OnlyContain(r => r.BytesTransferred <= r.TotalBytes);
+        reports[^1].Percent.Should().Be(100);
+    }
+
+    [Fact]
+    public async Task TwoRuns_WriteTheSameBytes()
+    {
+        string source = Source("big.txt", DeflatableBytes.Create(6 * Chunk + 3, seed: 4));
+        string small = Source("small.txt", DeflatableBytes.Create(1000, seed: 5));
+
+        (string first, _) = await WriteAsync([source, small], CompressionLevel.Optimal);
+        (string second, _) = await WriteAsync([source, small], CompressionLevel.Optimal);
+
+        File.ReadAllBytes(second).Should().Equal(File.ReadAllBytes(first));
+    }
+
+    [Fact]
+    public async Task FileThatShrinksWhileRead_IsLeftOutWithAnError_AndTheRestIsWhole()
+    {
+        string big = Source("big.txt", DeflatableBytes.Create(8 * Chunk, seed: 6));
+        byte[] smallData = DeflatableBytes.Create(2000, seed: 7);
+        string small = Source("small.txt", smallData);
+
+        (string archive, List<ArchiveError> errors) = await WriteAsync([big, small], CompressionLevel.Optimal,
+            afterChunkRead: (name, index) =>
+            {
+                if (name == "big.txt" && index == 2)
+                    using (var fs = new FileStream(big, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) fs.SetLength(4 * Chunk + 5);
+            });
+
+        errors.Should().ContainSingle().Which.SourcePath.Should().Be(big);
+        using ZipArchive zip = ZipFile.OpenRead(archive);
+        zip.Entries.Select(e => e.FullName).Should().Equal("small.txt");
+        ReadBack(archive, "small.txt").Should().Equal(smallData);
+    }
+
+    [Fact]
+    public async Task FileThatGrowsWhileRead_IsLeftOutWithAnError()
+    {
+        string big = Source("big.txt", DeflatableBytes.Create(5 * Chunk, seed: 8));
+
+        (string archive, List<ArchiveError> errors) = await WriteAsync([big], CompressionLevel.Optimal,
+            afterChunkRead: (_, index) =>
+            {
+                if (index == 1)
+                    using (var fs = new FileStream(big, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) fs.Write(new byte[100]);
+            });
+
+        errors.Should().ContainSingle();
+        using ZipArchive zip = ZipFile.OpenRead(archive);
+        zip.Entries.Should().BeEmpty();
+    }
+
+    // The store probe reads eight samples; a file deflatable only there passes it, and its chunks
+    // then grow: T-F299 stores the entry, copied from the source.
+    [Fact]
+    public async Task ChunksThatDoNotShrink_StoreTheEntry()
+    {
+        const int size = 8 * Chunk;
+        byte[] data = new byte[size];
+        new Random(10).NextBytes(data);
+        byte[] deflatable = DeflatableBytes.Create(16 * 1024, seed: 11);
+        for (int i = 0; i < 8; i++)
+            deflatable.CopyTo(data, (long)size * (2 * i + 1) / 16);
+        string source = Source("mixed.bin", data);
+
+        (string archive, List<ArchiveError> errors) = await WriteAsync([source], CompressionLevel.Fastest);
+
+        errors.Should().BeEmpty();
+        using (ZipArchive zip = ZipFile.OpenRead(archive))
+            zip.GetEntry("mixed.bin")!.CompressedLength.Should().Be(size);
+        ReadBack(archive, "mixed.bin").Should().Equal(data);
+    }
+
+    [Fact]
+    public async Task ManyChunks_KeepNoMoreBuffersThanTheWindowNeeds()
+    {
+        string source = Source("big.txt", DeflatableBytes.Create(64 * Chunk, seed: 12));
+        var buffers = new ChunkBufferPool(Chunk);
+
+        (string archive, List<ArchiveError> errors) = await WriteAsync([source], CompressionLevel.Optimal, maxThreads: 4, buffers: buffers);
+
+        errors.Should().BeEmpty();
+        ReadBack(archive, "big.txt").Should().HaveCount(64 * Chunk);
+        buffers.Created.Should().BeInRange(1, 2 * 4 + 2);
+    }
+
+    // A worker that fails must fail the run: none of its chunk reaches the archive, and the caller
+    // (ZipArchiveService) commits nothing, as for any exception from the writer.
+    [Fact]
+    public async Task AWorkerThatFails_FailsTheRun_AndGivesItsBuffersBack()
+    {
+        string source = Source("big.txt", DeflatableBytes.Create(12 * Chunk, seed: 14));
+        var buffers = new ChunkBufferPool(Chunk);
+
+        Func<Task> act = async () => await WriteAsync([source], CompressionLevel.Optimal, maxThreads: 4, buffers: buffers,
+            beforeChunkDeflate: (_, index) => { if (index == 5) throw new InvalidOperationException("worker failed"); })
+            .WaitAsync(TimeSpan.FromSeconds(30)); // without the producer's stop, the run never ends
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("worker failed");
+        buffers.Created.Should().BeLessThanOrEqualTo(2 * 4 + 2);
+        Directory.GetDirectories(_dir, ".pakko-*").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task CancelMidFile_LeavesNoChunkFolder()
+    {
+        string source = Source("big.txt", DeflatableBytes.Create(16 * Chunk, seed: 13));
+        using var cancel = new CancellationTokenSource();
+
+        Func<Task> act = async () => await WriteAsync([source], CompressionLevel.Optimal,
+            afterChunkRead: (_, index) => { if (index == 3) cancel.Cancel(); }, cancellationToken: cancel.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        Directory.GetDirectories(_dir, ".pakko-*").Should().BeEmpty();
+    }
+
+    private string Source(string name, byte[] data)
+    {
+        string folder = Path.Combine(_dir, "src-" + Path.GetRandomFileName());
+        Directory.CreateDirectory(folder);
+        string path = Path.Combine(folder, name);
+        File.WriteAllBytes(path, data);
+        return path;
+    }
+
+    private async Task<(string Archive, List<ArchiveError> Errors)> WriteAsync( // NOSONAR: S107 - test helper
+        string[] sources, CompressionLevel level, Action<string, int>? afterChunkRead = null, int maxThreads = 0,
+        ChunkBufferPool? buffers = null, IProgress<ProgressReport>? progress = null, Action<string, int>? beforeChunkDeflate = null,
+        CancellationToken cancellationToken = default)
+    {
+        string archive = Path.Combine(_dir, Path.GetRandomFileName() + ".zip");
+        var errors = new List<ArchiveError>();
+        var settings = new ParallelSingleArchiveWriter.CompressionSettings(level)
+        {
+            ChunkBytes = Chunk, AfterChunkRead = afterChunkRead, BeforeChunkDeflate = beforeChunkDeflate, MaxThreads = maxThreads, ChunkBuffers = buffers,
+            ReadFilesOpenForWriting = true,
+        };
+        long total = sources.Sum(s => new FileInfo(s).Length);
+        await ParallelSingleArchiveWriter.WriteAsync(
+            archive, [.. sources.Order(StringComparer.Ordinal)], settings, total,
+            new ParallelSingleArchiveWriter.ReportCallbacks(_ => { }, e => { lock (errors) errors.Add(e); }), progress, cancellationToken);
+        return (archive, errors);
+    }
+
+    private static byte[] ReadBack(string archive, string name)
+    {
+        using ZipArchive zip = ZipFile.OpenRead(archive);
+        using Stream entry = zip.GetEntry(name)!.Open();
+        using var back = new MemoryStream();
+        entry.CopyTo(back);
+        return back.ToArray();
+    }
+
+    private sealed class Inline(Action<ProgressReport> report) : IProgress<ProgressReport>
+    {
+        public void Report(ProgressReport value) => report(value);
+    }
+}

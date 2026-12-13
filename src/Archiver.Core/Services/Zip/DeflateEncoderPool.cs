@@ -96,6 +96,35 @@ internal sealed class DeflateEncoderPool : IDisposable
             return _output.AsSpan(0, written);
         }
 
+        /// <summary>T-F597: the room <see cref="CompressChunk"/> needs for an input of
+        /// <paramref name="inputLength"/> bytes: its compressed bound and a sync flush's few bytes.</summary>
+        public static int ChunkOutputBound(int inputLength) => checked((int)DeflateEncoder.GetMaxCompressedLength(inputLength) + 64);
+
+        /// <summary>
+        /// T-F597: compresses one chunk of a large file as a piece of a deflate stream, the same bytes
+        /// whatever this deflater compressed before. A chunk that is not <paramref name="last"/> ends
+        /// in a sync flush (byte-aligned, no final block), so the chunks written one after another
+        /// are one stream, as pigz writes it. Returns the bytes written into <paramref name="destination"/>,
+        /// which holds at least <see cref="ChunkOutputBound"/>.
+        /// </summary>
+        public int CompressChunk(ReadOnlySpan<byte> input, Span<byte> destination, bool last)
+        {
+            if (_filled >= 0)
+                ScrubWindow(Math.Min(Scrub.Length, _filled + ScrubSlack));
+            _filled = input.Length;
+            _encoder.Reset();
+
+            OperationStatus status = _encoder.Compress(input, destination, out int consumed, out int written, isFinalBlock: last);
+            if (status != OperationStatus.Done || consumed != input.Length)
+                throw new InvalidOperationException($"DeflateEncoder returned {status} after {consumed} of {input.Length} bytes.");
+            if (last)
+                return written;
+            status = _encoder.Flush(destination[written..], out int flushed);
+            if (status != OperationStatus.Done)
+                throw new InvalidOperationException($"DeflateEncoder's flush returned {status}.");
+            return written + flushed;
+        }
+
         private void ScrubWindow(int length)
         {
             _encoder.Reset();

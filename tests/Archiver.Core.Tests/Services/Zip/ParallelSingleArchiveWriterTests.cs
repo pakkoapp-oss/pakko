@@ -838,8 +838,9 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
             if (seenDuringRun.Length == 1)
                 attributesDuringRun = File.GetAttributes(seenDuringRun[0]);
         });
+        // T-F597: only an encrypted entry still goes through a chunk file; a plain one is deflated in chunks in memory.
         await ParallelSingleArchiveWriter.WriteAsync(
-            archivePath, [sourceDir], CompressionLevel.Optimal, totalBytes: 64 * 1024 * 1024,
+            archivePath, [sourceDir], new ParallelSingleArchiveWriter.CompressionSettings(CompressionLevel.Optimal, "secret"), totalBytes: 64 * 1024 * 1024,
             new ParallelSingleArchiveWriter.ReportCallbacks(_ => { }, _ => { }), progress, CancellationToken.None);
 
         seenDuringRun.Should().ContainSingle("exactly one per-operation chunk folder should exist while archiving runs");
