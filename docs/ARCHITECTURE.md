@@ -1103,7 +1103,9 @@ internal static class WorkItemEnumerator
 // both compressed cases know crc/compressed/uncompressed size fully upfront by the time the
 // writer sees them (the temp file is already fully written by a background worker).
 // SourceStored (T-F357): an unencrypted entry stored as it is, copied in the drain from the
-// worker's own read handle (WorkResult.Source, sharing read only) instead of from a chunk.
+// worker's own read handle (WorkResult.Source, sharing read only) instead of from a chunk. Since
+// T-F598 only a file that shrank to 1 MiB or less after the walk takes it; Chunk (T-F597) is one
+// chunk of a larger file, deflated or stored.
 internal enum WorkResultKind { Compressed, TempFileCompressed, SourceStored, DirectoryPlaceholder, Error }
 internal sealed record WorkResult { /* Kind + payload; static WorkResult.For*() factories */ }
 
@@ -1174,9 +1176,11 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
         long compressedLength, long uncompressedLength, uint crc32, ushort method,
         DateTime lastWriteTime, CancellationToken ct); // temp-file-sourced, streamed copy, no size ceiling
     public Task WriteDirectoryPlaceholderAsync(string entryName, DateTime lastWriteTime, CancellationToken ct);
-    // T-F597: one entry deflated in chunks. Zip64 in the local header when the size or its Deflate
-    // bound reaches 4 GiB; Abandon truncates back to the header (a file that changed, T-F299).
-    internal void BeginStreamedEntry(string entryName, DateTime lastWriteTime, long uncompressedSize);
+    // T-F597: one entry in chunks, deflated or (T-F598) stored. Zip64 in the local header by
+    // StreamedNeedsZip64: a stored entry's size, or a deflated one's size or Deflate bound, reaching
+    // 4 GiB; Abandon truncates back to the header (a file that changed, T-F299).
+    internal void BeginStreamedEntry(string entryName, DateTime lastWriteTime, long uncompressedSize, ushort method);
+    internal static bool StreamedNeedsZip64(ushort method, long uncompressedSize);
     internal Task AppendStreamedAsync(ReadOnlyMemory<byte> deflated, CancellationToken ct);
     internal void FinishStreamedEntry(uint crc32, long compressedSize);
     internal void AbandonStreamedEntry();
@@ -1219,7 +1223,9 @@ that folder per file above the in-memory threshold, streams the compressed resul
 hands the finished path to the writer via `WorkResult.TempFileCompressed`. The writer copies its
 bytes into the archive and deletes it immediately after. An unencrypted entry stored as it is
 gets no chunk of its own (T-F357, `WorkResult.SourceStored`): its source stays open until the
-writer copies it, and the pipeline's `finally` releases any source never copied. A tracked set (`ConcurrentDictionary<string,byte>`)
+writer copies it, and the pipeline's `finally` releases any source never copied. Since T-F597 and
+T-F598 an unencrypted file over the threshold takes neither: it is read once in chunks, deflated or
+stored, and appended by the writer. A tracked set (`ConcurrentDictionary<string,byte>`)
 plus an outer `finally` that awaits every dispatched compress task before sweeping guarantees no
 orphaned temp file survives cancellation or an unhandled exception — a real race (a straggler task
 finishing and creating its temp file *after* an earlier sweep attempt already ran) was caught by a

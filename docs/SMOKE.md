@@ -145,6 +145,7 @@ budgets, `REL` the release's files, `STO` the Store.
 | CLI-086 | release | script | dev | A 48 MiB text file and 9 MiB of random bytes: `pakko a -mx=5`, `-mx=9` and `-mx=5 -p` of them; `pakko t`, `7za l -slt`, `7za x` of each (T-F597) | Every Test passes; 7-Zip extracts both files byte for byte; each archive is under a quarter of the text plus the random file; no `.pakko-` folder is left | `cli:a` `cli:t` T-F597 |
 | CLI-087 | quick | script | dev | `pakko a` with no `-t` of a text file into `n.tar`, `n.tar.gz`, `n.tgz` and `n.gz`, of a folder into `dir.gz`, and of the file into `n.zst` (T-F604) | Each file is the type its name says (a tar's `ustar`, gzip's `1F 8B`), never a ZIP; `dir.gz` is exit 2 and `n.zst` exit 7, neither written, as 7za refuses them | `cli:a` `cli:-t` T-F604 |
 | CLI-088 | quick | script | dev | `pakko a -ttgz -mx=5` of 12 MiB of random bytes and 8 MiB of text; Windows' `tar.exe -xf` and `7za t` of it (T-F600) | The archive is the random file's size plus under 1 MiB (the text deflated; which chunks were written at level 0 is `ChunkedCompressionStreamTests`'); tar.exe extracts both files byte for byte; 7za's Test passes | `cli:a` T-F600 T-F579 |
+| CLI-089 | quick | script | dev | `pakko a -mx=5` and `-mx=0` of 9 MiB of random bytes; `7za l -slt` and `7za t` of each; `pakko x` (T-F598) | Each entry is listed as `Method = Store` and passes 7za's Test; the extracted file matches its source byte for byte | `cli:a` T-F598 T-F597 |
 
 ## SHL - `Archiver.Shell.exe`, started as Explorer starts it
 
