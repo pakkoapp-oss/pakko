@@ -62,20 +62,31 @@ internal sealed class ChunkedCompressionStream : Stream
     };
 
     /// <summary>
-    /// T-F600: a gzip chunk that does not compress is written at level 0 (stored blocks), by T-F592's
-    /// rule on its own bytes, so the choice never depends on the window; zlib comes to stored blocks
-    /// for such bytes too, but only after searching all of them for matches.
+    /// T-F600: a chunk that does not compress, by T-F592's rule on its own bytes (so the choice never
+    /// depends on the window), is written at the codec's cheapest level: gzip's 0 (stored blocks; zlib
+    /// comes to them too, but only after searching every byte for matches), Zstandard's 1 (it has no
+    /// stored level; at 1 such bytes pass as raw blocks, at 19 they cost 200 times the CPU). Zstandard's
+    /// samples are judged at Deflate's Optimal quality.
     /// </summary>
-    internal static int LevelFor(ChunkCodec codec, int level, ReadOnlyMemory<byte> input) =>
-        codec == ChunkCodec.Gzip && ZipStorePredictor.ShouldStore(input, level) ? 0 : level;
+    internal static int LevelFor(ChunkCodec codec, int level, ReadOnlyMemory<byte> input) => codec switch
+    {
+        ChunkCodec.Gzip => ZipStorePredictor.ShouldStore(input, level) ? 0 : level,
+        ChunkCodec.Zstandard => level > ZstandardCheapest && ZipStorePredictor.ShouldStore(input, DeflateEncoderPool.QualityOf(CompressionLevel.Optimal))
+            ? ZstandardCheapest
+            : level,
+        _ => throw new ArgumentOutOfRangeException(nameof(codec), codec, null),
+    };
+
+    private const int ZstandardCheapest = 1;
 
     // .NET's gzip header has no time and no name (T-F413's rule for a bare .gz).
     private static ArraySegment<byte> Compress(ChunkCodec codec, int level, ReadOnlyMemory<byte> input)
     {
         var compressed = new MemoryStream(input.Length / 2 + 4096);
+        int chunkLevel = LevelFor(codec, level, input);
         using (Stream coder = codec == ChunkCodec.Gzip
-            ? new GZipStream(compressed, new ZLibCompressionOptions { CompressionLevel = LevelFor(codec, level, input) }, leaveOpen: true)
-            : new ZstandardStream(compressed, new ZstandardCompressionOptions { Quality = level, AppendChecksum = true }, leaveOpen: true))
+            ? new GZipStream(compressed, new ZLibCompressionOptions { CompressionLevel = chunkLevel }, leaveOpen: true)
+            : new ZstandardStream(compressed, new ZstandardCompressionOptions { Quality = chunkLevel, AppendChecksum = true }, leaveOpen: true))
         {
             coder.Write(input.Span);
         }
