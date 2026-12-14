@@ -678,6 +678,6 @@
     <value>保持する前にアーカイブをテスト</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>テストに失敗したアーカイブは保持されず、置き換えるはずだったアーカイブはそのまま残ります。</value>
+    <value>書き込み後にアーカイブ全体をもう一度読み取るため、作成に時間がかかります。テストに失敗したアーカイブは保持されず、置き換えるはずだったアーカイブはそのまま残ります。</value>
   </data>
 </root>

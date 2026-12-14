@@ -678,6 +678,6 @@
     <value>Testa arkivet innan det behålls</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>Ett arkiv som inte klarar testet behålls inte, och ett arkiv som det skulle ersätta förblir som det var.</value>
+    <value>Det tar längre tid att skapa, eftersom hela arkivet läses igen när det har skrivits. Ett arkiv som inte klarar testet behålls inte, och ett arkiv som det skulle ersätta förblir som det var.</value>
   </data>
 </root>

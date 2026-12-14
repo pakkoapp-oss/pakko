@@ -678,6 +678,6 @@
     <value>Testiraj arhivu prije nego što se zadrži</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>Arhiva koja ne prođe test ne zadržava se, a arhiva koju bi zamijenila ostaje nepromijenjena.</value>
+    <value>Stvaranje traje dulje jer se cijela arhiva nakon zapisivanja ponovno čita. Arhiva koja ne prođe test ne zadržava se, a arhiva koju bi zamijenila ostaje nepromijenjena.</value>
   </data>
 </root>

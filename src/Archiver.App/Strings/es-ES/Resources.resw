@@ -678,6 +678,6 @@
     <value>Probar el archivo comprimido antes de conservarlo</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>Un archivo comprimido que no supera la prueba no se conserva, y el archivo comprimido que reemplazaría queda como estaba.</value>
+    <value>La creación tarda más, porque el archivo comprimido entero se vuelve a leer después de escribirlo. Un archivo comprimido que no supera la prueba no se conserva, y el archivo comprimido que reemplazaría queda como estaba.</value>
   </data>
 </root>

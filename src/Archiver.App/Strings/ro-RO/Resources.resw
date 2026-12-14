@@ -678,6 +678,6 @@
     <value>Testează arhiva înainte de a o păstra</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>O arhivă care nu trece testul nu este păstrată, iar arhiva pe care ar înlocui-o rămâne neschimbată.</value>
+    <value>Crearea durează mai mult, deoarece întreaga arhivă este citită din nou după ce este scrisă. O arhivă care nu trece testul nu este păstrată, iar arhiva pe care ar înlocui-o rămâne neschimbată.</value>
   </data>
 </root>

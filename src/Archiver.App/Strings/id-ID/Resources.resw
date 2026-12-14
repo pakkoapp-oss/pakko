@@ -678,6 +678,6 @@
     <value>Uji arsip sebelum menyimpannya</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>Arsip yang gagal diuji tidak disimpan, dan arsip yang akan digantikannya tetap seperti semula.</value>
+    <value>Pembuatan memakan waktu lebih lama, karena seluruh arsip dibaca lagi setelah ditulis. Arsip yang gagal diuji tidak disimpan, dan arsip yang akan digantikannya tetap seperti semula.</value>
   </data>
 </root>

@@ -678,6 +678,6 @@
     <value>Archívum tesztelése a megtartása előtt</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>A teszten elbukó archívum nem marad meg, és az archívum, amelyet felváltana, változatlan marad.</value>
+    <value>A létrehozás tovább tart, mert az egész archívum a megírása után újra beolvasásra kerül. A teszten elbukó archívum nem marad meg, és az archívum, amelyet felváltana, változatlan marad.</value>
   </data>
 </root>

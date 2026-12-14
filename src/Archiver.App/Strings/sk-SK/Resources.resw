@@ -678,6 +678,6 @@
     <value>Otestovať archív pred jeho ponechaním</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>Archív, ktorý neprejde testom, sa neponechá, a archív, ktorý by nahradil, zostane bez zmeny.</value>
+    <value>Vytvorenie trvá dlhšie, pretože sa celý archív po zapísaní znova prečíta. Archív, ktorý neprejde testom, sa neponechá, a archív, ktorý by nahradil, zostane bez zmeny.</value>
   </data>
 </root>

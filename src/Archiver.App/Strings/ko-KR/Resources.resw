@@ -678,6 +678,6 @@
     <value>유지하기 전에 압축 파일 테스트</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>테스트에 실패한 압축 파일은 유지되지 않으며, 그것이 대체할 압축 파일은 그대로 남습니다.</value>
+    <value>압축 파일을 쓴 뒤 전체를 다시 읽으므로 만드는 데 시간이 더 걸립니다. 테스트에 실패한 압축 파일은 유지되지 않으며, 그것이 대체할 압축 파일은 그대로 남습니다.</value>
   </data>
 </root>

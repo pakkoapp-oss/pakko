@@ -678,6 +678,6 @@
     <value>Testēt arhīvu pirms tā saglabāšanas</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>Arhīvs, kas neiztur testu, netiek saglabāts, un arhīvs, ko tas aizstātu, paliek nemainīgs.</value>
+    <value>Izveide aizņem ilgāku laiku, jo pēc ierakstīšanas viss arhīvs tiek nolasīts vēlreiz. Arhīvs, kas neiztur testu, netiek saglabāts, un arhīvs, ko tas aizstātu, paliek nemainīgs.</value>
   </data>
 </root>

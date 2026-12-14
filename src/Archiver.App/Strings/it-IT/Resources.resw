@@ -678,6 +678,6 @@
     <value>Testa l’archivio prima di conservarlo</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>Un archivio che non supera il test non viene conservato, e l’archivio che sostituirebbe resta com’era.</value>
+    <value>La creazione richiede più tempo, perché l’intero archivio viene riletto dopo essere stato scritto. Un archivio che non supera il test non viene conservato, e l’archivio che sostituirebbe resta com’era.</value>
   </data>
 </root>

@@ -678,6 +678,6 @@
     <value>保留前测试压缩包</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>未通过测试的压缩包不会保留，它本应替换的压缩包保持原样。</value>
+    <value>压缩包写入后会被完整地再读一遍，因此创建所需时间更长。未通过测试的压缩包不会保留，它本应替换的压缩包保持原样。</value>
   </data>
 </root>

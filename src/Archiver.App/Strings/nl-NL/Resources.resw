@@ -678,6 +678,6 @@
     <value>Archief testen voordat het wordt bewaard</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>Een archief dat de test niet doorstaat, wordt niet bewaard, en een archief dat het zou vervangen, blijft zoals het was.</value>
+    <value>Het maken duurt langer, omdat het hele archief na het schrijven opnieuw wordt gelezen. Een archief dat de test niet doorstaat, wordt niet bewaard, en een archief dat het zou vervangen, blijft zoals het was.</value>
   </data>
 </root>
