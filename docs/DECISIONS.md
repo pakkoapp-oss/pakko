@@ -14983,6 +14983,78 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F606 - `a -so` streams what .NET writes: the research and the design (2026-12-14)
+
+**7-Zip's source** (ip7z/7zip, main, fetched 2026-12-14), `CPP/7zip/Archive/Zip/ZipAddCommon.cpp`:
+
+```
+  bool descriptorMode = outSeqMode;
+  ...
+    if (method == NCompressionMethod::kStore && descriptorMode)
+    {
+      // we still can create descriptor_mode archives with "Store" method, but they are not good for 100%
+      return E_NOTIMPL;
+    }
+  ...
+    if (!inCrcStream->WasFinished())
+      return E_FAIL;
+```
+
+and `ZipUpdate.cpp`: `outSeqMode = (outStreamReal == NULL);` (an output that cannot seek), and
+`Set_Pre_CompressionResult`'s "We use Zip64, if unPackSize size is larger than 0xF8000000"
+(decided before the data). **The vendored 7za 26.02, run:** `a -tzip -mx5 -so` writes every entry
+as Deflate with a data descriptor (`7za l -slt`: `Characteristics = NTFS : Descriptor`), random
+data grown by its stored blocks (200,000 -> 200,090); `-mx0 -so` is exit 2, "Not implemented";
+`-pX -mem=AES256 -so` works, AE-2 with a descriptor and no CRC. **.NET's `ZipArchive`** in Create
+mode on a stream that cannot seek (probe, 2026-12-14): flag bit 3 and zero sizes in every local
+header, and a NoCompression entry Stored with a descriptor, the shape 7-Zip refuses: a reader that
+streams cannot find the end of stored data. So `ZipArchive` is not the `-so` writer.
+
+**Decided (the agent's, per the user's standing rule to decide own questions):**
+- **What streams:** what .NET writes in Pakko's process - ZIP, tar, tar.gz, and tar.zst where .NET
+  writes it (T-F579). Not a bare .gz or .zst (decided while writing it): .NET writes them as a
+  series of complete members, so one cut short by a failure still decodes as a whole, shorter file;
+  they stay staged. What the helper or tar.exe writes (7z, tar.bz2,
+  tar.xz, tar.lzma, a bare .bz2/.xz, tar.zst where they write zstd) stays staged in `%TEMP%` as
+  now: streaming those needs the sandbox to write to stdout (an AppContainer boundary change) or a
+  .NET writer against T-F579 - the user's call, asked separately. Core says which (`StreamsAsync`),
+  from the same backend choice `ArchiveAsync` makes.
+- **ZIP entries whose sizes are known before the header** (every file of at most 1 MiB, compressed
+  in memory; folders) are written as now, sizes in the header, no descriptor, Stored allowed - a
+  streaming reader has the sizes. **A large file** (T-F597's chunks) gets flag bit 3, zeros in the
+  header and a descriptor after its data (signature, CRC, sizes: 8 bytes each when the local header
+  has the Zip64 extra, decided before the data as `StreamedNeedsZip64` does). Its data is always
+  Deflate: where the store probe (T-F592), `-mx0` or T-F598 would store it, each chunk is written as
+  stored deflate blocks (level 0; 5 bytes per 64 KiB), never method 0. Unlike 7za, `-mx0 -so` works.
+  T-F299 (store an entry whose chunks did not shrink) cannot rewrite what is sent: the chunks stay,
+  as 7-Zip's do. AES: AE-2 with a descriptor (CRC 0).
+- **Nothing sent is taken back:** a large file that fails or changes after its header went out
+  ends the run - exit 2, the stream left incomplete, `-sdel` deletes nothing - as 7-Zip's `E_FAIL`.
+  A small file that cannot be read is read whole before anything of it is sent, so it is left out
+  with its error, as in a file. Offsets come from a counting wrapper, not `Position`.
+- **tar formats:** `DotNetTarWriter` writes to the stream instead of a new file; the bytes are the
+  same as the file's. A failure leaves no end blocks: both writers go through one buffer
+  (`SequentialOutput`) that a failed run drops instead of flushing; a second guard in the tar writer
+  was written and removed, its mutant surviving behind the buffer. Left as is: a tar cut between
+  two entries (`-sse`, Ctrl+C) has no end blocks, which bsdtar and GNU tar report but a lenient
+  reader (.NET's `TarReader`, Python's `tarfile`) does not; the exit code says it, as with 7-Zip.
+- **A closed pipe** (the reader stopped) is a write failure: exit 2, "the reader closed the pipe".
+- **Where the code takes bytes back, a stream ends the run** (read 2026-12-14): an error between a
+  large file's chunks (`AbandonStreamedEntry`), T-F299's stored rewrite, T-F599's encrypted stored
+  copy and `FinishStreamedEntry`'s seek back to the header. `ZipEntryWriter`'s sequential mode is
+  the one guard: there, abandoning or truncating throws, and finishing writes a descriptor instead
+  of seeking; T-F299 keeps the chunks. Each call site gets a test that the run fails.
+- **Every streamed ZIP goes through `ZipEntryWriter`:** `UsesParallelWriter` otherwise sends small
+  runs to `ZipArchive`, whose stream shape is the one rejected above.
+- **Small writes are buffered:** the header fields are 2-8-byte writes, and the stdout stream has no
+  buffer (T-F419); a buffer under the byte count, and its last flush's failure is the run's.
+- **No entry, no bytes:** a run that writes no entry (every source failed, `-x` left nothing) sends
+  nothing, not an empty archive - as a file run commits none (T-F60, T-F410).
+- **The result:** `ArchiveResult.StreamedArchive`, set once the central directory is flushed, is
+  what `CreatedFiles` is for a file; the CLI reads "an archive was written" from either.
+- **Who streams:** `IArchiveCreationRouter.WritesToStreamAsync` says it for the options, from the
+  backend choice `ArchiveAsync` makes; the CLI stages only what it refuses.
+
 ## T-F595 - small files on a disk with a seek penalty are read one at a time (2026-12-14)
 
 - **The user (2026-12-12):** several threads must not load a spinning disk; read one at a time
@@ -14992,10 +15064,11 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
   (the extra byte keeps T-F602's "grew past the in-memory size" check), holding the gate for the
   read only, after taking the file's compute slot; a worker compresses it from memory. Memory stays
   the window's: one buffer per slot.
-- **Rejected: the worker waits on the gate.** The producer holds it while a large file's chunks wait
-  for slots and channel room; a worker holding a slot while waiting on it could stall the run. A
-  test of that shape did not hang (SemaphoreSlim served the earlier small files first), but the
-  design should not rest on the semaphore's order, so only the producer takes the gate.
+- **Rejected: the worker waits on the gate.** It cannot stall one pipeline (SemaphoreSlim serves
+  async waiters in order and the producer takes the gate after every earlier small file; a test of
+  that shape finished), but the workers would read in the order they win the gate, not the walk's,
+  and a worker would hold a compute slot idle while it waits. The producer reads in walk order with
+  one read in flight, and the workers only compress.
 - **No disk penalty, no change:** the workers still open and read small files side by side.
   `DiskSeekPenalty` on this machine: C: (NVMe), D: (a VHD on it) and E: (the USB SSD of the user's
   409 GB run) all report no penalty, so the user's runs are untouched.

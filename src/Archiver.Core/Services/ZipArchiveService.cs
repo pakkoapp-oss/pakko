@@ -102,10 +102,11 @@ public sealed class ZipArchiveService : IArchiveService
         if (namesError is not null)
             return new ArchiveResult { CreatedFiles = [], Errors = [namesError], SkippedFiles = [] };
 
-        // T-F406: before any prompt, and both modes write into this folder.
-        if (DestinationFolder.ReservedArchiveName(options) is { } reserved)
+        // T-F406: before any prompt, and both modes write into this folder. T-F606: a stream has none.
+        bool toStream = options.OutputStream is not null;
+        if (!toStream && DestinationFolder.ReservedArchiveName(options) is { } reserved)
             return reserved;
-        if (DestinationFolder.TryCreate(options.DestinationFolder) is { } folderFailure)
+        if (!toStream && DestinationFolder.TryCreate(options.DestinationFolder) is { } folderFailure)
             return DestinationFolder.CreationRefused(options, folderFailure);
 
         var errors = new List<ArchiveError>();
@@ -129,8 +130,14 @@ public sealed class ZipArchiveService : IArchiveService
             WorkRootFor = WorkRootFor,
         };
         IEnumerable<SourceResult> sources;
+        bool streamed = false;
 
-        if (options.Mode == ArchiveMode.SingleArchive)
+        if (toStream)
+        {
+            streamed = await ArchiveToStreamAsync(options, run, (errors, skippedFiles), progress, cancellationToken).ConfigureAwait(false);
+            sources = SourceOutcomeRules.ClassifyShared(options.SourcePaths, streamed, errors.Count > 0 || names.Filters, skippedFiles);
+        }
+        else if (options.Mode == ArchiveMode.SingleArchive)
         {
             ArchiveResult? skipResult = await ArchiveSingleArchiveModeAsync(
                 options, run, errors, createdFiles, skippedFiles, progress, cancellationToken).ConfigureAwait(false);
@@ -156,9 +163,10 @@ public sealed class ZipArchiveService : IArchiveService
             Errors = errors,
             SkippedFiles = skippedFiles,
             Sources = SourceOutcomeRules.DowngradeSourcesContainingOutputs(sources, createdFiles),
+            StreamedArchive = streamed,
         };
 
-        if (result.Success && options.OpenDestinationFolder)
+        if (result.Success && options.OpenDestinationFolder && !toStream)
         {
             ExplorerLauncher.OpenFolder(options.DestinationFolder);
         }
@@ -205,6 +213,73 @@ public sealed class ZipArchiveService : IArchiveService
     // return immediately as ArchiveAsync's own result (see the comment at that call site) — every
     // other outcome (including all errors) is recorded into errors/createdFiles/skippedFiles and
     // this returns null so the caller proceeds to its normal result assembly.
+    /// <summary>
+    /// T-F606: one archive of every source, sent to <see cref="ArchiveOptions.OutputStream"/> as it is
+    /// written; true once it went whole. Nothing sent is taken back: a failure part way (a large file
+    /// that changed between its chunks, a closed pipe, -sse's unreadable file) ends the run before the
+    /// central directory, with the error.
+    /// </summary>
+    private static async Task<bool> ArchiveToStreamAsync(
+        ArchiveOptions options, ArchiveRunContext run, (List<ArchiveError> Errors, List<SkippedFile> Skipped) sink,
+        IProgress<ProgressReport>? progress, CancellationToken cancellationToken)
+    {
+        (List<ArchiveError> errors, List<SkippedFile> skippedFiles) = sink;
+        string label = Path.Combine(options.DestinationFolder, ArchiveNaming.SingleArchiveFileName(options with { Format = ArchiveContainerFormat.Zip }));
+        if (options.Mode != ArchiveMode.SingleArchive)
+        {
+            errors.Add(CoreMessages.Error(label, MessageCode.UnexpectedError, "one archive per source cannot be sent to one stream"));
+            return false;
+        }
+
+        (long totalSourceBytes, _, _) = ComputeSingleArchiveTotals(options.SourcePaths);
+        progress?.Report(new ProgressReport { Percent = 0, BytesTransferred = 0, TotalBytes = totalSourceBytes });
+        List<string> sortedSourcePaths = [.. options.SourcePaths.OrderBy(p => p, StringComparer.OrdinalIgnoreCase)];
+        var settings = new Zip.ParallelSingleArchiveWriter.CompressionSettings(options.CompressionLevel, run.Password)
+        {
+            EntryNames = run.Names,
+            MaxThreads = options.MaxThreads,
+            ReadFilesOpenForWriting = options.ReadFilesOpenForWriting,
+            Pause = options.Pause,
+            Output = options.OutputStream,
+            OneLargeFileAtATime = AnyDiskHasSeekPenalty(run.HasSeekPenalty, destinationFolder: null, sortedSourcePaths),
+        };
+        var callbacks = new Zip.ParallelSingleArchiveWriter.ReportCallbacks(skippedFiles.Add, error =>
+        {
+            errors.Add(error);
+            // T-F411: in a file the archive is then not committed; here it must not be finished.
+            if (options.StopOnUnreadableSource)
+                throw new StoppedAtUnreadableSourceException();
+        });
+
+        try
+        {
+            int entries = await Zip.ParallelSingleArchiveWriter.WriteAsync(
+                string.Empty, sortedSourcePaths, settings, totalSourceBytes, callbacks, progress, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            return entries > 0;
+        }
+        catch (StoppedAtUnreadableSourceException)
+        {
+            return false; // the source's own error is reported
+        }
+        catch (IOException ex)
+        {
+            errors.Add(CoreMessages.Error(label, CoreMessages.Wrap(MessageCode.CannotCreateArchive, ex), ex));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            errors.Add(CoreMessages.Error(label, CoreMessages.Text(MessageCode.AccessDeniedCreatingArchive, CoreMessages.Detail(ex)), ex));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            errors.Add(CoreMessages.Error(label, CoreMessages.Text(MessageCode.UnexpectedError, CoreMessages.Detail(ex)), ex));
+        }
+        return false;
+    }
+
+    // T-F606: -sse's stop in an archive sent to a stream, thrown once from the error callback.
+    private sealed class StoppedAtUnreadableSourceException : Exception;
+
     private static async Task<ArchiveResult?> ArchiveSingleArchiveModeAsync(
         ArchiveOptions options, ArchiveRunContext run,
         List<ArchiveError> errors, List<string> createdFiles, List<SkippedFile> skippedFiles,
@@ -2608,12 +2683,14 @@ public sealed class ZipArchiveService : IArchiveService
     // T-F359: asked once per folder the sources sit in - an Explorer selection can be thousands of
     // files, and each question opens the volume. A drive root has no parent and is asked itself.
     internal static bool AnyDiskHasSeekPenalty(
-        Func<string, bool> hasSeekPenalty, string destinationFolder, IEnumerable<string> sourcePaths) =>
-        sourcePaths
-            .Select(path => Path.GetDirectoryName(path) is { Length: > 0 } parent ? parent : path)
-            .Prepend(destinationFolder)
+        Func<string, bool> hasSeekPenalty, string? destinationFolder, IEnumerable<string> sourcePaths)
+    {
+        IEnumerable<string> folders = sourcePaths.Select(path => Path.GetDirectoryName(path) is { Length: > 0 } parent ? parent : path);
+        // T-F606: an archive sent to a stream has no destination folder.
+        return (destinationFolder is null ? folders : folders.Prepend(destinationFolder))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Any(hasSeekPenalty);
+    }
 
     internal static bool UsesParallelWriter(
         Zip.ParallelSingleArchiveWriter.CompressionSettings settings, int fileCount, long totalBytes, long largestFileBytes,

@@ -55,11 +55,30 @@ public sealed class ArchiveCreationRouter(
             });
         }
 
+        // T-F606: PAR2 is computed over a finished file; a stream leaves none.
+        if (options.OutputStream is not null && options.RecoveryPercent > 0)
+        {
+            return Task.FromResult(new ArchiveResult
+            {
+                Errors = [CoreMessages.Error(ArchiveNaming.RefusedArchivePath(options), MessageCode.UnexpectedError, "recovery data cannot be written for an archive sent to a stream")],
+            });
+        }
+
         if (options.RecoveryPercent > 0)
             return ArchiveWithRecoveryDataAsync(options, progress, cancellationToken);
         return _policy.DisableRecoveryData
             ? Engine(options, progress, cancellationToken)
             : ArchiveRemovingEarlierSetsAsync(options, progress, cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> WritesToStreamAsync(ArchiveOptions options, CancellationToken cancellationToken = default)
+    {
+        if (options.RecoveryPercent != 0 || options.Mode != ArchiveMode.SingleArchive)
+            return false;
+        if (options.Format == ArchiveContainerFormat.Zip)
+            return true;
+        return !_policy.DisableTarExtraction && await tarService.WritesToStreamAsync(options, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<ArchiveResult> Engine(ArchiveOptions options, IProgress<ProgressReport>? progress, CancellationToken cancellationToken)

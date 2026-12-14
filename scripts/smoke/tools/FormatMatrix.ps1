@@ -97,14 +97,16 @@ $writes = @(
     @{ T = $sevenZipArgs; File = 'w.7z'; Label = '7z'; Single = $false },
     @{ T = @('-tgzip'); File = 'b.bin.gz'; Label = 'tar.gz'; Single = $true; ReadsBack = $true },
     @{ T = @('-tbzip2'); File = 'b.bin.bz2'; Label = 'tar.bz2'; Single = $true; ReadsBack = $helperReads },
-    @{ T = @('-txz'); File = 'b.bin.xz'; Label = 'tar.xz'; Single = $true; ReadsBack = $helperReads }
+    @{ T = @('-txz'); File = 'b.bin.xz'; Label = 'tar.xz'; Single = $true; ReadsBack = $helperReads },
+    @{ T = @('-tzstd'); File = 'b.bin.zst'; Label = 'tar.zst'; Single = $true; ReadsBack = $true }
 )
 foreach ($w in $writes) {
     $out = Join-Path $Work ('w-' + [System.IO.Path]::GetRandomFileName())
     $null = New-Item -ItemType Directory -Path $out
     $archive = Join-Path $out $w.File
     $claimed = if ($w.Label -eq '7z') { $sevenZipCreates } elseif ($w.Label -eq 'zip') { $true } else { Claimed $w.Label }
-    if ($w.Single -and $w.Label -eq 'tar.gz') { $claimed = $true }
+    # .NET writes one file of gzip (T-F579) or zstd (T-F608) on every Windows.
+    if ($w.Single -and $w.Label -in @('tar.gz', 'tar.zst')) { $claimed = $true }
     $what = if ($w.Single) { Join-Path $src 'b.bin' } else { $src }
     $r = Run -exe $Pakko -arguments (@('a') + $w.T + @($archive, $what)) -cwd $Work
     if (-not $claimed) {

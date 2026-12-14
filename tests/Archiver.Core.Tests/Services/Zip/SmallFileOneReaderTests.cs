@@ -62,10 +62,8 @@ public sealed class SmallFileOneReaderTests : IDisposable
         File.ReadAllBytes(one).Should().Equal(File.ReadAllBytes(many));
     }
 
-    // --- Concurrency: small files and a large one share T-F359's gate on two workers. A worker that
-    // waited on the gate could hold a slot the producer, holding it for the large file, waits for;
-    // here only the producer takes it. (A worker-side wait did not hang this test: SemaphoreSlim
-    // hands the gate out in arrival order, which the design does not rely on.) ---
+    // --- Concurrency: small files and a large one share T-F359's gate on two workers, and every
+    // entry is written. ---
 
     [Fact]
     public async Task SmallFilesAroundALargeOne_OnTwoWorkers_AreAllWritten()

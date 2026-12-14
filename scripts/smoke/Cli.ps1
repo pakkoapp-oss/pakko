@@ -2079,3 +2079,43 @@ Add-SmokeStep 'CLI-090' {
     }
     'an encrypted 10 MB text file and a 9 MiB random one: 7za lists AES-256 Deflate and Store, tests and extracts both byte for byte, as pakko x does'
 }
+
+Add-SmokeStep 'CLI-091' {
+    # T-F606: a -so ZIP or tar goes straight to stdout, written as it is made: a file over 1 MiB has
+    # its sizes in a descriptor after its data and is never Stored (-mx0 too); a tar has the bytes of
+    # the file. Through cmd, which passes the bytes untouched.
+    $folder = Get-StepFolder 'cli091'
+    $source = Join-Path $folder 'src'
+    $null = [System.IO.Directory]::CreateDirectory($source)
+    Write-RandomFile -Path (Join-Path $source 'photo.jpg') -Length 9MB -Seed 606
+    [System.IO.File]::WriteAllText((Join-Path $source 'text.txt'), ('sent as it is written ' * 100000))
+    $pakko = $Smoke.Pakko
+    foreach ($level in @('5', '0')) {
+        $zip = Join-Path $folder "sent$level.zip"
+        $run = Invoke-CmdLine "`"$pakko`" a -so -mx=$level x.zip `"$source`" > `"$zip`""
+        Assert-Smoke ($run.ExitCode -eq 0) "a -so -mx=$($level): exit $($run.ExitCode) $($run.Text)"
+        if (Test-Path -LiteralPath $Smoke.SevenZip) {
+            $list = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('l', '-slt', $zip)
+            Assert-Smoke ($list.Output -match 'Descriptor') "-mx=$($level): 7za lists no descriptor, so it was staged: $($list.Output)"
+            Assert-Smoke ($list.Output -notmatch 'Method = Store\s+Characteristics = [^\r\n]*Descriptor') "-mx=$($level): a Stored entry with a descriptor: $($list.Output)"
+            $test = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('t', $zip)
+            Assert-Smoke ($test.ExitCode -eq 0) "-mx=$($level): 7za t: exit $($test.ExitCode) $($test.Output)"
+        }
+        $out = Join-Path $folder "out$level"
+        $back = Invoke-Pakko @('x', $zip, "-o$out")
+        Assert-Smoke ($back.ExitCode -eq 0) "x sent$level.zip: exit $($back.ExitCode) $($back.Text)"
+        foreach ($name in @('photo.jpg', 'text.txt')) {
+            Assert-Smoke ((Get-FileHash -LiteralPath (Join-Path $out "src\$name")).Hash -eq (Get-FileHash -LiteralPath (Join-Path $source $name)).Hash) "-mx=$($level): $name differs"
+        }
+    }
+    $file = Join-Path $folder 'file.tar.gz'
+    $made = Invoke-Pakko @('a', '-ttgz', $file, $source)
+    Assert-Smoke ($made.ExitCode -eq 0) "a -ttgz: exit $($made.ExitCode) $($made.Text)"
+    $sent = Join-Path $folder 'sent.tar.gz'
+    $run = Invoke-CmdLine "`"$pakko`" a -so -ttgz x.tar.gz `"$source`" > `"$sent`""
+    Assert-Smoke ($run.ExitCode -eq 0) "a -so -ttgz: exit $($run.ExitCode) $($run.Text)"
+    Assert-Smoke ((Get-FileHash -LiteralPath $sent).Hash -eq (Get-FileHash -LiteralPath $file).Hash) 'the tar.gz sent to stdout differs from the one written to a file'
+    $tar = Invoke-Tool -Exe (Join-Path $env:SystemRoot 'System32\tar.exe') -Arguments @('-tzf', $sent)
+    Assert-Smoke ($tar.ExitCode -eq 0) "tar.exe -tzf: exit $($tar.ExitCode) $($tar.Output)"
+    'a -so ZIP at -mx=5 and -mx=0: descriptors, no Stored entry, 7za tests it, pakko x gives both files back; a -so tar.gz is the file''s bytes and tar.exe lists it'
+}

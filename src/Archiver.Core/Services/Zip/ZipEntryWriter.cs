@@ -30,6 +30,8 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     private const uint EndOfCentralDirectorySignature = 0x06054b50;
     private const uint Zip64EndOfCentralDirectorySignature = 0x06064b50;
     private const uint Zip64EndOfCentralDirectoryLocatorSignature = 0x07064b50;
+    private const uint DataDescriptorSignature = 0x08074b50;
+    private const ushort DescriptorFlag = 0x0008;
     private const ushort Zip64ExtraFieldTag = 0x0001;
 
     private const uint Zip32Marker = 0xFFFFFFFF;
@@ -86,6 +88,24 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
 
     // T-F500: tests hand in a stream whose flush fails.
     internal ZipEntryWriter(Stream output) => _output = output;
+
+    private ZipEntryWriter(SequentialOutput output)
+    {
+        _output = output;
+        IsSequential = true;
+    }
+
+    /// <summary>
+    /// T-F606: an archive written once from start to end into <paramref name="output"/>, which is
+    /// never sought, cut or read back (a pipe): an entry started before its sizes are known gets a
+    /// descriptor after its data, and nothing written is taken back. The central directory is
+    /// written only by <see cref="FinishArchiveAsync"/>, so a run that fails leaves no archive that
+    /// reads as whole. The caller keeps <paramref name="output"/> open.
+    /// </summary>
+    internal static ZipEntryWriter ToStream(Stream output, PauseGate? pause = null) => new(new SequentialOutput(output)) { Pause = pause };
+
+    /// <summary>T-F606: written once from start to end, see <see cref="ToStream"/>.</summary>
+    internal bool IsSequential { get; }
 
     /// <summary>T-F578: awaited between the chunks this writer copies into the archive.</summary>
     internal PauseGate? Pause { get; init; }
@@ -164,11 +184,15 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     {
         if (_streamed is not null)
             throw new InvalidOperationException($"'{_streamed.Name}' is still being written.");
+        // T-F606: Stored data with a descriptor has no end a reader that streams can find (7-Zip refuses it too).
+        if (IsSequential && method != DeflateMethod)
+            throw new InvalidOperationException($"'{entryName}' cannot be stored in an archive sent to a stream before its size is written.");
         bool encrypted = password is not null;
         bool zip64 = StreamedNeedsZip64(method, uncompressedSize, encrypted);
-        var entryMethod = new EntryMethod(method, encrypted);
+        var entryMethod = new EntryMethod(method, encrypted, HasDescriptor: IsSequential);
         long offset = _output.Position;
-        WriteLocalFileHeader(entryName, lastWriteTime, 0, 0, uncompressedSize, entryMethod, zip64);
+        // With a descriptor the header's CRC and sizes are zero, as 7-Zip writes them; the descriptor carries them.
+        WriteLocalFileHeader(entryName, lastWriteTime, 0, 0, IsSequential ? 0 : uncompressedSize, entryMethod, zip64);
         long dataOffset = _output.Position;
         WinZipAesEncryptStream? aes = password is null ? null : new WinZipAesEncryptStream(_output, password, uncompressedSize);
         _streamed = new StreamedEntry(entryName, lastWriteTime, uncompressedSize, offset, dataOffset, zip64, entryMethod, aes);
@@ -241,7 +265,8 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     }
 
     /// <summary>T-F597: writes the started entry's CRC and compressed size into its header and records it;
-    /// the compressed size is what was written since the header, an encrypted entry's code included.</summary>
+    /// the compressed size is what was written since the header, an encrypted entry's code included.
+    /// T-F606: sent to a stream, they go into a descriptor after the data instead.</summary>
     internal void FinishStreamedEntry(uint crc32)
     {
         StreamedEntry entry = _streamed ?? throw new InvalidOperationException("No entry is being written.");
@@ -249,9 +274,16 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
         entry.Aes?.Dispose();
         long end = _output.Position;
         long compressedSize = end - entry.DataOffset;
-        _output.Position = entry.Offset;
-        WriteLocalFileHeader(entry.Name, entry.LastWriteTime, crc32, compressedSize, entry.UncompressedSize, entry.Method, entry.Zip64);
-        _output.Position = end;
+        if (IsSequential)
+        {
+            WriteDataDescriptor(entry.Name, entry.Method.HeaderCrc32(crc32), compressedSize, entry.UncompressedSize, entry.Zip64);
+        }
+        else
+        {
+            _output.Position = entry.Offset;
+            WriteLocalFileHeader(entry.Name, entry.LastWriteTime, crc32, compressedSize, entry.UncompressedSize, entry.Method, entry.Zip64);
+            _output.Position = end;
+        }
         RecordEntry(entry.Name, entry.LastWriteTime, crc32, entry.Method, compressedSize, entry.UncompressedSize, entry.Offset, isDirectory: false,
             sizesInZip64: entry.Zip64);
     }
@@ -262,6 +294,9 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     internal void AbandonStreamedEntry()
     {
         StreamedEntry entry = _streamed ?? throw new InvalidOperationException("No entry is being written.");
+        // T-F606: left open, so disposing drops an encrypted entry's keys as for any failed run.
+        if (IsSequential)
+            throw new IOException($"'{entry.Name}' cannot be taken back out of an archive already sent; the archive is incomplete.");
         _streamed = null;
         entry.Aes?.Discard();
         Truncate(entry.Offset);
@@ -320,6 +355,24 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
             _output.Write(extra);
     }
 
+    // T-F606: 4-byte sizes unless the local header chose Zip64; it chose by the largest size the
+    // data could reach, so a size past 32 bits there means the data is not what it was decided for.
+    private void WriteDataDescriptor(string entryName, uint crc32, long compressedSize, long uncompressedSize, bool zip64)
+    {
+        WriteUInt32(DataDescriptorSignature);
+        WriteUInt32(crc32);
+        if (zip64)
+        {
+            WriteUInt64((ulong)compressedSize);
+            WriteUInt64((ulong)uncompressedSize);
+            return;
+        }
+        if (compressedSize >= Zip64Threshold || uncompressedSize >= Zip64Threshold)
+            throw new IOException($"'{entryName}' outgrew the 4 GiB its header was written for.");
+        WriteUInt32((uint)compressedSize);
+        WriteUInt32((uint)uncompressedSize);
+    }
+
     private static byte[] BuildZip64LocalExtraField(ulong uncompressedSize, ulong compressedSize)
     {
         byte[] buffer = new byte[4 + 8 + 8];
@@ -339,23 +392,48 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
             localHeaderOffset, isDirectory, sizesInZip64));
     }
 
+    /// <summary>
+    /// T-F606: the central directory of an archive sent to a stream, once every entry is written,
+    /// and the flush that sends it; a failure here is the run's. With no entry nothing is sent.
+    /// </summary>
+    internal async Task FinishArchiveAsync(CancellationToken ct)
+    {
+        if (!IsSequential)
+            throw new InvalidOperationException("A file's central directory is written when the writer is disposed.");
+        if (_streamed is not null)
+            throw new InvalidOperationException($"'{_streamed.Name}' is still being written.");
+        if (_records.Count > 0)
+            WriteCentralDirectory();
+        await _output.FlushAsync(ct).ConfigureAwait(false);
+    }
+
+    private void WriteCentralDirectory()
+    {
+        long centralDirectoryOffset = _output.Position;
+        foreach (CentralDirectoryRecord record in _records)
+            WriteCentralDirectoryRecord(record);
+        long centralDirectorySize = _output.Position - centralDirectoryOffset;
+
+        WriteEndOfCentralDirectory(centralDirectoryOffset, centralDirectorySize, _records.Count);
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;
         _disposed = true;
         _streamed?.Aes?.Discard();
+        // T-F606: what was not finished stays unfinished; the stream is the caller's to close.
+        if (IsSequential)
+        {
+            await _output.DisposeAsync().ConfigureAwait(false);
+            return;
+        }
 
         // T-F500: the output closes even when the central directory, the flush or the close fails -
         // an open handle (FileShare.None) kept the caller's cleanup from deleting the temp file.
         try
         {
-            long centralDirectoryOffset = _output.Position;
-            foreach (CentralDirectoryRecord record in _records)
-                WriteCentralDirectoryRecord(record);
-            long centralDirectorySize = _output.Position - centralDirectoryOffset;
-
-            WriteEndOfCentralDirectory(centralDirectoryOffset, centralDirectorySize, _records.Count);
-
+            WriteCentralDirectory();
             await _output.FlushAsync().ConfigureAwait(false);
         }
         finally
@@ -504,10 +582,10 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     /// one place that turns that pair into the header's method/flags/version/CRC/extra, so the
     /// local and central headers can never disagree.
     /// </summary>
-    internal readonly record struct EntryMethod(ushort RealMethod, bool IsAesEncrypted = false)
+    internal readonly record struct EntryMethod(ushort RealMethod, bool IsAesEncrypted = false, bool HasDescriptor = false)
     {
         public ushort HeaderMethod => IsAesEncrypted ? WinZipAesMethod : RealMethod;
-        public ushort Flags => IsAesEncrypted ? EncryptedFlag : (ushort)0;
+        public ushort Flags => (ushort)((IsAesEncrypted ? EncryptedFlag : 0) | (HasDescriptor ? DescriptorFlag : 0));
         public uint HeaderCrc32(uint crc32) => IsAesEncrypted ? 0 : crc32;
 
         public ushort VersionNeeded(bool needsZip64)
