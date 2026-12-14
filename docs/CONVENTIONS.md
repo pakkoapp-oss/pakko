@@ -72,18 +72,32 @@ AI agents must follow these rules in all generated code.
 
 ## Async Rules
 
-- All IO operations must be `async/await`
+- Public `Archiver.Core` operations are `async`, accept a `CancellationToken` named
+  `cancellationToken` (not `ct` or `token`), and run their work on the thread pool, never on the caller's
+  UI thread
 - Never use `.Result` or `.Wait()` on tasks
-- Always accept `CancellationToken` in public async methods
-- Always name the parameter `cancellationToken` (not `ct` or `token`)
 - Use `ConfigureAwait(false)` in `Archiver.Core` (no UI context needed)
+- **The files the data goes through (sources, the archive, extracted files) are opened synchronously**
+  (`useAsync: false`, no `FileOptions.Asynchronous`) **and read and written with synchronous calls**,
+  on a pool thread: overlapped I/O was slower on local disks (T-F600). `ReadAsync`/`WriteAsync` on such
+  a handle is the worst of both: .NET runs each call on the thread pool, a hop per call, and the read
+  still blocks a thread (T-F602: a tar of 3,000 small files 0.865 s against 0.722 s). Check the cancellation before
+  each block instead.
+- `await` only where something really waits: a worker, a bounded channel's room, the pause gate, a
+  pipe to another process, the network.
+- A stream of ours that a library calls asynchronously (`TarWriter` into `PaxHeaderNameStream`, its
+  sources through `FixedLengthSource`) serves a synchronous handle synchronously.
+- Measure how much a change gains before keeping it (T-F602: the same change in `ZipEntryWriter` gained
+  nothing, its merge overlaps the workers, and was not kept); the direction above needs no new measurement.
 
 ```csharp
-// Correct
-await File.WriteAllBytesAsync(path, data, cancellationToken).ConfigureAwait(false);
+// Correct: a synchronous handle, synchronous reads, the cancellation checked per block
+using var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 0, FileOptions.SequentialScan);
+cancellationToken.ThrowIfCancellationRequested();
+int read = source.Read(block);
 
-// Wrong
-File.WriteAllBytes(path, data);
+// Wrong: an async call on a synchronous handle, a thread-pool hop per block
+int read = await source.ReadAsync(block, cancellationToken).ConfigureAwait(false);
 ```
 
 ---
