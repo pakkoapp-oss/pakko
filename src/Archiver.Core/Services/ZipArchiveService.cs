@@ -2622,14 +2622,15 @@ public sealed class ZipArchiveService : IArchiveService
         if (settings.RequiresHandRolledWriter || fileCount > ParallelPipelineFileCountThreshold)
             return true;
 
-        // Stored-only archives gain nothing.
-        if (settings.Level == CompressionLevel.NoCompression)
-            return false;
-
         // T-F597: a file larger than an in-memory entry is deflated in chunks on every core, read
-        // once in order and written with no chunk file, so even one such file gains, on any disk.
+        // once in order and written with no chunk file, so even one such file gains, on any disk;
+        // at NoCompression it is stored through the same chunks (T-F598).
         if (largestFileBytes > Zip.ParallelSingleArchiveWriter.InMemoryCompressByteThreshold)
             return true;
+
+        // Small stored files gain nothing.
+        if (settings.Level == CompressionLevel.NoCompression)
+            return false;
 
         // T-F352: only files compressed whole in memory are left, with no chunk files to make room
         // for. What the parallel writer can gain is the work beside the largest file, and only on

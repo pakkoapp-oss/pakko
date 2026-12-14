@@ -884,6 +884,9 @@ re-measured with T-F346's script before and after.
   only when it shrank to 1 MiB or less between the walk and its open, and only that keeps
   `WorkResultKind.SourceStored` (a CRC pass, then the copy) alive: route it to the in-memory path and
   remove `SourceStored`, if the in-memory path bounds a file that grew back.
+- [ ] From T-F598: SeparateArchives keeps every NoCompression run on `ZipArchive`
+  (`SeparateArchivesTakeHandRolledWriter`, T-F503), where SingleArchive now stores a file over 1 MiB
+  through the chunks (6 GiB from the cache: 11.8 s against `ZipArchive`'s 13.8 s). Decide per source.
 
 ## After v1.7.2
 

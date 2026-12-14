@@ -1062,11 +1062,11 @@ public interface ILogService
 Gated inside `ZipArchiveService.ArchiveAsync`'s `SingleArchive` branch: below
 `ParallelPipelineFileCountThreshold` (64 files), the original always-sequential
 `ZipFile.Open`/`AddDirectoryToArchiveAsync`/`AddEntryFromFileAsync` code runs completely
-unchanged - unless the selection is a few large files (T-F352, `ZipArchiveService.UsesParallelWriter`:
-at least 8 MiB beside the largest file and at least a quarter of it, a level other than
-NoCompression, free space for twice the sources, and source and destination disks that report
-no seek penalty - `IO/DiskSeekPenalty`, which answers false for a spinning disk, a network share
-and a disk that does not answer). On a disk that reports a seek penalty the writer compresses its
+unchanged - unless (`ZipArchiveService.UsesParallelWriter`) a password or Fastest is set, a file is
+over 1 MiB (T-F597: deflated, or at NoCompression stored, through the chunks, T-F598), or, at a level
+other than NoCompression, at least 8 MiB lie beside the largest file and the source and destination
+disks report no seek penalty (T-F352; `IO/DiskSeekPenalty`, which answers false for a spinning disk,
+a network share and a disk that does not answer). On a disk that reports a seek penalty the writer compresses its
 chunk-file entries one at a time (T-F359, `CompressionSettings.OneLargeFileAtATime`; same archive
 bytes). Above it, archiving routes into this subsystem instead — see `DECISIONS.md`'s T-F35
 entry (and its follow-up entries) for the full design rationale (why `ZipArchive` can't be
