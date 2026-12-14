@@ -250,6 +250,30 @@ public sealed class DotNetTarCreationTests : IDisposable
         File.ReadAllBytes(archive).AsSpan().IndexOf("one.log"u8).Should().Be(-1);
     }
 
+    // T-F608: across 16 MiB frames, one of them random (T-F600 writes it at the cheapest level): two
+    // runs are byte-identical, and Pakko's own extraction (BareGzipEngine, T-F579) gives the file back.
+    [Fact]
+    public async Task ABareZstd_AcrossFrames_IsTheSameEachRun_AndPakkoExtractsIt()
+    {
+        string file = Path.Combine(_temp.Path, "big.log");
+        byte[] data = new byte[40 << 20];
+        Pattern(24 << 20).CopyTo(data, 0);
+        new Random(608).NextBytes(data.AsSpan(24 << 20));
+        File.WriteAllBytes(file, data);
+
+        string first = await CreateAsync(Service(), ArchiveContainerFormat.Zstd, [file], folder: "one");
+        string second = await CreateAsync(Service(), ArchiveContainerFormat.Zstd, [file], folder: "two");
+
+        File.ReadAllBytes(first).Should().Equal(File.ReadAllBytes(second));
+        new FileInfo(first).Length.Should().BeInRange((16 << 20) + (12 << 20), data.Length, "the letters shrink to about two thirds, the random frame stays its size");
+        var services = PakkoServices.Create(Policy);
+        string extracted = Path.Combine(_temp.Path, "back");
+        ArchiveResult back = await (await services.CreateExtractionRouterAsync()).ExtractAsync(
+            new ExtractOptions { ArchivePaths = [first], DestinationFolder = extracted, Mode = ExtractMode.SingleFolder });
+        back.Errors.Should().BeEmpty();
+        File.ReadAllBytes(Directory.EnumerateFiles(extracted, "*", SearchOption.AllDirectories).Single()).Should().Equal(data);
+    }
+
     // Boundary: an empty file is one empty frame, read back as nothing.
     [Fact]
     public async Task ABareZstd_OfAnEmptyFile_IsReadBackEmpty()
