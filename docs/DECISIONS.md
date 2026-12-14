@@ -15029,6 +15029,10 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **Where the 4-10 s go:** `WinZipAesEncryptStream` alone over 1.15 GB takes 9.1 s: HMAC-SHA1 (the
   BCL's) 4.2 s, AES-ECB 0.4 s, and the rest `AesCtrKeystream.Apply`'s byte-at-a-time XOR. The merge
   encrypts on one thread, so that is the gap.
+- **Over 4 GiB, for real:** `pakko a -mx=5 -p` of the 40 GiB random file (stored by the probe,
+  encrypted through the chunks): 421 s, exit 0; `7za l -slt` lists `AES-256 Store`, `Zip64 WzAES`,
+  packed 28 bytes over the size; `7za t -p` passes. 421 s is about the encryption's own 126 MB/s,
+  where the unencrypted copy took 118-140 s. `Category=Slow` green (48 tests).
 
 ## T-F598 - a stored file is read once, through the chunks (2026-12-13)
 
