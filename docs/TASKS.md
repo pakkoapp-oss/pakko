@@ -848,7 +848,11 @@ re-measured with T-F346's script before and after.
 
 ### T-F607 - PAR2 reads the archive twice (P3, from T-F602, 2026-12-14)
 
-- [ ] **Status:** open. `Par2FileHasher.Hash`, then `Par2SliceCombiner.Combine`, each read the whole
+- [~] **Status:** done in code 2026-12-14 (`docs/DECISIONS.md`, "T-F607"): the hash pass on three
+  threads, the combine reads ahead, an AVX2 kernel; 40 GB PAR2 phase ~900 s -> 503-550 s, the `.par2` bytes
+  unchanged. Left: the time under Native AOT on the deployed build (step 6); the combine's strided reads
+  through the cache (~150 MB/s against 370 MB/s unbuffered on E:, DECISIONS) - its own measurement; on ARM64 the 128-bit kernel
+  is unchanged (no AVX2 there), two NEON blocks a step left until an ARM64 machine can measure it. Was: open. `Par2FileHasher.Hash`, then `Par2SliceCombiner.Combine`, each read the whole
   archive, and each recovery packet is read back for its MD5. **Measured 2026-12-14** (40 GB, `-mx0
   -rr5`, USB SSD E:, quiet machine; an earlier 3,883 s ran beside a test run and is void): run 1,267 s,
   the archive 370 s at ~110-167 MB/s; the hash pass ~420 s on one core at 100 MB/s, the same rate as

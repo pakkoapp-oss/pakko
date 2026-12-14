@@ -8,6 +8,8 @@ internal readonly record struct Par2CombineShape(long SliceSize, int InputCount,
 /// Creating recovery data is this with the inputs the file's slices; repairing is this with the
 /// inputs the intact slices plus the chosen recovery blocks. Memory stays bounded whatever the
 /// slice size: the slice is processed in ranges, each range reading only its part of every input.
+/// T-F607: the next batch is read while the current one is computed, into a second set of input
+/// buffers, so a disk read no longer stops every core.
 /// </summary>
 internal static class Par2SliceCombiner
 {
@@ -31,28 +33,82 @@ internal static class Par2SliceCombiner
     {
         int width = RangeWidth(Math.Min(shape.SliceSize, maxRangeWidth), shape.OutputCount);
         int batch = (int)Math.Clamp(InputBatchBudget / width, 1, MaxBatch);
-        var buffers = new Buffers(NewBuffers(shape.OutputCount, width), NewBuffers(Math.Min(batch, shape.InputCount), width), new ushort[shape.OutputCount * batch]);
+        int inputs = Math.Min(batch, shape.InputCount);
+        byte[][][] inputSets = [NewBuffers(inputs, width), NewBuffers(inputs, width)];
+        var buffers = new Buffers(NewBuffers(shape.OutputCount, width), inputSets[0], new ushort[shape.OutputCount * batch]);
         var options = new ParallelOptions { CancellationToken = cancellationToken };
+        Step[] steps = Steps(shape, width, batch);
 
+        Task? pending = null;
+        try
+        {
+            pending = ReadAsync(steps[0], inputSets[0], read, cancellationToken);
+            for (int s = 0; s < steps.Length; s++)
+            {
+                Step step = steps[s];
+                pending?.GetAwaiter().GetResult();
+                pending = s + 1 < steps.Length ? ReadAsync(steps[s + 1], inputSets[(s + 1) % 2], read, cancellationToken) : null;
+                if (step.First == 0)
+                {
+                    foreach (byte[] output in buffers.Outputs)
+                        Array.Clear(output);
+                }
+
+                FillFactors(buffers.Factors, batch, step.First, step.Count, coefficient);
+                ApplyBatch(buffers with { Inputs = inputSets[s % 2] }, batch, step.Count, step.Width, options);
+                progress?.Invoke((long)step.Count * step.Width);
+
+                if (step.First + step.Count >= shape.InputCount)
+                {
+                    for (int o = 0; o < shape.OutputCount; o++)
+                        write(o, step.Start, buffers.Outputs[o].AsSpan(0, step.Width));
+                }
+            }
+        }
+        finally
+        {
+            WaitQuietly(pending);
+        }
+    }
+
+    /// <summary>One batch of inputs over one range: what is read, then combined.</summary>
+    private readonly record struct Step(long Start, int Width, int First, int Count);
+
+    private static Step[] Steps(Par2CombineShape shape, int width, int batch)
+    {
+        var steps = new List<Step>();
         for (long start = 0; start < shape.SliceSize; start += width)
         {
             int rangeWidth = (int)Math.Min(width, shape.SliceSize - start);
-            foreach (byte[] output in buffers.Outputs)
-                Array.Clear(output);
-
             for (int first = 0; first < shape.InputCount; first += batch)
+                steps.Add(new Step(start, rangeWidth, first, Math.Min(batch, shape.InputCount - first)));
+        }
+        return [.. steps];
+    }
+
+    private static Task ReadAsync(Step step, byte[][] inputs, InputReader read, CancellationToken cancellationToken) =>
+        Task.Run(() =>
+        {
+            for (int g = 0; g < step.Count; g++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                int count = Math.Min(batch, shape.InputCount - first);
-                for (int g = 0; g < count; g++)
-                    read(first + g, start, buffers.Inputs[g].AsSpan(0, rangeWidth));
-                FillFactors(buffers.Factors, batch, first, count, coefficient);
-                ApplyBatch(buffers, batch, count, rangeWidth, options);
-                progress?.Invoke((long)count * rangeWidth);
+                read(step.First + g, step.Start, inputs[g].AsSpan(0, step.Width));
             }
+        }, cancellationToken);
 
-            for (int o = 0; o < shape.OutputCount; o++)
-                write(o, start, buffers.Outputs[o].AsSpan(0, rangeWidth));
+    // A step that failed or was cancelled leaves the next read running: it must end before the
+    // caller closes the files it reads.
+    private static void WaitQuietly(Task? pending)
+    {
+        if (pending is null)
+            return;
+        try
+        {
+            pending.GetAwaiter().GetResult();
+        }
+        catch (Exception)
+        {
+            // the step's own exception, already in flight, says why
         }
     }
 

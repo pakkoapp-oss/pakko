@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using Archiver.Core.IO;
 using Microsoft.Win32.SafeHandles;
@@ -14,77 +15,224 @@ internal sealed record Par2FileHashes(byte[] FileMd5, byte[] Md5First16k, Par2Sl
 /// slice size. The slices cover the first <c>declaredLength</c> bytes — the length the set
 /// records, which a damaged file may exceed or fall short of.
 /// </summary>
+/// <remarks>T-F607: one thread alone ran at about 100 MB/s, the sum of two MD5s (240 MB/s each) and a
+/// CRC-32 (740 MB/s). The read goes on the calling thread and each of the three on a thread of its
+/// own over the same buffers, in file order, so the pass runs at the slowest one or the disk.
+/// Memory is <see cref="Window"/> buffers whatever the file or slice size.</remarks>
 internal static class Par2FileHasher
 {
     private const int BufferLength = 1 << 20;
 
+    /// <summary>Buffers allocated for one pass; the reader waits for one to come back.</summary>
+    internal const int Window = 8;
+
+
     internal static Par2FileHashes Hash(SafeFileHandle file, long declaredLength, long sliceSize, Action<long>? progress, CancellationToken cancellationToken)
     {
         long actualLength = RandomAccess.GetLength(file);
-        var slices = new Par2SliceChecksum?[SliceCount(declaredLength, sliceSize)];
-        using IncrementalHash fileHash = Par2Md5.Create();
-        using IncrementalHash firstHash = Par2Md5.Create();
-        using IncrementalHash sliceHash = Par2Md5.Create();
-        var crc = new Crc32.Accumulator();
-        byte[] buffer = new byte[BufferLength];
-        int slice = 0;
-        long sliceFilled = 0;
+        long sliceCount = SliceCount(declaredLength, sliceSize);
+        var md5Sink = new SliceMd5Sink(sliceCount);
+        var crcSink = new SliceCrcSink(sliceCount);
+        using var fileSink = new FileMd5Sink();
 
-        long position = 0;
-        while (position < actualLength)
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var free = new BlockingCollection<byte[]>(Window);
+        for (int i = 0; i < Window; i++)
+            free.Add(new byte[BufferLength], CancellationToken.None);
+        BlockingCollection<Block>[] queues = [[], [], []];
+
+        Task[] workers =
+        [
+            Consume(queues[0], free, stop, block => fileSink.Add(block)),
+            Consume(queues[1], free, stop, block => md5Sink.Add(block, declaredLength, sliceSize)),
+            Consume(queues[2], free, stop, block => crcSink.Add(block, declaredLength, sliceSize)),
+        ];
+        bool readAll = false;
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            int read = RandomAccess.Read(file, buffer, position);
-            if (read <= 0)
-                break;
-            ReadOnlySpan<byte> chunk = buffer.AsSpan(0, read);
-            fileHash.AppendData(chunk);
-            if (position < Par2Packets.First16kLength)
-                firstHash.AppendData(chunk[..(int)Math.Min(read, Par2Packets.First16kLength - position)]);
-
-            long sliceDataEnd = Math.Min(position + read, declaredLength);
-            int offset = 0;
-            while (position + offset < sliceDataEnd)
+            long position = 0;
+            while (position < actualLength)
             {
-                int take = (int)Math.Min(sliceDataEnd - position - offset, sliceSize - sliceFilled);
-                ReadOnlySpan<byte> part = chunk.Slice(offset, take);
-                sliceHash.AppendData(part);
-                crc.Update(part);
-                sliceFilled += take;
-                offset += take;
-                if (sliceFilled >= sliceSize)
+                stop.Token.ThrowIfCancellationRequested();
+                byte[] buffer = free.Take(stop.Token);
+                int read = RandomAccess.Read(file, buffer, position);
+                if (read <= 0)
                 {
-                    slices[slice++] = Finish(sliceHash, ref crc);
-                    sliceFilled = 0;
+                    free.Add(buffer, CancellationToken.None);
+                    break;
+                }
+                var block = new Block(buffer, position, read, queues.Length);
+                foreach (BlockingCollection<Block> queue in queues)
+                    queue.Add(block, stop.Token);
+                position += read;
+                progress?.Invoke(read);
+            }
+            readAll = true;
+        }
+        finally
+        {
+            if (!readAll)
+                stop.Cancel();
+            foreach (BlockingCollection<Block> queue in queues)
+                queue.CompleteAdding();
+            WaitForWorkers(workers, readAll);
+            foreach (BlockingCollection<Block> queue in queues)
+                queue.Dispose();
+        }
+
+        md5Sink.Pad(sliceSize);
+        crcSink.Pad(sliceSize);
+        var slices = new Par2SliceChecksum?[sliceCount];
+        for (long i = 0; i < sliceCount; i++)
+        {
+            if (md5Sink.Md5[i] is UInt128 md5 && crcSink.Crc[i] is uint crc)
+                slices[i] = new Par2SliceChecksum(md5, crc);
+        }
+        return new Par2FileHashes(fileSink.FileMd5(), fileSink.First16kMd5(), slices);
+    }
+
+    private static Task Consume(BlockingCollection<Block> queue, BlockingCollection<byte[]> free, CancellationTokenSource stop, Action<Block> take) =>
+        Task.Factory.StartNew(() =>
+        {
+            try
+            {
+                foreach (Block block in queue.GetConsumingEnumerable(stop.Token))
+                {
+                    take(block);
+                    if (block.Release())
+                        free.Add(block.Buffer, CancellationToken.None);
                 }
             }
-            position += read;
-            progress?.Invoke(read);
-        }
-
-        if (sliceFilled > 0)
-        {
-            Array.Clear(buffer);
-            for (long zeros = sliceSize - sliceFilled; zeros > 0; zeros -= Math.Min(zeros, buffer.Length))
+            catch
             {
-                ReadOnlySpan<byte> padding = buffer.AsSpan(0, (int)Math.Min(zeros, buffer.Length));
-                sliceHash.AppendData(padding);
-                crc.Update(padding);
+                stop.Cancel();
+                throw;
             }
-            slices[slice] = Finish(sliceHash, ref crc);
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    // After a failed read the reader's own exception is the cause; the workers only saw the cancel.
+    private static void WaitForWorkers(Task[] workers, bool readAll)
+    {
+        try
+        {
+            Task.WaitAll(workers);
+        }
+        catch (AggregateException e) when (readAll)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e.InnerExceptions[0]);
+        }
+        catch (AggregateException) when (!readAll)
+        {
+            /* the reader's exception, already in flight, says why */
+        }
+    }
+
+    private sealed class Block(byte[] buffer, long position, int length, int users)
+    {
+        private int _users = users;
+
+        public byte[] Buffer { get; } = buffer;
+        public long Position { get; } = position;
+        public ReadOnlySpan<byte> Data => Buffer.AsSpan(0, length);
+
+        /// <summary>True for the last user, who returns the buffer.</summary>
+        public bool Release() => Interlocked.Decrement(ref _users) == 0;
+    }
+
+    private sealed class FileMd5Sink : IDisposable
+    {
+        private readonly IncrementalHash _file = Par2Md5.Create();
+        private readonly IncrementalHash _first = Par2Md5.Create();
+
+        public void Add(Block block)
+        {
+            ReadOnlySpan<byte> data = block.Data;
+            _file.AppendData(data);
+            if (block.Position < Par2Packets.First16kLength)
+                _first.AppendData(data[..(int)Math.Min(data.Length, Par2Packets.First16kLength - block.Position)]);
         }
 
-        return new Par2FileHashes(fileHash.GetHashAndReset(), firstHash.GetHashAndReset(), slices);
+        public byte[] FileMd5() => _file.GetHashAndReset();
+
+        public byte[] First16kMd5() => _first.GetHashAndReset();
+
+        public void Dispose()
+        {
+            _file.Dispose();
+            _first.Dispose();
+        }
+    }
+
+    /// <summary>Walks blocks in file order across slice boundaries; the bytes past
+    /// <c>declaredLength</c> belong to no slice.</summary>
+    private abstract class SliceSink
+    {
+        private long _slice;
+        private long _filled;
+
+        public void Add(Block block, long declaredLength, long sliceSize)
+        {
+            ReadOnlySpan<byte> data = block.Data;
+            long end = Math.Min(block.Position + data.Length, declaredLength);
+            int offset = 0;
+            while (block.Position + offset < end)
+            {
+                int take = (int)Math.Min(end - block.Position - offset, sliceSize - _filled);
+                Append(data.Slice(offset, take));
+                _filled += take;
+                offset += take;
+                if (_filled >= sliceSize)
+                {
+                    Finish(_slice++);
+                    _filled = 0;
+                }
+            }
+        }
+
+        public void Pad(long sliceSize)
+        {
+            if (_filled <= 0)
+                return;
+            byte[] zeros = new byte[(int)Math.Min(sliceSize - _filled, BufferLength)];
+            for (long left = sliceSize - _filled; left > 0; left -= Math.Min(left, zeros.Length))
+                Append(zeros.AsSpan(0, (int)Math.Min(left, zeros.Length)));
+            Finish(_slice);
+            _filled = 0;
+        }
+
+        protected abstract void Append(ReadOnlySpan<byte> part);
+
+        protected abstract void Finish(long slice);
+    }
+
+    private sealed class SliceMd5Sink(long sliceCount) : SliceSink
+    {
+        private readonly IncrementalHash _hash = Par2Md5.Create();
+
+        public UInt128?[] Md5 { get; } = new UInt128?[sliceCount];
+
+        protected override void Append(ReadOnlySpan<byte> part) => _hash.AppendData(part);
+
+        protected override void Finish(long slice) =>
+            Md5[slice] = System.Buffers.Binary.BinaryPrimitives.ReadUInt128LittleEndian(_hash.GetHashAndReset());
+    }
+
+    private sealed class SliceCrcSink(long sliceCount) : SliceSink
+    {
+        private Crc32.Accumulator _crc = new();
+
+        public uint?[] Crc { get; } = new uint?[sliceCount];
+
+        protected override void Append(ReadOnlySpan<byte> part) => _crc.Update(part);
+
+        protected override void Finish(long slice)
+        {
+            Crc[slice] = _crc.Finish();
+            _crc = new Crc32.Accumulator();
+        }
     }
 
     /// <summary>ceil(length / sliceSize), without the overflow of length + sliceSize - 1.</summary>
     internal static long SliceCount(long length, long sliceSize) =>
         length / sliceSize + (length % sliceSize == 0 ? 0 : 1);
-
-    private static Par2SliceChecksum Finish(IncrementalHash sliceHash, ref Crc32.Accumulator crc)
-    {
-        var checksum = new Par2SliceChecksum(System.Buffers.Binary.BinaryPrimitives.ReadUInt128LittleEndian(sliceHash.GetHashAndReset()), crc.Finish());
-        crc = new Crc32.Accumulator();
-        return checksum;
-    }
 }
