@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Compression;
@@ -101,6 +102,10 @@ internal static class ParallelSingleArchiveWriter
 
         /// <summary>T-F597, tests: called on the worker before a chunk is deflated, with the entry's name and the chunk's index.</summary>
         internal Action<string, int>? BeforeChunkDeflate { get; init; }
+
+        /// <summary>T-F595, tests: called while a file of at most <see cref="InMemoryCompressByteThreshold"/>
+        /// is open for its read, before its bytes are read, with its path.</summary>
+        internal Action<string>? WhileSmallFileRead { get; init; }
 
         /// <summary>T-F411: <see cref="ArchiveOptions.StopOnUnreadableSource"/>; read by the
         /// one-archive-per-source loop, which commits each archive itself.</summary>
@@ -225,7 +230,8 @@ internal static class ParallelSingleArchiveWriter
         var chunked = new ChunkedDeflate(
             settings.ChunkBuffers ?? new ChunkBufferPool(settings.ChunkBytes), deflaters, settings.SourceShare,
             (handle, length) => settings.Level == CompressionLevel.NoCompression || ZipStorePredictor.ShouldStore(handle, length, settings.Level),
-            tracker.ReportBytes, settings.AfterChunkRead, settings.BeforeChunkDeflate, largeFileGate, settings.Password, settings.Pause);
+            tracker.ReportBytes, settings.AfterChunkRead, settings.BeforeChunkDeflate, largeFileGate, settings.Password, settings.Pause,
+            (item, read, ct) => CompressReadFileAsync(item, read, settings, deflaters, tracker, ct), settings.WhileSmallFileRead);
 
         return await RunPipelineAsync(
                 tempPath, items,
@@ -308,7 +314,9 @@ internal static class ParallelSingleArchiveWriter
                     {
                         // T-F602: a file that shrank to the in-memory size since the walk comes here too.
                         await computeGate.WaitAsync(producerToken).ConfigureAwait(false);
-                        resultTask = RunGatedAsync(item, compressInMemory, computeGate, producerToken);
+                        resultTask = chunked?.LargeFileGate is { } oneReader
+                            ? await ReadThenCompressAsync(item, chunked, oneReader, computeGate, producerToken).ConfigureAwait(false)
+                            : RunGatedAsync(item, compressInMemory, computeGate, producerToken);
                         dispatchedTasks.TryAdd(resultTask, 0);
                     }
 
@@ -404,7 +412,74 @@ internal static class ParallelSingleArchiveWriter
     internal sealed record ChunkedDeflate(
         ChunkBufferPool Buffers, DeflateEncoderPool Deflaters, FileShare SourceShare,
         Func<SafeFileHandle, long, bool> ShouldStore, Action<long, string>? OnRead, Action<string, int>? AfterChunkRead,
-        Action<string, int>? BeforeChunkDeflate, SemaphoreSlim? LargeFileGate, string? Password, PauseGate? Pause);
+        Action<string, int>? BeforeChunkDeflate, SemaphoreSlim? LargeFileGate, string? Password, PauseGate? Pause,
+        Func<FileWorkItem, ArraySegment<byte>, CancellationToken, Task<WorkResult>> CompressRead, Action<string>? WhileSmallFileRead);
+
+    // T-F595: what a small file's read may hold - one byte past the in-memory size, so a file that
+    // grew past it since the walk is still found by the compressor's length check (T-F602).
+    private const int SmallReadLength = (int)InMemoryCompressByteThreshold + 1;
+
+    /// <summary>
+    /// T-F595: on a disk with a seek penalty, a small file is read here, by the producer, holding
+    /// <paramref name="oneReader"/> (T-F359's gate, shared across archives by T-F497) for the read
+    /// only; its compression then runs on a worker from memory. One file is read at a time, in walk
+    /// order, and no worker ever waits on the gate: a worker that did would hold a compute slot the
+    /// producer, holding the gate for a large file, waits for. The slot taken for the file is
+    /// released here when the read fails, else when its compression ends.
+    /// </summary>
+    private static async Task<Task<WorkResult>> ReadThenCompressAsync(
+        FileWorkItem item, ChunkedDeflate chunked, SemaphoreSlim oneReader, SemaphoreSlim computeGate, CancellationToken cancellationToken)
+    {
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(SmallReadLength);
+        int length;
+        try
+        {
+            await oneReader.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                length = ReadSmallFile(item.SourcePath, chunked.SourceShare, buffer.AsSpan(0, SmallReadLength), chunked.WhileSmallFileRead);
+            }
+            finally
+            {
+                oneReader.Release();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+            computeGate.Release();
+            return Task.FromResult(ReadFailed(item, ex));
+        }
+        catch
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+            computeGate.Release();
+            throw;
+        }
+        return CompressHeldAsync(item, buffer, length, chunked.CompressRead, computeGate, cancellationToken);
+    }
+
+    private static async Task<WorkResult> CompressHeldAsync(
+        FileWorkItem item, byte[] buffer, int length, Func<FileWorkItem, ArraySegment<byte>, CancellationToken, Task<WorkResult>> compress,
+        SemaphoreSlim computeGate, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await compress(item, new ArraySegment<byte>(buffer, 0, length), cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+            computeGate.Release();
+        }
+    }
+
+    private static int ReadSmallFile(string sourcePath, FileShare share, Span<byte> buffer, Action<string>? whileRead)
+    {
+        using var file = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, share, bufferSize: 0, useAsync: false);
+        whileRead?.Invoke(sourcePath);
+        return file.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+    }
 
     // T-F597: the merge's state between the chunks of one file.
     private sealed class StreamedFile
@@ -695,27 +770,39 @@ internal static class ParallelSingleArchiveWriter
     internal static Task<WorkResult> CompressEligibleFileAsync(
         FileWorkItem item, CompressionSettings settings, DeflateEncoderPool deflaters, ProgressTracker? tracker,
         CancellationToken cancellationToken) =>
-        Task.Run(() =>
+        Task.Run(() => CompressInMemory(item, tracker, () => CompressSmallFile(item.SourcePath, settings, deflaters), cancellationToken), cancellationToken);
+
+    // T-F595: a small file the producer already read.
+    private static Task<WorkResult> CompressReadFileAsync(
+        FileWorkItem item, ArraySegment<byte> read, CompressionSettings settings, DeflateEncoderPool deflaters, ProgressTracker? tracker,
+        CancellationToken cancellationToken) =>
+        Task.Run(() => CompressInMemory(item, tracker, () =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                CompressedEntryData compressed = CompressSmallFile(item.SourcePath, settings, deflaters);
-                // In-memory files are small (<= InMemoryCompressByteThreshold) and compressed in one
-                // shot, not chunked — a single report on completion is enough; they never cause the
-                // "frozen mid-file" symptom the chunks' per-chunk reporting fixes.
-                tracker?.ReportBytes(compressed.UncompressedLength, item.EntryName);
-                return WorkResult.ForCompressed(item.EntryName, compressed, item.LastWriteTime);
-            }
-            catch (IOException ex)
-            {
-                return WorkResult.ForError(item.SourcePath, CoreMessages.Text(MessageCode.CannotAccessFile, CoreMessages.Detail(ex)), ex);
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                return WorkResult.ForError(item.SourcePath, CoreMessages.Text(MessageCode.AccessDenied, CoreMessages.Detail(ex)), ex);
-            }
-        }, cancellationToken);
+            using var stream = new MemoryStream(read.Array!, read.Offset, read.Count, writable: false); // ! - CompressHeldAsync builds it over its buffer
+            return CompressStream(stream, settings, deflaters);
+        }, cancellationToken), cancellationToken);
+
+    private static WorkResult CompressInMemory(FileWorkItem item, ProgressTracker? tracker, Func<CompressedEntryData> compress, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            CompressedEntryData compressed = compress();
+            // In-memory files are small (<= InMemoryCompressByteThreshold) and compressed in one
+            // shot, not chunked — a single report on completion is enough; they never cause the
+            // "frozen mid-file" symptom the chunks' per-chunk reporting fixes.
+            tracker?.ReportBytes(compressed.UncompressedLength, item.EntryName);
+            return WorkResult.ForCompressed(item.EntryName, compressed, item.LastWriteTime);
+        }
+        catch (IOException ex)
+        {
+            return WorkResult.ForError(item.SourcePath, CoreMessages.Text(MessageCode.CannotAccessFile, CoreMessages.Detail(ex)), ex);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return WorkResult.ForError(item.SourcePath, CoreMessages.Text(MessageCode.AccessDenied, CoreMessages.Detail(ex)), ex);
+        }
+    }
 
     // T-F271: unbuffered — ZipEntryCompressor reads in its own 8 KiB chunks, so a FileStream buffer
     // only added a fresh 64 KiB array per file (gen0 churn across thousands of small files).
@@ -726,14 +813,20 @@ internal static class ParallelSingleArchiveWriter
     {
         using var fileStream = new FileStream(sourcePath, FileMode.Open, FileAccess.Read,
             settings.SourceShare, bufferSize: 0, useAsync: false);
+        settings.WhileSmallFileRead?.Invoke(sourcePath);
+        return CompressStream(fileStream, settings, deflaters);
+    }
+
+    private static CompressedEntryData CompressStream(Stream source, CompressionSettings settings, DeflateEncoderPool deflaters)
+    {
         if (settings.Level == CompressionLevel.NoCompression)
-            return ZipEntryCompressor.Compress(fileStream, settings.Level, settings.Password, maxLength: InMemoryCompressByteThreshold);
+            return ZipEntryCompressor.Compress(source, settings.Level, settings.Password, maxLength: InMemoryCompressByteThreshold);
 
         DeflateEncoderPool.Deflater deflater = deflaters.Rent();
         CompressedEntryData compressed;
         try
         {
-            compressed = ZipEntryCompressor.Compress(fileStream, settings.Level, settings.Password, deflater, InMemoryCompressByteThreshold);
+            compressed = ZipEntryCompressor.Compress(source, settings.Level, settings.Password, deflater, InMemoryCompressByteThreshold);
         }
         catch
         {

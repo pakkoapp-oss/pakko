@@ -1066,9 +1066,10 @@ unchanged - unless (`ZipArchiveService.UsesParallelWriter`) a password or Fastes
 over 1 MiB (T-F597: deflated, or at NoCompression stored, through the chunks, T-F598), or, at a level
 other than NoCompression, at least 8 MiB lie beside the largest file and the source and destination
 disks report no seek penalty (T-F352; `IO/DiskSeekPenalty`, which answers false for a spinning disk,
-a network share and a disk that does not answer). On a disk that reports a seek penalty the writer compresses its
-chunk-file entries one at a time (T-F359, `CompressionSettings.OneLargeFileAtATime`; same archive
-bytes). Above it, archiving routes into this subsystem instead — see `DECISIONS.md`'s T-F35
+a network share and a disk that does not answer). On a disk that reports a seek penalty the writer reads its
+large files one at a time (T-F359, `CompressionSettings.OneLargeFileAtATime`; same archive
+bytes), and its small ones too: the producer reads each under the same gate and a worker compresses
+it from memory (T-F595; a worker never waits on the gate). Above it, archiving routes into this subsystem instead — see `DECISIONS.md`'s T-F35
 entry (and its follow-up entries) for the full design rationale (why `ZipArchive` can't be
 reused for the write side once gated, the Option A/B trade-off, the temp-file-compression
 redesign that removed the original design's file-size ceiling, and the real bugs the test suite

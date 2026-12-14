@@ -653,7 +653,7 @@ re-measured with T-F346's script before and after.
 
 ### T-F595 - Stored entries and chunk files go into the archive 80 KB at a time, one after another (P2, user, 2026-12-12)
 
-- [~] **Status:** code done and measured 2026-12-13; open: small files on a spinning disk (below);
+- [x] **Status:** done 2026-12-14 (small files on a spinning disk: below, not measured, no such disk here);
   decisions in `docs/DECISIONS.md`'s T-F595 entry. Seen on the user's run of 2026-12-12: Explorer's default ZIP of
   `E:\Disk D` (409 GB, ~84,000 files, mostly photos and video) into a file on the same USB 3 SSD
   went at 14-21 MB/s, ETA 5-8 h, with 1.35 of 12 cores busy and no thread at 100 %.
@@ -675,9 +675,12 @@ re-measured with T-F346's script before and after.
   block (1, block-1, block, block+1, several blocks); no read starts while a block is written; a
   grown file still fails; a cancel stops between blocks; progress adds up; the buffer is allocated
   once.
-- [ ] On a spinning disk, small files (up to 1 MiB) are still read by several workers at once
+- [x] On a spinning disk, small files (up to 1 MiB) are still read by several workers at once
   (T-F359 serializes only files that go through a chunk file). The user, 2026-12-12: several threads
-  must not load a spinning disk. Read them one at a time there, compress side by side.
+  must not load a spinning disk. Read them one at a time there, compress side by side. Done
+  2026-12-14: where T-F359's gate is on, the producer reads each small file under it and a worker
+  compresses it from memory (`SmallFileOneReaderTests`, seen red). Not measured: this machine has no
+  spinning disk (`docs/DECISIONS.md`, "T-F595 - small files on a disk with a seek penalty").
 - **2026-12-13, the user's second run (build 1.13.1.5), cancelled after ~9 GB:** ~27 MB/s on the bar
   against 14-21 before; copies went in 2.5-4 MB operations, reads and writes side by side. But the
   disk-level counters (`typeperf`, `PhysicalDisk(2 E:)`) showed E: idle 55-90 % of the time, queue
@@ -836,10 +839,12 @@ re-measured with T-F346's script before and after.
 - [x] Every front end that offers a single `.gz`: `-t` spelling and the name rule (T-F604). The App's
   list and the Explorer menu offer no single-file format (T-F413), so neither offers `.zst`; Group
   Policy's name is `zstd`, as tar.zst's; no new text, so no locale changes.
-- [x] Tests: the four categories (empty file, one large file across frames, a folder refused, a
-  cancel mid-file, a read failure), byte-identical runs; `zstd -d`-compatible frames checked by
-  .NET's own reader and by the helper's. Docs: README format table, CLI.md, SMOKE (CLI-087's `n.zst`
-  becomes a success row), DIAGRAMS 10c.
+- [x] Tests: an empty file, 40 MiB across three frames (one random) byte-identical over two runs and
+  extracted by Pakko's own reader, a folder and two files refused, cancel rows, the CLI's type and
+  name rules. A read failure goes through the writer's shared source path (`DotNetTarWriter`), no
+  zstd row of its own. `7za t` reads one (by hand). Docs: README format table, CLI.md, SMOKE
+  (CLI-087's `n.zst` becomes a success row), DIAGRAMS 10c. Left for step 6: the PakkoW10 run, where
+  tar.exe 3.5.2 has no zstd and .NET still writes it.
 
 ### T-F607 - PAR2 reads the archive twice (P3, from T-F602, 2026-12-14)
 
