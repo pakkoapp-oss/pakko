@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>Ime vnosa je predolgo za arhiv ZIP ({0} B v UTF-8; največ {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>Na disku ni dovolj prostora za stiskanje te datoteke: velika je {0} B, prostega pa je le {1} B.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>Arhiv ni bil ustvarjen: geslo ni bilo vneseno.</value>
   </data>

@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>De itemnaam is te lang voor een ZIP-archief ({0} bytes in UTF-8; maximaal {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>Onvoldoende vrije schijfruimte om dit bestand te comprimeren: het is {0} bytes, maar er is slechts {1} bytes vrij.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>Archief niet gemaakt: er is geen wachtwoord ingevoerd.</value>
   </data>

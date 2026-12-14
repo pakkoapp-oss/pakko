@@ -87,13 +87,13 @@ bypasses" is code that does an owner's job itself; it is listed in T-F511 and go
 |---|---|---|---|---|
 | Walk a user's folder tree | `IO/DirectoryWalker` | `DirectoryInfo.EnumerateFileSystemInfos`, one level at a time. Adds a deterministic order, an explicit stack, an unreadable folder as an entry (`EnumerationOptions` only throws or silently skips), links never entered, a drive root's OS entries left out, the filter's `LeftOut`, `TrimmedName` (T-F509), and `DeviceName` (T-F559: a plain path Windows opens as a device, never opened, in a spelled walk too; `InputPaths.EntryNamesADevice`). Every consumer handles every `WalkEntryKind`, in a switch with no default (T-F572). Public since T-F511 PR 3, for the CLI; a root `InputPaths.Problem` refuses walks nothing. T-F547: the internal `WalkAsSpelled` walks a `\\?\` root by literal paths and enters names Windows trims; only `TempOwner`'s removal of Pakko's own folders takes it (`DirectoryWalkerOwnerTests`). T-F531: `Walk(..., spelledBelow: true)` enters such a name by its `\\?\` path (ZIP, `SourceTree`, `-stl`, folder totals, the CLI's mask search); `RelativePath` names a walk's entry (`Path.GetRelativePath` would trim it). | `DirectoryWalkerOwnerTests` (every folder listing outside it, and every other `GetRelativePath`, is listed with why); `WalkKindOwnerTests` (T-F572: a switch over the kinds names each, a kind named elsewhere is listed) | none (PR 3: the CLI's wildcard search and archive-name search walk through it; the archive being written is judged by `PathIdentity`) |
 | A path given to a public Core operation | `Services/InputPaths` (`Problem`, `ArchiveProblem`, `NameTrimmed`, `OwnNameTrimmed`; `NameTrimmed` public, asked by the CLI before it makes a source's full path, T-F512; `Literal`, the `\\?\` form of a full path, the only place Core builds it, T-F547, `DirectoryWalkerOwnerTests`; T-F531: `SpelledProblem`, where a trimmed name written as `\\?\` is no problem, asked by ZIP's entry and the walks it reads; `SamePlainPath`, which drops `\\?\` only where the plain path names the same file - the CLI's `-sdel` and mask search call it, no copy of the strip outside it but `DirectoryJunction`'s UNC form, T-F557; `AnyPartTrimmedAsLast`, any part as extracting trims it, for `SourceTree`; T-F558: `NamesADevice`, a path Windows opens as a device, which `Problem` refuses as not found and `DestinationFolder.IsDevice` asks; T-F556: `Listed`, a path from a listing (Explorer's selection, a drop, a picker) as spelled, asked by the Shell's archive command and the App's `PendingPaths`, never by the CLI; `PlainParent`, the folder it lies in, plain where that names it) | `Path.GetFullPath` as the oracle: whether a path parses, and whether Windows changes a part of it (T-F406, T-F509). | `CoreNeverThrowsContractTests` (completeness, and the `Hostile` kind "a trimmed name" with its twin oracle); the path matrix (T-F512); `InputPathsOwnerTests` (a `TrimEnd` of dots or spaces outside it and `EntryDiskName` is listed with why; T-F557: every `\\?\` strip outside it) | none (T-F511's trace: `ArchiveFormatDetector.Detect` asks it; the App's delete asks `NameTrimmed` of a source's final path, T-F519) |
-| Say whether Pause stops the work a report describes (T-F578) | `IO/PausableProgress` (`ProgressReport.CanPause`, set only while transferring, only by `ZipArchiveService` for a run whose options carry a `PauseGate`, and T-F579 by `DotNetTarReader`'s extraction and (T-F583) Test and by `TarSandboxedService.CompressFromFeedAsync`, the feed the helper's and .NET's writers share; the relays that rebuild a report, `ExtractionRouter`'s slice and `RecoveryProgressSplit`, copy it) | `IProgress<T>`. Adds the one place a report may say Pause works, so tar.exe, the archive helper and the PAR2 step never offer a Pause that stops nothing; a copy that pauses is `IO/PausableCopy` (`Stream.CopyToAsync` when there is no gate); T-F600: its `CopyBlocksAsync` is the one block-copy loop (read, `CopyHooks.Inspect`, write, `OnCopied`, the gate; never past a limit), used by `FixedLengthSource`, `ZipEntryWriter`'s Stored and chunk-file copies and `CopyWithCrcAsync`; the helper's feed keeps its own (its pipe may refuse a write), guarded by `PausableCopyOwnerTests`. | `ZipArchiveServicePauseTests`, `ExtractionRouterTests.ExtractAsync_MixedSelection_KeepsEachEnginesCanPause`, `RecoveryProgressSplitTests`, `DotNetTarReaderTests.Test_PausedMidEntry_...` | none |
+| Say whether Pause stops the work a report describes (T-F578) | `IO/PausableProgress` (`ProgressReport.CanPause`, set only while transferring, only by `ZipArchiveService` for a run whose options carry a `PauseGate`, and T-F579 by `DotNetTarReader`'s extraction and (T-F583) Test and by `TarSandboxedService.CompressFromFeedAsync`, the feed the helper's and .NET's writers share; the relays that rebuild a report, `ExtractionRouter`'s slice and `RecoveryProgressSplit`, copy it) | `IProgress<T>`. Adds the one place a report may say Pause works, so tar.exe, the archive helper and the PAR2 step never offer a Pause that stops nothing; a copy that pauses is `IO/PausableCopy` (`Stream.CopyToAsync` when there is no gate); T-F600: its `CopyBlocksAsync` is the one block-copy loop (read, `CopyHooks.Inspect`, write, `OnCopied`, the gate; never past a limit), used by `FixedLengthSource` and `ZipEntryWriter`'s Stored copies (T-F299's fallback); the helper's feed keeps its own (its pipe may refuse a write), guarded by `PausableCopyOwnerTests`. | `ZipArchiveServicePauseTests`, `ExtractionRouterTests.ExtractAsync_MixedSelection_KeepsEachEnginesCanPause`, `RecoveryProgressSplitTests`, `DotNetTarReaderTests.Test_PausedMidEntry_...` | none |
 | Create the destination folder | `Services/DestinationFolder` (`TryCreate`, `ReservedArchiveName`, `IsDevice`) | `Directory.CreateDirectory`. Adds the refusal of a device (T-F475) or a trimmed name (T-F509), and Core's own error text. | `DestinationFolderOwnerTests` (every other `CreateDirectory` in `src`, with why); `CoreNeverThrowsContractTests`; the path matrix on disk (T-F512) | - |
 | The sources of a creation | `Services/SourcePathNormalizer` (the form), `TrimmedSourceNames` (refusals: a name Windows trims, T-F509, and T-F584 a name in the archive holding half a surrogate pair, `InputPaths.HoldsHalfCharacter`, also asked by `ZipEntryWriter.NameProblem` for every ZIP entry, by the helper's and .NET's feed and by tar.exe's walk), `SourceEntryNames` (entry names), `SourceKey` (public: the key App and CLI match a source by against Core's report and their snapshot; none for a name Windows trims, T-F511, unless written as `\\?\`, T-F531) | `Path.GetFullPath`, `Path.TrimEndingDirectorySeparator` | `SourcePathNormalizerTests`; the path matrix's `SourceKey_OfTheSpellingGiven_IsTheKeyOfWhatCoreReports`; `LoneSurrogateNameTests` (every engine) | - |
 | What "delete the sources afterwards" works from | `IO/SourceTree` (T-F531: walks as ZIP does; `SourceListing.TrimmedNames` names the source and each name below it Windows trims, by `\\?\`, and a frontend never deletes such a source: the App's `HoldsTrimmedName`, the CLI's `CliDeleteOutcome.TrimmedNames`) | `DirectoryWalker` | `SourceTreeTrimmedNameTests` | - |
 | Whether two paths are one file, and where a path leads | `IO/PathIdentity` (`Resolve`; `FinalPathOfItself`, a link opened as the link, which "Delete after" deletes, T-F511) | `GetFileInformationByHandleEx` (file ID) and `GetFinalPathNameByHandle`: the BCL has no file identity, and `ResolveLinkTarget` resolves no SUBST drive or `\\?\` spelling. A plain path Windows trims ("`a.txt `") opens nothing: it would answer for its twin (T-F510, `PathIdentityTrimmedNameTests`); its `\\?\` spelling answers for the name, and its final path keeps `\\?\` (T-F531, `InputPaths.SamePlainPath`) | `PathIdentityOwnerTests` (every other resolver in `src`, with why) | string compares in `CLI/CliArchiveSources` and `CLI/CliCreatedName`; `CLI/CliSourceDeleter.RealPath` stays, listed: it answers for a path that does not exist (T-F511 PR 4) |
 | Pakko's temp names and their sweep | `IO/TempOwner` | `Path.GetTempPath`. `Directory.CreateTempSubdirectory` does not carry the owner's PID, which the sweep of abandoned folders needs. | `TempOwnerOwnerTests` (T-F511 PR 2: every `Guid.NewGuid`, `GetTempPath`, `GetTempFileName`, `GetRandomFileName` and `CreateTempSubdirectory` outside it is listed with why). `TryRemove` and `SweepStaleInTemp` serve the CLI and the App. T-F527: a removal refused takes each entry back as its owner (`QuarantineAcl.GiveBackToOwner`, links never entered) and removes again; the scope's quarantine goes through it | none (PR 2: the probe file, the verdict's temp file and the CLI's staging are named and swept by it; `ProcessTempRoot` keeps its per-process folders and removes through `TryRemove`) |
-| Where an operation's work folders go, and how they are made | `IO/WorkRoot` (T-F528) | `CreateDirectoryW` without a security descriptor, so a name already there fails (a link included), and `TempOwner`'s names and sweep. Adds one hidden root per operation (`.pakko-w-<tag>-<guid>`) in the nearest folder of the destination that exists, made on the first role; roles as new `<role>-<guid>` folders; removal through `TempOwner.TryRemove`; the sweep of older versions' `.pakko-x-`; `TakeParentEntries` after a rename into place (a folder: the root's DACL written to the folder alone, `TakeParentEntriesOfFolder`, T-F534). A creation's root (`ForArchiveNear`, through `ArchiveTempFile.WorkRootFor`) turns NTFS compression off on itself (`NtfsCompression`, T-F596); an extraction's (`Near`) keeps the destination's. The quarantine is not a role: it keeps its own protected root (`QuarantineLocation`) | `WorkRootTests`; `WorkRootOwnerTests` (every other `TempOwner.NewName`, with why: the quarantine, %TEMP% and LocalAppData files); `TempOwnerOwnerTests` and `DestinationFolderOwnerTests` list its calls | none (extraction staging, creation's temporary archive, chunk folder, exclusion list and 7z writer folder, and `x`/`e -si` are its roles; `TarCollisionStaging`'s junctions stay in %TEMP%, which FAT, exFAT and a share need) |
+| Where an operation's work folders go, and how they are made | `IO/WorkRoot` (T-F528) | `CreateDirectoryW` without a security descriptor, so a name already there fails (a link included), and `TempOwner`'s names and sweep. Adds one hidden root per operation (`.pakko-w-<tag>-<guid>`) in the nearest folder of the destination that exists, made on the first role; roles as new `<role>-<guid>` folders; removal through `TempOwner.TryRemove`; the sweep of older versions' `.pakko-x-`; `TakeParentEntries` after a rename into place (a folder: the root's DACL written to the folder alone, `TakeParentEntriesOfFolder`, T-F534). A creation's root (`ForArchiveNear`, through `ArchiveTempFile.WorkRootFor`) turns NTFS compression off on itself (`NtfsCompression`, T-F596); an extraction's (`Near`) keeps the destination's. The quarantine is not a role: it keeps its own protected root (`QuarantineLocation`) | `WorkRootTests`; `WorkRootOwnerTests` (every other `TempOwner.NewName`, with why: the quarantine, %TEMP% and LocalAppData files); `TempOwnerOwnerTests` and `DestinationFolderOwnerTests` list its calls | none (extraction staging, creation's temporary archive, exclusion list and 7z writer folder, and `x`/`e -si` are its roles; `TarCollisionStaging`'s junctions stay in %TEMP%, which FAT, exFAT and a share need) |
 | A source's outcome (Completed, Partial, ...) | `Services/SourceOutcomeRules` | - | `SourceOutcomeTests`, `SharedArchiveSourceOutcomeTests`; `SourceOutcomeOwnerTests` (only it gives `Completed` or `Partial`) | none (T-F511 PR 5: `RecoveryDataWriter` asks `DowngradeAfterLaterError`) |
 | User-visible message text | `Services/CoreMessages` (factories), `MessageTemplates` (English), `Archiver.Messages` resx | `ResourceManager` | `CoreMessageSourceGuardTests` | - |
 | How much one tar.exe run may write (T-F561) | `Sandbox/TarSandboxScope.RunAsync` (`writeLimit`), `Sandbox/JobWriteLimit` | the run's Job Object (`WriteTransferCount`, `TerminateJobObject`). Adds the rule: the declared bytes of what the run extracts, less the stderr read, plus 1 MiB; past it the job is stopped and the run fails with `ContentLargerThanDeclared` | `JobWriteLimitTests`; `TarWriteLimitOwnerTests` (every `-x` run passes a limit; no `-x` outside the scope) | - |
@@ -1099,14 +1099,10 @@ internal static class WorkItemEnumerator
 }
 
 // WorkResult.cs — outcome of processing one FileWorkItem, consumed strictly in enqueue order.
-// TempFileCompressed replaced the original "large files stream sequentially" design outright —
-// both compressed cases know crc/compressed/uncompressed size fully upfront by the time the
-// writer sees them (the temp file is already fully written by a background worker).
-// SourceStored (T-F357): an unencrypted entry stored as it is, copied in the drain from the
-// worker's own read handle (WorkResult.Source, sharing read only) instead of from a chunk. Since
-// T-F598 only a file that shrank to 1 MiB or less after the walk takes it; Chunk (T-F597) is one
-// chunk of a larger file, deflated or stored.
-internal enum WorkResultKind { Compressed, TempFileCompressed, SourceStored, DirectoryPlaceholder, Error }
+// Compressed: a file of at most 1 MiB, whole in memory. Chunk (T-F597): one chunk of a larger
+// file, deflated or stored; its last carries the handle the file was read through (Source,
+// T-F602), which the merge closes once the entry is written.
+internal enum WorkResultKind { Compressed, DirectoryPlaceholder, Error, Chunk }
 internal sealed record WorkResult { /* Kind + payload; static WorkResult.For*() factories */ }
 
 // ZipEntryCompressor.cs — compresses a file's bytes fully into memory through a DeflateEncoder
@@ -1130,8 +1126,9 @@ internal sealed class DeflateEncoderPool : IDisposable
 // ParallelSingleArchiveWriter.cs — dispatch/drain orchestration
 internal static class ParallelSingleArchiveWriter
 {
-    public const long InMemoryCompressByteThreshold = 1L * 1024 * 1024; // 1 MiB — memory-shape
-        // boundary (RAM buffer vs. disk-streamed buffer), not a parallelism-eligibility boundary.
+    public const long InMemoryCompressByteThreshold = 1L * 1024 * 1024; // 1 MiB — a file at most
+        // this size is read whole into memory (T-F602: never more, its error otherwise); a larger one
+        // goes through the chunks (T-F597).
     public static int ComputeWindowCapacity(); // Clamp(ProcessorCount, 2, 16)
     public static int ComputeWindowCapacity(int maxThreads); // T-F411: min(N, 16), or the above when N <= 0
 
@@ -1144,17 +1141,16 @@ internal static class ParallelSingleArchiveWriter
         long totalBytes, ReportCallbacks callbacks,
         IProgress<ProgressReport>? progress, CancellationToken cancellationToken);
 
-    // Decoupled from real compression so whitebox tests can inject controllable delegates for
-    // both compress paths — see ParallelSingleArchiveWriterTests (including the whitebox test
-    // that caught a real "bounded channel alone doesn't bound concurrency" bug).
+    // Decoupled from real compression so whitebox tests can inject a controllable in-memory
+    // compressor — see ParallelSingleArchiveWriterTests (including the whitebox test that caught a
+    // real "bounded channel alone doesn't bound concurrency" bug). chunked: null in those tests.
     internal static Task<int> RunPipelineAsync(
         string tempPath, IEnumerable<FileWorkItem> items,
         Func<FileWorkItem, CancellationToken, Task<WorkResult>> compressInMemory,
-        Func<FileWorkItem, CancellationToken, Task<WorkResult>> compressToTempFile,
         int windowCapacity, long totalBytes, IProgress<ProgressReport>? progress,
         Action<ArchiveError> reportError, CancellationToken cancellationToken,
-        Action<long, string>? onCopied = null, // T-F577/T-F592: a stored entry's CopyProgressBytes count as the drain copies them
-        PauseGate? pause = null); // T-F578: awaited by the drain between entries and by ZipEntryWriter's copies
+        PauseGate? pause = null, // T-F578: awaited by the drain between entries and by ZipEntryWriter's copies
+        ChunkedDeflate? chunked = null); // T-F597: what a file over 1 MiB needs to go through the chunks
 }
 
 // ZipEntryWriter.cs — hand-rolled ZIP container writer (local file header/central directory/
@@ -1172,9 +1168,10 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     public ZipEntryWriter(string path);
     public int EntryCount { get; }
     public Task WriteCompressedEntryAsync(string entryName, CompressedEntryData data, DateTime lastWriteTime, CancellationToken ct); // in-memory byte[]
-    public Task WriteCompressedEntryFromStreamAsync(string entryName, Stream compressedSource,
-        long compressedLength, long uncompressedLength, uint crc32, ushort method,
-        DateTime lastWriteTime, CancellationToken ct); // temp-file-sourced, streamed copy, no size ceiling
+    // T-F357, T-F602: T-F299's fallback for a file its chunks did not shrink, copied from the handle
+    // the chunks were read through; the header comes first, so a source that changed throws.
+    public Task WriteStoredEntryFromSourceAsync(string entryName, Stream source, long size, uint crc32,
+        DateTime lastWriteTime, CancellationToken ct);
     public Task WriteDirectoryPlaceholderAsync(string entryName, DateTime lastWriteTime, CancellationToken ct);
     // T-F597: one entry in chunks, deflated or (T-F598) stored; T-F599: with a password one AE-2
     // stream (WinZipAesEncryptStream) from the first chunk to the last. Zip64 in the local header by
@@ -1186,19 +1183,13 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     internal static bool StreamedNeedsZip64(ushort method, long uncompressedSize, bool isAesEncrypted);
     internal Task AppendStreamedAsync(ReadOnlyMemory<byte> deflated, CancellationToken ct);
     // T-F299 with a password: Stored+AES from the source, header after the data; returns the error
-    // of a source that changed (the entry cut back), null when written.
-    internal Task<IOException?> WriteEncryptedStoredEntryFromSourceAsync(string entryName, FileStream source, long size,
+    // of a source that changed or (T-F602) failed to read (the entry cut back), null when written;
+    // a failure writing the archive throws.
+    internal Task<Exception?> WriteEncryptedStoredEntryFromSourceAsync(string entryName, Stream source, long size,
         uint crc32, DateTime lastWriteTime, string password, CancellationToken ct);
     internal void FinishStreamedEntry(uint crc32);
     internal void AbandonStreamedEntry();
     public ValueTask DisposeAsync(); // writes central directory + EOCD (+ Zip64 if needed)
-
-    // internal — reused by ParallelSingleArchiveWriter's temp-file compression worker so a file's
-    // CRC is computed in the same single read pass as compression, not a second full file read.
-    // T-F600: a PausableCopy.CopyBlocksAsync whose Inspect hook takes the CRC.
-    internal static Task<(long Total, uint Crc32)> CopyWithCrcAsync(
-        FileStream source, Stream destination, byte[] buffer,
-        CancellationToken ct, Action<long>? onBytesRead = null, PauseGate? pause = null);
 }
 
 // DosDateTime.cs — MS-DOS date/time packing, byte-identical to ZipArchiveEntry's own encoding
@@ -1214,38 +1205,13 @@ internal static class DosDateTime
 `Finish()`) alongside its existing whole-stream `Compute(Stream)`, so uncompressed bytes can be
 hashed in the same single read pass as compression instead of a second full file read.
 
-**Temp-file lifecycle (T-F35 follow-up, twice-revised; T-F497: the folder is created for the first
-entry above the in-memory threshold only, and a dead run's folder is swept by the run, not by each
-`WriteAsync`):** `WriteAsync` creates a per-operation,
-uniquely-named, **hidden** subfolder next to the destination archive —
-`{destinationDir}\.pakko-tmp-{Guid}\` (T-F528: beside the temporary archive, inside the run's
-hidden work root, `{destinationDir}\.pakko-w-{owner}-{guid}\`) — not loose files scattered in that folder (on-device
-verification showed those visibly flickering in Explorer mid-operation) and not a shared
-`%TEMP%` location either (considered and rejected in turn: a different, possibly smaller/fuller
-volume than the destination, which matters now that there's no per-file size ceiling). Same-
-volume-as-destination plus `FileAttributes.Hidden` gets both disk-space locality and
-invisible-by-default in Explorer at once. `CompressToTempFileAsync` (in
-`ParallelSingleArchiveWriter`) creates one uniquely-named chunk file (`chunk-{Guid}.tmp`) inside
-that folder per file above the in-memory threshold, streams the compressed result into it, and
-hands the finished path to the writer via `WorkResult.TempFileCompressed`. The writer copies its
-bytes into the archive and deletes it immediately after. An unencrypted entry stored as it is
-gets no chunk of its own (T-F357, `WorkResult.SourceStored`): its source stays open until the
-writer copies it, and the pipeline's `finally` releases any source never copied. Since T-F597 and
-T-F598 an unencrypted file over the threshold takes neither: it is read once in chunks, deflated or
-stored, and appended by the writer. A tracked set (`ConcurrentDictionary<string,byte>`)
-plus an outer `finally` that awaits every dispatched compress task before sweeping guarantees no
-orphaned temp file survives cancellation or an unhandled exception — a real race (a straggler task
-finishing and creating its temp file *after* an earlier sweep attempt already ran) was caught by a
-test that failed intermittently under full-suite parallel load before this was fixed; see
-`DECISIONS.md`.
-
-Before creating a chunk file, `CompressToTempFileAsync` also checks
-`ArchiveEntrySecurity.GetAvailableFreeSpace(chunkDirectory)` against the file's declared size —
-reusing the same T-F94 helper the extraction-side compression-bomb check already uses. Archive
-*creation* never had any disk-space check before this (only extraction did, and only as part of
-the bomb defense); the temp-file redesign introduced a real, if best-effort-only-mitigated, new
-disk-space risk that direct streaming never had. Insufficient space is reported as a per-file
-`ArchiveError`, no disk touched — see `DECISIONS.md`.
+**Nothing beside the archive (T-F602).** Up to T-F599 a file over the in-memory threshold was
+compressed into a chunk file in a hidden `.pakko-tmp-` folder beside the temporary archive, then
+copied in; T-F597..T-F599 moved every such file onto the chunks in memory, and T-F602 removed the
+last users (a file that shrank to 1 MiB or less between the walk and its open now takes the
+in-memory path) along with the folder, the chunk file's free-space check and its cleanup. The
+`.pakko-tmp-` prefix stays in `ArchiveTempFile`'s sweep, for folders older builds left. The history
+is in `DECISIONS.md`, "T-F35" and "T-F602".
 
 ---
 

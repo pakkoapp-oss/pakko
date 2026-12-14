@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>Az elem neve túl hosszú egy ZIP-archívumhoz ({0} bájt UTF-8-ban; a maximum {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>Nincs elég szabad lemezterület a fájl tömörítéséhez: a mérete {0} bájt, de csak {1} bájt szabad.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>Az archívum nem jött létre: nem adott meg jelszót.</value>
   </data>

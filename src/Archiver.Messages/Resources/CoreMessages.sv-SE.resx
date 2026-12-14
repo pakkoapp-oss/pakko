@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>Postens namn är för långt för ett ZIP-arkiv ({0} byte i UTF-8; högst {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>Det finns inte tillräckligt med ledigt diskutrymme för att komprimera den här filen: den är {0} byte, men bara {1} byte är lediga.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>Arkivet skapades inte: inget lösenord angavs.</value>
   </data>

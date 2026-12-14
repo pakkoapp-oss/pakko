@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>Kirje nimi on ZIP-arhiivi jaoks liiga pikk ({0} baiti UTF-8-s; maksimum on {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>Selle faili tihendamiseks pole kettal piisavalt vaba ruumi: see on {0} baiti, kuid vaba on ainult {1} baiti.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>Arhiivi ei loodud: parooli ei sisestatud.</value>
   </data>

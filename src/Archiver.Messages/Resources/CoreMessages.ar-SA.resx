@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>اسم العنصر طويل جدًا لأرشيف ZIP ({0} بايت بترميز UTF-8؛ الحد الأقصى {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>لا توجد مساحة خالية كافية على القرص لضغط هذا الملف: حجمه {0} بايت، لكن المساحة الخالية {1} بايت فقط.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>لم يتم إنشاء الأرشيف: لم يتم إدخال كلمة مرور.</value>
   </data>

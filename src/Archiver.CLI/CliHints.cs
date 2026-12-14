@@ -57,7 +57,7 @@ public static class CliHints
         MessageCode.ArchiveNameReserved, MessageCode.CannotAccessFile, MessageCode.AccessDenied,
         MessageCode.LinkNotArchived, MessageCode.FolderLinkNotFollowed, MessageCode.ReparsePointNotArchived, MessageCode.ArchiveAlreadyExists,
         MessageCode.CannotCreateArchive, MessageCode.AccessDeniedCreatingArchive, MessageCode.UnexpectedError, MessageCode.UnknownArchivingError,
-        MessageCode.EntryNameTooLong, MessageCode.NotEnoughSpaceToCompress, MessageCode.PasswordNotEntered, MessageCode.PasswordEmpty,
+        MessageCode.EntryNameTooLong, MessageCode.PasswordNotEntered, MessageCode.PasswordEmpty,
         MessageCode.PasswordUnsupportedCharacters, MessageCode.PasswordTooLong, MessageCode.PasswordOnlyForZip, MessageCode.SevenZipEncryptionNotSupported, MessageCode.CreationFormatBlocked,
         MessageCode.TarCreationDisabled, MessageCode.TarCreationFailed, MessageCode.SevenZipWriterUnavailable, MessageCode.TarNameNotRepresentable, MessageCode.TarSignatureInvalid,
         MessageCode.TarSignatureVerificationFailed, MessageCode.NotAnArchiveExtract, MessageCode.NotAnArchiveTest, MessageCode.NotAnArchiveList,

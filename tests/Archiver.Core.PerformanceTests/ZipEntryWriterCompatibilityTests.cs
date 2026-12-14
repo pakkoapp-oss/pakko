@@ -141,14 +141,12 @@ public sealed class ZipEntryWriterCompatibilityTests : IDisposable
     }
 
     [Fact]
-    public async Task WriteCompressedEntryFromStreamAsync_LargeDeclaredSizes_EmitsCorrectZip64Fields()
+    public async Task StreamedEntry_LargeDeclaredSize_EmitsCorrectZip64Fields()
     {
-        // Deliberately synthetic: declares compressed/uncompressed sizes far above the Zip64
-        // threshold while the actual stream content is a few bytes, to exercise the Zip64 local-
-        // header/extra-field write path without needing gigabytes of real data on disk. Both
-        // remaining write paths (in-memory and temp-file) know their real sizes fully upfront in
-        // production, so this test isn't simulating a real production input shape — it's directly
-        // probing WriteCompressedEntryFromStreamAsync's Zip64-field-writing logic in isolation.
+        // Deliberately synthetic: declares an uncompressed size far above the Zip64 threshold while
+        // the data is a few bytes, to exercise the Zip64 local-header/extra-field write path without
+        // gigabytes on disk (T-F602: through the streamed entry every large file takes; the
+        // finished-stream writer this probed before is gone with the chunk file).
         // The resulting file's declared entry size deliberately does not match its real content,
         // so this test verifies only the raw CONTAINER structure (signatures, offsets, the Zip64
         // extra field's own bytes) — not via ZipFile.OpenRead/7za, since both would reasonably
@@ -158,11 +156,9 @@ public sealed class ZipEntryWriterCompatibilityTests : IDisposable
 
         await using (var writer = new ZipEntryWriter(archivePath))
         {
-            byte[] tinyContent = System.Text.Encoding.UTF8.GetBytes("tiny");
-            using var ms = new MemoryStream(tinyContent);
-            await writer.WriteCompressedEntryFromStreamAsync(
-                "forced.bin", ms, compressedLength: hugeSize, uncompressedLength: hugeSize,
-                crc32: 0, new ZipEntryWriter.EntryMethod(ZipEntryWriter.StoredMethod), DateTime.UtcNow, CancellationToken.None);
+            writer.BeginStreamedEntry("forced.bin", DateTime.UtcNow, hugeSize, ZipEntryWriter.StoredMethod);
+            await writer.AppendStreamedAsync("tiny"u8.ToArray(), CancellationToken.None);
+            writer.FinishStreamedEntry(crc32: 0);
         }
 
         byte[] bytes = await File.ReadAllBytesAsync(archivePath);
@@ -182,7 +178,7 @@ public sealed class ZipEntryWriterCompatibilityTests : IDisposable
         ulong declaredUncompressed = BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(extraStart + 4, 8));
         ulong declaredCompressed = BinaryPrimitives.ReadUInt64LittleEndian(bytes.AsSpan(extraStart + 12, 8));
         declaredUncompressed.Should().Be((ulong)hugeSize);
-        declaredCompressed.Should().Be((ulong)hugeSize);
+        declaredCompressed.Should().Be(4UL, "the data written, as the streamed entry records it");
     }
 
     [Fact]
@@ -283,16 +279,15 @@ public sealed class ZipEntryWriterCompatibilityTests : IDisposable
             }
             expected["empty.txt"] = Array.Empty<byte>();
 
-            // Larger file through the temp-file-compressed path (T-F35 follow-up — replaces the
-            // old single-threaded "streamed passthrough" design; see DECISIONS.md).
+            // Larger file through the streamed entry a large file's chunks take (T-F597): the
+            // header is written first and completed once the data is in.
             byte[] largeContent = BuildSemiCompressibleContent(512 * 1024);
             using (var sourceMs = new MemoryStream(largeContent))
             {
                 CompressedEntryData compressed = ZipEntryCompressor.Compress(sourceMs, CompressionLevel.Optimal);
-                using var compressedMs = new MemoryStream(compressed.CompressedBytes);
-                await writer.WriteCompressedEntryFromStreamAsync(
-                    "streamed.bin", compressedMs, compressed.CompressedBytes.Length, compressed.UncompressedLength,
-                    compressed.Crc32, new ZipEntryWriter.EntryMethod(compressed.Method), DateTime.UtcNow, CancellationToken.None);
+                writer.BeginStreamedEntry("streamed.bin", DateTime.UtcNow, compressed.UncompressedLength, compressed.Method);
+                await writer.AppendStreamedAsync(compressed.CompressedBytes, CancellationToken.None);
+                writer.FinishStreamedEntry(compressed.Crc32);
             }
             expected["streamed.bin"] = largeContent;
         }

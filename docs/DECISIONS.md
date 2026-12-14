@@ -14983,6 +14983,56 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F602 - the ZIP writer writes nothing beside the archive; its fallback keeps the handle (2026-12-14)
+
+- **The chunk file is gone.** After T-F597..T-F599 a file reached `CompressToTempFileAsync` (a chunk
+  file in a `.pakko-tmp-` folder, or for an unencrypted stored one `WorkResult.SourceStored`: a CRC
+  pass, then the copy) only when it shrank to 1 MiB or less between the walk and its open. Such a file
+  now takes the in-memory path like any small file. Removed with it: `CompressToTempFileAsync` and its
+  helpers, the `TempFileCompressed` and `SourceStored` results, the chunk folder and its cleanup,
+  `OneAtATime` (the producer holds the large-file gate around a file's chunks),
+  `ZipEntryWriter.WriteCompressedEntryFromStreamAsync` and `CopyWithCrcAsync`,
+  `ArchiveTempFile.ChunkFolderPrefix` (`WorkRoot` still sweeps `.pakko-tmp-` folders older builds
+  left), and the free-space check with its message `NotEnoughSpaceToCompress` in 37 languages. That
+  check was approved for removal in T-F597's plan and kept only while encrypted entries still wrote a
+  chunk file; no message code crosses a process by number (resources are looked up by name).
+- **The in-memory path is bounded (one invariant: nothing over 1 MiB is read whole into memory).**
+  `CompressSmallFile` opened the file by path and read it to its end, so a file listed at 500 KB that
+  had grown to gigabytes by its open was read whole into memory, on every build since T-F35. It now
+  reads at most the in-memory size (`ZipEntryCompressor.Compress`'s `maxLength`, counted in its copy
+  loop, no extra call per file): a file longer than that when read is that file's error ("it grew
+  while it was being archived"), the rest of the archive goes on. ManySmallFiles (5,000 files of 1-10
+  KiB) unchanged: 0.64-0.66 s against 0.65-0.67 s before it (d8f703bb), both builds on C:. **A behaviour change in a narrow race:** a file that
+  grew past 1 MiB between the walk and its open used to be archived whole; now it is left out with
+  its error, as a file that changes while its chunks are read already is (T-F597). Test:
+  `CompressEligibleFileAsync_AFileThatGrewPastTheInMemorySize_IsItsError` (red before).
+- **T-F299's fallback for chunks stays, and is reachable.** The task text called it about unreachable
+  and its two tests did not reach it: they put deflatable bytes at the probe's sample centres, so half
+  of each 16 KiB sample was random, the probe stored the file, and a mutant throwing in the fallback
+  passed both. With the bytes exactly where `ZipStorePredictor.SampleOffset` reads (eight samples of a
+  2 MiB file), the probe passes the file to Deflate, its chunks do not shrink it, and the mutant fails
+  both. A file like that is unlikely but possible, so the fallback stays and the independent review's
+  two regressions against `main` are fixed:
+  - **The merge no longer reopens the source by path.** The producer's handle (sharing read only
+    without -ssw) goes with the file's last chunk (`WorkResult.Source`); the merge copies from it and
+    closes it, the pipeline's `finally` closes one never written, and a chunk task that fails closes
+    it itself. Before, between the producer's close and the merge's open a writer could change the
+    file: unencrypted the run failed on the CRC, encrypted the file was left out. Test:
+    `ChunksThatDoNotShrink_AreStoredFromTheHandleTheyWereReadThrough` (a writer tries the file while
+    the merge waits on its last chunk; red before: unencrypted the run failed, encrypted the write went through).
+  - **Encrypted, a source that fails to read is that file's error,** as it was when the copy went into
+    a chunk file on a worker: the header comes after the data, so the entry is cut back.
+    `WriteEncryptedStoredEntryFromSourceAsync` tells a read failure from a write failure by where the
+    copy stands (between a block's read and its write, a failure is the archive's, which still throws).
+    Tests: `EncryptedStoredCopy_OfASourceThatFailsToRead_IsItsError`,
+    `EncryptedStoredCopy_IntoAnArchiveThatFailsToWrite_Throws`.
+  - Unencrypted, the fallback's copy writes its header first, so a source that changed under -ssw
+    still fails the run, as T-F357's copy did.
+- **Mutants killed:** the read catch removed (the read-failure test), the catch taking write failures
+  too (the write-failure test), the merge not closing the handed-over handle (14 tests: the temporary
+  folder cannot be removed), the producer closing the handle it handed over (the four fallback tests),
+  the in-memory limit removed (the grown-file test).
+
 ## T-F599 - an encrypted file is deflated in chunks and encrypted by the merge (2026-12-14)
 
 - **Measured first.** 2 GiB of generated text (random words, compresses to 53 %) on D:, read from the

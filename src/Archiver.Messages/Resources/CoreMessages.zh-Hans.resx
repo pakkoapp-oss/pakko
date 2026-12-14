@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>条目名称对于 ZIP 压缩包过长(UTF-8 下为 {0} 字节；最大 {1})。</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>磁盘可用空间不足，无法压缩此文件: 文件大小为 {0} 字节，但可用空间只有 {1} 字节。</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>未创建压缩包: 未输入密码。</value>
   </data>

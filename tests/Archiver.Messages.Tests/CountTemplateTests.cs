@@ -44,7 +44,7 @@ public sealed partial class CountTemplateTests
     public void ByteCounts_UseTheUnitWhereTheNounInflects(string locale)
     {
         Dictionary<string, string> strings = LocalizedSources.Read(locale);
-        foreach (string key in new[] { "EntryNameTooLong", "NotEnoughSpaceToCompress", "InsufficientDiskSpace", "ZipBombDeclined", "TarBombDeclined" })
+        foreach (string key in new[] { "EntryNameTooLong", "InsufficientDiskSpace", "ZipBombDeclined", "TarBombDeclined" })
         {
             string value = strings[$"CoreMessages/{key}"];
             InflectedByteNoun().IsMatch(value).Should().BeFalse($"{locale} {key}: {value}");

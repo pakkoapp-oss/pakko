@@ -177,16 +177,14 @@ public sealed class ChunkedDeflateTests : IDisposable
     }
 
     // The store probe reads eight samples; a file deflatable only there passes it, and its chunks
-    // then grow: T-F299 stores the entry, copied from the source.
+    // then grow: T-F299 stores the entry, copied from the source. T-F602: the samples sit where the
+    // probe reads them; at their centres (before) half of each was random, the probe stored the file
+    // and the fallback was never reached (a mutant throwing there passed).
     [Fact]
     public async Task ChunksThatDoNotShrink_StoreTheEntry()
     {
         const int size = 8 * Chunk;
-        byte[] data = new byte[size];
-        new Random(10).NextBytes(data);
-        byte[] deflatable = DeflatableBytes.Create(16 * 1024, seed: 11);
-        for (int i = 0; i < 8; i++)
-            deflatable.CopyTo(data, (long)size * (2 * i + 1) / 16);
+        byte[] data = DeflatableOnlyWhereSampled(size, seed: 10);
         string source = Source("mixed.bin", data);
 
         (string archive, List<ArchiveError> errors) = await WriteAsync([source], CompressionLevel.Fastest);
@@ -313,11 +311,7 @@ public sealed class ChunkedDeflateTests : IDisposable
     public async Task EncryptedChunksThatDoNotShrink_StoreTheEntry()
     {
         const int size = 8 * Chunk;
-        byte[] data = new byte[size];
-        new Random(33).NextBytes(data);
-        byte[] deflatable = DeflatableBytes.Create(16 * 1024, seed: 34);
-        for (int i = 0; i < 8; i++)
-            deflatable.CopyTo(data, (long)size * (2 * i + 1) / 16);
+        byte[] data = DeflatableOnlyWhereSampled(size, seed: 33);
         string source = Source("mixed.bin", data);
 
         (string archive, List<ArchiveError> errors) = await WriteAsync([source], CompressionLevel.Fastest, password: Password);
@@ -326,6 +320,54 @@ public sealed class ChunkedDeflateTests : IDisposable
         using (ZipArchive zip = ZipFile.OpenRead(archive))
             zip.GetEntry("mixed.bin")!.CompressedLength.Should().Be(size + WinZipAesEncryptStream.Overhead);
         ReadBack(archive, "mixed.bin", Password).Should().Equal(data);
+    }
+
+    // T-F602 (the independent review of T-F599): T-F299's fallback copies from the handle the chunks
+    // were read through. Before, the merge opened the path again once the producer had closed it, so
+    // a writer could change the file in between, where the one handle held since the open refuses it.
+    [Theory]
+    [InlineData(null)]
+    [InlineData(Password)]
+    public async Task ChunksThatDoNotShrink_AreStoredFromTheHandleTheyWereReadThrough(string? password)
+    {
+        const int size = 8 * Chunk;
+        byte[] data = DeflatableOnlyWhereSampled(size, seed: 40);
+        string folder = Path.Combine(_dir, "pair");
+        Directory.CreateDirectory(folder);
+        string first = Path.Combine(folder, "a.bin");
+        File.WriteAllBytes(first, data);
+        File.WriteAllBytes(Path.Combine(folder, "b.bin"), DeflatableBytes.Create(8 * Chunk, seed: 41));
+        using var producerMovedOn = new ManualResetEventSlim();
+        bool changed = false;
+
+        // a.bin's last chunk waits until the producer reads b.bin, so the merge reaches the fallback after it.
+        (string archive, List<ArchiveError> errors) = await WriteAsync([folder], CompressionLevel.Fastest, maxThreads: 4, password: password,
+            readFilesOpenForWriting: false,
+            beforeChunkDeflate: (name, index) =>
+            {
+                if (name == "pair/a.bin" && index == 7)
+                    producerMovedOn.Wait(TimeSpan.FromSeconds(30));
+            },
+            afterChunkRead: (name, index) =>
+            {
+                if (name != "pair/b.bin" || index != 0)
+                    return;
+                try
+                {
+                    using var writer = new FileStream(first, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+                    writer.WriteByte((byte)~data[0]);
+                    changed = true;
+                }
+                catch (IOException) { /* the handle the chunks were read through still holds it */ }
+                producerMovedOn.Set();
+            });
+
+        producerMovedOn.IsSet.Should().BeTrue("the producer reached b.bin while a.bin's last chunk waited");
+        changed.Should().BeFalse("the file stays open, sharing read only, until its entry is written");
+        errors.Should().BeEmpty();
+        ReadBack(archive, "pair/a.bin", password).Should().Equal(data);
+        using ZipArchive zip = ZipFile.OpenRead(archive);
+        zip.GetEntry("pair/a.bin")!.CompressedLength.Should().Be(size + (password is null ? 0 : WinZipAesEncryptStream.Overhead));
     }
 
     [Theory]
@@ -421,8 +463,8 @@ public sealed class ChunkedDeflateTests : IDisposable
         string nextSource = Source("b.bin", next);
         string archive = Path.Combine(_dir, Path.GetRandomFileName() + ".zip");
 
-        IOException? error;
-        IOException? nextError;
+        Exception? error;
+        Exception? nextError;
         await using (var writer = new ZipEntryWriter(archive))
         {
             await using (FileStream fs = File.OpenRead(source))
@@ -439,6 +481,46 @@ public sealed class ChunkedDeflateTests : IDisposable
         using (ZipArchive zip = ZipFile.OpenRead(archive))
             zip.Entries.Select(e => e.FullName).Should().Equal("b.bin");
         ReadBack(archive, "b.bin", Password).Should().Equal(next);
+    }
+
+    // T-F602 (the independent review of T-F599): a source that fails to read during the encrypted
+    // stored copy is that file's error, as it was when the copy went into a chunk file: the header
+    // comes after the data, so the entry is cut back and the next one starts at its place.
+    [Fact]
+    public async Task EncryptedStoredCopy_OfASourceThatFailsToRead_IsItsError()
+    {
+        byte[] data = RandomBytes(ZipEntryWriter.CopyBlockSize + Chunk, seed: 50);
+        byte[] next = RandomBytes(Chunk, seed: 51);
+        string archive = Path.Combine(_dir, Path.GetRandomFileName() + ".zip");
+
+        Exception? error;
+        Exception? nextError;
+        await using (var writer = new ZipEntryWriter(archive))
+        {
+            await using (var failing = new ReadFailsAfter(data, ZipEntryWriter.CopyBlockSize))
+                error = await writer.WriteEncryptedStoredEntryFromSourceAsync("a.bin", failing, data.Length, Crc(data), DateTime.Now, Password, CancellationToken.None);
+            await using (var source = new MemoryStream(next, writable: false))
+                nextError = await writer.WriteEncryptedStoredEntryFromSourceAsync("b.bin", source, next.Length, Crc(next), DateTime.Now, Password, CancellationToken.None);
+        }
+
+        error.Should().BeOfType<IOException>().Which.Message.Should().Be(ReadFailsAfter.Message);
+        nextError.Should().BeNull();
+        using (ZipArchive zip = ZipFile.OpenRead(archive))
+            zip.Entries.Select(e => e.FullName).Should().Equal("b.bin");
+        ReadBack(archive, "b.bin", Password).Should().Equal(next);
+    }
+
+    // A failure writing the archive is not the source's: it still fails the run.
+    [Fact]
+    public async Task EncryptedStoredCopy_IntoAnArchiveThatFailsToWrite_Throws()
+    {
+        byte[] data = RandomBytes(2 * Chunk, seed: 52);
+        await using var writer = new ZipEntryWriter(new WriteFailsPast(Chunk));
+        await using var source = new MemoryStream(data, writable: false);
+
+        Func<Task> act = () => writer.WriteEncryptedStoredEntryFromSourceAsync("a.bin", source, data.Length, Crc(data), DateTime.Now, Password, CancellationToken.None);
+
+        await act.Should().ThrowAsync<IOException>().WithMessage(WriteFailsPast.Message);
     }
 
     // T-F599: one authentication code covers the whole entry, every chunk the merge encrypted: a byte
@@ -521,16 +603,16 @@ public sealed class ChunkedDeflateTests : IDisposable
     private async Task<(string Archive, List<ArchiveError> Errors)> WriteAsync( // NOSONAR: S107 - test helper
         string[] sources, CompressionLevel level, Action<string, int>? afterChunkRead = null, int maxThreads = 0,
         ChunkBufferPool? buffers = null, IProgress<ProgressReport>? progress = null, Action<string, int>? beforeChunkDeflate = null,
-        string? password = null, PauseGate? pause = null, CancellationToken cancellationToken = default)
+        string? password = null, PauseGate? pause = null, bool readFilesOpenForWriting = true, CancellationToken cancellationToken = default)
     {
         string archive = Path.Combine(_dir, Path.GetRandomFileName() + ".zip");
         var errors = new List<ArchiveError>();
         var settings = new ParallelSingleArchiveWriter.CompressionSettings(level, password)
         {
             ChunkBytes = Chunk, AfterChunkRead = afterChunkRead, BeforeChunkDeflate = beforeChunkDeflate, MaxThreads = maxThreads, ChunkBuffers = buffers,
-            ReadFilesOpenForWriting = true, Pause = pause,
+            ReadFilesOpenForWriting = readFilesOpenForWriting, Pause = pause,
         };
-        long total = sources.Sum(s => new FileInfo(s).Length);
+        long total = sources.Sum(s => Directory.Exists(s) ? Directory.EnumerateFiles(s).Sum(f => new FileInfo(f).Length) : new FileInfo(s).Length);
         await ParallelSingleArchiveWriter.WriteAsync(
             archive, [.. sources.Order(StringComparer.Ordinal)], settings, total,
             new ParallelSingleArchiveWriter.ReportCallbacks(_ => { }, e => { lock (errors) errors.Add(e); }), progress, cancellationToken);
@@ -542,6 +624,16 @@ public sealed class ChunkedDeflateTests : IDisposable
         var acc = new Archiver.Core.IO.Crc32.Accumulator();
         acc.Update(data);
         return acc.Finish();
+    }
+
+    // Random but for deflatable bytes where the store probe's eight samples are read.
+    private static byte[] DeflatableOnlyWhereSampled(int size, int seed)
+    {
+        byte[] data = RandomBytes(size, seed);
+        byte[] deflatable = DeflatableBytes.Create(ZipStorePredictor.SampleBytes, seed: seed + 1);
+        for (int i = 0; i < 8; i++)
+            deflatable.CopyTo(data, ZipStorePredictor.SampleOffset(size, 8, i));
+        return data;
     }
 
     private static byte[] RandomBytes(int size, int seed)
@@ -558,6 +650,35 @@ public sealed class ChunkedDeflateTests : IDisposable
         using var back = new MemoryStream();
         entry.CopyTo(back);
         return back.ToArray();
+    }
+
+    // Its first goodBytes read, then every read fails, as a disk read error would.
+    private sealed class ReadFailsAfter(byte[] data, int goodBytes) : MemoryStream(data, writable: false)
+    {
+        public const string Message = "the disk could not be read";
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            Position >= goodBytes ? throw new IOException(Message) : base.ReadAsync(buffer, cancellationToken);
+
+        public override int Read(Span<byte> buffer) => Position >= goodBytes ? throw new IOException(Message) : base.Read(buffer);
+
+        public override int ReadByte() => Position >= goodBytes ? throw new IOException(Message) : base.ReadByte();
+    }
+
+    // Fails every write that would take it past limit bytes, as a full disk would.
+    private sealed class WriteFailsPast(int limit) : MemoryStream
+    {
+        public const string Message = "the disk is full";
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            if (Position + count > limit)
+                throw new IOException(Message);
+            base.Write(buffer, offset, count);
+        }
+
+        // MemoryStream hands a span to Stream's own Write, which calls the array overload above.
+        public override void Write(ReadOnlySpan<byte> buffer) => Write(buffer.ToArray(), 0, buffer.Length);
     }
 
     private sealed class Inline(Action<ProgressReport> report) : IProgress<ProgressReport>

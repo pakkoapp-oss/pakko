@@ -20,7 +20,6 @@ public sealed partial class WorkRootOwnerTests
         ("Archiver.Core/Services/Sandbox/TarSandboxScope.cs", 3, "the quarantine: its own protected root, not a role of a root that inherits the destination's DACL; the helper's bin in %TEMP%"),
         ("Archiver.Core/Services/TarCapabilitySnapshot.cs", 1, "the verdict's temporary file in Pakko's LocalAppData folder"),
         ("Archiver.Core/Services/TarCollisionStaging.cs", 1, "junctions, in %TEMP%: FAT, exFAT and a share make none next to a destination"),
-        ("Archiver.Core/Services/Zip/ParallelSingleArchiveWriter.cs", 1, "the chunk folder, beside the temporary archive, which is in the work root"),
     ];
 
     [Fact]

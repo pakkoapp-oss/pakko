@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>Naziv stavke predug je za ZIP arhivu ({0} B u UTF-8; najviše {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>Nema dovoljno slobodnog prostora na disku za komprimiranje ove datoteke: veličina joj je {0} B, a slobodno je samo {1} B.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>Arhiva nije stvorena: lozinka nije unesena.</value>
   </data>

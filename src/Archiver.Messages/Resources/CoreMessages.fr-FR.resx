@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>Le nom de l’entrée est trop long pour une archive ZIP ({0} octets en UTF-8 ; le maximum est {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>Espace disque insuffisant pour compresser ce fichier : il fait {0} octets, mais seuls {1} octets sont libres.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>L’archive n’a pas été créée : aucun mot de passe n’a été saisi.</value>
   </data>

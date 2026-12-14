@@ -8,14 +8,12 @@ namespace Archiver.Core.Services;
 /// run, or held by a sync client, failed every later run), carries no part of the archive's name (a
 /// long archive name would hit the 255-character limit), and is not hidden (the rename would carry
 /// the attribute to the archive, and tar.exe cannot overwrite a hidden file). T-F528: it lies in the
-/// operation's <see cref="WorkRoot"/>, which is hidden, with whatever else the writer needs (the
-/// parallel writer's chunk folder, tar.exe's exclusion list and 7z writer folder): one entry next to
+/// operation's <see cref="WorkRoot"/>, which is hidden, with whatever else the writer needs
+/// (tar.exe's exclusion list and 7z writer folder): one entry next to
 /// the archive while it is written, none after.
 /// </summary>
 internal static class ArchiveTempFile
 {
-    /// <summary>The folder the parallel ZIP writer keeps its compressed chunks in, beside the temporary file.</summary>
-    internal const string ChunkFolderPrefix = ".pakko-tmp-";
     // Each attempt takes the next free "name (N)"; another run would have to claim every one first.
     private const int MaxFreeNameAttempts = 10;
 

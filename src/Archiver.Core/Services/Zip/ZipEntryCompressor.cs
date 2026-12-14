@@ -31,11 +31,13 @@ internal static class ZipEntryCompressor
     private const ushort DeflateMethod = 8;
 
     // T-F318: deflater is a reused compressor from the run's
-    // DeflateEncoderPool; null builds one for this entry.
+    // DeflateEncoderPool; null builds one for this entry. T-F602: a source longer than maxLength
+    // throws once more than that is read, so memory never follows a file that grew since it was
+    // listed.
     public static CompressedEntryData Compress(Stream sourceStream, CompressionLevel compressionLevel, string? password = null,
-        DeflateEncoderPool.Deflater? deflater = null)
+        DeflateEncoderPool.Deflater? deflater = null, long maxLength = long.MaxValue)
     {
-        CompressedEntryData plain = CompressPlain(sourceStream, compressionLevel, deflater);
+        CompressedEntryData plain = CompressPlain(sourceStream, compressionLevel, deflater, maxLength);
         if (password is null)
             return plain;
 
@@ -46,20 +48,20 @@ internal static class ZipEntryCompressor
     }
 
     private static CompressedEntryData CompressPlain(Stream sourceStream, CompressionLevel compressionLevel,
-        DeflateEncoderPool.Deflater? deflater)
+        DeflateEncoderPool.Deflater? deflater, long maxLength)
     {
         var acc = new Crc32.Accumulator();
         using var buffer = new MemoryStream();
 
         if (compressionLevel == CompressionLevel.NoCompression)
         {
-            long uncompressedLength = CopyWithCrc(sourceStream, buffer, ref acc);
+            long uncompressedLength = CopyWithCrc(sourceStream, buffer, ref acc, maxLength);
             return new CompressedEntryData(buffer.ToArray(), acc.Finish(), uncompressedLength, StoredMethod);
         }
         else
         {
             using var raw = new MemoryStream();
-            long uncompressedLength = CopyWithCrc(sourceStream, raw, ref acc);
+            long uncompressedLength = CopyWithCrc(sourceStream, raw, ref acc, maxLength);
 
             // Up to .NET 10 a zero-length input made DeflateStream write nothing at all, which
             // 7-Zip rejects as corrupt; ZipArchiveEntry stores empty entries at every level, and
@@ -81,16 +83,18 @@ internal static class ZipEntryCompressor
         }
     }
 
-    private static long CopyWithCrc(Stream source, Stream destination, ref Crc32.Accumulator acc)
+    private static long CopyWithCrc(Stream source, Stream destination, ref Crc32.Accumulator acc, long maxLength)
     {
         Span<byte> chunk = stackalloc byte[8192];
         long total = 0;
         int read;
         while ((read = source.Read(chunk)) > 0)
         {
+            total += read;
+            if (total > maxLength)
+                throw new IOException($"The file is longer than the {maxLength:N0} bytes it may have here: it grew while it was being archived.");
             acc.Update(chunk[..read]);
             destination.Write(chunk[..read]);
-            total += read;
         }
         return total;
     }

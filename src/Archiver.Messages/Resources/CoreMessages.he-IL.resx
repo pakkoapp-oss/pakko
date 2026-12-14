@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>שם הפריט ארוך מדי לארכיון ZIP ({0} בתים ב-UTF-8; המקסימום הוא {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>אין מספיק שטח פנוי בדיסק כדי לדחוס קובץ זה: גודלו {0} בתים, אך פנויים רק {1} בתים.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>הארכיון לא נוצר: לא הוזנה סיסמה.</value>
   </data>

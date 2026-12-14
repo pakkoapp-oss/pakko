@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>Το όνομα της καταχώρησης είναι πολύ μεγάλο για αρχείο ZIP ({0} byte σε UTF-8· μέγιστο {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>Δεν υπάρχει αρκετός ελεύθερος χώρος στον δίσκο για τη συμπίεση αυτού του αρχείου: είναι {0} byte, αλλά ελεύθερα είναι μόνο {1} byte.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>Το αρχείο συμπίεσης δεν δημιουργήθηκε: δεν εισήχθη κωδικός πρόσβασης.</value>
   </data>

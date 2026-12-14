@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>エントリ名が ZIP アーカイブには長すぎます (UTF-8 で {0} バイト、最大 {1})。</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>このファイルを圧縮するための空きディスク領域が足りません: ファイルは {0} バイトですが、空きは {1} バイトしかありません。</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>アーカイブは作成されませんでした: パスワードが入力されていません。</value>
   </data>

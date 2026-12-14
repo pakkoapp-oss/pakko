@@ -32,8 +32,6 @@ public static class MessageTemplates
         [MessageCode.UnexpectedError] = "Unexpected error: {0}",
         [MessageCode.UnknownArchivingError] = "Unknown error while compressing.",
         [MessageCode.EntryNameTooLong] = "Entry name is too long for a ZIP archive ({0} bytes as UTF-8; the maximum is {1}).",
-        [MessageCode.NotEnoughSpaceToCompress] =
-            "Not enough free disk space to compress this file: it is {0} bytes, but only {1} bytes are free.",
         [MessageCode.PasswordNotEntered] = "Archive was not created: no password was entered.",
         [MessageCode.PasswordEmpty] = "Archive was not created: the password is empty.",
         [MessageCode.PasswordUnsupportedCharacters] =

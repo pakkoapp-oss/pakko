@@ -120,24 +120,6 @@ public sealed class ZipEntryWriterBlockCopyTests : IDisposable
         output.Writes.Max().Should().Be(Math.Min(size, Block));
     }
 
-    [Theory]
-    [MemberData(nameof(Sizes))]
-    public async Task FromChunkStream_AnySizeAroundTheBlock_CopiesTheSameBytesInWholeBlocks(int size)
-    {
-        byte[] data = Data(size, size + 1);
-        var output = new RecordingStream();
-        await using (var writer = new ZipEntryWriter(output))
-        {
-            using var source = new MemoryStream(data, writable: false);
-            await writer.WriteCompressedEntryFromStreamAsync(
-                "a.bin", source, size, size, Crc(data), new ZipEntryWriter.EntryMethod(ZipEntryWriter.StoredMethod),
-                DateTime.Now, CancellationToken.None);
-        }
-
-        ReadOnlyEntry(new MemoryStream(output.ToArray())).Should().Equal(data);
-        output.Writes.Max().Should().Be(Math.Min(size, Block));
-    }
-
     // On a disk with a seek penalty a read during the write would move the head between them each block.
     [Fact]
     public async Task NoReadStartsWhileABlockIsWritten()
@@ -157,9 +139,7 @@ public sealed class ZipEntryWriterBlockCopyTests : IDisposable
 
         await using (var writer = new ZipEntryWriter(output))
         {
-            await writer.WriteCompressedEntryFromStreamAsync(
-                "a.bin", source, data.Length, data.Length, Crc(data), new ZipEntryWriter.EntryMethod(ZipEntryWriter.StoredMethod),
-                DateTime.Now, CancellationToken.None);
+            await writer.WriteStoredEntryFromSourceAsync("a.bin", source, data.Length, Crc(data), DateTime.Now, CancellationToken.None);
         }
 
         readsAskedForWhenAWriteStarts.Should().HaveCount(3).And.OnlyContain(extra => extra == 0);
@@ -184,32 +164,22 @@ public sealed class ZipEntryWriterBlockCopyTests : IDisposable
     {
         byte[] data = Data(4 * Block, 11);
         using var cts = new CancellationTokenSource();
-        var output = new RecordingStream();
+        var output = new RecordingStream
+        {
+            BeforeWrite = _ =>
+            {
+                cts.Cancel();
+                return Task.CompletedTask;
+            },
+        };
         await using var writer = new ZipEntryWriter(output);
         using var source = new FileStream(SourceFile(data), FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: false);
-        long reported = 0;
 
         Func<Task> act = () => writer.WriteStoredEntryFromSourceAsync(
-            "a.bin", source, data.Length, Crc(data), DateTime.Now, cts.Token,
-            bytes => { reported += bytes; cts.Cancel(); });
+            "a.bin", source, data.Length, Crc(data), DateTime.Now, cts.Token);
 
         await act.Should().ThrowAsync<OperationCanceledException>();
-        reported.Should().Be(Block);
         output.Writes.Count(w => w == Block).Should().Be(1);
-    }
-
-    [Fact]
-    public async Task StoredFromSource_ProgressAddsUpToTheSize()
-    {
-        byte[] data = Data(2 * Block + 123, 12);
-        await using var writer = new ZipEntryWriter(new MemoryStream());
-        using var source = new FileStream(SourceFile(data), FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: false);
-        long reported = 0;
-
-        await writer.WriteStoredEntryFromSourceAsync(
-            "a.bin", source, data.Length, Crc(data), DateTime.Now, CancellationToken.None, bytes => reported += bytes);
-
-        reported.Should().Be(data.Length);
     }
 }
 

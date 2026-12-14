@@ -128,66 +128,28 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     }
 
     /// <summary>
-    /// Writes an entry whose compressed bytes already exist as a complete, finished stream (T-F35
-    /// follow-up: the temp-file compression path — a file is compressed once, in full, into a
-    /// private temp file by a background worker, so by the time this method runs, crc/compressed
-    /// size/uncompressed size are all already known, exactly like <see cref="WriteCompressedEntryAsync"/>'s
-    /// in-memory case). Streams <paramref name="compressedSource"/>'s bytes into the archive via a
-    /// bounded-buffer copy — never materializes the whole entry in memory, so this scales to any
-    /// file size without a memory ceiling (see DECISIONS.md's T-F35 entry for why the file-size
-    /// threshold that used to gate this could be removed once compression stopped needing an
-    /// in-memory buffer for the "not tiny" case).
-    /// </summary>
-    // T-F147: each parameter here is an independent raw ZIP-format field (crc/size/method/offset)
-    // this hand-rolled writer has no reason to know more about than its literal value — unlike
-    // this project's usual S107 fix (bundling params that cluster by shared purpose into a
-    // record), these don't cluster; a wrapper type here would just move the same field list into
-    // a struct without reducing what the method actually needs to know. Deferred, low value —
-    // same reasoning as the SYSLIB1054 P/Invoke conversions this triage also left out of scope.
-    public async Task WriteCompressedEntryFromStreamAsync( // NOSONAR: S107 — see comment above
-        string entryName, Stream compressedSource, long compressedLength, long uncompressedLength,
-        uint crc32, EntryMethod method, DateTime lastWriteTime, CancellationToken ct)
-    {
-        bool needsZip64 = uncompressedLength >= Zip64Threshold || compressedLength >= Zip64Threshold;
-        long localHeaderOffset = _output.Position;
-
-        WriteLocalFileHeader(entryName, lastWriteTime, crc32, compressedLength, uncompressedLength, method, needsZip64);
-        await CopyBlocksAsync(compressedSource, long.MaxValue, inspect: null, onBytesWritten: null, ct).ConfigureAwait(false);
-
-        RecordEntry(entryName, lastWriteTime, crc32, method, compressedLength, uncompressedLength,
-            localHeaderOffset, isDirectory: false);
-    }
-
-    /// <summary>
-    /// T-F357: a Stored entry copied straight from its source file. The header carries
+    /// T-F357: a Stored entry copied straight from its source file (T-F299's fallback for a file its
+    /// chunks did not shrink, T-F602), from where the source stands. The header carries
     /// <paramref name="crc32"/> and <paramref name="size"/> before the data, so the data must be
     /// exactly that: exactly <paramref name="size"/> bytes, the source then at its end, the same
     /// CRC - anything else throws an <see cref="IOException"/> and fails the archive rather than
     /// leaving an entry whose header disagrees with its data.
     /// </summary>
     public async Task WriteStoredEntryFromSourceAsync(
-        string entryName, FileStream source, long size, uint crc32, DateTime lastWriteTime, CancellationToken ct,
-        Action<long>? onBytesWritten = null)
+        string entryName, Stream source, long size, uint crc32, DateTime lastWriteTime, CancellationToken ct)
     {
         var method = new EntryMethod(StoredMethod);
         long localHeaderOffset = _output.Position;
         WriteLocalFileHeader(entryName, lastWriteTime, crc32, size, size, method, needsZip64: size >= Zip64Threshold);
 
         var acc = new Crc32.Accumulator();
-        long copied = await CopyBlocksAsync(source, size, block => acc.Update(block.Span), onBytesWritten, ct).ConfigureAwait(false);
+        long copied = await PausableCopy.CopyBlocksAsync(
+            source, _output, _block ??= new byte[CopyBlockSize], size, new CopyHooks(Pause, block => acc.Update(block.Span)), ct).ConfigureAwait(false);
         if (copied != size || source.ReadByte() != -1 || acc.Finish() != crc32)
             throw new IOException($"'{entryName}' changed while it was being archived.");
 
         RecordEntry(entryName, lastWriteTime, crc32, method, size, size, localHeaderOffset, isDirectory: false);
     }
-
-    // Read, then write, one block at a time: reading the next block during the write measured no
-    // faster (T-F595), and on a spinning disk it would pull the one head two ways.
-    private Task<long> CopyBlocksAsync(
-        Stream source, long limit, Action<ReadOnlyMemory<byte>>? inspect, Action<long>? onBytesWritten, CancellationToken ct) =>
-        PausableCopy.CopyBlocksAsync(
-            source, _output, _block ??= new byte[CopyBlockSize], limit,
-            new CopyHooks(Pause, inspect, onBytesWritten is null ? null : n => onBytesWritten(n)), ct);
 
     /// <summary>
     /// T-F597: starts an entry whose bytes come in chunks (<see cref="AppendStreamedAsync"/>), deflated
@@ -246,21 +208,33 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     /// T-F299 with a password (T-F599): a Stored entry encrypted as it is copied from its source,
     /// its header written after the data. The data must be exactly <paramref name="size"/> bytes
     /// with the source then at its end and the same CRC, as <see cref="WriteStoredEntryFromSourceAsync"/>
-    /// checks; here the entry can still be cut back, so a source that changed is not written and
-    /// its error is returned (null when the entry is written). A failure while copying throws.
+    /// checks; here the entry can still be cut back, so a source that changed, or that cannot be read
+    /// (T-F602), is not written and its error is returned (null when the entry is written). A failure
+    /// writing the archive throws.
     /// </summary>
-    internal async Task<IOException?> WriteEncryptedStoredEntryFromSourceAsync(
-        string entryName, FileStream source, long size, uint crc32, DateTime lastWriteTime, string password, CancellationToken ct)
+    internal async Task<Exception?> WriteEncryptedStoredEntryFromSourceAsync(
+        string entryName, Stream source, long size, uint crc32, DateTime lastWriteTime, string password, CancellationToken ct)
     {
         BeginStreamedEntry(entryName, lastWriteTime, size, StoredMethod, password);
         var acc = new Crc32.Accumulator();
-        long copied = await PausableCopy.CopyBlocksAsync(
-            source, _streamed!.Aes!, _block ??= new byte[CopyBlockSize], size, new CopyHooks(Pause, block => acc.Update(block.Span), null), ct)
-            .ConfigureAwait(false);
-        if (copied != size || source.ReadByte() != -1 || acc.Finish() != crc32)
+        // Set from a block's read until it is written: a failure outside that span is the source's.
+        bool writing = false;
+        try
+        {
+            long copied = await PausableCopy.CopyBlocksAsync(
+                source, _streamed!.Aes!, _block ??= new byte[CopyBlockSize], size,
+                new CopyHooks(Pause, block => { writing = true; acc.Update(block.Span); }, _ => writing = false), ct)
+                .ConfigureAwait(false);
+            if (copied != size || source.ReadByte() != -1 || acc.Finish() != crc32)
+            {
+                AbandonStreamedEntry();
+                return new IOException($"'{entryName}' changed while it was being archived.");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && !writing)
         {
             AbandonStreamedEntry();
-            return new IOException($"'{entryName}' changed while it was being archived.");
+            return ex;
         }
         FinishStreamedEntry(crc32);
         return null;
@@ -311,22 +285,6 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
         return Task.CompletedTask;
     }
 
-    /// <summary>
-    /// Copies <paramref name="source"/> into <paramref name="destination"/> in
-    /// <paramref name="buffer"/>-sized blocks, taking its CRC-32 on the way, so a file's CRC comes from
-    /// the same single read as its compression; <c>ParallelSingleArchiveWriter</c>'s chunk file.
-    /// </summary>
-    internal static async Task<(long Total, uint Crc32)> CopyWithCrcAsync(
-        FileStream source, Stream destination, byte[] buffer,
-        CancellationToken ct, Action<long>? onBytesRead = null, PauseGate? pause = null)
-    {
-        var acc = new Crc32.Accumulator();
-        long total = await PausableCopy.CopyBlocksAsync(
-            source, destination, buffer, long.MaxValue,
-            new CopyHooks(pause, bytes => acc.Update(bytes.Span), onBytesRead is null ? null : n => onBytesRead(n)), ct).ConfigureAwait(false);
-        return (total, acc.Finish());
-    }
-
     private void WriteLocalFileHeader(
         string entryName, DateTime lastWriteTime, uint crc32, long compressedSize, long uncompressedSize,
         EntryMethod method, bool needsZip64)
@@ -372,7 +330,7 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
         return buffer;
     }
 
-    private void RecordEntry( // NOSONAR: S107 — same reasoning as WriteCompressedEntryFromStreamAsync above (independent fields, not a clustering S107 fix would help)
+    private void RecordEntry( // NOSONAR: S107 — independent raw ZIP fields (crc/size/method/offset), not a clustering S107 fix would help
         string entryName, DateTime lastWriteTime, uint crc32, EntryMethod method, long compressedSize,
         long uncompressedSize, long localHeaderOffset, bool isDirectory, bool sizesInZip64 = false)
     {

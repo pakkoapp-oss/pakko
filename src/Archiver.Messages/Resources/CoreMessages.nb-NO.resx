@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>Oppføringsnavnet er for langt for et ZIP-arkiv ({0} byte i UTF-8; maksimum er {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>Ikke nok ledig diskplass til å komprimere denne filen: den er {0} byte, men bare {1} byte er ledig.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>Arkivet ble ikke opprettet: ikke noe passord ble angitt.</value>
   </data>
