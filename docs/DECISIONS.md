@@ -15053,8 +15053,8 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
   within a file reach a source only through `FixedLengthSource.CopyToAsync`. Measured with Native AOT
   builds, D: to D:, from the cache, median of three: a tar of those 3,000 files 0.865 s to 0.722 s
   (ZIP `-mx=0` 0.53 s); unchanged within noise and byte-identical: ZIP `-mx=5` of 307 MB 1.505 /
-  1.515 s, of 2 GiB of text 12.20 / 12.18 s, of 273 photos 3.27 / 3.27 s, tar.zst 307 MB `-mx=5`
-  3.70 / 3.65 s, 2 GiB `-mx=3` 40.4 / 40.5 s. The same sync write in `ZipEntryWriter` gave nothing
+  1.515 s, of 2 GiB of text 12.20 / 12.18 s, of 273 photos 3.27 / 3.27 s (tar.zst, 3.70 / 3.65 s and
+  40.4 / 40.5 s, went through the archive helper on this machine, so it did not take this path: T-F605). The same sync write in `ZipEntryWriter` gave nothing
   (0.528 / 0.514 s, its merge overlaps the workers) and was not kept. What is left between tar and ZIP
   (about 0.2 s): the raw sync `TarWriter` takes 0.52 s alone, so it is .NET's pax writer (an extended
   header block per entry) and the one-byte probe past each file's end, which stays: it is how a file
