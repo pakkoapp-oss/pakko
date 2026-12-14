@@ -678,6 +678,6 @@
     <value>Testar o arquivo antes de o manter</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>Um arquivo que falhe o teste não é mantido, e o arquivo que substituiria fica como estava.</value>
+    <value>A criação demora mais, porque o arquivo inteiro é lido de novo depois de escrito. Um arquivo que falhe o teste não é mantido, e o arquivo que substituiria fica como estava.</value>
   </data>
 </root>

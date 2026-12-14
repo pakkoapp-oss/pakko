@@ -732,6 +732,6 @@
     <value>Test the archive before keeping it</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>An archive that fails its test is not kept, and an archive it would replace stays as it was.</value>
+    <value>Creating takes longer, since the whole archive is read again after it is written. An archive that fails its test is not kept, and an archive it would replace stays as it was.</value>
   </data>
 </root>

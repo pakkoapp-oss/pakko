@@ -678,6 +678,6 @@
     <value>Tester l’archive avant de la conserver</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>Une archive qui échoue au test n’est pas conservée, et l’archive qu’elle remplacerait reste telle quelle.</value>
+    <value>La création prend plus de temps, car l’archive entière est relue une fois écrite. Une archive qui échoue au test n’est pas conservée, et l’archive qu’elle remplacerait reste telle quelle.</value>
   </data>
 </root>

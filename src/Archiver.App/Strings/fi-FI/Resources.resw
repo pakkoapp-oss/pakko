@@ -678,6 +678,6 @@
     <value>Testaa arkisto ennen sen säilyttämistä</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>Testissä epäonnistuvaa arkistoa ei säilytetä, ja arkisto, jonka se korvaisi, säilyy ennallaan.</value>
+    <value>Luominen kestää kauemmin, koska koko arkisto luetaan uudelleen sen kirjoittamisen jälkeen. Testissä epäonnistuvaa arkistoa ei säilytetä, ja arkisto, jonka se korvaisi, säilyy ennallaan.</value>
   </data>
 </root>

@@ -678,6 +678,6 @@
     <value>Testuoti archyvą prieš jį išsaugant</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>Testo neišlaikęs archyvas neišsaugomas, o archyvas, kurį jis pakeistų, lieka nepakitęs.</value>
+    <value>Kūrimas trunka ilgiau, nes įrašytas archyvas visas perskaitomas dar kartą. Testo neišlaikęs archyvas neišsaugomas, o archyvas, kurį jis pakeistų, lieka nepakitęs.</value>
   </data>
 </root>

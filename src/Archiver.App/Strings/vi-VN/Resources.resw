@@ -678,6 +678,6 @@
     <value>Kiểm tra tệp nén trước khi giữ lại</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>Tệp nén không vượt qua kiểm tra sẽ không được giữ lại, và tệp nén mà nó thay thế vẫn giữ nguyên.</value>
+    <value>Việc tạo sẽ lâu hơn, vì toàn bộ tệp nén được đọc lại sau khi ghi xong. Tệp nén không vượt qua kiểm tra sẽ không được giữ lại, và tệp nén mà nó thay thế vẫn giữ nguyên.</value>
   </data>
 </root>

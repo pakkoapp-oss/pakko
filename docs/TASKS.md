@@ -826,6 +826,20 @@ re-measured with T-F346's script before and after.
   `RoughDurationTests`. `CliTimeStats` (`-bt`) is 7-Zip's own format and stays.
 - [ ] On the device: the operation window and the App's footer on a long run, in uk and en.
 
+### T-F609 - Test of a ZIP on every core: T-F603's test is as slow as one core inflates (P2, user, 2026-12-15)
+
+- [ ] **Status:** open, in this release (the user, 2026-12-15: in the wave). T-F603's test before the
+  commit, like `pakko t`, inflates a ZIP's entries one after another: Books (2.25 GB ZIP) 18 s on one
+  core (about 125 MB/s) against 22.9 s to write it on all cores; a 100 GB archive would take over 13
+  minutes to test, though the disk reads faster. ZIP entries are independent, so they can be inflated
+  and checked against their CRCs on every core, the run then bound by the disk (a fresh archive is
+  often still in the cache).
+- [ ] Measure `pakko t` and `a -stest` on Books before and after, and on a disk with a seek penalty
+  (T-F595's rule: one reader there); the outcome, errors and their order stay as they are now, and
+  memory follows the window, not the entry count.
+- [ ] The user (2026-12-15) keeps T-F603's outcome: an archive that fails its test is not kept, as
+  Info-ZIP's `zip -T` does, even after a long run.
+
 ### T-F608 - create a single `.zst` file, as a single `.gz` is (P2, user, 2026-12-14)
 
 - [~] **Status:** done 2026-12-14 but for the smoke run on the deployed build (`docs/DECISIONS.md`,

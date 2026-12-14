@@ -678,6 +678,6 @@
     <value>Preizkusi arhiv, preden se ohrani</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>Arhiv, ki ne prestane preizkusa, se ne ohrani, arhiv, ki bi ga nadomestil, pa ostane nespremenjen.</value>
+    <value>Ustvarjanje traja dlje, ker se celoten arhiv po zapisu znova prebere. Arhiv, ki ne prestane preizkusa, se ne ohrani, arhiv, ki bi ga nadomestil, pa ostane nespremenjen.</value>
   </data>
 </root>

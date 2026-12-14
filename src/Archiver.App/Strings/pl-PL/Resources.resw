@@ -678,6 +678,6 @@
     <value>Testuj archiwum przed jego zachowaniem</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>Archiwum, które nie przejdzie testu, nie zostaje zachowane, a archiwum, które by zastąpiło, pozostaje bez zmian.</value>
+    <value>Tworzenie trwa dłużej, ponieważ po zapisaniu całe archiwum jest odczytywane ponownie. Archiwum, które nie przejdzie testu, nie zostaje zachowane, a archiwum, które by zastąpiło, pozostaje bez zmian.</value>
   </data>
 </root>

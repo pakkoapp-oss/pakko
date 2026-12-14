@@ -678,6 +678,6 @@
     <value>Arşivi saklamadan önce test et</value>
   </data>
   <data name="TestArchiveNote.Text" xml:space="preserve">
-    <value>Testi geçemeyen bir arşiv saklanmaz ve yerine geçeceği arşiv olduğu gibi kalır.</value>
+    <value>Oluşturma daha uzun sürer, çünkü arşivin tamamı yazıldıktan sonra yeniden okunur. Testi geçemeyen bir arşiv saklanmaz ve yerine geçeceği arşiv olduğu gibi kalır.</value>
   </data>
 </root>
