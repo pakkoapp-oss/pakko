@@ -823,6 +823,16 @@ re-measured with T-F346's script before and after.
   `RoughDurationTests`. `CliTimeStats` (`-bt`) is 7-Zip's own format and stays.
 - [ ] On the device: the operation window and the App's footer on a long run, in uk and en.
 
+### T-F605 - tar.zst through the archive helper: 2 GiB of text in 42 s, ZIP in 12 s (P3, 2026-12-14)
+
+- [ ] **Status:** open. Seen while measuring T-F602 (D: to D:, from the cache, Native AOT `pakko`):
+  `pakko a -ttar.zst -mx=3` of one 2 GiB text file (T-F599's) took 40.4-42 s for 785 MiB; `-tzip
+  -mx=5` of it 12.2 s. On this machine the archive helper writes zstd (libarchive, in its sandbox),
+  not .NET, and `pakko` itself used 0.2 s of CPU. Find the level and the thread count the helper
+  gets (`TarSandboxedService.CompressionFilter`, `CompressionThreads.Limit.InSandbox`), how many cores
+  it keeps busy, and compare with .NET's `ChunkedCompressionStream` (16 MiB frames on every core) at
+  equal size before deciding anything.
+
 ### T-F604 - `pakko a` without `-t` takes the type from the archive name, as 7-Zip does (P2, user, 2026-12-13)
 
 - [x] **Status:** done 2026-12-13 (`docs/DECISIONS.md`, "T-F604"); the user left the choice to the
@@ -881,8 +891,6 @@ re-measured with T-F346's script before and after.
 - [x] Found 2026-12-14 (`docs/DECISIONS.md`, "T-F602"): `TarWriter`'s async reads and writes ran on
   the thread pool over synchronous handles; read and written synchronously now, 3,000 files 0.865 s
   to 0.722 s (ZIP 0.53 s); the rest is .NET's pax writer and the end-of-file probe.
-- [ ] Seen 2026-12-14: tar.zst `-mx=3` of 2 GiB of text takes 40 s, ZIP `-mx=5` of it 12 s. Check
-  the zstd level each `-mx` maps to and the threads it gets, against the zstd command line at equal size.
 - [x] Done 2026-12-14 (`docs/DECISIONS.md`, "T-F602"): the chunk-file path, `SourceStored`, the
   chunk folder and the free-space check with its message are gone; a file that shrank to 1 MiB or
   less before its open takes the in-memory path, which now reads at most 1 MiB (a file that grew past
