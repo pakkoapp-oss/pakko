@@ -15004,6 +15004,16 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
   to C:; `7za` 149 s between them); photos (273 files, 2.1 GB, warm) `-mx=5` 4.1 to 2.5 s, `-mx=0`
   4.7 to 4.0 s. T-F299's fallback (chunks that did not shrink) still copies from the source: its
   deflate pass is the first read, and the CRC its chunks gave proves the file did not change between.
+- **NoCompression with a large file now takes the parallel writer too.** The decision above held only
+  where that writer ran: with 64 files or fewer and no password, `UsesParallelWriter` kept every
+  NoCompression run on `ZipArchive` ("stored archives gain nothing"), so `pakko a -mx=0` of one large
+  file never reached the chunks. Measured, same-level pairs on the 40 GiB file (cold): `-mx=0` 167 and
+  171 s against `7za -mx=0`'s 161 and 164 s, while `-mx=5` (stored through the chunks) took 118 and
+  140 s (`7za -mx=5` 2,756 and 2,660 s, deflating all of it). Now a file over 1 MiB takes the
+  parallel writer at any level; small stored files stay on `ZipArchive`. A 6 GiB random file read
+  from the cache, median of 5: `ZipArchive` 13.8 s, the chunks 11.8 s, `7za -mx=0` 12.6 s; cold
+  runs of the 40 GiB file (145-184 s on either side) vary more than the gap. Such an archive's
+  entries now carry the Archive attribute, as the parallel writer's always did. SeparateArchives (T-F503) still keeps NoCompression on `ZipArchive` per run: open in T-F602.
 
 
 - **The task's stated cause was not it.** T-F600 assumed the tar writer lacked T-F595's 4 MiB blocks

@@ -57,11 +57,22 @@ public sealed class ZipArchiveServiceWriterChoiceTests : IDisposable
         ZipArchiveService.UsesParallelWriter(Optimal, 9, 9 * MiB, MiB, () => false).Should().BeFalse();
     }
 
+    // T-F598: a large file is stored through the chunks at NoCompression too, read once in 4 MiB
+    // blocks; ZipArchive's copy of one 40 GiB file took 167-171 s against the chunks' 118-140 s.
+    [Theory]
+    [InlineData(1, 300 * MiB, 300 * MiB)]
+    [InlineData(3, 300 * MiB, 100 * MiB)]
+    public void UsesParallelWriter_NoCompression_AFileOverTheInMemorySize_IsParallel(int fileCount, long totalBytes, long largestBytes)
+    {
+        ZipArchiveService.UsesParallelWriter(new(CompressionLevel.NoCompression), fileCount, totalBytes, largestBytes,
+            () => throw new InvalidOperationException("the disk must not be asked")).Should().BeTrue();
+    }
+
     [Fact]
-    public void UsesParallelWriter_NoCompression_StaysSequential()
+    public void UsesParallelWriter_NoCompression_FilesInMemory_StaySequential()
     {
         // Nothing to compute in parallel.
-        ZipArchiveService.UsesParallelWriter(new(CompressionLevel.NoCompression), 3, 300 * MiB, 100 * MiB, () => true)
+        ZipArchiveService.UsesParallelWriter(new(CompressionLevel.NoCompression), 64, 64 * MiB, MiB, () => true)
             .Should().BeFalse();
     }
 
