@@ -85,13 +85,23 @@ internal sealed class PaxHeaderNameStream : Stream
     public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
         WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
-    public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+    public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
     {
-        if (_writeSynchronously)
+        if (!_writeSynchronously)
+            return WriteThroughAsync(buffer, cancellationToken);
+        try
         {
             Write(buffer.Span);
-            return;
+            return ValueTask.CompletedTask;
         }
+        catch (Exception ex) // a Stream's async write reports its failure in the task
+        {
+            return ValueTask.FromException(ex);
+        }
+    }
+
+    private async ValueTask WriteThroughAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
+    {
         int held = Hold(buffer.Span);
         if (_entryName is null && held > 0)
             await _output.WriteAsync(_header, cancellationToken).ConfigureAwait(false);
