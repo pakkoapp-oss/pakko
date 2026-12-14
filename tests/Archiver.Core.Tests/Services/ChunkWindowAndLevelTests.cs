@@ -45,10 +45,11 @@ public sealed class ChunkWindowAndLevelTests
         TarSandboxedService.ChunkChoice(ArchiveContainerFormat.TarGz, level).Should().Be((ChunkCodec.Gzip, expected));
 
     // zstd has no stored level; NoCompression is libzstd's default, 3, as tar.exe's level 0 was.
+    // T-F605: Optimal is zstd's default, 3, as libarchive's is (the user, 2026-12-14).
     [Theory]
     [InlineData(CompressionLevel.NoCompression, 3)]
     [InlineData(CompressionLevel.Fastest, 2)]
-    [InlineData(CompressionLevel.Optimal, 9)]
+    [InlineData(CompressionLevel.Optimal, 3)]
     [InlineData(CompressionLevel.SmallestSize, 19)]
     public void ZstdLevels_AreTheMeasuredOnes(CompressionLevel level, int expected) =>
         TarSandboxedService.ChunkChoice(ArchiveContainerFormat.TarZst, level).Should().Be((ChunkCodec.Zstandard, expected));
