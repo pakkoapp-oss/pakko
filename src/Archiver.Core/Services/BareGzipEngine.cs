@@ -116,7 +116,7 @@ internal sealed class BareGzipEngine(GroupPolicyOptions policy)
 
             if (plan.RenameExistingTo is { } renamed)
                 MoveAside(plan.FinalPath, renamed);
-            string landed = await ArchiveTempFile.CommitAsync(tempPath, plan.FinalPath, plan.Replace, cancellationToken).ConfigureAwait(false);
+            string landed = await ArchiveTempFile.CommitAsync(tempPath, plan.FinalPath, plan.Replace, test: null, password: null, cancellationToken).ConfigureAwait(false);
             tempPath = null;
             return landed;
         }

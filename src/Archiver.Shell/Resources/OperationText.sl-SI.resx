@@ -123,4 +123,7 @@
   <data name="WindowCancelling" xml:space="preserve">
     <value>Preklicevanje...</value>
   </data>
+  <data name="StatusTestingArchive" xml:space="preserve">
+    <value>Preizkušanje arhiva...</value>
+  </data>
 </root>

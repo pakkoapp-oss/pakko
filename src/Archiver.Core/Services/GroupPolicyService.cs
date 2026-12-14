@@ -44,6 +44,7 @@ public static class GroupPolicyService
             DisableTarExtraction = reader.GetDword(PolicyKeyPath, "DisableTarExtraction") == 1,
             DisableRecoveryData = reader.GetDword(PolicyKeyPath, "DisableRecoveryData") == 1,
             DisableKeepDamagedFiles = reader.GetDword(PolicyKeyPath, "DisableKeepDamagedFiles") == 1,
+            TestCreatedArchives = reader.GetDword(PolicyKeyPath, "TestCreatedArchives") == 1,
         };
     }
 }

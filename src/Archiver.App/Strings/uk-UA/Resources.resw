@@ -675,4 +675,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>Файл, що не пройшов перевірку, зберігається як name.damaged з байтами, які вдалося прочитати. Лише для цього видобування.</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>Тестувати архів перед збереженням</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>Архів, що не пройшов тест, не зберігається, а архів, який він мав замінити, лишається таким, як був.</value>
+  </data>
 </root>

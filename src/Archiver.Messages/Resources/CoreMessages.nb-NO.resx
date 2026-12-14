@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>«{0}» er én fil komprimert med {1}, et format uten kontrollsum: skade ville ikke kunne oppdages, så Pakko åpner den ikke.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>det besto ikke testen og ble derfor ikke beholdt: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>Et arkiv som sendes til en strøm, kan ikke testes før det sendes: skriv det til en fil for å teste det.</value>
+  </data>
 </root>

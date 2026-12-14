@@ -674,4 +674,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>קובץ שנכשל בבדיקה נשמר בשם name.damaged עם הבתים שניתן היה לקרוא. לחילוץ זה בלבד.</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>בדיקת הארכיון לפני שמירתו</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>ארכיון שנכשל בבדיקה אינו נשמר, וארכיון שהוא היה מחליף נשאר כפי שהיה.</value>
+  </data>
 </root>

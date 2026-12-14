@@ -674,4 +674,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>Tệp không vượt qua kiểm tra được lưu thành name.damaged cùng các byte đọc được. Chỉ cho lần giải nén này.</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>Kiểm tra tệp nén trước khi giữ lại</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>Tệp nén không vượt qua kiểm tra sẽ không được giữ lại, và tệp nén mà nó thay thế vẫn giữ nguyên.</value>
+  </data>
 </root>

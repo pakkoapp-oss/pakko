@@ -563,37 +563,54 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <!-- T-F275: PAR2 recovery data next to the archive, any format. -->
-                        <!-- T-F381: above the encryption rows, in the grid and in the markup (the Tab order follows
-                             the markup): under them the password block pushed it out of the card's visible part. -->
-                        <StackPanel
-                            Grid.Row="3" Grid.Column="1"
-                            Spacing="4"
-                            Visibility="{x:Bind ViewModel.RecoveryDataVisibility}">
-                            <!-- T-F387: the check takes what the box leaves and wraps its label (German's is
-                                 long); a horizontal StackPanel let the box run past the card's edge. -->
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" HorizontalAlignment="Left">
+                        <StackPanel Grid.Row="3" Grid.Column="1" Spacing="8">
+                            <!-- T-F275: PAR2 recovery data next to the archive, any format. -->
+                            <!-- T-F381: above the encryption rows, in the grid and in the markup (the Tab order follows
+                                 the markup): under them the password block pushed it out of the card's visible part. -->
+                            <StackPanel
+                                Spacing="4"
+                                Visibility="{x:Bind ViewModel.RecoveryDataVisibility}">
+                                <!-- T-F387: the check takes what the box leaves and wraps its label (German's is
+                                     long); a horizontal StackPanel let the box run past the card's edge. -->
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" HorizontalAlignment="Left">
+                                    <CheckBox
+                                        x:Name="RecoveryDataCheckBox"
+                                        x:Uid="RecoveryDataCheck"
+                                        IsChecked="{x:Bind ViewModel.AddRecoveryData, Mode=TwoWay}"
+                                        IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"/>
+                                    <ComboBox
+                                        Grid.Column="1"
+                                        VerticalAlignment="Top"
+                                        MinHeight="32" MinWidth="90"
+                                        ItemsSource="{x:Bind ViewModel.RecoveryPercentChoices}"
+                                        SelectedIndex="{x:Bind ViewModel.RecoveryPercentIndex, Mode=TwoWay}"
+                                        AutomationProperties.LabeledBy="{x:Bind RecoveryDataCheckBox}"
+                                        IsEnabled="{x:Bind ViewModel.IsRecoveryPercentEnabled, Mode=OneWay}"/>
+                                </Grid>
+                                <TextBlock
+                                    x:Uid="RecoveryDataNote"
+                                    TextWrapping="Wrap"
+                                    MaxWidth="420"
+                                    HorizontalAlignment="Left"
+                                    Opacity="0.7"
+                                    Style="{StaticResource CaptionTextBlockStyle}"/>
+                            </StackPanel>
+
+                            <!-- T-F603: the archive is tested before it is kept; ticked and fixed under the
+                                 TestCreatedArchives policy. -->
+                            <StackPanel Spacing="4">
                                 <CheckBox
-                                    x:Name="RecoveryDataCheckBox"
-                                    x:Uid="RecoveryDataCheck"
-                                    IsChecked="{x:Bind ViewModel.AddRecoveryData, Mode=TwoWay}"
-                                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"/>
-                                <ComboBox
-                                    Grid.Column="1"
-                                    VerticalAlignment="Top"
-                                    MinHeight="32" MinWidth="90"
-                                    ItemsSource="{x:Bind ViewModel.RecoveryPercentChoices}"
-                                    SelectedIndex="{x:Bind ViewModel.RecoveryPercentIndex, Mode=TwoWay}"
-                                    AutomationProperties.LabeledBy="{x:Bind RecoveryDataCheckBox}"
-                                    IsEnabled="{x:Bind ViewModel.IsRecoveryPercentEnabled, Mode=OneWay}"/>
-                            </Grid>
-                            <TextBlock
-                                x:Uid="RecoveryDataNote"
-                                TextWrapping="Wrap"
-                                MaxWidth="420"
-                                HorizontalAlignment="Left"
-                                Opacity="0.7"
-                                Style="{StaticResource CaptionTextBlockStyle}"/>
+                                    x:Uid="TestArchiveCheck"
+                                    IsChecked="{x:Bind ViewModel.TestArchiveAfterCreation, Mode=TwoWay}"
+                                    IsEnabled="{x:Bind ViewModel.IsTestArchiveEnabled, Mode=OneWay}"/>
+                                <TextBlock
+                                    x:Uid="TestArchiveNote"
+                                    TextWrapping="Wrap"
+                                    MaxWidth="420"
+                                    HorizontalAlignment="Left"
+                                    Opacity="0.7"
+                                    Style="{StaticResource CaptionTextBlockStyle}"/>
+                            </StackPanel>
                         </StackPanel>
 
                         <!-- T-F198 item 5: a tar format says why there is no password. -->

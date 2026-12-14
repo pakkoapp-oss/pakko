@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>'{0}' adalah satu file yang dikompres dengan {1}, format tanpa checksum: kerusakan di dalamnya tidak dapat dideteksi, jadi Pakko tidak membukanya.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>arsip gagal diuji, jadi tidak disimpan: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>Arsip yang dikirim ke stream tidak dapat diuji sebelum dikirim: tulis ke file untuk mengujinya.</value>
+  </data>
 </root>

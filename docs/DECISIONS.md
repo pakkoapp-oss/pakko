@@ -14983,6 +14983,78 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F603 - test an archive before it is put in place, an option of advanced creation (2026-12-14)
+
+**Two forms were weighed** (the task): (a) each worker inflates the chunk it deflated and compares it
+with the CRC it took from the source, before the chunk is queued; (b) the finished temporary file is
+tested, as `pakko t` tests it, before it is renamed onto the archive's name.
+
+**Measured** (Books, 3.9 GB of PDF and DjVu, 2.25 GB as a ZIP at Optimal; this branch's Release
+`pakko`, the 12-core dev machine, E: to E:): creation 22.9 s wall, 161.6 s of CPU (about 7 cores busy);
+`pakko t` of the archive it wrote 18.3-19.3 s on one core (15.7 s user), read from the cache. So form
+(b) as Test is today adds about 80 % to the run. Form (a) adds the same inflate, about 16 s of CPU
+(+10 %), spread over the workers; it was not built, so its wall time is a model, not a measurement.
+
+**What each one catches, per format** (form (b) is Test; form (a) exists only where .NET deflates in
+chunks):
+
+| Format | (b): Test of the written file | (a): inflate each chunk on its worker |
+|---|---|---|
+| ZIP | every local header, the central directory, Zip64 fields and offsets, every entry inflated against its CRC-32: the stored copy, the in-memory entries and the chunks alike | only the parallel writer's deflated chunks and in-memory entries, in memory, before any header is written |
+| ZIP, `-p` (AE-2) | the HMAC over the bytes as written and that each entry inflates; AE-2 stores no CRC (T-F193, as WinZip writes it), so a deflate stream that is valid but wrong passes | the deflate before encryption, against the source's CRC |
+| tar | the headers' checksums and the structure; a tar holds no checksum of the data, so Test warns that only the structure was checked (T-F416), and that warning is carried into the creation's result | nothing (not compressed) |
+| tar.gz, single .gz | each member's CRC-32 and length | each member, in memory |
+| tar.zst, single .zst | each frame's content checksum (the frames carry one: descriptor `0x04`, measured on both) | each frame, in memory |
+| 7z, tar.xz, tar.bz2, tar.lzma | what the helper or `tar.exe` checks when it reads them (7z: CRCs of the data; xz: the block checks; bzip2: block CRCs) | impossible: the helper or `tar.exe` writes them |
+| `-so` | only once the archive is held back: staged to a file and tested before a byte is sent | the deflated data only, never the headers around it |
+
+**Decided: form (b).** It checks what a reader will see, the structure included, for every format
+Pakko creates, with one check in one place, and a format added later is covered by its own Test. Form
+(a) misses the headers and the central directory, which the hand-rolled ZIP writers (T-F35, T-F597,
+T-F606) write themselves, and cannot reach the formats the helper and `tar.exe` write. Its one gain,
+the AE-2 case, is named below as a limit. Its cost is Test's: a run with the option takes about as
+long again as Test of its archive. A Test that inflates several ZIP entries at once would lower that
+for every `pakko t` too; it is a separate lever, not part of this task.
+
+**Where.** The temporary file is tested just before the rename in `ArchiveTempFile.CommitAsync`, the
+one owner of the commit (T-F312), for every creating engine (ZIP's single archive and its archive per
+item, `tar.exe`, the helper and the .NET tar writer). A test that fails throws a `CoreTextIOException`;
+each engine's catch of an `IOException` already deletes the temporary file and reports the error for
+the archive, so nothing is committed and an archive it would replace stays as it was. A cancel during
+the test leaves nothing either. The test is `IExtractionRouter.TestAsync` on the temporary path (the
+format is read from the bytes: a `.tmp` name tests as `pakko t` would, measured for ZIP, tar,
+tar.gz, tar.zst, tar.xz, tar.bz2, 7z, .gz and .zst), given the password the archive was written with.
+`IArchiveCreationRouter` builds it, as it writes recovery data (T-F275): `ArchiveOptions.TestArchive`
+is the router's to honour, as `RecoveryPercent` is; an engine called directly does not test.
+
+**Progress.** For one archive, the bar runs over the writing to two thirds and over the test from
+there, with the phase `TestingArchive` and no byte counts (the bytes counted are the sources'), shown
+as soon as the test starts (T-F590's lesson); with recovery data the test comes before the PAR2 work,
+inside the archive's share. With an archive per item the archives are written and tested on several
+workers at once, so the test is not shown in the bar there.
+
+**Group Policy `TestCreatedArchives`** (`1`) turns the test on for every archive Pakko creates, from
+the App (the box is ticked and cannot be cleared), Explorer and `pakko`. It fits: an administrator who
+needs every archive checked before it is kept cannot rely on each user ticking a box.
+
+**`-so`.** An archive sent while it is written cannot be held back, so Core refuses a test with
+`ArchiveOptions.OutputStream`, before anything is sent, and `WritesToStreamAsync` answers no when a
+test is asked for. `pakko a -so` then does what it does for the formats the helper writes: the
+archive is staged to a file in `%TEMP%` (T-F116), tested there, and sent only once it passes; one
+that fails sends nothing, exit 2. The test is asked for, so the temporary file T-F606 removed comes
+back for that run only; refusing `-so` instead would leave a script under the policy no way to pipe.
+
+**The switch.** 7-Zip has no such switch: `kSwitchForms` in `CPP/7zip/UI/Common/ArchiveCommandLine.cpp`
+(ip7z/7zip, main, read 2026-12-14) ends `{ "sdel", SWFRM_SIMPLE }, { "stl", SWFRM_SIMPLE }` then
+`{ "p", SWFRM_STRING }`, with no switch that tests after `a`. WinRAR's `-t` and Info-ZIP's `-T` (from
+their manuals, not checked here) are both `-t` to a parser that ignores case, which is 7-Zip's `-t{type}`.
+So the name is Pakko's own, `-stest`; it prefixes none of 7-Zip's names and none prefixes it, so no
+existing spelling is read differently (`CliSwitchNames`).
+
+**Not covered.** A fault in the bytes after the test (the disk, a later copy) is what recovery data
+(`-rr`) and a later Test are for. The test reads the file just written, so it mostly comes from the
+cache, not from the disk.
+
 ## T-F607 - PAR2: the hash pass on three threads, the combine reads ahead, an AVX2 kernel (2026-12-14)
 
 **Measured first** (40 GB, `-mx0 -rr5`, USB SSD E:, nothing else running; an earlier 3,883 s ran beside

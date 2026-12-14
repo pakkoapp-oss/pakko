@@ -674,4 +674,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>Kontrolli mitte läbinud fail salvestatakse nimega name.damaged koos loetud baitidega. Ainult selle lahtipakkimise jaoks.</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>Testi arhiivi enne selle säilitamist</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>Testi mitte läbinud arhiivi ei säilitata ja arhiiv, mille see asendaks, jääb samaks.</value>
+  </data>
 </root>

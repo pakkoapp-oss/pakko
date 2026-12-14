@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>»{0}« je ena datoteka, stisnjena v obliki {1}, ki nima kontrolne vsote: poškodbe ne bi bilo mogoče zaznati, zato je Pakko ne odpre.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>ni prestal preizkusa, zato ni bil ohranjen: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>Arhiva, poslanega v tok, ni mogoče preizkusiti pred pošiljanjem: zapišite ga v datoteko, da ga preizkusite.</value>
+  </data>
 </root>

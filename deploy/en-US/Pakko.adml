@@ -15,11 +15,13 @@
             <string id="Pakko14">Pakko 1.4</string>
             <string id="Pakko18">Pakko 1.8</string>
             <string id="Pakko112">Pakko 1.12</string>
+            <string id="Pakko114">Pakko 1.14</string>
 
             <!-- Definitions -->
             <string id="SUPPORTED_Pakko14">At least Pakko 1.4</string>
             <string id="SUPPORTED_Pakko18">At least Pakko 1.8</string>
             <string id="SUPPORTED_Pakko112">At least Pakko 1.12</string>
+            <string id="SUPPORTED_Pakko114">At least Pakko 1.14</string>
 
             <!-- Categories -->
             <string id="PakkoPolicies">Pakko</string>
@@ -77,6 +79,12 @@ If you disable or do not configure this policy setting, the user may add recover
 If you enable this policy setting, a damaged file always leaves nothing on disk: the app hides the option, and pakko x -kb extracts as if -kb were not given, with a warning that the policy forbids it.
 
 If you disable or do not configure this policy setting, the user may turn the option on for one extraction at a time; it is off by default, and Explorer's extraction never turns it on.</string>
+            <string id="TestCreatedArchives">Test every archive before it is kept</string>
+            <string id="TestCreatedArchivesExplain">This policy setting controls whether Pakko tests each archive it creates, as Test archive does, before the archive is put in place.
+
+If you enable this policy setting, every archive created from the app, from Explorer or with pakko a is tested first; an archive that fails is not kept, the operation reports an error, and an archive it would have replaced stays as it was. The app shows the option ticked and does not let it be cleared. An archive sent to standard output (pakko a -so) is first written to a temporary file and tested there, and sent only once it passes. A tar archive holds no checksum of its data, so only its structure is tested.
+
+If you disable or do not configure this policy setting, the user decides for each archive in the app's advanced options or with pakko a -stest; it is off by default.</string>
         </stringTable>
 
         <presentationTable>

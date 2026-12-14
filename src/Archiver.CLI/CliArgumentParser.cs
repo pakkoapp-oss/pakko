@@ -58,6 +58,7 @@ public sealed record ParsedCliCommand
     public bool ReadFilesOpenForWriting { get; init; }                // -ssw, a only (T-F411)
     public bool StopOnUnreadableSource { get; init; }                 // -sse, a only (T-F411)
     public bool DeleteSourcesAfter { get; init; }                     // -sdel, a only (T-F411)
+    public bool TestArchive { get; init; }                            // -stest, a only (T-F603)
     public bool DropRootNamedLikeOutput { get; init; }                // -spe[-], x only (T-F411)
     public bool KeepDamagedFiles { get; init; }                       // -kb, x only (T-F496): Pakko's own, WinRAR's name
     public bool TechListing { get; init; }                            // -slt, l only (T-F412): 7-Zip's "Name = value" blocks
@@ -620,6 +621,7 @@ public static class CliArgumentParser
         public bool ReadFilesOpenForWriting { get; set; }
         public bool StopOnUnreadableSource { get; set; }
         public bool DeleteSourcesAfter { get; set; }
+        public bool TestArchive { get; set; }
     }
 
     private static ParsedCliCommand ParseArchive(CliToken[] rest)
@@ -659,6 +661,7 @@ public static class CliArgumentParser
             ReadFilesOpenForWriting = state.ReadFilesOpenForWriting,
             StopOnUnreadableSource = state.StopOnUnreadableSource,
             DeleteSourcesAfter = state.DeleteSourcesAfter,
+            TestArchive = state.TestArchive,
         };
     }
 
@@ -783,11 +786,12 @@ public static class CliArgumentParser
         ["-ssw"] = state => state.ReadFilesOpenForWriting = true,
         ["-sse"] = state => state.StopOnUnreadableSource = true,
         ["-sdel"] = state => state.DeleteSourcesAfter = true,
+        ["-stest"] = state => state.TestArchive = true,
     };
 
     // T-F411: 7-Zip's switches that take no value (SWFRM_SIMPLE in ArchiveCommandLine.cpp): one
     // with anything after its name is "Incorrect switch postfix" there.
-    private static readonly string[] SimpleArchiveSwitches = ["-stl", "-ssw", "-sse", "-sdel"];
+    private static readonly string[] SimpleArchiveSwitches = ["-stl", "-ssw", "-sse", "-sdel", "-stest"];
 
     private static string? SimpleSwitchPostfixError(string token)
     {
@@ -1141,6 +1145,7 @@ public static class CliArgumentParser
         ("-spe", "not supported on this command: -spe (drop the root folder named like -o) is only meaningful for 'x'"),
         ("-kb", "not supported on this command: -kb (keep what a damaged file holds) is only meaningful for 'x'"),
         ("-sdel", "not supported on this command: -sdel (delete the sources once archived) is only meaningful for 'a'"),
+        ("-stest", "not supported on this command: -stest (test each archive before it is kept) is only meaningful for 'a'"),
         ("-slt", "not supported on this command: -slt (the technical listing) is only meaningful for 'l'"),
         ("-ssp", "not supported by Pakko: -ssp (keep the sources' last access time) - tar.exe cannot keep it, and Windows mostly does not update it"),
     ];

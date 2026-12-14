@@ -674,4 +674,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>En fil som inte klarar kontrollen sparas som name.damaged med de byte som kunde läsas. Endast för den här extraheringen.</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>Testa arkivet innan det behålls</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>Ett arkiv som inte klarar testet behålls inte, och ett arkiv som det skulle ersätta förblir som det var.</value>
+  </data>
 </root>

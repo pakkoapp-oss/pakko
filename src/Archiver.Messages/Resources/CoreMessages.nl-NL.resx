@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>'{0}' is één bestand gecomprimeerd met {1}, een formaat zonder controlesom: schade zou niet te zien zijn, dus Pakko opent het niet.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>het is niet door de test gekomen en is daarom niet bewaard: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>Een archief dat naar een stream wordt verzonden, kan niet worden getest voordat het is verzonden: schrijf het naar een bestand om het te testen.</value>
+  </data>
 </root>

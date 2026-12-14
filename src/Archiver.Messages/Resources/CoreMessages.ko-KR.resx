@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>'{0}'은(는) {1}(으)로 압축된 단일 파일이며, 이 형식에는 체크섬이 없습니다. 손상을 감지할 수 없으므로 Pakko는 이 파일을 열지 않습니다.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>테스트에 실패하여 유지되지 않았습니다: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>스트림으로 보내는 압축 파일은 보내기 전에 테스트할 수 없습니다. 테스트하려면 파일로 쓰세요.</value>
+  </data>
 </root>

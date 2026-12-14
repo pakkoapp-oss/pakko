@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>'{0}', sağlama toplamı olmayan bir biçim olan {1} ile sıkıştırılmış tek bir dosyadır: içindeki hasar fark edilemez, bu yüzden Pakko onu açmaz.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>testi geçemediği için saklanmadı: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>Bir akışa gönderilen arşiv gönderilmeden önce test edilemez: test etmek için bir dosyaya yazın.</value>
+  </data>
 </root>

@@ -242,6 +242,20 @@ Add-SmokeStep 'POL-011' {
     'x -kb under the policy: exit 2, the policy named, nothing kept'
 }
 
+Add-SmokeStep 'POL-012' {
+    $root = Get-StepFolder 'pol012'
+    $tar = Join-Path $root 'o.tar'
+    Use-SmokePolicy -Values @{ TestCreatedArchives = 1 } -Body {
+        $made = Invoke-Pakko @('a', '-ttar', $tar, (Get-Fixture Tree))
+        Assert-Smoke ($made.ExitCode -eq 1 -and $made.Text.Contains("Only the archive's structure was checked") -and (Test-Path -LiteralPath $tar)) "a -ttar under TestCreatedArchives=1: exit $($made.ExitCode). $($made.Text)"
+        $sent = Join-Path $root 'sent.zip'
+        $pakko = $Smoke.Pakko
+        $run = Invoke-CmdLine "`"$pakko`" a -so x.zip `"$(Get-Fixture Tree)`" > `"$sent`""
+        Assert-Smoke ($run.ExitCode -eq 0 -and (Get-Item -LiteralPath $sent).Length -gt 0) "a -so under TestCreatedArchives=1: exit $($run.ExitCode) $($run.Text)"
+    }
+    'a under the policy tests without -stest (the tar warns), and a -so is staged, tested and sent'
+}
+
 Add-SmokeStep 'POL-006' {
     $root = Get-StepFolder 'pol006'
     $zip = Join-Path $root 'data.zip'

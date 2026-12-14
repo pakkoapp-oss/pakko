@@ -674,4 +674,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>Un fichier qui échoue à la vérification est enregistré sous name.damaged avec les octets qui ont pu être lus. Pour cette extraction uniquement.</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>Tester l’archive avant de la conserver</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>Une archive qui échoue au test n’est pas conservée, et l’archive qu’elle remplacerait reste telle quelle.</value>
+  </data>
 </root>

@@ -123,4 +123,7 @@
   <data name="WindowCancelling" xml:space="preserve">
     <value>Tühistamine...</value>
   </data>
+  <data name="StatusTestingArchive" xml:space="preserve">
+    <value>Arhiivi testimine...</value>
+  </data>
 </root>

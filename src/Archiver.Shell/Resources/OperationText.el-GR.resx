@@ -123,4 +123,7 @@
   <data name="WindowCancelling" xml:space="preserve">
     <value>Ακύρωση...</value>
   </data>
+  <data name="StatusTestingArchive" xml:space="preserve">
+    <value>Δοκιμή του αρχείου συμπίεσης...</value>
+  </data>
 </root>

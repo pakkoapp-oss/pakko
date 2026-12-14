@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>'{0}' הוא קובץ יחיד שנדחס ב-{1}, תבנית ללא סכום ביקורת: לא ניתן היה לזהות בו נזק, ולכן Pakko אינו פותח אותו.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>הוא נכשל בבדיקה, ולכן לא נשמר: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>לא ניתן לבדוק ארכיון שנשלח לזרם לפני שהוא נשלח: כתוב אותו לקובץ כדי לבדוק אותו.</value>
+  </data>
 </root>

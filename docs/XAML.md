@@ -69,7 +69,10 @@ Window (ExtendsContentIntoTitleBar, SetTitleBar(AppTitleBar); no Mica, see DECIS
         │       │       then (T-F275) a StackPanel shown by RecoveryDataVisibility (hidden by
         │       │       DisableRecoveryData): the "Add recovery data (PAR2)" CheckBox, the
         │       │       5/10/20 % ComboBox (LabeledBy the CheckBox, enabled by
-        │       │       IsRecoveryPercentEnabled) and a caption note; then the "Encrypt with
+        │       │       IsRecoveryPercentEnabled) and a caption note, inside an outer StackPanel
+        │       │       (row 3) that also holds (T-F603) the "Test the archive before keeping it"
+        │       │       CheckBox (TestArchiveAfterCreation, IsTestArchiveEnabled: ticked and locked
+        │       │       under TestCreatedArchives) and its caption note; then the "Encrypt with
         │       │       password" CheckBox or, for a tar format, the "ZIP only" note in the same
         │       │       cell, and last the inline password panel (T-F199 step 5): note,
         │       │       EncryptPasswordBox, EncryptConfirmBox, the red message line, "Show

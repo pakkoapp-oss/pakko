@@ -674,4 +674,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>Een bestand dat de controle niet doorstaat, wordt opgeslagen als name.damaged met de bytes die gelezen konden worden. Alleen voor deze uitpakbewerking.</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>Archief testen voordat het wordt bewaard</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>Een archief dat de test niet doorstaat, wordt niet bewaard, en een archief dat het zou vervangen, blijft zoals het was.</value>
+  </data>
 </root>

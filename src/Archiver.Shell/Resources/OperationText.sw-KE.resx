@@ -123,4 +123,7 @@
   <data name="WindowCancelling" xml:space="preserve">
     <value>Inaghairi...</value>
   </data>
+  <data name="StatusTestingArchive" xml:space="preserve">
+    <value>Inajaribu kumbukumbu...</value>
+  </data>
 </root>

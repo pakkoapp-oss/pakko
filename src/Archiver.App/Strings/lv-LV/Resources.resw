@@ -674,4 +674,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>Fails, kas neiztur pārbaudi, tiek saglabāts kā name.damaged ar nolasītajiem baitiem. Tikai šai izvilkšanai.</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>Testēt arhīvu pirms tā saglabāšanas</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>Arhīvs, kas neiztur testu, netiek saglabāts, un arhīvs, ko tas aizstātu, paliek nemainīgs.</value>
+  </data>
 </root>

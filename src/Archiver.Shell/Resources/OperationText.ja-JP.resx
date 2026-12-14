@@ -123,4 +123,7 @@
   <data name="WindowCancelling" xml:space="preserve">
     <value>キャンセル中...</value>
   </data>
+  <data name="StatusTestingArchive" xml:space="preserve">
+    <value>アーカイブをテスト中...</value>
+  </data>
 </root>

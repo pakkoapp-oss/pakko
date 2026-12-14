@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>„{0}” on üks fail, mis on tihendatud vormingus {1}, millel puudub kontrollsumma: kahjustust ei saaks tuvastada, seega Pakko seda ei ava.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>see ei läbinud testi, seega seda ei säilitatud: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>Voogu saadetavat arhiivi ei saa enne saatmist testida: testimiseks kirjutage see faili.</value>
+  </data>
 </root>

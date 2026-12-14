@@ -123,4 +123,7 @@
   <data name="WindowCancelling" xml:space="preserve">
     <value>A cancelar...</value>
   </data>
+  <data name="StatusTestingArchive" xml:space="preserve">
+    <value>A testar o arquivo...</value>
+  </data>
 </root>

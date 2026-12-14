@@ -118,6 +118,10 @@ internal static class ParallelSingleArchiveWriter
         /// one-archive-per-source loop, which commits each archive itself.</summary>
         public bool StopOnUnreadableSource { get; init; }
 
+        /// <summary>T-F603: <see cref="ArchiveOptions.TestBeforeCommit"/>; read by the
+        /// one-archive-per-source loop, which commits each archive itself.</summary>
+        public ArchiveTest? TestBeforeCommit { get; init; }
+
         public string NameOf(string sourcePath) => Names.For(sourcePath);
     }
 

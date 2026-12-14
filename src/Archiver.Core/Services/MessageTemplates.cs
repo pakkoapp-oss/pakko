@@ -58,6 +58,8 @@ public static class MessageTemplates
             "'{0}' holds half of a character (an unpaired surrogate), which no archive can store; it was not archived. Rename it.",
         [MessageCode.SingleStreamWithoutChecksum] =
             "'{0}' is a single file compressed with {1}, a format without a checksum: damage to it could not be detected, so Pakko does not open it.",
+        [MessageCode.ArchiveFailedItsTest] = "it failed its test, so it was not kept: {0}",
+        [MessageCode.ArchiveTestNeedsAFile] = "An archive sent to a stream cannot be tested before it is sent: write it to a file to test it.",
         [MessageCode.TarSignatureInvalid] = "tar.exe failed Authenticode signature verification; refusing to run it.",
         [MessageCode.TarSignatureVerificationFailed] = "'{0}' failed Authenticode signature verification.",
 

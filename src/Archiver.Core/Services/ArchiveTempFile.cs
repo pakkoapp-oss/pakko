@@ -1,4 +1,5 @@
 using Archiver.Core.IO;
+using Archiver.Core.Models;
 
 namespace Archiver.Core.Services;
 
@@ -62,9 +63,14 @@ internal static class ArchiveTempFile
     /// briefly while either file is held by another process. Returns the path the archive landed at.
     /// <paramref name="replaceExisting"/> is true only when the archive existed when the run started
     /// and the caller chose to overwrite it. Otherwise an archive that appeared during the run (T-F321:
-    /// a second run creating the same name at once) is kept, and this one takes the next free name.</summary>
-    public static async Task<string> CommitAsync(string tempPath, string destPath, bool replaceExisting, CancellationToken cancellationToken)
+    /// a second run creating the same name at once) is kept, and this one takes the next free name.
+    /// T-F603: <paramref name="test"/>, when given, tests the archive first, written with
+    /// <paramref name="password"/>; a failed test throws, and nothing is renamed.</summary>
+    public static async Task<string> CommitAsync(
+        string tempPath, string destPath, bool replaceExisting, ArchiveTest? test, string? password, CancellationToken cancellationToken)
     {
+        if (test is not null)
+            await test(tempPath, destPath, password, cancellationToken).ConfigureAwait(false);
         foreach (int delayMs in RetryDelaysMs)
         {
             try

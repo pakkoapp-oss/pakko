@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>„{0}“ yra vienas failas, suspaustas {1} formatu, kuris neturi kontrolinės sumos: pažeidimo nepavyktų aptikti, todėl Pakko jo neatidaro.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>jis neišlaikė testo, todėl nebuvo išsaugotas: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>Į srautą siunčiamo archyvo negalima testuoti prieš jį išsiunčiant: norėdami testuoti, įrašykite jį į failą.</value>
+  </data>
 </root>

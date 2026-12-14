@@ -2119,3 +2119,36 @@ Add-SmokeStep 'CLI-091' {
     Assert-Smoke ($tar.ExitCode -eq 0) "tar.exe -tzf: exit $($tar.ExitCode) $($tar.Output)"
     'a -so ZIP at -mx=5 and -mx=0: descriptors, no Stored entry, 7za tests it, pakko x gives both files back; a -so tar.gz is the file''s bytes and tar.exe lists it'
 }
+
+Add-SmokeStep 'CLI-092' {
+    # T-F603: -stest tests each archive before it is kept; a tar has no checksum of its data, so its
+    # test warns (exit 1); -so is staged, tested, then sent, so its large file has no descriptor.
+    $folder = Get-StepFolder 'cli092'
+    $source = Join-Path $folder 'src'
+    $null = [System.IO.Directory]::CreateDirectory($source)
+    Write-RandomFile -Path (Join-Path $source 'photo.jpg') -Length 3MB -Seed 603
+    [System.IO.File]::WriteAllText((Join-Path $source 'text.txt'), ('tested before it is kept ' * 100000))
+    foreach ($case in @(@('-mx=5', 'o.zip'), @('-pRight-1', 'enc.zip'), @('-ttgz', 'o.tar.gz'), @('-ttzst', 'o.tar.zst'), @('-t7z', 'o.7z'))) {
+        $archive = Join-Path $folder $case[1]
+        $made = Invoke-Pakko @('a', '-stest', $case[0], $archive, $source)
+        Assert-Smoke ($made.ExitCode -eq 0) "a -stest $($case -join ' '): exit $($made.ExitCode) $($made.Text)"
+        if ((Test-Path -LiteralPath $Smoke.SevenZip) -and $archive -notlike '*.zst') {
+            $test = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('t', '-pRight-1', $archive)
+            Assert-Smoke ($test.ExitCode -eq 0) "7za t $($case[1]): exit $($test.ExitCode) $($test.Output)"
+        }
+    }
+    $tar = Join-Path $folder 'o.tar'
+    $made = Invoke-Pakko @('a', '-stest', '-ttar', $tar, $source)
+    Assert-Smoke ($made.ExitCode -eq 1 -and $made.Text.Contains("Only the archive's structure was checked") -and (Test-Path -LiteralPath $tar)) "a -stest -ttar: exit $($made.ExitCode) $($made.Text)"
+    $sent = Join-Path $folder 'sent.zip'
+    $pakko = $Smoke.Pakko
+    $run = Invoke-CmdLine "`"$pakko`" a -stest -so x.zip `"$source`" > `"$sent`""
+    Assert-Smoke ($run.ExitCode -eq 0) "a -stest -so: exit $($run.ExitCode) $($run.Text)"
+    if (Test-Path -LiteralPath $Smoke.SevenZip) {
+        $list = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('l', '-slt', $sent)
+        Assert-Smoke ($list.Output -notmatch 'Descriptor') "a -stest -so: a descriptor, so it was not staged: $($list.Output)"
+        $test = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('t', $sent)
+        Assert-Smoke ($test.ExitCode -eq 0) "7za t of what -so sent: exit $($test.ExitCode) $($test.Output)"
+    }
+    'a -stest: ZIP, AES ZIP, tar.gz, tar.zst and 7z kept and pass 7za t; the tar warns (exit 1) and is kept; -so is staged, tested and sent whole'
+}

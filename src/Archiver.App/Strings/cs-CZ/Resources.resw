@@ -674,4 +674,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>Soubor, který neprojde kontrolou, se uloží jako name.damaged s bajty, které se podařilo přečíst. Jen pro tuto extrakci.</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>Otestovat archiv před jeho ponecháním</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>Archiv, který neprojde testem, se neponechá, a archiv, který by nahradil, zůstane beze změny.</value>
+  </data>
 </root>

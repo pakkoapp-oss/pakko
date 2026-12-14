@@ -674,4 +674,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>يُحفظ الملف الذي يفشل في الفحص باسم name.damaged مع البايتات التي أمكن قراءتها. لعملية الاستخراج هذه فقط.</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>اختبار الأرشيف قبل الاحتفاظ به</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>لا يُحتفظ بالأرشيف الذي يفشل في الاختبار، ويبقى الأرشيف الذي كان سيحل محله كما هو.</value>
+  </data>
 </root>

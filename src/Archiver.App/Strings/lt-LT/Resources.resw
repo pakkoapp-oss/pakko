@@ -674,4 +674,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>Failas, nepraėjęs patikros, įrašomas kaip name.damaged su baitais, kuriuos pavyko perskaityti. Tik šiam išskleidimui.</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>Testuoti archyvą prieš jį išsaugant</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>Testo neišlaikęs archyvas neišsaugomas, o archyvas, kurį jis pakeistų, lieka nepakitęs.</value>
+  </data>
 </root>

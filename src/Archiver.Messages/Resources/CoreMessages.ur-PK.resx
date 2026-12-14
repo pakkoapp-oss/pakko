@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>'{0}' ایک واحد فائل ہے جو {1} سے کمپریس کی گئی ہے، ایسا فارمیٹ جس میں چیک سم نہیں ہوتا: اس میں خرابی کا پتا نہیں چل سکتا، اس لیے Pakko اسے نہیں کھولتا۔</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>یہ جانچ میں ناکام رہا، اس لیے رکھا نہیں گیا: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>اسٹریم پر بھیجے جانے والے آرکائیو کی جانچ بھیجنے سے پہلے نہیں ہو سکتی: جانچ کے لیے اسے کسی فائل میں لکھیں۔</value>
+  </data>
 </root>

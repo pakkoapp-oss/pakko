@@ -81,6 +81,8 @@ public static class CliHelpText
           -sdel            Delete the sources once archived: files unchanged   (a)
                            since they were listed, then empty folders; never
                            a link, a volume root or the current folder
+          -stest           Test each archive before it is kept; one that       (a)
+                           fails is not kept. With -so it is staged first
           -w[dir]          Working folder: accepted; it must exist             (a)
           -scrc<method>    Hash method: CRC32 (default) or SHA256              (h)
           -si              Read the archive from stdin instead of a path       (x, t, l, h)

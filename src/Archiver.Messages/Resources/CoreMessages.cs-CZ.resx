@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>„{0}“ je jediný soubor komprimovaný ve formátu {1}, který nemá kontrolní součet: poškození by nebylo možné zjistit, proto ho Pakko neotevře.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>neprošel testem, a proto nebyl ponechán: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>Archiv odesílaný do datového proudu nelze otestovat před odesláním: zapište ho do souboru, abyste ho mohli otestovat.</value>
+  </data>
 </root>

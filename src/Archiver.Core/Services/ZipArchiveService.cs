@@ -378,7 +378,8 @@ public sealed class ZipArchiveService : IArchiveService
             bool stoppedAtUnreadable = options.StopOnUnreadableSource && errors.Count > errorsBeforeWriting;
             if (!stoppedAtUnreadable && HasTempEntries(tempPath))
             {
-                createdFiles.Add(await ArchiveTempFile.CommitAsync(tempPath, destPath, replacesExisting, cancellationToken).ConfigureAwait(false));
+                createdFiles.Add(await ArchiveTempFile.CommitAsync(tempPath, destPath, replacesExisting, options.TestBeforeCommit, run.Password, cancellationToken)
+                    .ConfigureAwait(false));
             }
             else
             {
@@ -556,6 +557,7 @@ public sealed class ZipArchiveService : IArchiveService
             ReadFilesOpenForWriting = options.ReadFilesOpenForWriting,
             StopOnUnreadableSource = options.StopOnUnreadableSource,
             Pause = options.Pause,
+            TestBeforeCommit = options.TestBeforeCommit,
         };
         // T-F503: Optimal and SmallestSize too - ZipArchive builds a DeflateStream per archive, which
         // with many small archives side by side is T-F318's page-fault storm; the hand-rolled writer
@@ -809,7 +811,7 @@ public sealed class ZipArchiveService : IArchiveService
             cancellationToken.ThrowIfCancellationRequested();
             bool stoppedAtUnreadable = settings.StopOnUnreadableSource && Interlocked.CompareExchange(ref errorCount, 0, 0) > 0;
             committed = await CommitSeparateIfWrittenAsync(
-                separateTempPath, destPath, replacesExisting, stoppedAtUnreadable || hasEntries == false, hasEntries is null, sink, cancellationToken)
+                separateTempPath, destPath, replacesExisting, stoppedAtUnreadable || hasEntries == false, hasEntries is null, sink, settings, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -842,14 +844,15 @@ public sealed class ZipArchiveService : IArchiveService
 
     private static async Task<bool> CommitSeparateIfWrittenAsync(
         string tempPath, string destPath, bool replacesExisting, bool discard, bool openToCount,
-        ArchiveResultSink sink, CancellationToken cancellationToken)
+        ArchiveResultSink sink, Zip.ParallelSingleArchiveWriter.CompressionSettings settings, CancellationToken cancellationToken)
     {
         if (discard || (openToCount && !HasTempEntries(tempPath)))
         {
             TryDeleteBestEffort(tempPath);
             return false;
         }
-        sink.CreatedFiles.Add(await ArchiveTempFile.CommitAsync(tempPath, destPath, replacesExisting, cancellationToken).ConfigureAwait(false));
+        sink.CreatedFiles.Add(await ArchiveTempFile.CommitAsync(tempPath, destPath, replacesExisting, settings.TestBeforeCommit, settings.Password, cancellationToken)
+            .ConfigureAwait(false));
         return true;
     }
 

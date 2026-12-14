@@ -207,4 +207,8 @@ public enum MessageCode
 
     // T-F576 stage C: a .Z or LZMA stream of one file, which Pakko does not open (no checksum)
     SingleStreamWithoutChecksum,
+
+    // T-F603: an archive tested before it is put in place, and the stream that cannot be
+    ArchiveFailedItsTest,
+    ArchiveTestNeedsAFile,
 }

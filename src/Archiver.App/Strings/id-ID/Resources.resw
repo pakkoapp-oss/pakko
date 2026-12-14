@@ -674,4 +674,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>File yang gagal diperiksa disimpan sebagai name.damaged dengan byte yang dapat dibaca. Hanya untuk ekstraksi ini.</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>Uji arsip sebelum menyimpannya</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>Arsip yang gagal diuji tidak disimpan, dan arsip yang akan digantikannya tetap seperti semula.</value>
+  </data>
 </root>

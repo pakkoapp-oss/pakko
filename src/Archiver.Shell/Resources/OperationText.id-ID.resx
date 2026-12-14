@@ -123,4 +123,7 @@
   <data name="WindowCancelling" xml:space="preserve">
     <value>Membatalkan...</value>
   </data>
+  <data name="StatusTestingArchive" xml:space="preserve">
+    <value>Menguji arsip...</value>
+  </data>
 </root>

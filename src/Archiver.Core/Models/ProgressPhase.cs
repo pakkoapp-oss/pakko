@@ -29,4 +29,10 @@ public enum ProgressPhase
     /// moves; the byte counts are zero.
     /// </summary>
     RepairingArchive,
+
+    /// <summary>
+    /// T-F603: testing a written archive before it is put in place. The percent moves; the byte
+    /// counts are zero, since they count the sources.
+    /// </summary>
+    TestingArchive,
 }

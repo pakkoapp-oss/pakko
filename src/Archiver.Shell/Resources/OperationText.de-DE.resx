@@ -123,4 +123,7 @@
   <data name="WindowCancelling" xml:space="preserve">
     <value>Wird abgebrochen...</value>
   </data>
+  <data name="StatusTestingArchive" xml:space="preserve">
+    <value>Archiv wird getestet...</value>
+  </data>
 </root>

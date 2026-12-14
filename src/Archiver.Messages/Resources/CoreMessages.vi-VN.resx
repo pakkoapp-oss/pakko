@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>'{0}' là một tệp duy nhất được nén bằng {1}, định dạng không có tổng kiểm tra: không thể phát hiện hư hỏng trong đó, nên Pakko không mở nó.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>tệp nén không vượt qua kiểm tra nên không được giữ lại: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>Không thể kiểm tra tệp nén được gửi tới luồng trước khi gửi: hãy ghi vào tệp để kiểm tra.</value>
+  </data>
 </root>

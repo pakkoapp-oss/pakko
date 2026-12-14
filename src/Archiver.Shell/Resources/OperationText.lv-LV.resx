@@ -123,4 +123,7 @@
   <data name="WindowCancelling" xml:space="preserve">
     <value>Notiek atcelšana...</value>
   </data>
+  <data name="StatusTestingArchive" xml:space="preserve">
+    <value>Notiek arhīva testēšana...</value>
+  </data>
 </root>

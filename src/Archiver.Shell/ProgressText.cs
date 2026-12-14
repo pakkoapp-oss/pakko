@@ -22,6 +22,9 @@ internal static class ProgressText
         string timePart = timeLeft?.SecondsLeft(r.ExactPercent, DateTime.UtcNow) is { } seconds
             ? $"  ·  {FormatTimeLeft(seconds)}"
             : string.Empty;
+        // T-F603: the byte counts are zero while the written archive is tested; they count the sources.
+        if (r.Phase == ProgressPhase.TestingArchive)
+            return $"{r.Percent}%  ·  {OperationTextLocalizer.Get("StatusTestingArchive")}{timePart}";
         if (r.TotalBytes <= 0)
             return $"{r.Percent}%{timePart}";
 

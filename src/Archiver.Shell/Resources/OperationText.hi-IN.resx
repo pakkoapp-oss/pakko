@@ -123,4 +123,7 @@
   <data name="WindowCancelling" xml:space="preserve">
     <value>रद्द किया जा रहा है...</value>
   </data>
+  <data name="StatusTestingArchive" xml:space="preserve">
+    <value>संग्रह का परीक्षण किया जा रहा है...</value>
+  </data>
 </root>
