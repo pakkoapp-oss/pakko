@@ -54,6 +54,15 @@ public sealed class ChunkWindowAndLevelTests
     public void ZstdLevels_AreTheMeasuredOnes(CompressionLevel level, int expected) =>
         TarSandboxedService.ChunkChoice(ArchiveContainerFormat.TarZst, level).Should().Be((ChunkCodec.Zstandard, expected));
 
+    // T-F608: a bare .zst takes tar.zst's frames and levels.
+    [Theory]
+    [InlineData(CompressionLevel.NoCompression)]
+    [InlineData(CompressionLevel.Fastest)]
+    [InlineData(CompressionLevel.Optimal)]
+    [InlineData(CompressionLevel.SmallestSize)]
+    public void ABareZstd_IsTarZstsChoice(CompressionLevel level) =>
+        TarSandboxedService.ChunkChoice(ArchiveContainerFormat.Zstd, level).Should().Be(TarSandboxedService.ChunkChoice(ArchiveContainerFormat.TarZst, level));
+
     [Fact]
     public void ABareGzip_IsGzipChunks() =>
         TarSandboxedService.ChunkChoice(ArchiveContainerFormat.GZip, CompressionLevel.Optimal).Should().Be((ChunkCodec.Gzip, 4));

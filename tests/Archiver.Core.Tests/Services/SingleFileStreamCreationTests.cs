@@ -110,6 +110,7 @@ public sealed class SingleFileStreamCreationTests : IDisposable
     [InlineData(ArchiveContainerFormat.GZip, ".gz", "gzip", ArchiveFormat.GZip)]
     [InlineData(ArchiveContainerFormat.BZip2, ".bz2", "bz2", ArchiveFormat.Bz2)]
     [InlineData(ArchiveContainerFormat.Xz, ".xz", "xz", ArchiveFormat.Xz)]
+    [InlineData(ArchiveContainerFormat.Zstd, ".zst", "zstd", ArchiveFormat.Zstd)]
     public void NamingAndPolicyName_AreTheOnesReadingUses(ArchiveContainerFormat format, string extension, string policyName, ArchiveFormat read)
     {
         ArchiveNaming.GetExtension(format).Should().Be(extension);
@@ -121,12 +122,13 @@ public sealed class SingleFileStreamCreationTests : IDisposable
     [Fact]
     public void ArchiveFormats_AreNotSingleFileFormats() =>
         Enum.GetValues<ArchiveContainerFormat>().Where(ArchiveFormatPolicy.IsSingleFileFormat)
-            .Should().Equal(ArchiveContainerFormat.GZip, ArchiveContainerFormat.BZip2, ArchiveContainerFormat.Xz);
+            .Should().Equal(ArchiveContainerFormat.GZip, ArchiveContainerFormat.BZip2, ArchiveContainerFormat.Xz, ArchiveContainerFormat.Zstd);
 
     [Theory]
     [InlineData(ArchiveContainerFormat.GZip, CompressionLevel.Optimal, "-z", "gzip:compression-level=4,gzip:!timestamp")]
     [InlineData(ArchiveContainerFormat.BZip2, CompressionLevel.Fastest, "-j", "bzip2:compression-level=1")]
     [InlineData(ArchiveContainerFormat.Xz, CompressionLevel.SmallestSize, "-J", "xz:compression-level=9")]
+    [InlineData(ArchiveContainerFormat.Zstd, CompressionLevel.Fastest, "--zstd", "zstd:compression-level=1")]
     public void AppendCompressionFilterArgs_SingleFileFormat_IsTheCodecInTheRawFormat(
         ArchiveContainerFormat format, CompressionLevel level, string filter, string options) =>
         Args(format, level).Should().Equal(filter, "--options", options, "--format", "raw");
@@ -172,6 +174,7 @@ public sealed class SingleFileStreamCreationTests : IDisposable
     [InlineData(ArchiveContainerFormat.GZip, "gzip")]
     [InlineData(ArchiveContainerFormat.BZip2, "bzip2")]
     [InlineData(ArchiveContainerFormat.Xz, "xz")]
+    [InlineData(ArchiveContainerFormat.Zstd, "zstd")]
     public async Task CompressAsync_TwoFiles_IsRefusedBeforeTarExeAndWritesNothing(ArchiveContainerFormat format, string name)
     {
         TarSandboxedService sut = Service();

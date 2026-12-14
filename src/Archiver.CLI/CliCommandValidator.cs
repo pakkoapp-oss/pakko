@@ -21,7 +21,7 @@ public static class CliCommandValidator
     // T-F604: with no -t, 7za takes the type from the name ("a o.tar" writes a tar, "a o.gz file" a
     // gzip). Under -saa the type's extension is added to the name, so the name names no type there.
     // A name of a format Pakko only reads would be a ZIP under that name: refused, as 7za refuses the
-    // formats it reads but cannot write (.zst, .lzma, .cab: "Not implemented").
+    // formats it reads but cannot write (.lzma, .cab: "Not implemented"; T-F608: Pakko writes .zst, which 7za does not).
     private static ParsedCliCommand WithTheNamesType(ParsedCliCommand command)
     {
         if (command.ArchiveTypeSwitch is not null || command.ArchiveNameMode == CliArchiveNameMode.Always || command.ArchivePathArg is null)
@@ -46,7 +46,7 @@ public static class CliCommandValidator
         if (password && command.ArchiveFormat == ArchiveContainerFormat.SevenZip)
             return $"not supported by Pakko: -p with {command.ArchiveTypeSwitch ?? "a name ending in .7z"} — Pakko cannot encrypt a 7z archive; only ZIP archives can be password-protected";
         if (password && ArchiveFormatPolicy.IsSingleFileFormat(command.ArchiveFormat))
-            return $"not supported by Pakko: -p with {command.ArchiveTypeSwitch ?? "a name ending in " + ArchiveNaming.GetExtension(command.ArchiveFormat)} — gzip, bzip2 and xz have no encryption; only ZIP archives can be password-protected";
+            return $"not supported by Pakko: -p with {command.ArchiveTypeSwitch ?? "a name ending in " + ArchiveNaming.GetExtension(command.ArchiveFormat)} — gzip, bzip2, xz and zstd have no encryption; only ZIP archives can be password-protected";
         if (password && command.ArchiveFormat != ArchiveContainerFormat.Zip)
             return "not supported by Pakko: -p on a tar-family archive — only ZIP archives can be password-protected";
 
@@ -94,6 +94,7 @@ public static class CliCommandValidator
         (ArchiveContainerFormat.GZip, ArchiveContainerFormat.TarGz) => true,
         (ArchiveContainerFormat.BZip2, ArchiveContainerFormat.TarBz2) => true,
         (ArchiveContainerFormat.Xz, ArchiveContainerFormat.TarXz) => true,
+        (ArchiveContainerFormat.Zstd, ArchiveContainerFormat.TarZst) => true,
         _ => false,
     };
 

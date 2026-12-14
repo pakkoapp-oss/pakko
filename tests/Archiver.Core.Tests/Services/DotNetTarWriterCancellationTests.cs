@@ -25,6 +25,7 @@ public sealed class DotNetTarWriterCancellationTests : IDisposable
     [InlineData(ArchiveContainerFormat.TarGz)]
     [InlineData(ArchiveContainerFormat.TarZst)]
     [InlineData(ArchiveContainerFormat.GZip)]
+    [InlineData(ArchiveContainerFormat.Zstd)]
     public async Task CancelledWhileAFileIsRead_IsACancellation(ArchiveContainerFormat format)
     {
         string first = Path.Combine(_temp.Path, "first.bin");
@@ -60,6 +61,7 @@ public sealed class DotNetTarWriterCancellationTests : IDisposable
     [InlineData(ArchiveContainerFormat.TarGz)]
     [InlineData(ArchiveContainerFormat.TarZst)]
     [InlineData(ArchiveContainerFormat.GZip)]
+    [InlineData(ArchiveContainerFormat.Zstd)]
     public async Task CancelledAtTheFirstChunk_StopsWithinTheFile(ArchiveContainerFormat format)
     {
         const int Chunk = 1 << 20;

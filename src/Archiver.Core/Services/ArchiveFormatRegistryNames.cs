@@ -48,6 +48,7 @@ public static class ArchiveFormatRegistryNames
         ArchiveContainerFormat.GZip => "gzip",
         ArchiveContainerFormat.BZip2 => "bz2",
         ArchiveContainerFormat.Xz => "xz",
+        ArchiveContainerFormat.Zstd => "zstd",
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
     };
 }

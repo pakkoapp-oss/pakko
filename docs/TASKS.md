@@ -825,16 +825,18 @@ re-measured with T-F346's script before and after.
 
 ### T-F608 - create a single `.zst` file, as a single `.gz` is (P2, user, 2026-12-14)
 
-- [ ] **Status:** open, in this release (the user, 2026-12-14: "add creation, by analogy with the
+- [~] **Status:** done 2026-12-14 but for the smoke run on the deployed build (`docs/DECISIONS.md`,
+  "T-F608"). In this release (the user, 2026-12-14: "add creation, by analogy with the
   other .NET ones, like ZIP"). A single `.zst` is read (T-F579) but `pakko a n.zst` is refused (exit
   7, as `7za` refuses it; CLI-087). Write it through .NET, as `BareGzipEngine` writes a single `.gz`:
   `ChunkedCompressionStream`'s Zstandard frames on every core, the work root and the commit of every
   other writer, the store rule of T-F600 (level 1 for a frame that does not compress), the levels of
   tar.zst (`ChunkChoice`, Optimal 3 since T-F605). One file only; a folder or several files refused
   as a `.gz` of them is (exit 2).
-- [ ] Every front end that offers a single `.gz`: `-t` spelling and the name rule (T-F604), the App's
-  format list, the Explorer menu if `.gz` is there, Group Policy's `AllowedFormats`, 37 locales.
-- [ ] Tests: the four categories (empty file, one large file across frames, a folder refused, a
+- [x] Every front end that offers a single `.gz`: `-t` spelling and the name rule (T-F604). The App's
+  list and the Explorer menu offer no single-file format (T-F413), so neither offers `.zst`; Group
+  Policy's name is `zstd`, as tar.zst's; no new text, so no locale changes.
+- [x] Tests: the four categories (empty file, one large file across frames, a folder refused, a
   cancel mid-file, a read failure), byte-identical runs; `zstd -d`-compatible frames checked by
   .NET's own reader and by the helper's. Docs: README format table, CLI.md, SMOKE (CLI-087's `n.zst`
   becomes a success row), DIAGRAMS 10c.

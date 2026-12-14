@@ -30,11 +30,11 @@ public sealed partial class TarSandboxedService
     // Who writes every archive of one run, decided once.
     private sealed record CreationWriter(CreationBackend Backend, HelperSetup? Helper = null);
 
-    // T-F579: .NET writes tar, tar.gz and a bare .gz; tar.zst goes to the helper or tar.exe where either
+    // T-F579: .NET writes tar, tar.gz and a bare .gz (T-F608: and a bare .zst); tar.zst goes to the helper or tar.exe where either
     // writes Zstandard, else to .NET. Then the helper where its writer is trusted, else tar.exe.
     private async Task<CreationWriter> WriterForAsync(ArchiveOptions options, CancellationToken cancellationToken)
     {
-        if (InProcessWriting && options.Format is ArchiveContainerFormat.Tar or ArchiveContainerFormat.TarGz or ArchiveContainerFormat.GZip)
+        if (InProcessWriting && options.Format is ArchiveContainerFormat.Tar or ArchiveContainerFormat.TarGz or ArchiveContainerFormat.GZip or ArchiveContainerFormat.Zstd)
             return new CreationWriter(CreationBackend.DotNet);
         if (await HelperWriterForAsync(options, cancellationToken).ConfigureAwait(false) is { } helper)
             return new CreationWriter(CreationBackend.Helper, helper);

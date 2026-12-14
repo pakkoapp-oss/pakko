@@ -21,4 +21,7 @@ public enum ArchiveContainerFormat
     GZip,
     BZip2,
     Xz,
+
+    // T-F608: a Zstandard stream of one file, written by .NET as a bare .gz is.
+    Zstd,
 }

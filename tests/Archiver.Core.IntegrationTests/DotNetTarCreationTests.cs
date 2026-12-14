@@ -229,6 +229,42 @@ public sealed class DotNetTarCreationTests : IDisposable
         Run(SevenZa, "t", archive).ExitCode.Should().Be(0);
     }
 
+    // T-F608: one file's bytes in Zstandard frames, as a bare .gz holds them in gzip members; no
+    // name (reading a bare .zst back is T-F579's, BareGzipEngine).
+    [Fact]
+    public async Task ABareZstd_IsTheFilesBytes_WithNoName()
+    {
+        string file = Path.Combine(_temp.Path, "one.log");
+        byte[] data = Pattern(9 << 20);
+        File.WriteAllBytes(file, data);
+
+        string archive = await CreateAsync(Service(), ArchiveContainerFormat.Zstd, [file]);
+
+        Path.GetFileName(archive).Should().Be("a.zst");
+        using (var zstd = new ZstandardStream(File.OpenRead(archive), CompressionMode.Decompress))
+        {
+            using var back = new MemoryStream();
+            zstd.CopyTo(back);
+            back.ToArray().Should().Equal(data);
+        }
+        File.ReadAllBytes(archive).AsSpan().IndexOf("one.log"u8).Should().Be(-1);
+    }
+
+    // Boundary: an empty file is one empty frame, read back as nothing.
+    [Fact]
+    public async Task ABareZstd_OfAnEmptyFile_IsReadBackEmpty()
+    {
+        string file = Path.Combine(_temp.Path, "empty.log");
+        File.WriteAllBytes(file, []);
+
+        string archive = await CreateAsync(Service(), ArchiveContainerFormat.Zstd, [file]);
+
+        using var zstd = new ZstandardStream(File.OpenRead(archive), CompressionMode.Decompress);
+        using var back = new MemoryStream();
+        zstd.CopyTo(back);
+        back.Length.Should().Be(0);
+    }
+
     // tar.exe stores a second name of one file as a hard link (T-F392, refused); .NET stores both as files.
     [Fact]
     public async Task TwoNamesOfOneFile_AreBothStoredAsFiles()

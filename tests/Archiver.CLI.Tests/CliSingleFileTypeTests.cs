@@ -19,6 +19,7 @@ public sealed class CliSingleFileTypeTests
     [InlineData("-tbzip2", ArchiveContainerFormat.BZip2)]
     [InlineData("-txz", ArchiveContainerFormat.Xz)]
     [InlineData("-tXZ", ArchiveContainerFormat.Xz)]
+    [InlineData("-tzstd", ArchiveContainerFormat.Zstd)]
     public void TypeSwitch_MapsToTheSingleFileFormat(string type, ArchiveContainerFormat expected)
     {
         ParsedCliCommand result = Parse("a", type, "out", "file1.txt");
@@ -40,6 +41,9 @@ public sealed class CliSingleFileTypeTests
     [InlineData("-txz", "x.tar.xz")]
     [InlineData("-txz", "x.txz")]
     [InlineData("-txz", "notes.txt.xz")]
+    [InlineData("-tzstd", "out.zst")]
+    [InlineData("-tzstd", "x.tar.zst")]
+    [InlineData("-tzstd", "x.tzst")]
     [InlineData("-tgzip", "backup.out")]
     public void NameAgreesWithTheType_IsAccepted(string type, string name) =>
         Parse("a", type, name, "file1.txt").Type.Should().Be(CliCommandType.Archive);
@@ -56,6 +60,9 @@ public sealed class CliSingleFileTypeTests
     [InlineData("-tgzip", "out.xz")]
     [InlineData("-txz", "out.gz")]
     [InlineData("-tbzip2", "out.gz")]
+    [InlineData("-tzstd", "out.gz")]
+    [InlineData("-tgzip", "out.zst")]
+    [InlineData("-tzstd", "out.tar.gz")]
     public void NameSaysAnotherFormat_IsACommandLineError(string type, string name)
     {
         ParsedCliCommand result = Parse("a", type, name, "file1.txt");
@@ -80,6 +87,7 @@ public sealed class CliSingleFileTypeTests
     [InlineData("OUT.GZ", ArchiveContainerFormat.GZip)]
     [InlineData("out.bz2", ArchiveContainerFormat.BZip2)]
     [InlineData("out.xz", ArchiveContainerFormat.Xz)]
+    [InlineData("out.zst", ArchiveContainerFormat.Zstd)]
     public void BareStreamExtension_WithoutType_IsThatStream(string name, ArchiveContainerFormat expected)
     {
         ParsedCliCommand result = Parse("a", name, "file1.txt");
@@ -97,7 +105,7 @@ public sealed class CliSingleFileTypeTests
         ParsedCliCommand result = Parse("a", type, "out", "file1.txt");
 
         result.Type.Should().Be(CliCommandType.Invalid);
-        result.ErrorMessage.Should().Contain("unknown -t value").And.Contain("gzip, bzip2, xz");
+        result.ErrorMessage.Should().Contain("unknown -t value").And.Contain("gzip, bzip2, xz, zstd");
     }
 
     [Theory]

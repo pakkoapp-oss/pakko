@@ -202,6 +202,7 @@ public static class ArchiveNaming
         ArchiveContainerFormat.GZip => ".gz",
         ArchiveContainerFormat.BZip2 => ".bz2",
         ArchiveContainerFormat.Xz => ".xz",
+        ArchiveContainerFormat.Zstd => ".zst",
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
     };
 
