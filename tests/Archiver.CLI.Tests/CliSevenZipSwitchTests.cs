@@ -149,6 +149,16 @@ public sealed class CliSevenZipSwitchTests
         result.ErrorMessage.Should().NotContain("tar-family", "7z has its own answer, not the tar one");
     }
 
+    // T-F604: with no -t the name gives the type, and the refusal names the name, not a -t never given.
+    [Fact]
+    public void Archive_APasswordForASevenZipName_NamesTheName()
+    {
+        ParsedCliCommand result = CliArgumentParser.Parse(["a", "-pSecret-1", "out.7z", "file1.txt"]);
+
+        result.Type.Should().Be(CliCommandType.Invalid);
+        result.ErrorMessage.Should().Contain("a name ending in .7z").And.Contain("encrypt").And.NotContain("-t7z");
+    }
+
     [Theory]
     [InlineData("x")]
     [InlineData("t")]

@@ -1012,6 +1012,7 @@ public sealed class CliArgumentParserTests
     [InlineData("OUT.TAR.XZ", ArchiveContainerFormat.TarXz)]
     [InlineData("backup.tgz", ArchiveContainerFormat.TarGz)]
     [InlineData("backup.tbz2", ArchiveContainerFormat.TarBz2)]
+    [InlineData("backup.tbz", ArchiveContainerFormat.TarBz2)]
     [InlineData("backup.txz", ArchiveContainerFormat.TarXz)]
     [InlineData("backup.tzst", ArchiveContainerFormat.TarZst)]
     [InlineData("out.tar.zst", ArchiveContainerFormat.TarZst)]
@@ -1037,7 +1038,6 @@ public sealed class CliArgumentParserTests
     [InlineData("out.iso")]
     [InlineData("out.lzma")]
     [InlineData("out.Z")]
-    [InlineData("out.tbz")]
     public void Archive_NameOfAFormatPakkoOnlyReads_WithoutTypeSwitch_IsACommandLineError(string name)
     {
         ParsedCliCommand result = CliArgumentParser.Parse(["a", name, "file1.txt"]);

@@ -465,6 +465,35 @@ public sealed class ChunkedDeflateTests : IDisposable
         changed.Should().Throw<InvalidDataException>();
     }
 
+    // T-F578 for the chunks (independent review): Pause stops the reading at the next chunk, not once
+    // the window is full.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Paused_StopsReadingAtTheNextChunk(bool random)
+    {
+        byte[] data = random ? RandomBytes(16 * Chunk, seed: 40) : DeflatableBytes.Create(16 * Chunk, seed: 40);
+        string source = Source("big.bin", data);
+        var gate = new PauseGate();
+        int chunksRead = 0;
+
+        Task<(string Archive, List<ArchiveError> Errors)> run = WriteAsync([source], CompressionLevel.Optimal, maxThreads: 4,
+            afterChunkRead: (_, index) =>
+            {
+                Interlocked.Increment(ref chunksRead);
+                if (index == 0)
+                    gate.Pause();
+            }, pause: gate);
+        await Task.Delay(500);
+        int whilePaused = Volatile.Read(ref chunksRead);
+        gate.Resume();
+        (string archive, List<ArchiveError> errors) = await run.WaitAsync(TimeSpan.FromSeconds(30));
+
+        whilePaused.Should().Be(1);
+        errors.Should().BeEmpty();
+        ReadBack(archive, "big.bin").Should().Equal(data);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData(Password)]
@@ -492,14 +521,14 @@ public sealed class ChunkedDeflateTests : IDisposable
     private async Task<(string Archive, List<ArchiveError> Errors)> WriteAsync( // NOSONAR: S107 - test helper
         string[] sources, CompressionLevel level, Action<string, int>? afterChunkRead = null, int maxThreads = 0,
         ChunkBufferPool? buffers = null, IProgress<ProgressReport>? progress = null, Action<string, int>? beforeChunkDeflate = null,
-        string? password = null, CancellationToken cancellationToken = default)
+        string? password = null, PauseGate? pause = null, CancellationToken cancellationToken = default)
     {
         string archive = Path.Combine(_dir, Path.GetRandomFileName() + ".zip");
         var errors = new List<ArchiveError>();
         var settings = new ParallelSingleArchiveWriter.CompressionSettings(level, password)
         {
             ChunkBytes = Chunk, AfterChunkRead = afterChunkRead, BeforeChunkDeflate = beforeChunkDeflate, MaxThreads = maxThreads, ChunkBuffers = buffers,
-            ReadFilesOpenForWriting = true,
+            ReadFilesOpenForWriting = true, Pause = pause,
         };
         long total = sources.Sum(s => new FileInfo(s).Length);
         await ParallelSingleArchiveWriter.WriteAsync(

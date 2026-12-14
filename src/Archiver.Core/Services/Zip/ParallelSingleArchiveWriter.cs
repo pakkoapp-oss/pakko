@@ -268,7 +268,7 @@ internal static class ParallelSingleArchiveWriter
         var chunked = new ChunkedDeflate(
             settings.ChunkBuffers ?? new ChunkBufferPool(settings.ChunkBytes), deflaters, settings.SourceShare,
             (handle, length) => settings.Level == CompressionLevel.NoCompression || ZipStorePredictor.ShouldStore(handle, length, settings.Level),
-            tracker.ReportBytes, settings.AfterChunkRead, settings.BeforeChunkDeflate, largeFileGate, settings.Password);
+            tracker.ReportBytes, settings.AfterChunkRead, settings.BeforeChunkDeflate, largeFileGate, settings.Password, settings.Pause);
 
         try
         {
@@ -529,7 +529,7 @@ internal static class ParallelSingleArchiveWriter
     internal sealed record ChunkedDeflate(
         ChunkBufferPool Buffers, DeflateEncoderPool Deflaters, FileShare SourceShare,
         Func<SafeFileHandle, long, bool> ShouldStore, Action<long, string>? OnRead, Action<string, int>? AfterChunkRead,
-        Action<string, int>? BeforeChunkDeflate, SemaphoreSlim? LargeFileGate, string? Password);
+        Action<string, int>? BeforeChunkDeflate, SemaphoreSlim? LargeFileGate, string? Password, PauseGate? Pause);
 
     // T-F597: the merge's state between the chunks of one file.
     private sealed class StreamedFile
@@ -606,6 +606,9 @@ internal static class ParallelSingleArchiveWriter
         long offset = 0;
         for (long index = 0; ; index++)
         {
+            // T-F578: a pause stops the reading here, at the next chunk, not once the window is full.
+            if (chunked.Pause is { } pause)
+                await pause.WaitAsync(cancellationToken).ConfigureAwait(false);
             await computeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             byte[] input = chunked.Buffers.Rent();
             int wanted = (int)Math.Min(chunkBytes, size - offset);
