@@ -833,7 +833,9 @@ re-measured with T-F346's script before and after.
   core (about 125 MB/s) against 22.9 s to write it on all cores; a 100 GB archive would take over 13
   minutes to test, though the disk reads faster. ZIP entries are independent, so they can be inflated
   and checked against their CRCs on every core, the run then bound by the disk (a fresh archive is
-  often still in the cache).
+  often still in the cache). One entry stays on one core: a deflate stream is inflated from its start
+  (7-Zip and Info-ZIP do the same), so a 40 GB archive of one file gains nothing; Books (23 files of
+  64-208 MB, 2.3 GB) should.
 - [ ] Measure `pakko t` and `a -stest` on Books before and after, and on a disk with a seek penalty
   (T-F595's rule: one reader there); the outcome, errors and their order stay as they are now, and
   memory follows the window, not the entry count.

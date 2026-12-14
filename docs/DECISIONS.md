@@ -15055,6 +15055,15 @@ existing spelling is read differently (`CliSwitchNames`).
 (`-rr`) and a later Test are for. The test reads the file just written, so it mostly comes from the
 cache, not from the disk.
 
+**A failed test after a long run (2026-12-15).** The user asked whether losing hours of work to a test
+failing at the end is right, and how others do it. Info-ZIP's manual, `-T`/`--test`
+(https://manpages.debian.org/bookworm/zip/zip.1.en.html, read 2026-12-15): "Test the integrity of the
+new zip file. If the check fails, the old zip file is unchanged and (with the -m option) no input files
+are removed." Pakko does the same, and the user decided to keep it: an archive that fails is not
+kept, however long it took. 7-Zip has no such option; WinRAR's help pages for `-t` could not be read
+(403). The time it costs went into the App's note (without a number: the share depends on the format,
+the level and the disk) and into T-F609: the test inflates on one core.
+
 ## T-F607 - PAR2: the hash pass on three threads, the combine reads ahead, an AVX2 kernel (2026-12-14)
 
 **Measured first** (40 GB, `-mx0 -rr5`, USB SSD E:, nothing else running; an earlier 3,883 s ran beside
