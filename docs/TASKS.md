@@ -836,9 +836,12 @@ re-measured with T-F346's script before and after.
   format, check whether its output can be the pipe.
 - [ ] ZIP: a streamed ZIP needs no seek if each entry's CRC and sizes follow its data (general purpose
   bit 3, a data descriptor). Fetch and quote how 7-Zip's `a -so` and Info-ZIP's `zip -` do it before
-  choosing (CLAUDE.md research rule). Costs to decide: T-F299's fallback (a large file Deflate did not
-  shrink cannot be rewritten as Stored in a stream), Zip64 decided before the data (as T-F597 does), readers
-  that refuse descriptors.
+  choosing (CLAUDE.md research rule). The store probe (T-F592) still decides Stored or Deflate before the
+  data, from the source's samples, so an incompressible file is stored from its start in a stream too.
+  Only T-F299's rare case (samples that compress, a file that does not) cannot be rewritten as Stored
+  there; instead a chunk Deflate did not shrink can be written as a stored block inside the deflate
+  stream (about 5 bytes per 64 KiB), which also helps the seekable path. Also: Zip64 decided before the
+  data (as T-F597 does), readers that refuse descriptors.
 - [ ] Tests: the four categories, a stdout that closes early, memory bounded by the window on a file
   larger than it; `docs/CLI.md`, `docs/SMOKE.md`.
 
