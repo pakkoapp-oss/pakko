@@ -823,6 +823,25 @@ re-measured with T-F346's script before and after.
   `RoughDurationTests`. `CliTimeStats` (`-bt`) is 7-Zip's own format and stays.
 - [ ] On the device: the operation window and the App's footer on a long run, in uk and en.
 
+### T-F606 - `pakko a -so` writes the archive whole into %TEMP% before stdout (P2, user, 2026-12-14)
+
+- [ ] **Status:** open, after the T-F602 wave's PR. The user: write nothing on another disk and
+  nothing whole in memory; stream what can be streamed. Now `a -so` stages the whole archive in
+  `%TEMP%\Archiver.CLI.Stdout` (`CliStreamStaging.StdoutRoot`, `Program.cs`), usually C:, then copies
+  it to stdout: the room of the whole archive on the system drive, and the bytes written twice.
+  T-F528 left it there because stdout has no folder beside it.
+- [ ] tar, tar.gz, tar.zst and a bare .gz written by .NET: `DotNetTarWriter` already writes in order
+  with a bounded window; write straight into stdout, no staging. Decide what a failure mid-stream
+  leaves (the reader sees a cut stream; the exit code says so). Where the helper or tar.exe writes the
+  format, check whether its output can be the pipe.
+- [ ] ZIP: a streamed ZIP needs no seek if each entry's CRC and sizes follow its data (general purpose
+  bit 3, a data descriptor). Fetch and quote how 7-Zip's `a -so` and Info-ZIP's `zip -` do it before
+  choosing (CLAUDE.md research rule). Costs to decide: T-F299's fallback (a large file Deflate did not
+  shrink cannot be rewritten as Stored in a stream), Zip64 decided before the data (as T-F597 does), readers
+  that refuse descriptors.
+- [ ] Tests: the four categories, a stdout that closes early, memory bounded by the window on a file
+  larger than it; `docs/CLI.md`, `docs/SMOKE.md`.
+
 ### T-F605 - tar.zst through the archive helper: 2 GiB of text in 42 s, ZIP in 12 s (P3, 2026-12-14)
 
 - [ ] **Status:** open. Seen while measuring T-F602 (D: to D:, from the cache, Native AOT `pakko`):
