@@ -399,6 +399,72 @@ public sealed class ChunkedDeflateTests : IDisposable
         using (new FileStream(source, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { /* opens only once Pakko closed it */ }
     }
 
+    // T-F599, T-F299 with a password: the copy from the source must give the size and CRC the chunks
+    // gave; encrypted, the header comes after the data, so a source that changed in between is not
+    // written and the next entry starts where it would have.
+    [Theory]
+    [InlineData("crc")]
+    [InlineData("longer")]
+    [InlineData("shorter")]
+    public async Task EncryptedStoredCopy_OfASourceThatChanged_IsNotWritten(string change)
+    {
+        byte[] data = RandomBytes(3 * Chunk + 9, seed: 35);
+        uint crc = Crc(data);
+        byte[] changed = change switch
+        {
+            "crc" => [.. data.Take(Chunk), (byte)(data[Chunk] ^ 0xFF), .. data.Skip(Chunk + 1)],
+            "longer" => [.. data, 1],
+            _ => data[..^1],
+        };
+        string source = Source("a.bin", changed);
+        byte[] next = RandomBytes(Chunk, seed: 36);
+        string nextSource = Source("b.bin", next);
+        string archive = Path.Combine(_dir, Path.GetRandomFileName() + ".zip");
+
+        IOException? error;
+        IOException? nextError;
+        await using (var writer = new ZipEntryWriter(archive))
+        {
+            await using (FileStream fs = File.OpenRead(source))
+                error = await writer.WriteEncryptedStoredEntryFromSourceAsync("a.bin", fs, data.Length, crc, DateTime.Now, Password, CancellationToken.None);
+            await using (FileStream fs = File.OpenRead(nextSource))
+                nextError = await writer.WriteEncryptedStoredEntryFromSourceAsync("b.bin", fs, next.Length, Crc(next), DateTime.Now, Password, CancellationToken.None);
+        }
+
+        error.Should().NotBeNull();
+        nextError.Should().BeNull();
+        byte[] bytes = File.ReadAllBytes(archive);
+        bytes.AsSpan(0, 4).ToArray().Should().Equal((byte)'P', (byte)'K', (byte)3, (byte)4);
+        System.Text.Encoding.ASCII.GetString(bytes, 30, 5).Should().Be("b.bin");
+        using (ZipArchive zip = ZipFile.OpenRead(archive))
+            zip.Entries.Select(e => e.FullName).Should().Equal("b.bin");
+        ReadBack(archive, "b.bin", Password).Should().Equal(next);
+    }
+
+    // T-F599: one authentication code covers the whole entry, every chunk the merge encrypted: a byte
+    // changed in the middle, or a wrong password, fails the read by the end of the entry.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EncryptedEntryOfManyChunks_FailsToReadWhenChangedOrWithAWrongPassword(bool random)
+    {
+        int size = 8 * Chunk + 7;
+        byte[] data = random ? RandomBytes(size, seed: 38) : DeflatableBytes.Create(size, seed: 38);
+        string source = Source("big.bin", data);
+        (string archive, List<ArchiveError> errors) = await WriteAsync([source], CompressionLevel.Optimal, password: Password);
+        errors.Should().BeEmpty();
+
+        Action wrongPassword = () => ReadBack(archive, "big.bin", "Wr0ng Horse~!");
+        wrongPassword.Should().Throw<InvalidDataException>();
+
+        byte[] bytes = File.ReadAllBytes(archive);
+        int middle = 30 + "big.bin".Length + 11 + 16 + (int)(new FileInfo(archive).Length / 4);
+        bytes[middle] ^= 0x01;
+        File.WriteAllBytes(archive, bytes);
+        Action changed = () => ReadBack(archive, "big.bin", Password);
+        changed.Should().Throw<InvalidDataException>();
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData(Password)]
@@ -440,6 +506,13 @@ public sealed class ChunkedDeflateTests : IDisposable
             archive, [.. sources.Order(StringComparer.Ordinal)], settings, total,
             new ParallelSingleArchiveWriter.ReportCallbacks(_ => { }, e => { lock (errors) errors.Add(e); }), progress, cancellationToken);
         return (archive, errors);
+    }
+
+    private static uint Crc(byte[] data)
+    {
+        var acc = new Archiver.Core.IO.Crc32.Accumulator();
+        acc.Update(data);
+        return acc.Finish();
     }
 
     private static byte[] RandomBytes(int size, int seed)
