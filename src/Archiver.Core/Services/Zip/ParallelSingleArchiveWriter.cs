@@ -431,8 +431,8 @@ internal static class ParallelSingleArchiveWriter
         FileWorkItem item, ChunkedDeflate chunked, SemaphoreSlim computeGate, ChannelWriter<Task<WorkResult>> pipeline,
         ConcurrentDictionary<Task<WorkResult>, byte> dispatchedTasks, CancellationToken cancellationToken)
     {
-        // The open, the length and the store probe's reads are this file's to fail, as on the
-        // chunk-file path: one error for it, the rest of the archive goes on.
+        // The open, the length and the store probe's reads are this file's to fail, as an in-memory
+        // file's are: one error for it, the rest of the archive goes on.
         FileStream? file = null;
         FixedLengthSource source;
         long size;

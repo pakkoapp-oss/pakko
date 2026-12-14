@@ -91,7 +91,7 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     internal PauseGate? Pause { get; init; }
 
     /// <summary>
-    /// T-F595: bytes that already exist (a chunk file, a Stored source) go into the archive in blocks of
+    /// T-F595: bytes that already exist (a Stored source) go into the archive in blocks of
     /// this size rather than 80 KB: fewer operations for the same bytes, and on a disk with a seek
     /// penalty each block is one move of the head between source and archive.
     /// </summary>

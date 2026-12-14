@@ -501,7 +501,9 @@ pass (untagged, fast) — no new Slow/VeryLarge tier was needed for T-F35 itself
   meanwhile; encrypted, a source that fails to read is its error and the entry is cut back, a
   failure writing the archive throws (`EncryptedStoredCopy_*`). `ParallelSingleArchiveWriterTests`:
   a file that shrank to 1 MiB before its open is read in memory and no chunk folder is made; one
-  that grew past 1 MiB is its error (`CompressEligibleFileAsync_AFileThatGrewPastTheInMemorySize_IsItsError`). `ZipArchiveServiceIncompressibleTests.
+  that grew past 1 MiB is its error (`CompressEligibleFileAsync_AFileThatGrewPastTheInMemorySize_IsItsError`).
+  The .NET tar writer reads and writes synchronously; a cancel still stops within a 16 MiB file in all
+  four formats (`DotNetTarWriterCancellationTests.CancelledAtTheFirstChunk_StopsWithinTheFile`). `ZipArchiveServiceIncompressibleTests.
   ArchiveAsync_LargeStoredAndDeflatedFiles_...` (single and separate): methods, round trip,
   sources deletable when `ArchiveAsync` returns. `WriteAsync_StoredFileOver4GiB_...`
   (`Category=VeryLarge`, on demand) takes this path with Zip64 and reads back with its CRC

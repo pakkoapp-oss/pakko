@@ -870,16 +870,19 @@ re-measured with T-F346's script before and after.
   `ZipArchive` and `ParallelSingleArchiveWriter`), tar, tar.gz, tar.zst and a bare .gz
   (`DotNetTarWriter`, `ChunkedCompressionStream`, `BareGzipEngine`), and the PAR2 files written beside
   an archive.
-- [ ] Draw each in `docs/DIAGRAMS.md` from the walk to the commit: walk, method or codec choice (the
-  probe for ZIP), how a source is read (`FixedLengthSource`, the in-memory path, chunk files, Stored
-  from source), what runs in parallel and what keeps the order, how bytes reach the archive, the work
-  root, the commit. One diagram per writer, the shared parts drawn once.
-- [ ] List each special case with the task that added it, and decide for each whether it is still
-  needed after T-F595..T-F600; remove what is not, through the usual tests. Rules two writers share
-  (reading a source at its opened length, copying finished bytes in blocks, the pause between blocks,
-  the work root and its compression) live in one owner each, not one loop per writer.
-- [ ] From T-F600: the tar writer costs about 0.07 ms an entry more than the ZIP writer at `-mx=0`
-  (3,000 files: 0.64 s against 0.43 s, `7za -ttar` 0.41 s); overlapped I/O was slower. Find where.
+- [x] Drawn 2026-12-14: `docs/DIAGRAMS.md` diagram 10, one per writer (the parallel ZIP writer,
+  `ZipArchive`, the .NET tar writer, PAR2), the work root and the commit drawn once.
+- [x] Listed 2026-12-14 (`docs/DECISIONS.md`, "T-F602", the table): each special case, its task and
+  verdict; the chunk-file path removed, the rest holds, the shared rules have one owner each
+  ("Single Owners"), PAR2's reads left open below.
+- [ ] PAR2 reads the archive twice (`Par2FileHasher.Hash`, then `Par2SliceCombiner.Combine`) and each
+  recovery packet back for its MD5. When a slice fits one range (16 MiB), `Combine` reads the slices in
+  file order and could take the hashes in the same pass. Measure on a file larger than the cache first.
+- [x] Found 2026-12-14 (`docs/DECISIONS.md`, "T-F602"): `TarWriter`'s async reads and writes ran on
+  the thread pool over synchronous handles; read and written synchronously now, 3,000 files 0.865 s
+  to 0.722 s (ZIP 0.53 s); the rest is .NET's pax writer and the end-of-file probe.
+- [ ] Seen 2026-12-14: tar.zst `-mx=3` of 2 GiB of text takes 40 s, ZIP `-mx=5` of it 12 s. Check
+  the zstd level each `-mx` maps to and the threads it gets, against the zstd command line at equal size.
 - [x] Done 2026-12-14 (`docs/DECISIONS.md`, "T-F602"): the chunk-file path, `SourceStored`, the
   chunk folder and the free-space check with its message are gone; a file that shrank to 1 MiB or
   less before its open takes the in-memory path, which now reads at most 1 MiB (a file that grew past
@@ -888,9 +891,9 @@ re-measured with T-F346's script before and after.
   the probe samples; its two tests missed it until then) and stays; the review's two regressions are
   fixed by handing the producer's handle to the merge with the last chunk, and an encrypted source
   that fails to read is that file's error again.
-- [ ] From T-F598: SeparateArchives keeps every NoCompression run on `ZipArchive`
-  (`SeparateArchivesTakeHandRolledWriter`, T-F503), where SingleArchive now stores a file over 1 MiB
-  through the chunks (6 GiB from the cache: 11.8 s against `ZipArchive`'s 13.8 s). Decide per source.
+- [x] Decided 2026-12-14 (`docs/DECISIONS.md`, "T-F602"): SeparateArchives at NoCompression stays on
+  `ZipArchive` (T-F503): the hand-rolled writer measured no faster per archive (2 GiB, 307 MB, photos,
+  3,000 small files) and used more CPU.
 
 ## After v1.7.2
 

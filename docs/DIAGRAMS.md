@@ -49,6 +49,7 @@ documentation that lies.
 | `HelperOperationUi`'s failover/close handling, `OperationWindowModel`'s states, or a new protocol message | **8. Sequence (operation window helper)** | Close, clean end and crash differ only by the last frame on the pipe — a missed case either loses the result or shows it twice. |
 | New branch in `AntivirusScanService`'s ZIP-vs-tar-family dispatch, or either scan path's error handling | **7. Sequence (AMSI scan)** | A scan silently returning `Clean` for a path it never actually examined (unsupported format, no provider, oversized entry, a vanished tar quarantine file) is the exact failure class this feature exists to prevent — a missed branch here is a false negative, the highest-severity outcome this diagram category can catch. |
 | `ArchiveCreationRouter`, either engine's `ArchiveAsync`/`CompressAsync` branching (mode, parallel threshold, encryption, conflict pre-pass, tar argument building) | **9. Activity (archive creation)** | The two engines differ on purpose (password, parallelism, command line) — a change that treats them as mirror images breaks the one it did not look at. |
+| How a .NET writer reads, compresses or writes a file's bytes: `ParallelSingleArchiveWriter`, `ZipEntryWriter`, `ZipEntryCompressor`, `AddEntryFromFileAsync`, `DotNetTarWriter`, `PaxHeaderNameStream`, `ChunkedCompressionStream`, `FixedLengthSource`, `PausableCopy`, `Par2Creator` | **10. Activity (a file's bytes)** | Each special case there was added for one measured cost or one failure; a change drawn against the whole path shows the case it makes dead or the one it breaks (T-F602). |
 
 Update the diagram in the same commit as the code change, alongside `dotnet test` — not as a
 follow-up. Re-derive the affected part from the current source per the Ground Truth Rule above;
@@ -1393,6 +1394,112 @@ bytes (ciphertext for an encrypted ZIP), and the folder opens only after it, so 
 archive whose set is still being written.
 
 ---
+
+## 10. Activity — how each .NET writer moves a file's bytes (T-F602)
+
+Diagram 9 decides which engine and writer an archive takes; this one follows a file's bytes inside the
+writers Pakko runs in its own process, from the walk to the archive. Sources read 2026-12-14:
+`Zip/ParallelSingleArchiveWriter.cs` (`WriteAsync`, `RunPipelineAsync`, `ProduceChunksAsync`,
+`ProduceFileChunksAsync`, `DeflateChunkAsync`, `StoreChunkAsync`, `WriteChunkAsync`,
+`CompressEligibleFileAsync`, `CompressSmallFile`), `Zip/ZipEntryWriter.cs` (`WriteCompressedEntryAsync`,
+`WriteStoredEntryFromSourceAsync`, `WriteEncryptedStoredEntryFromSourceAsync`, `BeginStreamedEntry`,
+`AppendStreamedAsync`, `FinishStreamedEntry`, `AbandonStreamedEntry`), `Zip/ZipEntryCompressor.cs`,
+`ZipArchiveService.cs` (`ArchiveSingleArchiveModeAsync`, `WriteSequentialSingleArchiveAsync`,
+`ArchiveSingleSeparatePathAsync`, `AddEntryFromFileAsync`, `UsesParallelWriter`,
+`SeparateArchivesTakeHandRolledWriter`), `TarSandboxedService.HelperCreation.cs` (`WriterForAsync`,
+`WithDotNet`, `CompressFromFeedAsync`), `TarSandboxedService.ChunkChoice`, `DotNetTarWriter.cs`,
+`PaxHeaderNameStream.cs`, `IO/ChunkedCompressionStream.cs`, `IO/FixedLengthSource.cs`,
+`IO/PausableCopy.cs`, `Recovery/RecoveryDataWriter.cs` (`AddTo`, `CreateSet`), `Recovery/Par2Creator.cs`
+(`Create`, `WriteVolume`), `Recovery/Par2FileHasher.Hash`, `Recovery/Par2SliceCombiner.Combine`.
+
+**Shared by every archive writer, drawn once:** the archive is written to a temporary file in the
+operation's work root next to it (`ArchiveTempFile.WorkRootFor`, `NewPath`), an old archive inside a
+folder being archived is deleted first (`RemoveOldArchiveInsideSources`), and the temporary file is
+renamed into place by `ArchiveTempFile.CommitAsync` only when the writer returned and something was
+written; otherwise, and on a cancel, it is deleted. Nothing else is written beside the archive (T-F602).
+PAR2 (10d) runs after that commit, on the committed archive.
+
+### 10a. `ParallelSingleArchiveWriter` — ZIP, the hand-rolled writer
+
+```mermaid
+flowchart TD
+    W["WorkItemEnumerator.Enumerate: the walk, lazily, in sorted order"] --> P{"producer, one task per archive"}
+    P -- "NameProblem" --> RE["WorkResult Error"]
+    P -- "an empty folder" --> RD["WorkResult DirectoryPlaceholder"]
+    P -- "chunked set and FileSize over 1 MiB at the walk" --> O["ProduceChunksAsync: FileStream bufferSize 0, SequentialScan,<br/>share Read, ReadWrite with -ssw, FixedLengthSource leaveOpen"]
+    P -- "else" --> M
+    O -- "open, length or probe: IOException, UnauthorizedAccessException" --> RE
+    O -- "length at most 1 MiB at the open: it shrank" --> M
+    O -- "over 1 MiB" --> G["method: NoCompression or ZipStorePredictor.ShouldStore gives Stored, else Deflate.<br/>LargeFileGate held while a seek-penalty disk is involved, T-F359"]
+    G --> R["per 4 MiB chunk: pause gate, a computeGate slot, a pooled buffer,<br/>ReadExactly, on the last chunk one more byte: FixedLengthSource throws<br/>if the file is shorter or longer than at its open"]
+    R -- "read failed: IOException, UnauthorizedAccessException" --> RE
+    R -- "Deflate" --> DC["DeflateChunkAsync on the pool: CRC, Deflater.CompressChunk,<br/>sync flush, final block on the last chunk.<br/>The last chunk's result carries the FileStream, T-F602"]
+    R -- "Stored" --> SC["StoreChunkAsync on the pool: CRC only, the read buffer is the chunk.<br/>The last chunk's result carries the FileStream"]
+    M["CompressEligibleFileAsync on the pool, a computeGate slot:<br/>CompressSmallFile, FileStream bufferSize 0, ZipEntryCompressor.Compress<br/>reads at most 1 MiB, more is IOException, the file's error.<br/>Pooled Deflater, Stored when Deflate did not shrink it, T-F299.<br/>AES-256 AE-2 with a password"]
+    RE --> CH
+    RD --> CH
+    DC --> CH
+    SC --> CH
+    M --> CH
+    CH["bounded Channel of tasks, capacity = window, in walk order"] --> MG{"merge, one loop: pause gate, await the next task"}
+    MG -- "Compressed" --> WC["WriteCompressedEntryAsync: local header, data"]
+    MG -- "DirectoryPlaceholder" --> WD["WriteDirectoryPlaceholderAsync"]
+    MG -- "Error" --> WE["a streamed entry open: AbandonStreamedEntry, the archive cut back<br/>to its header. reportError, the rest goes on"]
+    MG -- "Chunk" --> WK["index 0: BeginStreamedEntry, header with sizes unknown,<br/>with a password the AES stream starts. Else: order checked, Crc32.Combine.<br/>AppendStreamedAsync, the buffer back to the pool"]
+    WK -- "not the last" --> MG
+    WK -- "last, Stored or deflated smaller than the file" --> FIN["FinishStreamedEntry: header rewritten with CRC and sizes, the handle closed"]
+    WK -- "last, deflated not smaller: T-F299" --> FB["AbandonStreamedEntry, Seek 0 on the handed-over handle"]
+    FB -- "password" --> FE["WriteEncryptedStoredEntryFromSourceAsync, header after the data:<br/>a read failure cuts the entry back and is the file's error,<br/>a write failure throws"]
+    FB -- "no password" --> FS["WriteStoredEntryFromSourceAsync, header first, PausableCopy 4 MiB blocks:<br/>CRC, length or end that disagree throw, the run fails"]
+    MG -- "channel completed" --> END["await the producer, EntryCount, report 100 %.<br/>finally: cancel the producer, await every dispatched task,<br/>close a last chunk's handle the merge never took"]
+```
+
+### 10b. `ZipArchive` — ZIP through .NET's writer
+
+```mermaid
+flowchart TD
+    S{"which ZIP writer"} -- "one archive, UsesParallelWriter false: no password, not Fastest,<br/>64 files or fewer, none over 1 MiB, and NoCompression, or under 8 MiB<br/>beside the largest file, or a disk not known to lack a seek penalty" --> Q["WriteSequentialSingleArchiveAsync: one ZipArchive, sources in sorted order"]
+    S -- "one archive per item: no password,<br/>NoCompression, T-F503's one exception" --> SA["ArchiveSingleSeparatePathAsync: one ZipArchive per source"]
+    S -- "otherwise" --> X["10a"]
+    Q --> A["AddEntryFromFileAsync per file: FileStream opened before the entry, T-F21,<br/>share Read, ReadWrite with -ssw"]
+    SA --> A
+    A --> B["ZipStorePredictor.ShouldStore on the handle, by offset: Stored or the level, T-F592"]
+    B --> C["CreateEntry, LastWriteTime pinned, entry.Open,<br/>PausableCopy.CopyAsync to its end, ProgressStream when reporting"]
+    C --> D["ZipArchive writes the header after the data itself:<br/>the file is read to its end, never at a length fixed at its open"]
+```
+
+### 10c. `DotNetTarWriter` — tar, tar.gz, tar.zst and a bare .gz
+
+```mermaid
+flowchart TD
+    F["FeedItems: Pakko's walk, the entries named as the helper names them"] --> CC{"ChunkChoice of format and level"}
+    CC -- "Tar: none" --> A["archive FileStream CreateNew, 64 KiB buffer, synchronous.<br/>PaxHeaderNameStream writes it synchronously, T-F602"]
+    CC -- "TarGz, GZip: gzip 0, 2, 4, 9. TarZst: zstd 3, 2, 9, 19" --> C["ChunkedCompressionStream over the archive: 4 MiB gzip members<br/>or 16 MiB zstd frames, window from CompressionThreads.ForChunks,<br/>each chunk on the pool, at the codec's cheapest level when its samples<br/>do not compress, T-F600. A write waits for the oldest chunk when the window is full"]
+    C -- "GZip" --> G["WriteFileAsync: each file's bytes, no name, no time, T-F413"]
+    C -- "TarGz, TarZst" --> PX["PaxHeaderNameStream, writes awaited"]
+    A --> TW["TarWriter pax, one entry per item: pax header renamed to dir/PaxHeader/name,<br/>mode 0644 or 0755, uid and gid 0"]
+    PX --> TW
+    TW -- "folder" --> TW
+    TW -- "file" --> OP["Open before the header, T-F21: FileStream bufferSize 1, SequentialScan,<br/>share Read, ReadWrite with -ssw"]
+    G --> OP
+    OP -- "IOException, UnauthorizedAccessException" --> UN["OnUnopened: the file's error, it is left out"]
+    OP --> FL["FixedLengthSource: the length at the open, read synchronously, the cancel<br/>checked before each read. CopyToAsync is PausableCopy in 1 MiB blocks:<br/>pause gate, progress. Shorter or longer: IOException, the run fails"]
+    FL --> TW
+    TW -- "items done" --> END["CompleteAsync writes the last chunk, then the archive is flushed:<br/>a full disk surfaces here, before the commit"]
+```
+
+### 10d. PAR2 — recovery data beside a committed archive
+
+```mermaid
+flowchart TD
+    A["RecoveryDataWriter.AddTo after the archive's commit, for each created archive:<br/>earlier sets removed, ChooseParameters, a name another file holds refuses"] --> C["Par2Creator.Create: a work root beside the volume, two temporary paths,<br/>the archive opened once with share Read"]
+    C --> H["pass 1, Par2FileHasher.Hash: the archive read in order,<br/>MD5 of the file and of each slice, CRC of each slice, the first 16 KiB"]
+    H --> V["WriteVolume: critical packets, each recovery packet's header, SetLength"]
+    V --> SC["pass 2, Par2SliceCombiner.Combine: ranges of up to 16 MiB of every slice,<br/>inputs read by offset in batches of up to 64 MiB, combined in parallel,<br/>each range of the outputs written at its offset"]
+    SC --> M["pass 3: each recovery packet read back from the volume for its MD5,<br/>written into its header"]
+    M --> I["the index file: critical and creator packets"]
+    I --> MV["File.Move both over their final names. A failure deletes both temporary files<br/>and is the archive's error, the archive stays"]
+```
 
 ## Findings summary (surfaced while drafting/redrawing 2026-07-05, all three since resolved)
 
