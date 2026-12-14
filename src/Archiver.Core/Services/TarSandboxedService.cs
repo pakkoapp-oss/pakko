@@ -514,6 +514,9 @@ public sealed partial class TarSandboxedService : ITarService
         Func<CompressionBombWarning, Task<bool>>? confirmCompressionBombExtraction = context.ConfirmCompressionBombExtraction;
         IProgress<ProgressReport>? progress = context.Progress;
 
+        // T-F307: each listing pass decompresses the whole archive, so it gets its own phase; T-F590:
+        // from before the open, whose .NET first pass reads the whole archive too.
+        progress?.Report(new ProgressReport { Percent = 0, Phase = ProgressPhase.CheckingArchive });
         using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
                 archivePath, needsOutputDir: true, new ReaderChoice(context.TarOutputEncoding, context.InProcess, context.Helper, context.Gate), cancellationToken, destination: unisolatedDestDir)
             .ConfigureAwait(false);
@@ -523,8 +526,6 @@ public sealed partial class TarSandboxedService : ITarService
         // subset will be extracted (see T-F49's exploit finding in DECISIONS.md: a symlink entry
         // can escape quarantine before any per-entry check runs, so the whole archive must be
         // validated regardless of what subset the caller eventually asks tar.exe to extract).
-        // T-F307: each listing pass decompresses the whole archive, so it gets its own phase.
-        progress?.Report(new ProgressReport { Percent = 0, Phase = ProgressPhase.CheckingArchive });
         // T-F550: a filter alone sends tar.exe no names (the move phase leaves out what fails it).
         ReaderCatalog catalog = await reader.ScanAsync(selectedEntryPaths is { Count: > 0 }, cancellationToken).ConfigureAwait(false);
         long declaredUncompressedSize = catalog.TotalDeclaredSize;
@@ -1217,6 +1218,8 @@ public sealed partial class TarSandboxedService : ITarService
         bool? contentsChecked = null;
         try
         {
+            // T-F590: the .NET first pass in the open reads the whole archive with nothing to report.
+            progress?.Report(new ProgressReport { Percent = 0, Phase = ProgressPhase.CheckingArchive });
             using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: false, readWith, cancellationToken)
                 .ConfigureAwait(false);
 

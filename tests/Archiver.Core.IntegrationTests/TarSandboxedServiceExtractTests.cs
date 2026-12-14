@@ -1102,6 +1102,27 @@ public sealed class TarSandboxedServiceExtractTests : IDisposable
         reports[1].Should().BeEquivalentTo(new ProgressReport { Percent = 0, TotalBytes = 4096 });
     }
 
+    // T-F590: .NET's first pass reads a whole tar.gz inside the open, about 5 s of 4 GiB with
+    // "Testing" alone; the checking phase shows from before it.
+    [Integration]
+    public async Task TestAsync_TarGz_ReportsCheckingFirstThenTransferring()
+    {
+        string tarPath = Path.Combine(_temp.Path, "inner.tar");
+        TarBuilder.WriteTar(tarPath, [new TarBuilder.Entry { Name = "a.bin", Content = new byte[4096] }]);
+        string archivePath = Path.Combine(_temp.Path, "sized.tar.gz");
+        using (FileStream input = File.OpenRead(tarPath))
+        using (FileStream output = File.Create(archivePath))
+        using (var gzip = new System.IO.Compression.GZipStream(output, System.IO.Compression.CompressionLevel.Optimal))
+            input.CopyTo(gzip);
+        var reports = new List<ProgressReport>();
+
+        ArchiveResult result = await _sut.TestAsync([archivePath], new SynchronousProgress<ProgressReport>(reports.Add));
+
+        result.Success.Should().BeTrue();
+        reports[0].Should().BeEquivalentTo(new ProgressReport { Percent = 0, Phase = ProgressPhase.CheckingArchive });
+        reports.Skip(1).Should().OnlyContain(r => r.Phase == ProgressPhase.Transferring);
+    }
+
     [Integration]
     public async Task ExtractAsync_ArchiveWithNoFileBytes_StillEndsTheCheckingPhaseBeforeTheResult()
     {

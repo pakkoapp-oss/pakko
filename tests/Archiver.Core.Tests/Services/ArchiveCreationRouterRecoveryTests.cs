@@ -725,6 +725,22 @@ public sealed class ArchiveCreationRouterRecoveryTests
 
     // The earlier set goes before the new one is written: a run cancelled, failed or killed while
     // writing leaves an archive without a set, never one beside the set of its earlier bytes.
+    // T-F590: the phase shows when the sets start, at the percent the archive left, not at the
+    // PAR2 work's first percent change (about 10 s into a 4 GiB set).
+    [Fact]
+    public async Task RecoveryData_ThePhaseShowsBeforeItsPercentMoves()
+    {
+        using var temp = new TempDirectory();
+        string archive = Path.Combine(temp.Path, "a.zip");
+        var engine = new RecoveryWritingEngine { Produce = (o, p) => { p?.Report(new ProgressReport { Percent = 100, BytesTransferred = 1, TotalBytes = 1 }); return Written(archive, o.SourcePaths[0]); } };
+        var progress = new RecordingProgress();
+
+        await Router(engine).ArchiveAsync(Options(temp, 5), progress);
+
+        int archiveEnd = progress.Reports.Last(r => r.Phase != ProgressPhase.CreatingRecoveryData).Percent;
+        progress.Reports.First(r => r.Phase == ProgressPhase.CreatingRecoveryData).Percent.Should().Be(archiveEnd);
+    }
+
     [Fact]
     public async Task RewrittenWithRecoveryData_CancelledWhileCreating_EarlierSetGone()
     {
