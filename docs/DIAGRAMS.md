@@ -1320,12 +1320,12 @@ flowchart TD
     R3 -- no --> T0["TarSandboxedService.CompressAsync — .NET in process (T-F579), tar.exe UNSANDBOXED (T-F105),<br/>the archive helper in its AppContainer (T-F576)"]
     T0 --> TN{"SourceEntryNames.Create fails? (T-F414, as ZN)"}
     TN -- yes --> TNE["return: Errors += SourceNamePartsInvalid / SourceNamesOverlap"]
-    TN -- no --> TSF{"gzip / bzip2 / xz of one file (T-F413): a folder, or several<br/>sources in one archive? (SingleFileRefusal)"}
+    TN -- no --> TSF{"gzip / bzip2 / xz / zstd of one file (T-F413, T-F608): a folder, or several<br/>sources in one archive? (SingleFileRefusal)"}
     TSF -- yes --> TSFE["Errors += SingleFileFormatNeedsOneFile"]
     TSF -- no --> T1{"ResolvePasswordAsync set?"}
     T1 -- yes --> TE1["Errors += PasswordOnlyForZip, or SevenZipEncryptionNotSupported for 7z (T-F342) — before any prompt"]
-    T1 -- no --> TW{"WriterForAsync, once per call: tar, tar.gz or a bare .gz? (T-F579)<br/>Else ArchiveintGate.WriterAsync trusts the helper's writer (T-F576: the helper reads,<br/>a round trip of a name outside every code page passes, batch 4b), its probe's w- lines name<br/>the format, the filter and a 7z method's codec, and for 7z HelperMayWriteNear(destination)?<br/>Else tar.zst where tar.exe's own checks refuse it?"}
-    TW -- "tar, tar.gz, bare .gz, or tar.zst no other writes: .NET, tar.exe's checks skipped" --> TR
+    T1 -- no --> TW{"WriterForAsync, once per call: tar, tar.gz, a bare .gz or .zst? (T-F579, T-F608)<br/>Else ArchiveintGate.WriterAsync trusts the helper's writer (T-F576: the helper reads,<br/>a round trip of a name outside every code page passes, batch 4b), its probe's w- lines name<br/>the format, the filter and a 7z method's codec, and for 7z HelperMayWriteNear(destination)?<br/>Else tar.zst where tar.exe's own checks refuse it?"}
+    TW -- "tar, tar.gz, bare .gz or .zst, or tar.zst no other writes: .NET, tar.exe's checks skipped" --> TR
     TW -- "the helper, tar.exe's own checks skipped" --> TR
     TW -- "tar.exe" --> T2{"tar.exe Authenticode signature valid?"}
     T2 -- no --> TE2["Errors += TarSignatureInvalid"]
@@ -1468,14 +1468,14 @@ flowchart TD
     C --> D["ZipArchive writes the header after the data itself:<br/>the file is read to its end, never at a length fixed at its open"]
 ```
 
-### 10c. `DotNetTarWriter` — tar, tar.gz, tar.zst and a bare .gz
+### 10c. `DotNetTarWriter` — tar, tar.gz, tar.zst, a bare .gz and a bare .zst
 
 ```mermaid
 flowchart TD
     F["FeedItems: Pakko's walk, the entries named as the helper names them"] --> CC{"ChunkChoice of format and level"}
     CC -- "Tar: none" --> A["archive FileStream CreateNew, 64 KiB buffer, synchronous.<br/>PaxHeaderNameStream writes it synchronously, T-F602"]
-    CC -- "TarGz, GZip: gzip 0, 2, 4, 9. TarZst: zstd 3, 2, 9, 19" --> C["ChunkedCompressionStream over the archive: 4 MiB gzip members<br/>or 16 MiB zstd frames, window from CompressionThreads.ForChunks,<br/>each chunk on the pool, at the codec's cheapest level when its samples<br/>do not compress, T-F600. A write waits for the oldest chunk when the window is full"]
-    C -- "GZip" --> G["WriteFileAsync: each file's bytes, no name, no time, T-F413"]
+    CC -- "TarGz, GZip: gzip 0, 2, 4, 9. TarZst, Zstd: zstd 3, 2, 3, 19" --> C["ChunkedCompressionStream over the archive: 4 MiB gzip members<br/>or 16 MiB zstd frames, window from CompressionThreads.ForChunks,<br/>each chunk on the pool, at the codec's cheapest level when its samples<br/>do not compress, T-F600. A write waits for the oldest chunk when the window is full"]
+    C -- "GZip, Zstd" --> G["WriteFileAsync: each file's bytes, no name, no time, T-F413, T-F608"]
     C -- "TarGz, TarZst" --> PX["PaxHeaderNameStream, writes awaited"]
     A --> TW["TarWriter pax, one entry per item: pax header renamed to dir/PaxHeader/name,<br/>mode 0644 or 0755, uid and gid 0"]
     PX --> TW

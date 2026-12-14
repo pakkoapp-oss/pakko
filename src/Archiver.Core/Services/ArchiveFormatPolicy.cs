@@ -168,7 +168,8 @@ public static class ArchiveFormatPolicy
 
     // T-F579: the formats DotNetTarWriter writes.
     private static bool DotNetWrites(ArchiveContainerFormat format) =>
-        format is ArchiveContainerFormat.Tar or ArchiveContainerFormat.TarGz or ArchiveContainerFormat.TarZst or ArchiveContainerFormat.GZip;
+        format is ArchiveContainerFormat.Tar or ArchiveContainerFormat.TarGz or ArchiveContainerFormat.TarZst or ArchiveContainerFormat.GZip
+            or ArchiveContainerFormat.Zstd;
 
     /// <summary>
     /// T-F403: why this system's tar.exe cannot make the archive, or null when it can; the rule Core
@@ -220,9 +221,9 @@ public static class ArchiveFormatPolicy
     /// </summary>
     public static SevenZipMethod DefaultSevenZipMethod(TarCapabilities caps) => CreatableSevenZipMethods(caps)[0];
 
-    /// <summary>T-F413: one file compressed on its own, no tar inside (gzip, bzip2, xz).</summary>
+    /// <summary>T-F413: one file compressed on its own, no tar inside (gzip, bzip2, xz; T-F608: zstd).</summary>
     public static bool IsSingleFileFormat(ArchiveContainerFormat format) =>
-        format is ArchiveContainerFormat.GZip or ArchiveContainerFormat.BZip2 or ArchiveContainerFormat.Xz;
+        format is ArchiveContainerFormat.GZip or ArchiveContainerFormat.BZip2 or ArchiveContainerFormat.Xz or ArchiveContainerFormat.Zstd;
 
     private static ArchiveFormat ReadFormatOf(ArchiveContainerFormat format) => format switch
     {
@@ -236,6 +237,7 @@ public static class ArchiveFormatPolicy
         ArchiveContainerFormat.GZip => ArchiveFormat.GZip,
         ArchiveContainerFormat.BZip2 => ArchiveFormat.Bz2,
         ArchiveContainerFormat.Xz => ArchiveFormat.Xz,
+        ArchiveContainerFormat.Zstd => ArchiveFormat.Zstd,
         _ => ArchiveFormat.Zip,
     };
 

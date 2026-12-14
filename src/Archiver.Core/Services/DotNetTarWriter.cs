@@ -44,7 +44,7 @@ internal static class DotNetTarWriter
         else
         {
             await using var chunked = ChunkedCompressionStream.Create(archive, choice.Codec, choice.Level, window);
-            if (options.Format == ArchiveContainerFormat.GZip)
+            if (ArchiveFormatPolicy.IsSingleFileFormat(options.Format))
                 await WriteFileAsync(chunked, items, reading, cancellationToken).ConfigureAwait(false);
             else
                 await WriteTarAsync(chunked, writeSynchronously: false, items, reading, cancellationToken).ConfigureAwait(false);

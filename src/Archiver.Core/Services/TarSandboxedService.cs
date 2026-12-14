@@ -1334,6 +1334,7 @@ public sealed partial class TarSandboxedService : ITarService
     {
         ArchiveContainerFormat.GZip => "gzip",
         ArchiveContainerFormat.BZip2 => Bzip2Name,
+        ArchiveContainerFormat.Zstd => "zstd",
         _ => "xz",
     };
 
@@ -2247,6 +2248,7 @@ public sealed partial class TarSandboxedService : ITarService
             ArchiveContainerFormat.GZip => ("-z", "gzip", 9),
             ArchiveContainerFormat.BZip2 => ("-j", Bzip2Name, 9),
             ArchiveContainerFormat.Xz => ("-J", "xz", 9),
+            ArchiveContainerFormat.Zstd => ("--zstd", "zstd", 19),
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
         };
 
@@ -2294,7 +2296,7 @@ public sealed partial class TarSandboxedService : ITarService
             System.IO.Compression.CompressionLevel.SmallestSize => 9,
             _ => 4,
         }),
-        ArchiveContainerFormat.TarZst => (IO.ChunkCodec.Zstandard, level switch
+        ArchiveContainerFormat.TarZst or ArchiveContainerFormat.Zstd => (IO.ChunkCodec.Zstandard, level switch
         {
             System.IO.Compression.CompressionLevel.NoCompression => 3,
             System.IO.Compression.CompressionLevel.Fastest => 2,

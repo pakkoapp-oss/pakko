@@ -43,6 +43,7 @@ internal static class HelperWriter
         ArchiveContainerFormat.GZip => ("raw", "gzip"),
         ArchiveContainerFormat.BZip2 => ("raw", "bzip2"),
         ArchiveContainerFormat.Xz => ("raw", "xz"),
+        ArchiveContainerFormat.Zstd => ("raw", "zstd"),
         _ => null,
     };
 

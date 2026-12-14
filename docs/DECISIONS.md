@@ -14983,6 +14983,23 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F608 - a single .zst is written by .NET, as a single .gz (2026-12-14)
+
+- **The user (2026-12-14):** "add creation in this release, by analogy with the other .NET ones";
+  a folder stays refused (zstd, as gzip, holds one stream with no names).
+- `ArchiveContainerFormat.Zstd`, appended to the enum (no stored ordinal moves), is a single-file
+  format: `WriterForAsync` sends it to .NET as it sends a bare .gz, ahead of the helper. This is
+  not T-F579's rule for tar.zst (helper first, smaller at the same level): the user asked for the
+  .NET writer here, and a bare .zst never had another. The helper's `raw`/`zstd` writer and tar.exe's
+  `--zstd --format raw` are wired too, as for the other single-file formats, so a run without
+  in-process writing (`InProcessWriting`, tests) still has a writer.
+- Levels and frames are tar.zst's (`ChunkChoice`): 16 MiB frames on every core, Optimal 3 (T-F605).
+- CLI: `-tzstd` (7-Zip-zstd's name; 7za itself reads zstd but does not write it), `a out.zst` with
+  no `-t` (T-F604's name rule; it was exit 7), `-tzstd x.tar.zst` as `-tgzip x.tar.gz`. The App and
+  Explorer offer no single-file format (T-F413), so no new string and no locale change.
+- Checked by hand on the built CLI: `a n.zst a.txt` then `x` gives `n` byte for byte; vendored
+  `7za t` reads it; `a dir.zst <folder>` exit 2; `a n.lzma` exit 7.
+
 ## T-F590 - the phase shows when its work starts (2026-12-14)
 
 - **PAR2:** `RecoveryProgressSplit` passed a PAR2 report on only when the percent changed, so for

@@ -1963,12 +1963,13 @@ Add-SmokeStep 'CLI-085' {
 
 Add-SmokeStep 'CLI-087' {
     # T-F604: with no -t the name gives the type, as 7za takes it; a bare .gz of a folder is refused, as in 7za.
+    # T-F608: a bare .zst is written too, as a bare .gz is.
     $folder = Get-StepFolder 'cli087'
     $source = Join-Path $folder 'src'
     $null = [System.IO.Directory]::CreateDirectory($source)
     $file = Join-Path $source 'a.txt'
     [System.IO.File]::WriteAllText($file, ('named type ' * 1000))
-    foreach ($case in @(@{ Name = 'n.tar'; Kind = 'tar' }, @{ Name = 'n.tar.gz'; Kind = 'gz' }, @{ Name = 'n.tgz'; Kind = 'gz' }, @{ Name = 'n.gz'; Kind = 'gz' }, @{ Name = 'n.7z'; Kind = '7z' })) {
+    foreach ($case in @(@{ Name = 'n.tar'; Kind = 'tar' }, @{ Name = 'n.tar.gz'; Kind = 'gz' }, @{ Name = 'n.tgz'; Kind = 'gz' }, @{ Name = 'n.gz'; Kind = 'gz' }, @{ Name = 'n.zst'; Kind = 'zst' }, @{ Name = 'n.7z'; Kind = '7z' })) {
         $archive = Join-Path $folder $case.Name
         $run = Invoke-Pakko @('a', $archive, $file)
         Assert-Smoke ($run.ExitCode -eq 0) "a $($case.Name): exit $($run.ExitCode) $($run.Text)"
@@ -1976,15 +1977,22 @@ Add-SmokeStep 'CLI-087' {
         $ok = switch ($case.Kind) {
             'tar' { [System.Text.Encoding]::ASCII.GetString($bytes, 257, 5) -eq 'ustar' }
             'gz' { $bytes[0] -eq 0x1F -and $bytes[1] -eq 0x8B }
+            'zst' { $bytes[0] -eq 0x28 -and $bytes[1] -eq 0xB5 -and $bytes[2] -eq 0x2F -and $bytes[3] -eq 0xFD }
             '7z' { $bytes[0] -eq 0x37 -and $bytes[1] -eq 0x7A -and $bytes[2] -eq 0xBC -and $bytes[3] -eq 0xAF }
         }
         Assert-Smoke $ok "$($case.Name) is not the type its name says"
     }
-    $run = Invoke-Pakko @('a', (Join-Path $folder 'dir.gz'), $source)
-    Assert-Smoke ($run.ExitCode -eq 2 -and -not (Test-Path -LiteralPath (Join-Path $folder 'dir.gz'))) "a dir.gz of a folder: exit $($run.ExitCode) $($run.Text)"
-    $run = Invoke-Pakko @('a', (Join-Path $folder 'n.zst'), $file)
-    Assert-Smoke ($run.ExitCode -eq 7 -and -not (Test-Path -LiteralPath (Join-Path $folder 'n.zst'))) "a n.zst: exit $($run.ExitCode) $($run.Text)"
-    'five names written in their own type; a .gz of a folder and a .zst refused'
+    $back = Join-Path $folder 'zst-out'
+    $run = Invoke-Pakko @('x', "-o$back", (Join-Path $folder 'n.zst'))
+    Assert-Smoke ($run.ExitCode -eq 0) "x n.zst: exit $($run.ExitCode) $($run.Text)"
+    Assert-Smoke ((Get-FileHash -LiteralPath (Join-Path $back 'n')).Hash -eq (Get-FileHash -LiteralPath $file).Hash) 'n.zst does not give a.txt back'
+    foreach ($name in @('dir.gz', 'dir.zst')) {
+        $run = Invoke-Pakko @('a', (Join-Path $folder $name), $source)
+        Assert-Smoke ($run.ExitCode -eq 2 -and -not (Test-Path -LiteralPath (Join-Path $folder $name))) "a $name of a folder: exit $($run.ExitCode) $($run.Text)"
+    }
+    $run = Invoke-Pakko @('a', (Join-Path $folder 'n.lzma'), $file)
+    Assert-Smoke ($run.ExitCode -eq 7 -and -not (Test-Path -LiteralPath (Join-Path $folder 'n.lzma'))) "a n.lzma: exit $($run.ExitCode) $($run.Text)"
+    'six names written in their own type, n.zst read back; a .gz or .zst of a folder and a .lzma refused'
 }
 
 Add-SmokeStep 'CLI-088' {

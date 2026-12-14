@@ -475,8 +475,8 @@ public sealed record ArchiveOptions
 public enum ArchiveMode { SingleArchive, SeparateArchives }
 
 // Models/ArchiveContainerFormat.cs
-public enum ArchiveContainerFormat { Zip, Tar, TarGz, TarBz2, TarXz, TarZst, TarLzma, SevenZip, GZip, BZip2, Xz }
-// T-F413: GZip, BZip2, Xz = one file compressed without tar, CLI only (the App's
+public enum ArchiveContainerFormat { Zip, Tar, TarGz, TarBz2, TarXz, TarZst, TarLzma, SevenZip, GZip, BZip2, Xz, Zstd }
+// T-F413: GZip, BZip2, Xz (T-F608: Zstd, written by .NET) = one file compressed without tar, CLI only (the App's
 // CreationFormatOption.IsOffered is false); ArchiveFormatPolicy.IsSingleFileFormat(format).
 // Reading: ExtractionRouter and ArchiveListingRouter hand a gzip or (T-F579) zstd of one file (BareGzip.IsBareStream,
 // internal) from the tar route to BareGzipEngine (internal, no DI). MessageCode gains

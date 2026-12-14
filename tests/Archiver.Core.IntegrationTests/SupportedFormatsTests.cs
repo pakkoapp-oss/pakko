@@ -40,7 +40,7 @@ public sealed class SupportedFormatsTests : IDisposable
                 rows.Add(format, "zip");
                 continue;
             }
-            if (format is ArchiveContainerFormat.Tar or ArchiveContainerFormat.TarGz or ArchiveContainerFormat.TarZst or ArchiveContainerFormat.GZip)
+            if (format is ArchiveContainerFormat.Tar or ArchiveContainerFormat.TarGz or ArchiveContainerFormat.TarZst or ArchiveContainerFormat.GZip or ArchiveContainerFormat.Zstd)
                 rows.Add(format, "dotnet");
             rows.Add(format, "tarexe");
         }

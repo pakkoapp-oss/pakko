@@ -950,11 +950,13 @@ public static class CliArgumentParser
             "gzip" => ArchiveContainerFormat.GZip,
             "bzip2" => ArchiveContainerFormat.BZip2,
             "xz" => ArchiveContainerFormat.Xz,
+            // T-F608: 7-Zip-zstd's name; 7za itself reads zstd but does not write it.
+            "zstd" => ArchiveContainerFormat.Zstd,
             _ => null,
         };
         if (format is null)
         {
-            error = $"unknown -t value: '{typeValue}' (expected zip, 7z, tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lzma, or tgz, tbz2, txz, tzst; gzip, bzip2, xz for one file without tar)";
+            error = $"unknown -t value: '{typeValue}' (expected zip, 7z, tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lzma, or tgz, tbz2, txz, tzst; gzip, bzip2, xz, zstd for one file without tar)";
             return false;
         }
 

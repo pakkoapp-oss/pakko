@@ -1033,7 +1033,6 @@ public sealed class CliArgumentParserTests
     // its own such names ("Not implemented" for .zst, .lzma, .cab).
     [Theory]
     [InlineData("out.rar")]
-    [InlineData("out.zst")]
     [InlineData("OUT.CAB")]
     [InlineData("out.iso")]
     [InlineData("out.lzma")]
@@ -1049,6 +1048,7 @@ public sealed class CliArgumentParserTests
     [Theory]
     [InlineData("-tzip", "out.rar")]
     [InlineData("-ttar", "out.zst")]
+    [InlineData("-tzip", "out.lzma")]
     public void Archive_NameOfAFormatPakkoOnlyReads_WithATypeSwitch_IsWrittenAsTyped(string typeSwitch, string name) =>
         CliArgumentParser.Parse(["a", typeSwitch, name, "file1.txt"]).Type.Should().Be(CliCommandType.Archive);
 

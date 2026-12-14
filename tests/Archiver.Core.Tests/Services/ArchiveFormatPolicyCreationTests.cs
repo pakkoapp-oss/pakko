@@ -82,6 +82,7 @@ public sealed class ArchiveFormatPolicyCreationTests
     [InlineData(ArchiveContainerFormat.TarGz)]
     [InlineData(ArchiveContainerFormat.TarZst)]
     [InlineData(ArchiveContainerFormat.GZip)]
+    [InlineData(ArchiveContainerFormat.Zstd)]
     public void WhatDotNetWrites_IsOffered_WithNoTarExeOrAnOldOne(ArchiveContainerFormat format)
     {
         ArchiveFormatPolicy.GetTarCreationRefusalReason(format, SevenZipMethod.Lzma2, new TarCapabilities()).Should().BeNull();
