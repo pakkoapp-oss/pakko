@@ -14983,6 +14983,37 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F605 - tar.zst is slow because of its level, not its threads (2026-12-14)
+
+**Measured** (one 2 GiB text file, T-F599's `t599`, from the cache, D: to D:, AMD Ryzen 5 PRO 4650U:
+6 cores, 12 logical):
+- `pakko a -ttar.zst -mx=3` (Optimal) took 42-44 s for 823 MB whether the archive helper or
+  tar.exe wrote it. A `pakko` published without `Publish-Cli.ps1` has no helper beside it and falls
+  back to tar.exe; the shipped one has it. Both got `zstd:compression-level=9,zstd:threads=12`; the
+  child kept 9.9-10 logical cores busy (peak 11), so the threads work.
+- .NET's `ZstandardStream`, 16 MiB chunks, `Parallel.For` on 12 threads, 1 GiB of the same file:
+  level 9 44.1 MiB/s, the helper's 47 MiB/s. On one thread level 9 is 13.1 MiB/s on this text.
+- Ratio and speed by level, .NET, 12 threads:
+
+  | Level | MiB/s | Ratio |
+  |---|---|---|
+  | 1 | 476.5 | 1.838 |
+  | 2 | 350.3 | 2.259 |
+  | 3 | 150.2 | 2.443 |
+  | 4 | 113.1 | 2.551 |
+  | 5 | 87.3 | 2.581 |
+  | 6 | 77.5 | 2.603 |
+  | 9 | 44.1 | 2.601 |
+
+- `pakko a -mx=5` (ZIP) of it: 13.3 s, 1,202,576,310 bytes (ratio 1.79).
+
+**So:** the 42 s against ZIP's 12 s compared archives of 823 MB and 1.2 GB. At ZIP's size (zstd
+level 1 is smaller) tar.zst would take about 4.5 s, three times faster than ZIP. Optimal maps to
+zstd 9 in both writers (`CompressionFilter`: half the codec's 19; `ChunkChoice`: the .NET level no
+larger than that), and on this text 9 gives no smaller archive than 6 at 1.75 times the time. No
+defect in the threads or the sandbox's limits; the level each `-mx` asks is a product choice
+(T-F579's equal-size rule), one data set so far, left to the user.
+
 ## T-F602 - the ZIP writer writes nothing beside the archive; its fallback keeps the handle (2026-12-14)
 
 - **The chunk file is gone.** After T-F597..T-F599 a file reached `CompressToTempFileAsync` (a chunk
