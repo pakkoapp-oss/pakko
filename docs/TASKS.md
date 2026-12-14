@@ -852,15 +852,15 @@ re-measured with T-F346's script before and after.
 - [ ] Tests: the four categories, a stdout that closes early, memory bounded by the window on a file
   larger than it; `docs/CLI.md`, `docs/SMOKE.md`.
 
-### T-F605 - tar.zst through the archive helper: 2 GiB of text in 42 s, ZIP in 12 s (P3, 2026-12-14)
+### T-F605 - tar.zst of 2 GiB of text in 42 s, ZIP in 12 s: the level, not the threads (P3, 2026-12-14)
 
-- [ ] **Status:** open. Seen while measuring T-F602 (D: to D:, from the cache, Native AOT `pakko`):
-  `pakko a -ttar.zst -mx=3` of one 2 GiB text file (T-F599's) took 40.4-42 s for 785 MiB; `-tzip
-  -mx=5` of it 12.2 s. On this machine the archive helper writes zstd (libarchive, in its sandbox),
-  not .NET, and `pakko` itself used 0.2 s of CPU. Find the level and the thread count the helper
-  gets (`TarSandboxedService.CompressionFilter`, `CompressionThreads.Limit.InSandbox`), how many cores
-  it keeps busy, and compare with .NET's `ChunkedCompressionStream` (16 MiB frames on every core) at
-  equal size before deciding anything.
+- [~] **Status:** measured 2026-12-14 (`docs/DECISIONS.md`, "T-F605"): the helper and tar.exe both
+  get `zstd:threads=12` and keep about ten logical cores busy; .NET's zstd on 12 threads is as fast
+  at the same level (44 against 47 MiB/s). Optimal maps to zstd 9, which on this text packs no
+  smaller than 6 at 1.75 times the time; at ZIP's size (level 1) tar.zst takes about 4.5 s. No
+  defect found.
+- [ ] The user's choice: the zstd level for each `-mx` (both writers, `CompressionFilter` and
+  `ChunkChoice`), measured on more than one data set before any change.
 
 ### T-F604 - `pakko a` without `-t` takes the type from the archive name, as 7-Zip does (P2, user, 2026-12-13)
 
