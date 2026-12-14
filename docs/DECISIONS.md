@@ -14983,6 +14983,27 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F595 - small files on a disk with a seek penalty are read one at a time (2026-12-14)
+
+- **The user (2026-12-12):** several threads must not load a spinning disk; read one at a time
+  there, compress side by side. T-F359's gate (`OneLargeFileAtATime`, on where `DiskSeekPenalty`
+  finds a penalty on the destination's or a source's disk) covered only files over 1 MiB.
+- **Where the gate is on, the producer reads a small file** into a pooled buffer of 1 MiB + 1 byte
+  (the extra byte keeps T-F602's "grew past the in-memory size" check), holding the gate for the
+  read only, after taking the file's compute slot; a worker compresses it from memory. Memory stays
+  the window's: one buffer per slot.
+- **Rejected: the worker waits on the gate.** The producer holds it while a large file's chunks wait
+  for slots and channel room; a worker holding a slot while waiting on it could stall the run. A
+  test of that shape did not hang (SemaphoreSlim served the earlier small files first), but the
+  design should not rest on the semaphore's order, so only the producer takes the gate.
+- **No disk penalty, no change:** the workers still open and read small files side by side.
+  `DiskSeekPenalty` on this machine: C: (NVMe), D: (a VHD on it) and E: (the USB SSD of the user's
+  409 GB run) all report no penalty, so the user's runs are untouched.
+- **Not measured:** no spinning disk here (`Get-PhysicalDisk`: three SSDs). Tests: one read at a time
+  where the gate is on (red without the change), side by side where it is off, the same archive
+  bytes either way, a large file among small ones on two workers, an unreadable file, a file grown
+  past 1 MiB, a cancel.
+
 ## T-F608 - a single .zst is written by .NET, as a single .gz (2026-12-14)
 
 - **The user (2026-12-14):** "add creation in this release, by analogy with the other .NET ones";
