@@ -765,7 +765,7 @@ re-measured with T-F346's script before and after.
 
 - [x] **Status:** done 2026-12-14 (`docs/DECISIONS.md`, "T-F599"): an encrypted file over 1 MiB
   goes through T-F597's chunks, encrypted by the merge as one AE-2 stream; 2 GiB of text at
-  `-mx=5 -p` from 119 s to 16-22 s (unencrypted 12.2 s, `7za -mem=AES256` 313-320 s). **Was:** Read, deflated into a chunk file, the chunk file
+  `-mx=5 -p` from 119 s to 13.0 s with the keystream vectorized (unencrypted 12.2 s, `7za -mem=AES256` 313-320 s). **Was:** Read, deflated into a chunk file, the chunk file
   read back, written into the archive. T-F597 removed it for every unencrypted entry (chunks deflated
   in memory, appended in order); an encrypted entry still takes the chunk file, where its AES salt
   and authentication code are made. Option: encrypt each deflated chunk in the merge as it is

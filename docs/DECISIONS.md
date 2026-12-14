@@ -15037,7 +15037,8 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
   keystream at a time with `Vector<byte>`, and the counter batch is filled from a `UInt128`; the
   bytes are those of the reference CTR (`AesCtrKeystreamTests`, every split, in place). 1.15 GB
   through `WinZipAesEncryptStream`: 9.1 s to 5.8 s, of which HMAC-SHA1 (the BCL's, sequential by
-  AE-2) is 4.2 s. Decryption shares the keystream.
+  AE-2) is 4.2 s. Decryption shares the keystream. The 2 GiB text at `-mx=5 -p`, alternating:
+  15.7, 15.4, 15.3 s before, 13.1, 13.0, 13.0 s after (unencrypted 12.2 s); `7za t -p` passes each.
 - **Independent review (opus, read-only, 2026-12-14)**: nothing wrong in the bytes, the crypto, the
   buffers or the pipeline. Fixed: a pause stopped the chunk producer only once the window was full
   (up to W+2 chunks read on); the pause tests' `ZipArchive` rows had moved to the parallel writer
