@@ -180,20 +180,25 @@ Add-SmokeStep 'SHL-007' {
 
 Add-SmokeStep 'OPW-001' {
     # The 6000 files alone take a second once Windows has them cached, and the window comes up
-    # only for work that lasts: the 200 MB file keeps it there whatever ran before this step.
+    # only for work that lasts. The time left shows after a second and only while 4 s or more are
+    # left: since T-F597 a 200 MB file deflates on every core in about 2 s, so eight hard links to
+    # it (1.6 GB to read, no room on the disk) keep the run long enough.
     $many = Get-Fixture Many
     $big = Get-Fixture BigDeflatable
+    $links = Join-Path (Get-StepFolder 'opw001') 'big'
+    New-Item -ItemType Directory -Path $links -Force | Out-Null
+    foreach ($i in 1..8) { New-Item -ItemType HardLink -Path (Join-Path $links "big-$i.txt") -Target $big | Out-Null }
     $zip = Join-Path (Split-Path -Parent $many) ((Split-Path -Leaf (Split-Path -Parent $many)) + '.zip')
     Remove-Item -LiteralPath $zip -ErrorAction SilentlyContinue
     try {
         # T-F431: the time left is the segment after the bytes and the speed, in any language.
-        $run = Invoke-Shell -Arguments @('--archive', $many, $big) -Watch '\d+\s?%', '\d+\s?%(\s+\xB7\s+[^\xB7|]+){3}' -TimeoutSeconds 120
-        Assert-Smoke ($run.Exited -and $run.ExitCode -eq 0) "--archive on 6000 files and 200 MB: exited=$($run.Exited) code=$($run.ExitCode) $($run.Text)"
+        $run = Invoke-Shell -Arguments @('--archive', $many, $links) -Watch '\d+\s?%', '\d+\s?%(\s+\xB7\s+[^\xB7|]+){3}' -TimeoutSeconds 180
+        Assert-Smoke ($run.Exited -and $run.ExitCode -eq 0) "--archive on 6000 files and 1.6 GB: exited=$($run.Exited) code=$($run.ExitCode) $($run.Text)"
         Assert-Smoke ($null -ne $run.FirstWindow -and $run.FirstWindow -le 3) "the operation window took $($run.FirstWindow) s to appear, expected within 3"
         Assert-Smoke $run.Watched "the operation window never showed a percentage with a time left: $($run.Text)"
 
         $listed = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('l', $zip)
-        Assert-Smoke ($listed.Output -match '(?m)\s6001 files') "7za does not count 6001 files: $(($listed.Output -split '\r?\n')[-2])"
+        Assert-Smoke ($listed.Output -match '(?m)\s6008 files') "7za does not count 6008 files: $(($listed.Output -split '\r?\n')[-2])"
         'window after {0:n1} s, done in {1:n1} s' -f $run.FirstWindow, $run.Seconds
     }
     finally { Remove-Item -LiteralPath $zip -ErrorAction SilentlyContinue }

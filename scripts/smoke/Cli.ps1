@@ -298,7 +298,6 @@ Add-SmokeStep 'CLI-028' {
 
     $cases = @(
         @{ Name = 'locked.7z'; Run = @('-t7z', '-pSmoke-1'); Says = 'encrypt' }
-        @{ Name = 'plain.7z'; Run = @(); Says = '-t7z' }
         @{ Name = 'zip.7z'; Run = @('-tzip'); Says = '-tzip' }
         @{ Name = 'seven.zip'; Run = @('-t7z'); Says = '-t7z' }
         @{ Name = 'method.zip'; Run = @('-m0=lzma2'); Says = '-t7z' }
@@ -1969,19 +1968,23 @@ Add-SmokeStep 'CLI-087' {
     $null = [System.IO.Directory]::CreateDirectory($source)
     $file = Join-Path $source 'a.txt'
     [System.IO.File]::WriteAllText($file, ('named type ' * 1000))
-    foreach ($case in @(@{ Name = 'n.tar'; Tar = $true }, @{ Name = 'n.tar.gz'; Tar = $false }, @{ Name = 'n.tgz'; Tar = $false }, @{ Name = 'n.gz'; Tar = $false })) {
+    foreach ($case in @(@{ Name = 'n.tar'; Kind = 'tar' }, @{ Name = 'n.tar.gz'; Kind = 'gz' }, @{ Name = 'n.tgz'; Kind = 'gz' }, @{ Name = 'n.gz'; Kind = 'gz' }, @{ Name = 'n.7z'; Kind = '7z' })) {
         $archive = Join-Path $folder $case.Name
         $run = Invoke-Pakko @('a', $archive, $file)
         Assert-Smoke ($run.ExitCode -eq 0) "a $($case.Name): exit $($run.ExitCode) $($run.Text)"
         $bytes = [System.IO.File]::ReadAllBytes($archive)
-        $ok = if ($case.Tar) { [System.Text.Encoding]::ASCII.GetString($bytes, 257, 5) -eq 'ustar' } else { $bytes[0] -eq 0x1F -and $bytes[1] -eq 0x8B }
+        $ok = switch ($case.Kind) {
+            'tar' { [System.Text.Encoding]::ASCII.GetString($bytes, 257, 5) -eq 'ustar' }
+            'gz' { $bytes[0] -eq 0x1F -and $bytes[1] -eq 0x8B }
+            '7z' { $bytes[0] -eq 0x37 -and $bytes[1] -eq 0x7A -and $bytes[2] -eq 0xBC -and $bytes[3] -eq 0xAF }
+        }
         Assert-Smoke $ok "$($case.Name) is not the type its name says"
     }
     $run = Invoke-Pakko @('a', (Join-Path $folder 'dir.gz'), $source)
     Assert-Smoke ($run.ExitCode -eq 2 -and -not (Test-Path -LiteralPath (Join-Path $folder 'dir.gz'))) "a dir.gz of a folder: exit $($run.ExitCode) $($run.Text)"
     $run = Invoke-Pakko @('a', (Join-Path $folder 'n.zst'), $file)
     Assert-Smoke ($run.ExitCode -eq 7 -and -not (Test-Path -LiteralPath (Join-Path $folder 'n.zst'))) "a n.zst: exit $($run.ExitCode) $($run.Text)"
-    'four names written in their own type; a .gz of a folder and a .zst refused'
+    'five names written in their own type; a .gz of a folder and a .zst refused'
 }
 
 Add-SmokeStep 'CLI-088' {
