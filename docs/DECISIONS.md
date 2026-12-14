@@ -15055,6 +15055,8 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
   (ZIP `-mx=0` 0.53 s); unchanged within noise and byte-identical: ZIP `-mx=5` of 307 MB 1.505 /
   1.515 s, of 2 GiB of text 12.20 / 12.18 s, of 273 photos 3.27 / 3.27 s (tar.zst, 3.70 / 3.65 s and
   40.4 / 40.5 s, went through the archive helper on this machine, so it did not take this path: T-F605).
+  CLI-088 on the PakkoW10 VM (Windows 10 19045, bsdtar 3.5.2) with the final build: the tgz is the
+  random file plus 56 KB, tar.exe extracts both files byte for byte, `7za t` passes.
   tar.gz, written by .NET in process (reads changed, writes not): 3,000 files 1.553 / 1.559 s, one
   307 MB file 1.263 / 1.262 s (eight runs each; a first set of three looked 1.4 % slower, noise). The same sync write in `ZipEntryWriter` gave nothing
   (0.528 / 0.514 s, its merge overlaps the workers) and was not kept. What is left between tar and ZIP
@@ -15087,7 +15089,7 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
   | `ZipArchive`'s path reads a file to its end, no length fixed at the open | - | holds: `ZipArchive` writes the header after the data, so they cannot disagree |
   | A plain tar written synchronously, a compressed one through awaited writes | T-F602 | holds: the compressed writes wait for the workers |
   | A chunk whose samples do not compress at the codec's cheapest level | T-F600 | holds |
-  | PAR2 reads the archive twice (hashes, then the recovery data) and reads each recovery packet back for its MD5 | T-F275 | open: a measurement first (TASKS T-F602) |
+  | PAR2 reads the archive twice (hashes, then the recovery data) and reads each recovery packet back for its MD5 | T-F275 | open: a measurement first (T-F607) |
 
 ## T-F599 - an encrypted file is deflated in chunks and encrypted by the merge (2026-12-14)
 

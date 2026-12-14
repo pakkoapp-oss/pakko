@@ -709,8 +709,8 @@ re-measured with T-F346's script before and after.
   changes nothing. Smoke CLI-085 (FAIL on 6293bafc's CLI, OK on this one).
 - [x] Measured: 2.1 GB of photos and video, `-mx=1`, into a compressed folder on E:: 80.6 s before,
   13.3 s after (median of runs 2-3), the same bytes.
-- [ ] The ZIP chunk folder is still made by `ParallelSingleArchiveWriter` itself
-  (`Directory.CreateDirectory` beside the temporary archive), not through `WorkRoot.Folder` (T-F602).
+- [x] The ZIP chunk folder was still made by `ParallelSingleArchiveWriter` itself: gone with the
+  chunk-file path (T-F602, 2026-12-14), nothing is made beside the temporary archive now.
 
 ### T-F597 - the ZIP writer keeps 2-3 of 12 cores busy on large files; 7-Zip keeps 6 (P1, user, 2026-12-13)
 
@@ -823,9 +823,16 @@ re-measured with T-F346's script before and after.
   `RoughDurationTests`. `CliTimeStats` (`-bt`) is 7-Zip's own format and stays.
 - [ ] On the device: the operation window and the App's footer on a long run, in uk and en.
 
+### T-F607 - PAR2 reads the archive twice (P3, from T-F602, 2026-12-14)
+
+- [ ] **Status:** open. `Par2FileHasher.Hash`, then `Par2SliceCombiner.Combine`, each read the whole
+  archive, and each recovery packet is read back for its MD5. When a slice fits one range (16 MiB),
+  `Combine` reads the slices in file order and could take the hashes in the same pass. Measure on a
+  file larger than the cache first; a gain only off the cache is still one.
+
 ### T-F606 - `pakko a -so` writes the archive whole into %TEMP% before stdout (P2, user, 2026-12-14)
 
-- [ ] **Status:** open, after the T-F602 wave's PR. The user: write nothing on another disk and
+- [ ] **Status:** open, in this release (the user, 2026-12-14: the wave's stage 2). The user: write nothing on another disk and
   nothing whole in memory; stream what can be streamed. Now `a -so` stages the whole archive in
   `%TEMP%\Archiver.CLI.Stdout` (`CliStreamStaging.StdoutRoot`, `Program.cs`), usually C:, then copies
   it to stdout: the room of the whole archive on the system drive, and the bytes written twice.
@@ -886,7 +893,7 @@ re-measured with T-F346's script before and after.
 
 ### T-F603 - verify an archive's bytes as it is created, an option of advanced creation (P3, user, 2026-12-13)
 
-- [ ] **Status:** open, backlog. The user (2026-12-13), asking what guards T-F597's chunked deflate:
+- [ ] **Status:** open, in this release (the user, 2026-12-14: the wave's stage 2). The user (2026-12-13), asking what guards T-F597's chunked deflate:
   a failed read or a failed worker is caught (the entry is cut out, or the run fails and nothing is
   committed), but the deflated bytes are not inflated again to check them against the CRC taken from
   the source; a reader does that on extraction or Test. Wanted later, "when the need comes": an
@@ -897,7 +904,8 @@ re-measured with T-F346's script before and after.
 
 ### T-F602 - every archive Pakko writes through .NET: its pipeline from start to end, with nothing temporary in it (P2, user, 2026-12-13)
 
-- [ ] **Status:** open. The user: the pipeline must be clear end to end, no workarounds, and this
+- [x] **Status:** done 2026-12-14 (`docs/DECISIONS.md`, "T-F602"); PAR2's reads went to T-F607, the
+  tar.zst time to T-F605. The user: the pipeline must be clear end to end, no workarounds, and this
   holds for every format Pakko creates through .NET, not only ZIP (2026-12-13): ZIP (both writers,
   `ZipArchive` and `ParallelSingleArchiveWriter`), tar, tar.gz, tar.zst and a bare .gz
   (`DotNetTarWriter`, `ChunkedCompressionStream`, `BareGzipEngine`), and the PAR2 files written beside
@@ -906,10 +914,7 @@ re-measured with T-F346's script before and after.
   `ZipArchive`, the .NET tar writer, PAR2), the work root and the commit drawn once.
 - [x] Listed 2026-12-14 (`docs/DECISIONS.md`, "T-F602", the table): each special case, its task and
   verdict; the chunk-file path removed, the rest holds, the shared rules have one owner each
-  ("Single Owners"), PAR2's reads left open below.
-- [ ] PAR2 reads the archive twice (`Par2FileHasher.Hash`, then `Par2SliceCombiner.Combine`) and each
-  recovery packet back for its MD5. When a slice fits one range (16 MiB), `Combine` reads the slices in
-  file order and could take the hashes in the same pass. Measure on a file larger than the cache first.
+  ("Single Owners"), PAR2's reads left to T-F607.
 - [x] Found 2026-12-14 (`docs/DECISIONS.md`, "T-F602"): `TarWriter`'s async reads and writes ran on
   the thread pool over synchronous handles; read and written synchronously now, 3,000 files 0.865 s
   to 0.722 s (ZIP 0.53 s); the rest is .NET's pax writer and the end-of-file probe.
