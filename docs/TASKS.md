@@ -880,21 +880,14 @@ re-measured with T-F346's script before and after.
   the work root and its compression) live in one owner each, not one loop per writer.
 - [ ] From T-F600: the tar writer costs about 0.07 ms an entry more than the ZIP writer at `-mx=0`
   (3,000 files: 0.64 s against 0.43 s, `7za -ttar` 0.41 s); overlapped I/O was slower. Find where.
-- [ ] Known already: the ZIP chunk folder is made by `ParallelSingleArchiveWriter` itself, beside the
-  temporary archive, not through `WorkRoot.Folder` (T-F596). Since T-F599 a file, encrypted
-  or not, reaches `CompressToTempFileAsync` (a chunk file, or for an unencrypted stored one
-  `WorkResultKind.SourceStored`: a CRC pass, then the copy) only when it shrank to 1 MiB or less
-  between the walk and its open: route that to the in-memory path and remove the chunk-file path,
-  `SourceStored` and the chunk folder, if the in-memory path bounds a file that grew back.
-- [ ] From T-F599: T-F299's fallback for chunked files (`WriteChunkAsync`, chunks that did not
-  shrink) is about unreachable: a file whose probe samples compress shrinks as a whole. Its tests
-  reach a stored entry through the probe instead. Decide: a fixture that reaches it, or remove it.
-  If it stays, two regressions against `main` the independent review (2026-12-14) found there: the
-  merge reopens the source by path after the producer closed it (without `-ssw` `main` held the
-  one `FileShare.Read` handle until the copy, so no writer could change it in between); and a
-  failure reading the source during the encrypted stored copy fails the run, where on `main` it was
-  that file's error (here the header comes after the data, so it could be cut back). Fix both by
-  handing the producer's handle to the merge with the last chunk, as `WorkResult.Source` did.
+- [x] Done 2026-12-14 (`docs/DECISIONS.md`, "T-F602"): the chunk-file path, `SourceStored`, the
+  chunk folder and the free-space check with its message are gone; a file that shrank to 1 MiB or
+  less before its open takes the in-memory path, which now reads at most 1 MiB (a file that grew past
+  it is its error; before, read whole into memory).
+- [x] Done 2026-12-14: T-F299's fallback for chunked files is reachable (deflatable bytes exactly where
+  the probe samples; its two tests missed it until then) and stays; the review's two regressions are
+  fixed by handing the producer's handle to the merge with the last chunk, and an encrypted source
+  that fails to read is that file's error again.
 - [ ] From T-F598: SeparateArchives keeps every NoCompression run on `ZipArchive`
   (`SeparateArchivesTakeHandRolledWriter`, T-F503), where SingleArchive now stores a file over 1 MiB
   through the chunks (6 GiB from the cache: 11.8 s against `ZipArchive`'s 13.8 s). Decide per source.

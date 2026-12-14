@@ -9,37 +9,19 @@ using Archiver.Core.Models;
 namespace Archiver.Core.Services.Zip;
 
 /// <summary>
-/// T-F35: the gated, parallel-compress/single-threaded-write path for <c>SingleArchive</c> mode
-/// (see <c>ZipArchiveService.ArchiveAsync</c>'s gate and DECISIONS.md's T-F35 entry). Small
-/// files are compressed fully in memory on background workers; everything else is ALSO
-/// compressed in parallel, but into a private temp file instead of a `byte[]` (T-F35 follow-up —
-/// removes the earlier design's file-size ceiling, since a worker streaming a file into its own
-/// temp file uses bounded memory regardless of file size, same as the original single-threaded
-/// sequential path did). Chunk temp files live inside a per-operation, uniquely-named, hidden
-/// subfolder created next to the destination archive (not scattered loose in that folder, and not
-/// routed through the system-wide <c>%TEMP%</c> either) — on-device verification showed loose
-/// chunk files visibly appearing/disappearing directly in the user's own destination folder
-/// mid-operation, which reads as confusing rather than as an implementation detail; a shared
-/// system <c>%TEMP%</c> location was considered and rejected in turn, since it can be on a
-/// different, possibly smaller/fuller volume than the destination, and this design no longer has
-/// any per-file size ceiling to keep that gap small. Same-volume-as-destination plus a hidden
-/// folder gets both properties: natural disk-space locality and invisible-by-default in Explorer.
-/// A single writer thread drains results strictly in enqueue order (not completion order), so
-/// T-F31/T-F32 determinism holds by construction regardless of progress reporting. Progress itself
-/// (T-F140 fix) is reported live, from every compression worker as it reads chunks — not only when
-/// the single writer thread finishes draining a completed entry — since waiting for whole-file
-/// completion left the reported percentage frozen for as long as a single large file took to
-/// compress. This needs real <see cref="Interlocked"/> bookkeeping: see <see cref="ProgressTracker"/>.
+/// T-F35: the parallel-compress, single-threaded-write path for <c>SingleArchive</c> mode (see
+/// <c>ZipArchiveService.UsesParallelWriter</c>). A file of at most
+/// <see cref="InMemoryCompressByteThreshold"/> is compressed whole in memory on a worker; a larger one
+/// is read once, in order, by the producer in chunks, each deflated (or, stored, only checksummed) on a
+/// worker and appended by the merge (T-F597..T-F599). Nothing is written beside the archive. The merge
+/// writes results strictly in the order they were queued, not as they finish, so T-F31/T-F32
+/// determinism holds whatever the thread count. Progress (T-F140) is reported as bytes are read, not
+/// as entries are written: see <see cref="ProgressTracker"/>.
 /// </summary>
 internal static class ParallelSingleArchiveWriter
 {
-    // Files at or below this size are compressed fully into memory (a `byte[]`); anything larger
-    // is ALSO compressed in parallel, but streamed into a private temp file instead — bounding
-    // per-worker memory to a fixed copy-buffer size regardless of file size. This is a memory-
-    // shape boundary (buffer-in-RAM vs. buffer-on-disk), not a parallelism-eligibility boundary —
-    // every non-placeholder file is compressed in parallel now. Lowered from an earlier 4 MiB once
-    // the temp-file path removed the reason a size ceiling existed at all — see DECISIONS.md's
-    // T-F35 follow-up entry.
+    // Files at or below this size are compressed whole in memory (a `byte[]`); a larger one goes
+    // through the chunks, so a worker's memory never follows a file's size (T-F35, T-F597).
     public const long InMemoryCompressByteThreshold = 1L * 1024 * 1024;
 
     /// <summary>
@@ -49,10 +31,6 @@ internal static class ParallelSingleArchiveWriter
     /// costs +0.4 % on the text.
     /// </summary>
     public const int DefaultChunkBytes = 4 * 1024 * 1024;
-
-    private const string ChunkFolderPrefix = ArchiveTempFile.ChunkFolderPrefix;
-    private const int FileReadBufferSize = 65536;
-    private const int CopyBufferSize = 81920;
 
     public static int ComputeWindowCapacity() => Math.Clamp(Environment.ProcessorCount, 2, 16);
 
@@ -78,9 +56,9 @@ internal static class ParallelSingleArchiveWriter
         public bool RequiresHandRolledWriter => Password is not null || Level == CompressionLevel.Fastest;
 
         /// <summary>
-        /// T-F359: files that go through a chunk file are compressed one at a time - for a disk
-        /// with a seek penalty, where several read and written side by side cost head movement.
-        /// Files compressed in memory stay parallel, and the archive's bytes do not depend on this.
+        /// T-F359: files over <see cref="InMemoryCompressByteThreshold"/> are read one at a time - for
+        /// a disk with a seek penalty, where several read side by side cost head movement. Their chunks
+        /// and the files compressed in memory stay parallel; the archive's bytes do not depend on this.
         /// </summary>
         public bool OneLargeFileAtATime { get; init; }
 
@@ -138,8 +116,8 @@ internal static class ParallelSingleArchiveWriter
     /// dialog move DURING compression of a large file instead of only once it's fully done. Reports
     /// are throttled to roughly every 100ms (not every chunk) to avoid flooding
     /// <c>IProgressDialog</c>'s COM/UI-thread marshaling under up to 16 concurrent workers, and are
-    /// clamped to 99% here — the single writer thread can still be mid-copy on the last large temp
-    /// file (or a skipped/errored source can leave a permanent byte-count gap) after every worker
+    /// clamped to 99% here — the single writer thread can still be appending the last chunks
+    /// (or a skipped/errored source can leave a permanent byte-count gap) after every worker
     /// has finished, so the real 100% is only ever reported once, directly via
     /// <c>IProgress&lt;ProgressReport&gt;.Report</c>, after the whole pipeline actually finishes
     /// draining.
@@ -232,22 +210,6 @@ internal static class ParallelSingleArchiveWriter
 
         IEnumerable<FileWorkItem> items = WorkItemEnumerator.Enumerate(sortedSourcePaths, settings.Names, callbacks.ReportSkipped, callbacks.ReportError);
 
-        // A per-operation hidden subfolder next to the destination archive — not loose files
-        // scattered in that folder (confusing, per on-device verification), and not the system
-        // %TEMP% either (a different, possibly smaller/fuller volume than the destination, which
-        // matters now that there's no per-file size ceiling). The unique part keeps two concurrent
-        // archive operations targeting the same destination folder from colliding; the owner tag
-        // lets the next run remove a folder a killed run left (T-F263): the callers sweep the folder
-        // through ArchiveTempFile before they come here. T-F497: made only when a file needs it.
-        string destinationDir = Path.GetDirectoryName(tempPath) is { Length: > 0 } dir ? dir : ".";
-        var chunkDirectory = new Lazy<string>(() =>
-        {
-            string path = Path.Combine(destinationDir, TempOwner.NewName(ChunkFolderPrefix));
-            Directory.CreateDirectory(path);
-            File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.Hidden);
-            return path;
-        }, LazyThreadSafetyMode.ExecutionAndPublication);
-
         var tracker = new ProgressTracker(progress, totalBytes);
 
         // Both disposed only after RunPipelineAsync, which waits for every compression it started;
@@ -258,11 +220,6 @@ internal static class ParallelSingleArchiveWriter
         DeflateEncoderPool deflaters = settings.Deflaters ?? own!;
         using SemaphoreSlim? ownGate = settings.OneLargeFileAtATime && settings.LargeFileGate is null ? new SemaphoreSlim(1, 1) : null;
         SemaphoreSlim? largeFileGate = settings.OneLargeFileAtATime ? settings.LargeFileGate ?? ownGate : null;
-        Func<FileWorkItem, CancellationToken, Task<WorkResult>> compressToTempFile =
-            (item, ct) => CompressToTempFileAsync(item, chunkDirectory.Value, settings, tracker, ct);
-        if (largeFileGate is not null)
-            compressToTempFile = OneAtATime(compressToTempFile, largeFileGate);
-
         // T-F598: at NoCompression every large file goes through the chunks, stored. T-F599: an
         // encrypted one too, encrypted by the merge as it appends the chunks.
         var chunked = new ChunkedDeflate(
@@ -270,63 +227,12 @@ internal static class ParallelSingleArchiveWriter
             (handle, length) => settings.Level == CompressionLevel.NoCompression || ZipStorePredictor.ShouldStore(handle, length, settings.Level),
             tracker.ReportBytes, settings.AfterChunkRead, settings.BeforeChunkDeflate, largeFileGate, settings.Password, settings.Pause);
 
-        try
-        {
-            return await RunPipelineAsync(
-                    tempPath, items,
-                    (item, ct) => CompressEligibleFileAsync(item, settings, deflaters, tracker, ct),
-                    compressToTempFile,
-                    settings.WindowCapacity, totalBytes, progress, callbacks.ReportError, cancellationToken,
-                    onCopied: tracker.ReportBytes, pause: settings.Pause, chunked: chunked)
-                .ConfigureAwait(false);
-        }
-        finally
-        {
-            // The inner pipeline already deletes every individual chunk file it created (see
-            // RunPipelineAsync's own cleanup) — this just removes the now-empty per-operation
-            // folder itself.
-            if (chunkDirectory.IsValueCreated)
-                await TryDeleteEmptyDirectoryWithRetryAsync(chunkDirectory.Value).ConfigureAwait(false);
-        }
-    }
-
-    internal static Func<FileWorkItem, CancellationToken, Task<WorkResult>> OneAtATime(
-        Func<FileWorkItem, CancellationToken, Task<WorkResult>> compress, SemaphoreSlim gate) =>
-        async (item, cancellationToken) =>
-        {
-            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            try
-            {
-                return await compress(item, cancellationToken).ConfigureAwait(false);
-            }
-            finally
-            {
-                gate.Release();
-            }
-        };
-
-    // A single-attempt Directory.Delete here regularly left an empty ".pakko-tmp-..." folder
-    // behind next to the destination archive (real on-device report, 2026-08-08) — the same class
-    // of transient handle-open race T-F96/T-F141 already documented (AV real-time scanner, cloud-
-    // sync client, Search Indexer briefly touching a just-emptied folder). Three short-spaced
-    // attempts absorbs that window; if the folder is still gone after them, leave it rather than
-    // risk deleting content that isn't ours.
-    private static async Task TryDeleteEmptyDirectoryWithRetryAsync(string directoryPath)
-    {
-        const int maxAttempts = 3;
-        for (int attempt = 1; attempt <= maxAttempts; attempt++)
-        {
-            try
-            {
-                Directory.Delete(directoryPath);
-                return;
-            }
-            catch when (attempt < maxAttempts)
-            {
-                await Task.Delay(50 * attempt).ConfigureAwait(false);
-            }
-            catch { /* best-effort */ }
-        }
+        return await RunPipelineAsync(
+                tempPath, items,
+                (item, ct) => CompressEligibleFileAsync(item, settings, deflaters, tracker, ct),
+                settings.WindowCapacity, totalBytes, progress, callbacks.ReportError, cancellationToken,
+                pause: settings.Pause, chunked: chunked)
+            .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -335,24 +241,22 @@ internal static class ParallelSingleArchiveWriter
     /// <paramref name="windowCapacity"/> to prove backpressure actually engages (see
     /// ParallelSingleArchiveWriterTests) instead of only trusting the production numbers.
     /// </summary>
-    // T-F147: complexity/param-count both left as-is deliberately — the switch's two heaviest
-    // cases are already extracted (WriteTempFileResultAsync), and every remaining branch here
+    // T-F147: complexity/param-count both left as-is deliberately — the switch's heaviest
+    // case is already extracted (WriteChunkAsync), and every remaining branch here
     // exists because of a specific, previously-debugged race (the dispatchedTasks-await-before-
     // sweep ordering in the outer finally, the computeGate concurrency fix documented inline
     // above) — see CONVENTIONS.md's "Method Complexity & Parameter Count" section for why this
-    // project doesn't force a split here. The 9 parameters are the same "decoupled for whitebox
+    // project doesn't force a split here. The parameters are the same "decoupled for whitebox
     // testing" design this method's own doc comment already explains, not accidental sprawl.
     internal static async Task<int> RunPipelineAsync( // NOSONAR: S3776, S107 — see comment above
         string tempPath,
         IEnumerable<FileWorkItem> items,
         Func<FileWorkItem, CancellationToken, Task<WorkResult>> compressInMemory,
-        Func<FileWorkItem, CancellationToken, Task<WorkResult>> compressToTempFile,
         int windowCapacity,
         long totalBytes,
         IProgress<ProgressReport>? progress,
         Action<ArchiveError> reportError,
         CancellationToken cancellationToken,
-        Action<long, string>? onCopied = null,
         PauseGate? pause = null,
         ChunkedDeflate? chunked = null)
     {
@@ -367,18 +271,9 @@ internal static class ParallelSingleArchiveWriter
         // concurrency briefly exceeded windowCapacity before this gate was added).
         using var computeGate = new SemaphoreSlim(windowCapacity, windowCapacity);
 
-        // Temp files created by compressToTempFile workers, tracked so a cancelled/failed run
-        // never leaves orphans behind — normal consumption removes an entry once the writer has
-        // copied and deleted it; anything still here when the pipeline ends (any reason) is swept
-        // in the outer finally below.
-        var pendingTempFiles = new ConcurrentDictionary<string, byte>();
-
-        // Every dispatched compress task, tracked so the outer finally can wait for all of them
-        // to actually finish before sweeping pendingTempFiles. Without this, a straggler task
-        // still writing its temp file at the moment the consumer loop exits (e.g. cancellation)
-        // could add to pendingTempFiles AFTER the sweep already ran and returned — a real race
-        // caught by a test that failed intermittently under full-suite parallel load, not just
-        // in isolation, before this fix. T-F501: only the tasks not yet written - a written one
+        // Every dispatched compress task, tracked so the outer finally can wait for all of them to
+        // finish and close a source handle a result still holds (T-F602: the last chunk's).
+        // T-F501: only the tasks not yet written - a written one
         // has finished and its result holds the entry's compressed bytes, so keeping every one
         // until the end held the sum of all small files in memory (2,000 of 900 KB: 2.5 GB).
         var dispatchedTasks = new ConcurrentDictionary<Task<WorkResult>, byte>();
@@ -411,10 +306,9 @@ internal static class ParallelSingleArchiveWriter
                     }
                     else
                     {
+                        // T-F602: a file that shrank to the in-memory size since the walk comes here too.
                         await computeGate.WaitAsync(producerToken).ConfigureAwait(false);
-                        bool inMemory = item.FileSize <= InMemoryCompressByteThreshold;
-                        Func<FileWorkItem, CancellationToken, Task<WorkResult>> compressor = inMemory ? compressInMemory : compressToTempFile;
-                        resultTask = RunGatedAsync(item, compressor, computeGate, pendingTempFiles, producerToken);
+                        resultTask = RunGatedAsync(item, compressInMemory, computeGate, producerToken);
                         dispatchedTasks.TryAdd(resultTask, 0);
                     }
 
@@ -456,14 +350,6 @@ internal static class ParallelSingleArchiveWriter
                             .ConfigureAwait(false);
                         break;
 
-                    case WorkResultKind.TempFileCompressed:
-                        await WriteTempFileResultAsync(writer, result, pendingTempFiles, cancellationToken).ConfigureAwait(false);
-                        break;
-
-                    case WorkResultKind.SourceStored:
-                        await WriteSourceStoredResultAsync(writer, result, onCopied, cancellationToken).ConfigureAwait(false);
-                        break;
-
                     case WorkResultKind.DirectoryPlaceholder:
                         await writer.WriteDirectoryPlaceholderAsync(result.EntryName, result.LastWriteTime, cancellationToken)
                             .ConfigureAwait(false);
@@ -498,28 +384,17 @@ internal static class ParallelSingleArchiveWriter
         }
         finally
         {
-            // Wait for the producer and every dispatched compress task to actually finish before
-            // sweeping — otherwise a straggler task still writing its temp file at this exact
-            // moment (e.g. the consumer loop exited early on cancellation, before draining
-            // everything the producer had already dispatched) could add to pendingTempFiles AFTER
-            // the sweep below already ran, leaving a real orphaned temp file on disk.
+            // Wait for the producer and every dispatched task to finish (the merge may have stopped
+            // early, on cancellation or a failure), so none still runs or holds a source once this returns.
             await stopProducer.CancelAsync().ConfigureAwait(false);
             try { await producer.ConfigureAwait(false); } catch { /* best-effort */ }
             foreach (Task<WorkResult> dispatched in dispatchedTasks.Keys)
             {
                 try { await dispatched.ConfigureAwait(false); } catch { /* best-effort */ }
-                // T-F357: a source never copied (cancel, failure) is released here; a copied one
-                // was already disposed, and a second Dispose does nothing.
+                // T-F602: a last chunk's source never written (cancel, failure) is released here; a
+                // written one was already disposed, and a second Dispose does nothing.
                 if (dispatched.IsCompletedSuccessfully && dispatched.Result.Source is { } source)
                     await source.DisposeAsync().ConfigureAwait(false);
-            }
-
-            // Best-effort sweep: anything still tracked here was produced by a worker but never
-            // reached (or was fully processed by) the consumer loop above — e.g. cancellation or
-            // an unhandled exception cut the operation short after some temp files were written.
-            foreach (string leftoverPath in pendingTempFiles.Keys)
-            {
-                try { File.Delete(leftoverPath); } catch { /* best-effort */ }
             }
         }
         return entries;
@@ -548,7 +423,9 @@ internal static class ParallelSingleArchiveWriter
     /// reads would move a disk head between them, T-F595), reads a stored file once (before, a
     /// worker read it for its CRC and the merge again to copy it), and puts the check that the file
     /// stayed the size it had when opened in one place. False when the file is no longer larger
-    /// than one in-memory entry.
+    /// than one in-memory entry. T-F602: the handle goes with the file's last chunk to the merge,
+    /// which needs it only to store a file its chunks did not shrink (T-F299); it stays open until
+    /// then, so no writer can change the file in between without -ssw.
     /// </summary>
     private static async Task<bool> ProduceChunksAsync(
         FileWorkItem item, ChunkedDeflate chunked, SemaphoreSlim computeGate, ChannelWriter<Task<WorkResult>> pipeline,
@@ -564,11 +441,11 @@ internal static class ParallelSingleArchiveWriter
         {
             file = new FileStream(item.SourcePath, FileMode.Open, FileAccess.Read, chunked.SourceShare, bufferSize: 0, FileOptions.SequentialScan);
             // FixedLengthSource throws once the file is shorter or longer than it was at its open (T-F579).
-            source = new FixedLengthSource(file, item.SourcePath, pause: null, onBytes: _ => { });
+            source = new FixedLengthSource(file, item.SourcePath, pause: null, onBytes: _ => { }, leaveOpen: true);
             size = source.Length;
             if (size <= InMemoryCompressByteThreshold)
             {
-                await source.DisposeAsync().ConfigureAwait(false);
+                await file.DisposeAsync().ConfigureAwait(false);
                 return false;
             }
             method = chunked.ShouldStore(file.SafeFileHandle, size) ? ZipEntryWriter.StoredMethod : ZipEntryWriter.DeflateMethod;
@@ -581,14 +458,16 @@ internal static class ParallelSingleArchiveWriter
             return true;
         }
 
-        await using (source.ConfigureAwait(false))
+        bool handedOver = false;
+        try
         {
             // T-F359: on a disk with a seek penalty, one large file is read at a time, across archives too (T-F497).
             if (chunked.LargeFileGate is { } largeFileGate)
                 await largeFileGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                await ProduceFileChunksAsync(item, source, size, method, chunked, computeGate, pipeline, dispatchedTasks, cancellationToken).ConfigureAwait(false);
+                handedOver = await ProduceFileChunksAsync(item, file, source, size, method, chunked, computeGate, pipeline, dispatchedTasks, cancellationToken)
+                    .ConfigureAwait(false);
             }
             finally
             {
@@ -596,10 +475,16 @@ internal static class ParallelSingleArchiveWriter
             }
             return true;
         }
+        finally
+        {
+            if (!handedOver)
+                await file.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
-    private static async Task ProduceFileChunksAsync( // NOSONAR: S107 - ProduceChunksAsync's state, split from it for its gate
-        FileWorkItem item, FixedLengthSource source, long size, ushort method, ChunkedDeflate chunked, SemaphoreSlim computeGate,
+    // True once the last chunk's task holds the handle: it, or the pipeline's end, closes it.
+    private static async Task<bool> ProduceFileChunksAsync( // NOSONAR: S107 - ProduceChunksAsync's state, split from it for its gate
+        FileWorkItem item, FileStream file, FixedLengthSource source, long size, ushort method, ChunkedDeflate chunked, SemaphoreSlim computeGate,
         ChannelWriter<Task<WorkResult>> pipeline, ConcurrentDictionary<Task<WorkResult>, byte> dispatchedTasks, CancellationToken cancellationToken)
     {
         int chunkBytes = chunked.Buffers.ChunkBytes;
@@ -629,44 +514,53 @@ internal static class ParallelSingleArchiveWriter
                 chunked.Buffers.Return(input);
                 computeGate.Release();
                 await pipeline.WriteAsync(Task.FromResult(failure), cancellationToken).ConfigureAwait(false);
-                return;
+                return false;
             }
 
             chunked.OnRead?.Invoke(wanted, item.EntryName);
             chunked.AfterChunkRead?.Invoke(item.EntryName, (int)index);
+            var piece = new ChunkPiece(item, size, index, input, wanted, last ? file : null);
             Task<WorkResult> task = method == ZipEntryWriter.StoredMethod
-                ? StoreChunkAsync(item, size, index, last, input, wanted, chunked, computeGate, cancellationToken)
-                : DeflateChunkAsync(item, size, index, last, input, wanted, chunked, computeGate, cancellationToken);
+                ? StoreChunkAsync(piece, chunked, computeGate, cancellationToken)
+                : DeflateChunkAsync(piece, chunked, computeGate, cancellationToken);
             dispatchedTasks.TryAdd(task, 0);
             await pipeline.WriteAsync(task, cancellationToken).ConfigureAwait(false);
             offset += wanted;
             if (last)
-                return;
+                return true;
         }
+    }
+
+    /// <summary>One chunk as the producer read it; <see cref="Source"/> is the file's handle on its last chunk only.</summary>
+    private sealed record ChunkPiece(FileWorkItem Item, long FileSize, long Index, byte[] Input, int Length, FileStream? Source)
+    {
+        public bool IsLast => Source is not null;
     }
 
     private static WorkResult ReadFailed(FileWorkItem item, Exception ex) => ex is UnauthorizedAccessException
         ? WorkResult.ForError(item.SourcePath, CoreMessages.Text(MessageCode.AccessDenied, CoreMessages.Detail(ex)), ex)
         : WorkResult.ForError(item.SourcePath, CoreMessages.Text(MessageCode.CannotAccessFile, CoreMessages.Detail(ex)), ex);
 
-    // Releases the compute slot and the read buffer however the deflate ends, as RunGatedAsync does.
-    private static async Task<WorkResult> DeflateChunkAsync( // NOSONAR: S107 - one chunk's independent fields
-        FileWorkItem item, long fileSize, long index, bool last, byte[] input, int length,
-        ChunkedDeflate chunked, SemaphoreSlim computeGate, CancellationToken cancellationToken)
+    // Releases the compute slot and the read buffer however the deflate ends, as RunGatedAsync does;
+    // the last chunk's handle goes with its result, or is closed here when there is none.
+    private static async Task<WorkResult> DeflateChunkAsync(
+        ChunkPiece piece, ChunkedDeflate chunked, SemaphoreSlim computeGate, CancellationToken cancellationToken)
     {
+        bool handedOver = false;
         try
         {
-            return await Task.Run(() =>
+            WorkResult chunk = await Task.Run(() =>
             {
-                chunked.BeforeChunkDeflate?.Invoke(item.EntryName, (int)index);
+                chunked.BeforeChunkDeflate?.Invoke(piece.Item.EntryName, (int)piece.Index);
+                ReadOnlySpan<byte> input = piece.Input.AsSpan(0, piece.Length);
                 var crc = new Crc32.Accumulator();
-                crc.Update(input.AsSpan(0, length));
+                crc.Update(input);
                 byte[] output = chunked.Buffers.Rent();
                 DeflateEncoderPool.Deflater deflater = chunked.Deflaters.Rent();
                 int written;
                 try
                 {
-                    written = deflater.CompressChunk(input.AsSpan(0, length), output, last);
+                    written = deflater.CompressChunk(input, output, piece.IsLast);
                 }
                 catch
                 {
@@ -674,30 +568,35 @@ internal static class ParallelSingleArchiveWriter
                     throw;
                 }
                 chunked.Deflaters.Return(deflater);
-                return WorkResult.ForChunk(item, fileSize, index, last, output, written, length, crc.Finish(), ZipEntryWriter.DeflateMethod);
+                return WorkResult.ForChunk(piece.Item, piece.FileSize, piece.Index, output, written, piece.Length, crc.Finish(),
+                    ZipEntryWriter.DeflateMethod, piece.Source);
             }, cancellationToken).ConfigureAwait(false);
+            handedOver = true;
+            return chunk;
         }
         finally
         {
-            chunked.Buffers.Return(input);
+            if (!handedOver && piece.Source is { } source)
+                await source.DisposeAsync().ConfigureAwait(false);
+            chunked.Buffers.Return(piece.Input);
             computeGate.Release();
         }
     }
 
     // T-F598: a stored chunk is its own read buffer, handed to the merge, which returns it once written.
-    private static async Task<WorkResult> StoreChunkAsync( // NOSONAR: S107 - one chunk's independent fields
-        FileWorkItem item, long fileSize, long index, bool last, byte[] input, int length,
-        ChunkedDeflate chunked, SemaphoreSlim computeGate, CancellationToken cancellationToken)
+    private static async Task<WorkResult> StoreChunkAsync(
+        ChunkPiece piece, ChunkedDeflate chunked, SemaphoreSlim computeGate, CancellationToken cancellationToken)
     {
         bool handedOver = false;
         try
         {
             WorkResult chunk = await Task.Run(() =>
             {
-                chunked.BeforeChunkDeflate?.Invoke(item.EntryName, (int)index);
+                chunked.BeforeChunkDeflate?.Invoke(piece.Item.EntryName, (int)piece.Index);
                 var crc = new Crc32.Accumulator();
-                crc.Update(input.AsSpan(0, length));
-                return WorkResult.ForChunk(item, fileSize, index, last, input, length, length, crc.Finish(), ZipEntryWriter.StoredMethod);
+                crc.Update(piece.Input.AsSpan(0, piece.Length));
+                return WorkResult.ForChunk(piece.Item, piece.FileSize, piece.Index, piece.Input, piece.Length, piece.Length, crc.Finish(),
+                    ZipEntryWriter.StoredMethod, piece.Source);
             }, cancellationToken).ConfigureAwait(false);
             handedOver = true;
             return chunk;
@@ -705,15 +604,21 @@ internal static class ParallelSingleArchiveWriter
         finally
         {
             if (!handedOver)
-                chunked.Buffers.Return(input);
+            {
+                chunked.Buffers.Return(piece.Input);
+                if (piece.Source is { } source)
+                    await source.DisposeAsync().ConfigureAwait(false);
+            }
             computeGate.Release();
         }
     }
 
     /// <summary>
     /// T-F597: writes one deflated chunk. The first starts the entry, the last completes its header;
-    /// a file whose chunks did not shrink it is stored from its source instead (T-F299), and if the
-    /// source no longer matches the CRC its chunks gave, the entry is left out: the error is returned.
+    /// a file whose chunks did not shrink it is stored instead (T-F299), copied from the handle its
+    /// chunks were read through (T-F602), which the last chunk brings and this closes. Encrypted, a
+    /// source that no longer matches the CRC its chunks gave, or cannot be read, is left out: the
+    /// error is returned.
     /// </summary>
     private static async Task<WorkResult?> WriteChunkAsync(
         ZipEntryWriter writer, WorkResult chunk, StreamedFile streamed, ChunkedDeflate chunked, CancellationToken cancellationToken)
@@ -744,99 +649,42 @@ internal static class ParallelSingleArchiveWriter
             return null;
 
         streamed.Open = false;
-        if (chunk.Method == ZipEntryWriter.StoredMethod || streamed.Compressed < chunk.UncompressedSize)
-        {
-            writer.FinishStreamedEntry(streamed.Crc);
-            return null;
-        }
-
-        writer.AbandonStreamedEntry();
-        var item = new FileWorkItem(chunk.SourcePath, chunk.EntryName, FileWorkKind.File, chunk.UncompressedSize, chunk.LastWriteTime);
-        FileStream source;
-        try
-        {
-            source = new FileStream(chunk.SourcePath, FileMode.Open, FileAccess.Read, chunked.SourceShare, bufferSize: 0, FileOptions.SequentialScan);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return ReadFailed(item, ex);
-        }
-
+        FileStream source = chunk.Source ?? throw new InvalidOperationException($"The last chunk of '{chunk.SourcePath}' came without its source.");
         await using (source.ConfigureAwait(false))
         {
+            if (chunk.Method == ZipEntryWriter.StoredMethod || streamed.Compressed < chunk.UncompressedSize)
+            {
+                writer.FinishStreamedEntry(streamed.Crc);
+                return null;
+            }
+
+            writer.AbandonStreamedEntry();
+            source.Seek(0, SeekOrigin.Begin);
             // T-F599: encrypted, the header comes after the data, so a source that changed is left out with its error.
             if (chunked.Password is not null)
             {
                 return await writer.WriteEncryptedStoredEntryFromSourceAsync(
                     chunk.EntryName, source, chunk.UncompressedSize, streamed.Crc, chunk.LastWriteTime, chunked.Password, cancellationToken)
-                    .ConfigureAwait(false) is { } changed ? ReadFailed(item, changed) : null;
+                    .ConfigureAwait(false) is { } failed
+                    ? ReadFailed(new FileWorkItem(chunk.SourcePath, chunk.EntryName, FileWorkKind.File, chunk.UncompressedSize, chunk.LastWriteTime), failed)
+                    : null;
             }
 
-            // As T-F357's stored copy: a failure while copying (the source changed, the archive's disk
-            // is full) fails the run, since a failed write to the archive is not this file's error.
+            // As T-F357's stored copy: a failure while copying (the source changed under -ssw, the
+            // archive's disk is full) fails the run, since the header before the data cannot be taken back.
             await writer.WriteStoredEntryFromSourceAsync(chunk.EntryName, source, chunk.UncompressedSize, streamed.Crc, chunk.LastWriteTime, cancellationToken)
                 .ConfigureAwait(false);
+            return null;
         }
-        return null;
-    }
-
-
-    // T-F141: FileShare.Read, not FileShare.None. This chunk file was already fully written and
-    // closed by its worker (the write side's own FileShare.None, in CompressToTempFileAsync
-    // below, is what actually prevents anyone from reading a half-written chunk) -- nothing about
-    // this read-back needs exclusivity. Requesting it anyway meant a transient external reader
-    // (AV real-time scanner, cloud-sync client's file watcher, Search Indexer -- the same class
-    // of process T-F96 already documented racing AppPackages) touching a finished chunk in this
-    // window threw a sharing-violation IOException here, uncaught, aborting the entire archive
-    // operation instead of just this one entry. See DECISIONS.md's T-F141 entry.
-    private static async Task WriteTempFileResultAsync(
-        ZipEntryWriter writer, WorkResult result, ConcurrentDictionary<string, byte> pendingTempFiles, CancellationToken cancellationToken)
-    {
-        using (var tempStream = new FileStream(result.TempFilePath, FileMode.Open, FileAccess.Read,
-            FileShare.Read, bufferSize: CopyBufferSize, useAsync: false))
-        {
-            await writer.WriteCompressedEntryFromStreamAsync(
-                    result.EntryName, tempStream, result.CompressedSize, result.UncompressedSize,
-                    result.Crc32, new ZipEntryWriter.EntryMethod(result.Method, result.IsAesEncrypted),
-                    result.LastWriteTime, cancellationToken)
-                .ConfigureAwait(false);
-        }
-        TryDeleteTempFile(result.TempFilePath, pendingTempFiles);
-    }
-
-    private static async Task WriteSourceStoredResultAsync(
-        ZipEntryWriter writer, WorkResult result, Action<long, string>? onCopied, CancellationToken cancellationToken)
-    {
-        using FileStream source = result.Source!;
-        source.Seek(0, SeekOrigin.Begin);
-        long copied = 0;
-        long counted = 0;
-        void CountCopied(long bytes)
-        {
-            copied += bytes;
-            long due = (long)((UInt128)(ulong)copied * (ulong)result.CopyProgressBytes / (ulong)result.UncompressedSize);
-            onCopied(due - counted, result.EntryName);
-            counted = due;
-        }
-        Action<long>? onBytesWritten = result.CopyProgressBytes > 0 && result.UncompressedSize > 0 && onCopied is not null
-            ? CountCopied
-            : null;
-        await writer.WriteStoredEntryFromSourceAsync(
-                result.EntryName, source, result.UncompressedSize, result.Crc32, result.LastWriteTime, cancellationToken, onBytesWritten)
-            .ConfigureAwait(false);
     }
 
     private static async Task<WorkResult> RunGatedAsync(
         FileWorkItem item, Func<FileWorkItem, CancellationToken, Task<WorkResult>> compressor,
-        SemaphoreSlim computeGate, ConcurrentDictionary<string, byte> pendingTempFiles, CancellationToken cancellationToken)
+        SemaphoreSlim computeGate, CancellationToken cancellationToken)
     {
         try
         {
-            WorkResult result = await compressor(item, cancellationToken).ConfigureAwait(false);
-            // A SourceStored result names a chunk only when its worker could not delete it.
-            if (result.TempFilePath.Length > 0)
-                pendingTempFiles.TryAdd(result.TempFilePath, 0);
-            return result;
+            return await compressor(item, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -855,7 +703,7 @@ internal static class ParallelSingleArchiveWriter
                 CompressedEntryData compressed = CompressSmallFile(item.SourcePath, settings, deflaters);
                 // In-memory files are small (<= InMemoryCompressByteThreshold) and compressed in one
                 // shot, not chunked — a single report on completion is enough; they never cause the
-                // "frozen mid-file" symptom the temp-file path's per-chunk reporting below fixes.
+                // "frozen mid-file" symptom the chunks' per-chunk reporting fixes.
                 tracker?.ReportBytes(compressed.UncompressedLength, item.EntryName);
                 return WorkResult.ForCompressed(item.EntryName, compressed, item.LastWriteTime);
             }
@@ -872,18 +720,20 @@ internal static class ParallelSingleArchiveWriter
     // T-F271: unbuffered — ZipEntryCompressor reads in its own 8 KiB chunks, so a FileStream buffer
     // only added a fresh 64 KiB array per file (gen0 churn across thousands of small files).
     // T-F318: a deflater whose compression threw is disposed, never returned to the pool.
+    // T-F602: read at most the in-memory size: a file that grew past it since the walk, or grows while
+    // read, is its error; memory never follows a file's size.
     internal static CompressedEntryData CompressSmallFile(string sourcePath, CompressionSettings settings, DeflateEncoderPool deflaters)
     {
         using var fileStream = new FileStream(sourcePath, FileMode.Open, FileAccess.Read,
             settings.SourceShare, bufferSize: 0, useAsync: false);
         if (settings.Level == CompressionLevel.NoCompression)
-            return ZipEntryCompressor.Compress(fileStream, settings.Level, settings.Password);
+            return ZipEntryCompressor.Compress(fileStream, settings.Level, settings.Password, maxLength: InMemoryCompressByteThreshold);
 
         DeflateEncoderPool.Deflater deflater = deflaters.Rent();
         CompressedEntryData compressed;
         try
         {
-            compressed = ZipEntryCompressor.Compress(fileStream, settings.Level, settings.Password, deflater);
+            compressed = ZipEntryCompressor.Compress(fileStream, settings.Level, settings.Password, deflater, InMemoryCompressByteThreshold);
         }
         catch
         {
@@ -892,175 +742,5 @@ internal static class ParallelSingleArchiveWriter
         }
         deflaters.Return(deflater);
         return compressed;
-    }
-
-    // internal (not private) so a test can drive the disk-space pre-check directly with a
-    // hand-crafted FileWorkItem (a real small source file, but an artificially huge declared
-    // FileSize) — no real disk has enough free space to fail this check "for real" otherwise.
-    internal static Task<WorkResult> CompressToTempFileAsync(
-        FileWorkItem item, string chunkDirectory, CompressionSettings settings,
-        ProgressTracker? tracker, CancellationToken cancellationToken) =>
-        Task.Run(async () =>
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            // Best-effort guard against the disk filling up mid-batch: a temp chunk file can now
-            // be as large as the source file itself (no size ceiling — see this class's own
-            // remarks), which is new risk this design introduced (the old direct-streaming design
-            // never needed any extra disk space beyond the final archive). Reuses the same
-            // GetDiskFreeSpaceExW-based helper the extraction-side compression-bomb check (T-F94)
-            // already uses — not airtight against several workers racing the same free-space
-            // number down concurrently, but catches the common case (a file plainly too big for
-            // what's left) before ever touching disk for it, instead of writing partway and
-            // failing with a less clear IOException.
-            long availableFreeSpace = ArchiveEntrySecurity.GetAvailableFreeSpace(chunkDirectory);
-            if (availableFreeSpace < item.FileSize)
-            {
-                return WorkResult.ForError(item.SourcePath,
-                    CoreMessages.Text(MessageCode.NotEnoughSpaceToCompress, item.FileSize.ToString("N0"), availableFreeSpace.ToString("N0")), null);
-            }
-
-            string tempFilePath = Path.Combine(chunkDirectory, $"chunk-{Guid.NewGuid():N}.tmp");
-            FileStream? source = null;
-            bool sourceHandedOver = false;
-
-            try
-            {
-                source = new FileStream(item.SourcePath, FileMode.Open, FileAccess.Read,
-                    settings.SourceShare, bufferSize: FileReadBufferSize, useAsync: false);
-                WorkResult result = await CompressOpenSourceAsync(item, source, tempFilePath, settings, tracker, cancellationToken)
-                    .ConfigureAwait(false);
-                sourceHandedOver = result.Source is not null;
-                return result;
-            }
-            catch (IOException ex)
-            {
-                TryDeleteTempFile(tempFilePath, pendingTempFiles: null);
-                return WorkResult.ForError(item.SourcePath, CoreMessages.Text(MessageCode.CannotAccessFile, CoreMessages.Detail(ex)), ex);
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                TryDeleteTempFile(tempFilePath, pendingTempFiles: null);
-                return WorkResult.ForError(item.SourcePath, CoreMessages.Text(MessageCode.AccessDenied, CoreMessages.Detail(ex)), ex);
-            }
-            catch
-            {
-                // Cancellation or an unexpected failure — clean up the partial temp file (it was
-                // never handed to pendingTempFiles since this method never returned normally) and
-                // let the exception propagate, matching the in-memory path's behavior.
-                TryDeleteTempFile(tempFilePath, pendingTempFiles: null);
-                throw;
-            }
-            finally
-            {
-                if (!sourceHandedOver)
-                    source?.Dispose();
-            }
-        }, cancellationToken);
-
-    private static async Task<WorkResult> CompressOpenSourceAsync(
-        FileWorkItem item, FileStream source, string tempFilePath, CompressionSettings settings,
-        ProgressTracker? tracker, CancellationToken cancellationToken)
-    {
-        ushort method = ZipEntryWriter.SelectMethod(settings.Level);
-        // T-F592: a file the probe calls incompressible is stored without deflating it first.
-        if (method == ZipEntryWriter.DeflateMethod && ZipStorePredictor.ShouldStore(source.SafeFileHandle, source.Length, settings.Level))
-            method = ZipEntryWriter.StoredMethod;
-        byte[] buffer = new byte[CopyBufferSize];
-
-        // T-F140: real live progress for this file comes from onBytesRead (per chunk, fed
-        // into the shared ProgressTracker).
-        void OnChunkRead(long delta) => tracker?.ReportBytes(delta, item.EntryName);
-
-        // T-F357: an unencrypted entry stored as it is needs no chunk: one pass for its CRC,
-        // and the drain copies it from this same handle, held until then (see WorkResult).
-        // T-F577/T-F592: each pass counts half of the bytes, so the bar moves through both.
-        if (method == ZipEntryWriter.StoredMethod && settings.Password is null)
-        {
-            long countedInCrcRead = 0;
-            void CountHalf(long delta)
-            {
-                long half = delta / 2;
-                countedInCrcRead += half;
-                OnChunkRead(half);
-            }
-            (long size, uint storedCrc) = await ZipEntryWriter.CopyWithCrcAsync(
-                source, Stream.Null, buffer, cancellationToken, CountHalf, settings.Pause).ConfigureAwait(false);
-            return WorkResult.ForSourceStored(item.EntryName, source, storedCrc, size, item.LastWriteTime)
-                with { CopyProgressBytes = size - countedInCrcRead };
-        }
-
-        long uncompressedTotal, compressedSize;
-        uint crc;
-        bool storeFromSource = false;
-        using (var tempOut = new FileStream(tempFilePath, FileMode.Create, FileAccess.Write,
-            FileShare.None, bufferSize: CopyBufferSize, useAsync: false))
-        {
-            (uncompressedTotal, crc) = await WriteTempEntryAsync(
-                source, tempOut, method, settings, buffer, item.EntryName, OnChunkRead, cancellationToken).ConfigureAwait(false);
-
-            // T-F299: an entry Deflate did not shrink is stored instead (7-Zip's rule). T-F357:
-            // unencrypted, it is copied from the source in the drain; encrypted, it is
-            // rewritten into the chunk, since the AES salt and code are made there.
-            long aesOverhead = settings.Password is null ? 0 : WinZipAesEncryptStream.Overhead;
-            if (method == ZipEntryWriter.DeflateMethod && tempOut.Length - aesOverhead >= uncompressedTotal)
-            {
-                method = ZipEntryWriter.StoredMethod;
-                storeFromSource = settings.Password is null;
-                if (!storeFromSource)
-                {
-                    source.Seek(0, SeekOrigin.Begin);
-                    tempOut.SetLength(0);
-                    (uncompressedTotal, crc) = await WriteTempEntryAsync(
-                        source, tempOut, method, settings, buffer, item.EntryName, onBytesRead: null, cancellationToken).ConfigureAwait(false);
-                }
-            }
-            compressedSize = tempOut.Length;
-        }
-
-        if (storeFromSource)
-        {
-            TryDeleteTempFile(tempFilePath, pendingTempFiles: null);
-            var stored = WorkResult.ForSourceStored(item.EntryName, source, crc, uncompressedTotal, item.LastWriteTime);
-            return File.Exists(tempFilePath) ? stored with { TempFilePath = tempFilePath } : stored;
-        }
-
-        return WorkResult.ForTempFileCompressed(
-            item.EntryName, tempFilePath, crc, compressedSize, uncompressedTotal, method, item.LastWriteTime,
-            isAesEncrypted: settings.Password is not null);
-    }
-
-    // T-F193: dispose order matters — the compressor flushes its tail into the AES stream, whose
-    // own dispose then appends the authentication code, and only after both is tempOut.Length the
-    // entry's real compressed size. The progress/totalBytes/startOffset params stay unused
-    // (null/0/0): they model a single-stream report shape that doesn't fit several concurrent
-    // workers sharing one percentage (T-F140).
-    private static async Task<(long Total, uint Crc32)> WriteTempEntryAsync( // NOSONAR: S107 — one call site pair, independent fields
-        FileStream source, FileStream tempOut, ushort method, CompressionSettings settings, byte[] buffer,
-        string entryName, Action<long>? onBytesRead, CancellationToken cancellationToken)
-    {
-        WinZipAesEncryptStream? aes = settings.Password is null ? null : new WinZipAesEncryptStream(tempOut, settings.Password);
-        using (aes)
-        {
-            Stream target = (Stream?)aes ?? tempOut;
-            if (method == ZipEntryWriter.StoredMethod)
-            {
-                return await ZipEntryWriter.CopyWithCrcAsync(
-                    source, target, buffer, cancellationToken, onBytesRead, settings.Pause).ConfigureAwait(false);
-            }
-
-            var deflate = new DeflateStream(target, settings.Level, leaveOpen: true);
-            await using (deflate.ConfigureAwait(false))
-            {
-                return await ZipEntryWriter.CopyWithCrcAsync(
-                    source, deflate, buffer, cancellationToken, onBytesRead, settings.Pause).ConfigureAwait(false);
-            }
-        }
-    }
-
-    private static void TryDeleteTempFile(string path, ConcurrentDictionary<string, byte>? pendingTempFiles)
-    {
-        try { File.Delete(path); } catch { /* best-effort */ }
-        pendingTempFiles?.TryRemove(path, out _);
     }
 }

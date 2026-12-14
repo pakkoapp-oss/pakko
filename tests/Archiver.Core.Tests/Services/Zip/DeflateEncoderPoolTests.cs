@@ -237,7 +237,6 @@ public sealed class DeflateEncoderPoolTests : IDisposable
         await ParallelSingleArchiveWriter.RunPipelineAsync(
             archivePath, items,
             (item, ct) => ParallelSingleArchiveWriter.CompressEligibleFileAsync(item, settings, pool, null, ct),
-            (_, _) => throw new InvalidOperationException("no file here is large"),
             windowCapacity, totalBytes: 0, progress: null, reportError: e => throw new InvalidOperationException(e.Message),
             CancellationToken.None);
 

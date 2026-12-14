@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>Vienuma nosaukums ir pārāk garš ZIP arhīvam ({0} B UTF-8; maksimums ir {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>Nepietiek brīvas vietas diskā, lai saspiestu šo failu: tā izmērs ir {0} B, bet brīvi ir tikai {1} B.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>Arhīvs netika izveidots: parole netika ievadīta.</value>
   </data>

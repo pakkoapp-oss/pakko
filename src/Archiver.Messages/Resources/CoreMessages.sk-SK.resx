@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>Názov položky je pre archív ZIP príliš dlhý ({0} bajtov v UTF-8; maximum je {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>Nedostatok voľného miesta na disku na kompresiu tohto súboru: má {0} bajtov, ale voľných je len {1} bajtov.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>Archív sa nevytvoril: nebolo zadané heslo.</value>
   </data>

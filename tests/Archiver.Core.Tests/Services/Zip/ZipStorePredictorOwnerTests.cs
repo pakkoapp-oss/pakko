@@ -13,14 +13,13 @@ public sealed partial class ZipStorePredictorOwnerTests
 
     private static readonly (string File, string Call, int Count, string Why)[] Allowed =
     [
-        ("Archiver.Core/Services/Zip/ParallelSingleArchiveWriter.cs", "ZipEntryWriter.SelectMethod(", 1, "the chunk path, above the threshold: asks the predictor"),
         ("Archiver.Core/Services/Zip/ParallelSingleArchiveWriter.cs", "ZipEntryCompressor.Compress(", 2, "in memory, at or under the threshold: deflated whole, T-F299 stores what did not shrink"),
         ("Archiver.Core/Services/ZipArchiveService.cs", "CreateEntry(", 2, "ZipArchive: a file asks the predictor; the other is an empty folder's placeholder"),
     ];
 
     private static readonly (string File, int Count)[] Asks =
     [
-        ("Archiver.Core/Services/Zip/ParallelSingleArchiveWriter.cs", 2), // T-F597: the chunk file (encrypted) and the chunked deflate
+        ("Archiver.Core/Services/Zip/ParallelSingleArchiveWriter.cs", 1), // T-F597: the chunks, above the threshold (T-F602: the chunk file is gone)
         ("Archiver.Core/Services/ZipArchiveService.cs", 1),
         ("Archiver.Core/IO/ChunkedCompressionStream.cs", 2), // T-F600: a gzip chunk (tar.gz, .gz) and a Zstandard one
     ];

@@ -23,7 +23,6 @@ public enum MessageCode
     UnexpectedError,
     UnknownArchivingError,
     EntryNameTooLong,
-    NotEnoughSpaceToCompress,
     PasswordNotEntered,
     PasswordEmpty,
     PasswordUnsupportedCharacters,

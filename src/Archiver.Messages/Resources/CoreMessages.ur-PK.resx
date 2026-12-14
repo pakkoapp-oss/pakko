@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>اندراج کا نام ZIP آرکائیو کے لیے بہت لمبا ہے (UTF-8 میں {0} بائٹس؛ زیادہ سے زیادہ {1})۔</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>اس فائل کو کمپریس کرنے کے لیے ڈسک پر کافی خالی جگہ نہیں ہے: یہ {0} بائٹس ہے، لیکن صرف {1} بائٹس خالی ہیں۔</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>آرکائیو نہیں بنایا گیا: کوئی پاس ورڈ درج نہیں کیا گیا۔</value>
   </data>

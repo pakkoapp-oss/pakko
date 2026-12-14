@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>항목 이름이 ZIP 압축 파일에 비해 너무 깁니다(UTF-8로 {0}바이트, 최대 {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>이 파일을 압축할 디스크 공간이 부족합니다. 파일은 {0}바이트이지만 사용 가능한 공간은 {1}바이트뿐입니다.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>압축 파일을 만들지 않았습니다: 암호를 입력하지 않았습니다.</value>
   </data>

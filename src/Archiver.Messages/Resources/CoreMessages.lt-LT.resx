@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>Elemento pavadinimas per ilgas ZIP archyvui ({0} B UTF-8; daugiausia {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>Diske nepakanka laisvos vietos šiam failui suspausti: jo dydis {0} B, bet laisva tik {1} B.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>Archyvas nesukurtas: slaptažodis neįvestas.</value>
   </data>

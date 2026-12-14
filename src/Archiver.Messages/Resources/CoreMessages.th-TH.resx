@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>ชื่อรายการยาวเกินไปสำหรับไฟล์ ZIP ({0} ไบต์ใน UTF-8 สูงสุด {1})</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>พื้นที่ดิสก์ว่างไม่พอสำหรับบีบอัดไฟล์นี้: ไฟล์มีขนาด {0} ไบต์ แต่มีพื้นที่ว่างเพียง {1} ไบต์</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>ไม่ได้สร้างไฟล์บีบอัด: ไม่ได้ป้อนรหัสผ่าน</value>
   </data>

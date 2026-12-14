@@ -18,18 +18,21 @@ internal sealed class FixedLengthSource : Stream
     private readonly PauseGate? _pause;
     private readonly Action<int> _onBytes;
     private readonly long _length;
+    private readonly bool _leaveOpen;
     private long _position;
 
     /// <param name="file">The source, just opened; disposed with this stream.</param>
     /// <param name="path">The path an error about it names.</param>
     /// <param name="pause">The run's gate; null: no pause.</param>
     /// <param name="onBytes">Called with each chunk's size as it is read.</param>
-    internal FixedLengthSource(FileStream file, string path, PauseGate? pause, Action<int> onBytes)
+    /// <param name="leaveOpen">T-F602: <paramref name="file"/> stays open after this stream.</param>
+    internal FixedLengthSource(FileStream file, string path, PauseGate? pause, Action<int> onBytes, bool leaveOpen = false)
     {
         _file = file;
         _path = path;
         _pause = pause;
         _onBytes = onBytes;
+        _leaveOpen = leaveOpen;
         _length = file.Length;
     }
 
@@ -101,14 +104,15 @@ internal sealed class FixedLengthSource : Stream
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
+        if (disposing && !_leaveOpen)
             _file.Dispose();
         base.Dispose(disposing);
     }
 
     public override async ValueTask DisposeAsync()
     {
-        await _file.DisposeAsync().ConfigureAwait(false);
+        if (!_leaveOpen)
+            await _file.DisposeAsync().ConfigureAwait(false);
         await base.DisposeAsync().ConfigureAwait(false);
     }
 }

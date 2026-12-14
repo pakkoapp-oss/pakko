@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>Kohteen nimi on liian pitkä ZIP-arkistoon ({0} tavua UTF-8-muodossa; enintään {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>Levytilaa ei ole tarpeeksi tämän tiedoston pakkaamiseen: sen koko on {0} tavua, mutta vapaana on vain {1} tavua.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>Arkistoa ei luotu: salasanaa ei annettu.</value>
   </data>

@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>Jina la kipengee ni refu mno kwa kumbukumbu ya ZIP (baiti {0} katika UTF-8; upeo ni {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>Hakuna nafasi ya kutosha kwenye diski kubana faili hii: ina baiti {0}, lakini baiti {1} tu ndizo zilizo wazi.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>Kumbukumbu haikuundwa: hakuna nenosiri lililoingizwa.</value>
   </data>

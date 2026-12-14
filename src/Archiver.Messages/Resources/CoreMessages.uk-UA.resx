@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>Ім’я елемента задовге для архіву ZIP ({0} байт у UTF-8; максимум — {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>Недостатньо вільного місця на диску, щоб стиснути цей файл: його розмір {0} байт, а вільно лише {1} байт.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>Архів не створено: пароль не введено.</value>
   </data>

@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>Tên mục quá dài cho tệp nén ZIP ({0} byte theo UTF-8; tối đa {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>Không đủ dung lượng đĩa trống để nén tệp này: tệp có {0} byte nhưng chỉ còn trống {1} byte.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>Không tạo tệp nén: chưa nhập mật khẩu.</value>
   </data>

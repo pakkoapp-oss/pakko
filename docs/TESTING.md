@@ -446,8 +446,8 @@ tests caught before shipping):
   (this caught a real Zip64 local-header field-offset swap bug — `ZipFile.OpenRead` accepted the
   corrupted bytes silently, `7za.exe` rejected them outright), a raw structural byte parser written
   independently of `ZipEntryWriter`'s own code, and a forced-Zip64 test (deliberately-synthetic
-  declared sizes on a tiny real stream, exercising `WriteCompressedEntryFromStreamAsync`'s Zip64
-  path without needing gigabytes of test data — verified via the raw parser only, since a real
+  declared size on a tiny real stream, exercising a streamed entry's Zip64 path (T-F602: the
+  finished-stream writer it probed before went with the chunk file) without needing gigabytes of test data — verified via the raw parser only, since a real
   reader would reasonably reject content whose actual length doesn't match its declared length).
   The shared `BuildMixedArchiveAsync` helper (reused by the three tests above) also includes a
   zero-byte real file compressed at `CompressionLevel.Optimal`, added after a real on-device
@@ -490,19 +490,18 @@ pass (untagged, fast) — no new Slow/VeryLarge tier was needed for T-F35 itself
   `AnyDiskHasSeekPenalty` asks once per folder and about the destination; with a pinned "has a
   penalty" (`HasSeekPenalty`) the first large file to report holds its worker for a second and no
   other large file may report meanwhile, in both archive modes, and the plain archive is
-  byte-identical to the one made without it; `OneAtATime_*` (writer) - never two at once, a
-  failure or a cancel while waiting does not block the next.
+  byte-identical to the one made without it (T-F602: the writer's own `OneAtATime` wrapper went
+  with the chunk file; the producer holds the gate around a file's chunks).
   `ArchiveAsync_FewLargeFiles_WithinToleranceOfSevenZipReference` (`Category=Slow`) adds `7za t`
-  and the timing ratio. `ParallelSingleArchiveWriterTests.RunPipelineAsync_CancelledWhileChunks
-  AreCopiedIntoTheArchive_...` pins Cancel in the copy phase (the bar at 99%), which a few large
-  files make seconds long.
-- T-F357 (`ParallelSingleArchiveWriterTests`): a Stored entry at NoCompression, Optimal and Fastest
-  (random data) keeps its source open (write and delete refused) and writes no chunk; a
-  compressible file and an encrypted incompressible one keep the chunk and free the source; a
-  `SourceStored` whose CRC, length or end of file disagrees throws in the drain (since T-F598 a
-  stored file over 1 MiB goes through the chunks instead, `ChunkedDeflateTests.StoredFile_*`: read
-  once, the same bytes on 1 and 4 workers, a file that changes left out alone); Cancel while
-  sources wait for the drain releases every one. `ZipArchiveServiceIncompressibleTests.
+  and the timing ratio. Cancel mid-file: `ChunkedDeflateTests.CancelMidFile_ClosesTheSource`.
+- T-F357, since T-F598 through the chunks (`ChunkedDeflateTests.StoredFile_*`): a stored file over
+  1 MiB is read once, the same bytes on 1 and 4 workers, a file that changes left out alone. T-F602
+  (`ChunkedDeflateTests`): T-F299's fallback (`ChunksThatDoNotShrink_*`, deflatable bytes exactly where
+  the probe samples) copies from the handle the chunks were read through, which no writer can open
+  meanwhile; encrypted, a source that fails to read is its error and the entry is cut back, a
+  failure writing the archive throws (`EncryptedStoredCopy_*`). `ParallelSingleArchiveWriterTests`:
+  a file that shrank to 1 MiB before its open is read in memory and no chunk folder is made; one
+  that grew past 1 MiB is its error (`CompressEligibleFileAsync_AFileThatGrewPastTheInMemorySize_IsItsError`). `ZipArchiveServiceIncompressibleTests.
   ArchiveAsync_LargeStoredAndDeflatedFiles_...` (single and separate): methods, round trip,
   sources deletable when `ArchiveAsync` returns. `WriteAsync_StoredFileOver4GiB_...`
   (`Category=VeryLarge`, on demand) takes this path with Zip64 and reads back with its CRC
@@ -827,8 +826,8 @@ missing, cancelled). Through the engines: `ZipArchiveServiceArchiveTests` (an ol
 held, the archive name taken by a folder, a ~240-character archive name, Overwrite onto an archive
 held briefly and throughout), `TarSandboxedServiceCompressTests` (the same old `.tmp` and held
 Overwrite cases through real tar.exe), `ZipArchiveServiceExtractStagingTests`,
-`ParallelSingleArchiveWriterTests` and `TarSandboxScopeTests` (a dead run's staging, chunk folder
-and quarantine swept). Overwrite of an archive inside the folder being archived, ZIP (both
+`ParallelSingleArchiveWriterTests` and `TarSandboxScopeTests` (a dead run's staging, an older
+build's chunk folder and quarantine swept). Overwrite of an archive inside the folder being archived, ZIP (both
 modes) and tar: the old archive is not packed. `ProcessTempRootTests.CurrentOwnerName_IsTheV160Shape`.
 The dead owner is the current pid with another start time (`Helpers/DeadOwner`). Mutants killed: liveness always false, the machine check removed, link
 removal removed, each of the four sweeps removed, the fixed `.tmp` name, the narrow retry predicate,

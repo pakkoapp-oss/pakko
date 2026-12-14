@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>प्रविष्टि का नाम ZIP संग्रह के लिए बहुत लंबा है (UTF-8 में {0} बाइट; अधिकतम {1})।</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>इस फ़ाइल को संपीड़ित करने के लिए पर्याप्त खाली डिस्क स्थान नहीं है: यह {0} बाइट है, लेकिन केवल {1} बाइट खाली हैं।</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>संग्रह नहीं बनाया गया: कोई पासवर्ड दर्ज नहीं किया गया।</value>
   </data>

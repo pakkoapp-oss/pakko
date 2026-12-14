@@ -51,9 +51,6 @@
   <data name="EntryNameTooLong" xml:space="preserve">
     <value>Öğe adı bir ZIP arşivi için çok uzun (UTF-8 olarak {0} bayt; en fazla {1}).</value>
   </data>
-  <data name="NotEnoughSpaceToCompress" xml:space="preserve">
-    <value>Bu dosyayı sıkıştırmak için yeterli boş disk alanı yok: dosya {0} bayt, ancak yalnızca {1} bayt boş.</value>
-  </data>
   <data name="PasswordNotEntered" xml:space="preserve">
     <value>Arşiv oluşturulmadı: parola girilmedi.</value>
   </data>
