@@ -15014,6 +15014,12 @@ larger than that), and on this text 9 gives no smaller archive than 6 at 1.75 ti
 defect in the threads or the sandbox's limits; the level each `-mx` asks is a product choice
 (T-F579's equal-size rule), one data set so far, left to the user.
 
+**The user's choice (2026-12-14):** Optimal is zstd's own default, 3, in both writers
+(`TarSandboxedService.ZstdOptimalLevel`, read by `CompressionFilter` and `ChunkChoice`): about three
+times level 9's speed, an archive about 6 % larger on this text. NoCompression stays 3 (zstd has no
+stored level), Fastest 1 (helper, tar.exe) and 2 (.NET), SmallestSize 19. Level 3 costs what 9 did
+per thread in `CostPerThread` (96 MiB), so the thread count does not change.
+
 ## T-F602 - the ZIP writer writes nothing beside the archive; its fallback keeps the handle (2026-12-14)
 
 - **The chunk file is gone.** After T-F597..T-F599 a file reached `CompressToTempFileAsync` (a chunk

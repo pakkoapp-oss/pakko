@@ -63,6 +63,7 @@ public sealed class SingleFileStreamCreationTests : IDisposable
     [InlineData(ArchiveContainerFormat.TarXz, CompressionLevel.NoCompression, "-J", "xz:compression-level=0,xz:threads=12")]
     [InlineData(ArchiveContainerFormat.TarZst, CompressionLevel.SmallestSize, "--zstd", "zstd:compression-level=19,zstd:threads=12")]
     [InlineData(ArchiveContainerFormat.TarZst, CompressionLevel.Fastest, "--zstd", "zstd:compression-level=1,zstd:threads=12")]
+    [InlineData(ArchiveContainerFormat.TarZst, CompressionLevel.Optimal, "--zstd", "zstd:compression-level=3,zstd:threads=12")]
     public void AppendCompressionFilterArgs_XzAndZstd_TakeTheThreadsTheirLevelAffords(
         ArchiveContainerFormat format, CompressionLevel level, string filter, string options) =>
         Args(format, level, TwelveCoresFourGiB).Should().Equal(filter, "--options", options);

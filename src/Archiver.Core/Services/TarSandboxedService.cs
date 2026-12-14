@@ -2226,6 +2226,10 @@ public sealed partial class TarSandboxedService : ITarService
     /// spelled once for tar.exe and the archive helper alike; null for plain tar.</summary>
     internal sealed record FilterChoice(string Flag, string Module, string Options);
 
+    /// <summary>T-F605: the zstd level Optimal asks in both writers, zstd's own default (the user,
+    /// 2026-12-14; docs/DECISIONS.md, "T-F605").</summary>
+    internal const int ZstdOptimalLevel = 3;
+
     internal static FilterChoice? CompressionFilter(
         ArchiveContainerFormat format, System.IO.Compression.CompressionLevel level, CompressionThreads.Limit threadLimit)
     {
@@ -2251,6 +2255,8 @@ public sealed partial class TarSandboxedService : ITarService
             System.IO.Compression.CompressionLevel.NoCompression => 0,
             System.IO.Compression.CompressionLevel.Fastest => 1,
             System.IO.Compression.CompressionLevel.SmallestSize => max,
+            // T-F605: zstd's own default, 3; its 9 packed text no smaller than 6 at 1.75 times the time
+            _ when moduleName == "zstd" => ZstdOptimalLevel,
             _ => Math.Max(1, max / 2), // Optimal (and any future enum value) — libarchive's own
                                         // conventional mid-range default (gzip's default is 6 of 9)
         };
@@ -2272,7 +2278,8 @@ public sealed partial class TarSandboxedService : ITarService
     /// <paramref name="format"/> with; null for a plain tar. Each level is the lowest whose chunked
     /// archive is no larger than libarchive's at <see cref="CompressionFilter"/>'s level, measured at
     /// equal size (docs/DECISIONS.md, "T-F579 - the plan", step 0); where none was, the codec's top.
-    /// zstd has no stored level: NoCompression is libzstd's default, 3, as tar.exe's level 0 was.
+    /// zstd has no stored level: NoCompression is libzstd's default, 3, as tar.exe's level 0 was;
+    /// its Optimal is <see cref="ZstdOptimalLevel"/> in both writers (T-F605).
     /// </summary>
     internal static (IO.ChunkCodec Codec, int Level)? ChunkChoice(ArchiveContainerFormat format, System.IO.Compression.CompressionLevel level) => format switch
     {
@@ -2289,7 +2296,7 @@ public sealed partial class TarSandboxedService : ITarService
             System.IO.Compression.CompressionLevel.NoCompression => 3,
             System.IO.Compression.CompressionLevel.Fastest => 2,
             System.IO.Compression.CompressionLevel.SmallestSize => 19,
-            _ => 9,
+            _ => ZstdOptimalLevel,
         }),
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
     };

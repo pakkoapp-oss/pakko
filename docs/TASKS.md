@@ -854,13 +854,17 @@ re-measured with T-F346's script before and after.
 
 ### T-F605 - tar.zst of 2 GiB of text in 42 s, ZIP in 12 s: the level, not the threads (P3, 2026-12-14)
 
-- [~] **Status:** measured 2026-12-14 (`docs/DECISIONS.md`, "T-F605"): the helper and tar.exe both
+- [~] **Status:** Optimal is zstd 3 in both writers (the user, 2026-12-14); left: the time on the
+  final build. Measured 2026-12-14 (`docs/DECISIONS.md`, "T-F605"): the helper and tar.exe both
   get `zstd:threads=12` and keep about ten logical cores busy; .NET's zstd on 12 threads is as fast
   at the same level (44 against 47 MiB/s). Optimal maps to zstd 9, which on this text packs no
   smaller than 6 at 1.75 times the time; at ZIP's size (level 1) tar.zst takes about 4.5 s. No
   defect found.
-- [ ] The user's choice: the zstd level for each `-mx` (both writers, `CompressionFilter` and
-  `ChunkChoice`), measured on more than one data set before any change.
+- [x] The user's choice (2026-12-14): Optimal is zstd's own default, 3
+  (`TarSandboxedService.ZstdOptimalLevel`, both writers); tests first (`ChunkWindowAndLevelTests`,
+  `SingleFileStreamCreationTests`, seen red).
+- [ ] `pakko a -ttar.zst -mx=5` of the 2 GiB text on the wave's final build, helper beside it: about
+  14 s expected (150 MiB/s on 12 threads at level 3).
 
 ### T-F604 - `pakko a` without `-t` takes the type from the archive name, as 7-Zip does (P2, user, 2026-12-13)
 
