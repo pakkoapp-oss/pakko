@@ -81,12 +81,22 @@ public static partial class CliStreamStaging
     /// </summary>
     public static async Task<string?> StreamSingleFileToStdoutAsync(string stagingDir, CancellationToken cancellationToken)
     {
-        // T-F419: Console's own stream drops a closed pipe's error (ERROR_NO_DATA), so a reader
-        // that stopped early read as a delivered archive - and -sdel then deleted the sources. A
-        // FileStream over the same handle reports it.
-        using var handle = new SafeFileHandle(GetStdHandle(StdOutputHandle), ownsHandle: false);
-        await using Stream stdout = handle.IsInvalid ? Console.OpenStandardOutput() : new FileStream(handle, FileAccess.Write, bufferSize: 0);
+        await using Stream stdout = OpenStdout();
         return await StreamSingleFileAsync(stagingDir, stdout, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The process's stdout as a stream that reports a closed pipe. T-F419: Console's own stream
+    /// drops a closed pipe's error (ERROR_NO_DATA), so a reader that stopped early read as a
+    /// delivered archive - and -sdel then deleted the sources. A FileStream over the same handle
+    /// reports it. T-F606: an archive Core writes as it goes is written straight into it.
+    /// </summary>
+    public static Stream OpenStdout()
+    {
+        nint handle = GetStdHandle(StdOutputHandle);
+        return handle is 0 or -1
+            ? Console.OpenStandardOutput()
+            : new FileStream(new SafeFileHandle(handle, ownsHandle: false), FileAccess.Write, bufferSize: 0);
     }
 
     private const int StdOutputHandle = -11;

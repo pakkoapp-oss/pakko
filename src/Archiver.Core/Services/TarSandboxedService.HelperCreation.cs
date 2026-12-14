@@ -99,29 +99,8 @@ public sealed partial class TarSandboxedService
             return;
 
         string[] ownPaths = [Path.GetDirectoryName(tempPath)!, destPath];
-        if (PlanFeed(options, names, new ArchiveResultLists(errors, skippedFiles), ownPaths) is not var (sources, totalBytes))
+        if (PrepareFeed(options, names, new ArchiveResultLists(errors, skippedFiles), ownPaths, progress) is not var (sources, totalBytes, reading, fed))
             return;
-
-        IProgress<ProgressReport>? reports = PausableProgress.For(options.Pause, progress);
-        long sent = 0;
-        void OnBytes(long bytes, string entryName)
-        {
-            sent += bytes;
-            reports?.Report(new ProgressReport
-            {
-                Percent = totalBytes > 0 ? (int)Math.Min(99, sent * 100 / totalBytes) : 0,
-                BytesTransferred = Math.Min(sent, totalBytes),
-                TotalBytes = totalBytes,
-                CurrentFile = entryName,
-            });
-        }
-
-        var fed = new FedCount();
-        var reading = new DotNetTarWriter.SourceReading(
-            options.Pause,
-            options.ReadFilesOpenForWriting ? FileShare.ReadWrite : FileShare.Read,
-            OnBytes,
-            (item, ex) => { fed.Unopened++; errors.Add(UnopenedFileError(item.FilePath!, ex)); });
 
         try
         {
@@ -163,6 +142,105 @@ public sealed partial class TarSandboxedService
             errors.Add(CoreMessages.Error(destPath, CoreMessages.Text(MessageCode.AccessDeniedCreatingArchive, CoreMessages.Detail(ex)), ex));
         }
     }
+
+    // The sources to feed, their bytes, how they are read (progress reported, an unopened file left
+    // out with its error) and what was fed; null, with the reason added, when there is nothing to feed.
+    private (List<HelperSource> Sources, long TotalBytes, DotNetTarWriter.SourceReading Reading, FedCount Fed)? PrepareFeed(
+        ArchiveOptions options, SourceEntryNames names, ArchiveResultLists lists, string[] ownPaths, IProgress<ProgressReport>? progress)
+    {
+        if (PlanFeed(options, names, lists, ownPaths) is not var (sources, totalBytes))
+            return null;
+
+        IProgress<ProgressReport>? reports = PausableProgress.For(options.Pause, progress);
+        long sent = 0;
+        void OnBytes(long bytes, string entryName)
+        {
+            sent += bytes;
+            reports?.Report(new ProgressReport
+            {
+                Percent = totalBytes > 0 ? (int)Math.Min(99, sent * 100 / totalBytes) : 0,
+                BytesTransferred = Math.Min(sent, totalBytes),
+                TotalBytes = totalBytes,
+                CurrentFile = entryName,
+            });
+        }
+
+        var fed = new FedCount();
+        List<ArchiveError> errors = lists.Errors;
+        var reading = new DotNetTarWriter.SourceReading(
+            options.Pause,
+            options.ReadFilesOpenForWriting ? FileShare.ReadWrite : FileShare.Read,
+            OnBytes,
+            (item, ex) => { fed.Unopened++; errors.Add(UnopenedFileError(item.FilePath!, ex)); });
+        return (sources, totalBytes, reading, fed);
+    }
+
+    /// <summary>
+    /// T-F606: whether .NET writes this run's one archive, which can then be sent to a stream as it
+    /// is written: tar, tar.gz and tar.zst. A bare .gz or .zst is not: it is a series of complete
+    /// members, so one cut short by a failure still reads as a whole, shorter file.
+    /// </summary>
+    public async Task<bool> WritesToStreamAsync(ArchiveOptions options, CancellationToken cancellationToken = default) =>
+        options.Mode == ArchiveMode.SingleArchive
+        && options.Format is ArchiveContainerFormat.Tar or ArchiveContainerFormat.TarGz or ArchiveContainerFormat.TarZst
+        && (await WriterForAsync(options, cancellationToken).ConfigureAwait(false)).Backend == CreationBackend.DotNet;
+
+    /// <summary>
+    /// T-F606: the run's one archive, written by .NET into <see cref="ArchiveOptions.OutputStream"/>
+    /// with the bytes it would have in a file. A failure part way leaves the stream without tar's end.
+    /// </summary>
+    private async Task<ArchiveResult> CompressToStreamAsync(
+        ArchiveOptions options, SourceEntryNames names, CreationWriter writer, IProgress<ProgressReport>? progress, CancellationToken cancellationToken)
+    {
+        var errors = new List<ArchiveError>();
+        var skippedFiles = new List<SkippedFile>();
+        string label = Path.Combine(options.DestinationFolder, ArchiveNaming.SingleArchiveFileName(options));
+        bool streamed = false;
+        if (writer.Backend != CreationBackend.DotNet || options.Mode != ArchiveMode.SingleArchive || ArchiveFormatPolicy.IsSingleFileFormat(options.Format))
+        {
+            errors.Add(CoreMessages.Error(label, MessageCode.UnexpectedError, "this archive cannot be sent to a stream as it is written"));
+        }
+        else if (PrepareFeed(options, names, new ArchiveResultLists(errors, skippedFiles), [], progress) is var (sources, totalBytes, reading, fed))
+        {
+            int window = ChunkChoice(options.Format, options.CompressionLevel) is { } choice
+                ? CompressionThreads.ForChunks(choice.Codec, choice.Level, CompressionThreads.Limit.ForThisMachine(options.MaxThreads))
+                : 1;
+            // T-F411: -sse - in a file the archive is then not committed; here it must not be finished.
+            DotNetTarWriter.SourceReading stopping = !options.StopOnUnreadableSource ? reading : reading with
+            {
+                OnUnopened = (item, ex) =>
+                {
+                    reading.OnUnopened(item, ex);
+                    throw new StoppedAtUnreadableSourceException();
+                },
+            };
+            try
+            {
+                await DotNetTarWriter.WriteToStreamAsync(options.OutputStream!, options, window, FeedItems(sources, errors, fed), stopping, cancellationToken)
+                    .ConfigureAwait(false);
+                streamed = fed.Items > fed.Unopened;
+                progress?.Report(new ProgressReport { Percent = 100, BytesTransferred = totalBytes, TotalBytes = totalBytes });
+            }
+            catch (StoppedAtUnreadableSourceException)
+            {
+                // the source's own error is reported
+            }
+            catch (IOException ex)
+            {
+                errors.Add(CoreMessages.Error(label, CoreMessages.Wrap(MessageCode.CannotCreateArchive, ex), ex));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                errors.Add(CoreMessages.Error(label, CoreMessages.Text(MessageCode.AccessDeniedCreatingArchive, CoreMessages.Detail(ex)), ex));
+            }
+        }
+
+        IEnumerable<SourceResult> outcomes = SourceOutcomeRules.ClassifyShared(options.SourcePaths, streamed, errors.Count > 0 || names.Filters, skippedFiles);
+        return new ArchiveResult { Errors = errors, SkippedFiles = skippedFiles, Sources = [.. outcomes], StreamedArchive = streamed };
+    }
+
+    // T-F606: -sse's stop in an archive sent to a stream, thrown once from the unopened-file callback.
+    private sealed class StoppedAtUnreadableSourceException : Exception;
 
     // The sources to feed and their bytes; null, with the reason added, when there is none to archive
     // or one is gone since the walk.

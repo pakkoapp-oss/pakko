@@ -664,18 +664,28 @@ static async Task<int> ArchiveResolvedSourcesAsync(
 
     IArchiveCreationRouter router = services.CreationRouter;
 
-    using CliStagingFolder? stdoutFolder = command.WriteToStdout ? CliStagingFolder.Create(CliStreamStaging.StdoutRoot) : null;
     StrongBox<CliPasswordPrompt.NewPasswordResult?> prompt = new();
-    ArchiveOptions options = BuildArchiveOptions(command, sources, ResolveArchiveDestination(command, stdoutFolder), prompt) with
+    ArchiveOptions options = BuildArchiveOptions(command, sources, ResolveArchiveDestination(command), prompt) with
     {
         EntryFilter = excludes is null ? null : excludes.Includes,
     };
+    // T-F606: -so writes what Core makes in its own process straight to stdout; the rest is staged.
+    await using Stream? stdout = command.WriteToStdout && await router.WritesToStreamAsync(options, cancellationToken).ConfigureAwait(false)
+        ? CliStreamStaging.OpenStdout()
+        : null;
+    using CliStagingFolder? stdoutFolder = command.WriteToStdout && stdout is null ? CliStagingFolder.Create(CliStreamStaging.StdoutRoot) : null;
+    if (stdoutFolder is not null)
+        options = options with { DestinationFolder = stdoutFolder.Path };
+    options = options with { OutputStream = stdout };
 
     ArchiveResult result = await router.ArchiveAsync(options, progress, cancellationToken).ConfigureAwait(false);
     progress?.Clear();
     int code = await ReportArchiveResultAsync(result, prompt.Value, sourcesCode, stdoutFolder, options, cancellationToken).ConfigureAwait(false);
     return toDelete is null ? code : await DeleteArchivedSourcesAsync(toDelete, result, code).ConfigureAwait(false);
 }
+
+// T-F606: an archive was written - into a file, or whole into stdout.
+static bool ArchiveWritten(ArchiveResult result) => result.CreatedFiles.Count > 0 || result.StreamedArchive;
 
 // T-F411: -sdel on a volume root or the current folder (or one holding it) is a command-line
 // error, found before anything is written.
@@ -692,7 +702,7 @@ static int? RejectUnsafeDeletion(ParsedCliCommand command, CliArchiveSourceList 
 // Core reports fully archived (T-F260), and of those only what did not change meanwhile.
 static async Task<int> DeleteArchivedSourcesAsync(CliSourceSnapshot snapshot, ArchiveResult result, int code)
 {
-    if (code >= 2 || result.CreatedFiles.Count == 0)
+    if (code >= 2 || !ArchiveWritten(result))
     {
         await Console.Error.WriteLineAsync("pakko: warning: -sdel deleted nothing: the archive was not written in full").ConfigureAwait(false);
         return Math.Max(code, 1);
@@ -722,17 +732,17 @@ static async Task<int> ReportArchiveResultAsync(
     if (ReportNewPasswordPromptOutcome(promptResult) is { } promptExitCode)
         return promptExitCode;
     // T-F410: -x can leave out everything there was; Core then writes no archive and reports nothing.
-    if (result.CreatedFiles.Count == 0 && result.Outcome == OperationOutcome.Completed)
+    if (!ArchiveWritten(result) && result.Outcome == OperationOutcome.Completed)
         return await ReportNothingToArchiveAsync().ConfigureAwait(false);
     int code = Math.Max(sourcesCode, await ReportAndStreamAsync(result, stdoutFolder, new CliReportContext(), ct).ConfigureAwait(false));
     // T-F419: every source was a link, which is never archived - no archive, as with no source left.
-    if (result.CreatedFiles.Count == 0 && result.Errors.Count == 0 && result.SkippedFiles.Count > 0
+    if (!ArchiveWritten(result) && result.Errors.Count == 0 && result.SkippedFiles.Count > 0
         && result.SkippedFiles.All(s => s.Text?.Code is MessageCode.LinkNotArchived or MessageCode.FolderLinkNotFollowed or MessageCode.ReparsePointNotArchived))
         return Math.Max(code, await ReportNothingToArchiveAsync().ConfigureAwait(false));
     // T-F411: Core's errors name the file; this says why nothing else was archived.
-    if (options.StopOnUnreadableSource && result.CreatedFiles.Count == 0 && result.Errors.Count > 0)
+    if (options.StopOnUnreadableSource && !ArchiveWritten(result) && result.Errors.Count > 0)
         await Console.Error.WriteLineAsync("pakko: error: no archive written: -sse stops at a file that cannot be read", CancellationToken.None).ConfigureAwait(false);
-    return stdoutFolder is null ? await ReportTakenNameAsync(code, options, result).ConfigureAwait(false) : code;
+    return stdoutFolder is null && options.OutputStream is null ? await ReportTakenNameAsync(code, options, result).ConfigureAwait(false) : code;
 }
 
 // T-F325: the archive is complete but not where the caller will look for it - exit 1.
@@ -790,10 +800,8 @@ static int? RejectUnusableEncryptionPassword(ParsedCliCommand command)
     return 7;
 }
 
-static string ResolveArchiveDestination(ParsedCliCommand command, CliStagingFolder? stdoutFolder)
+static string ResolveArchiveDestination(ParsedCliCommand command)
 {
-    if (stdoutFolder is not null)
-        return stdoutFolder.Path;
     string? dir = Path.GetDirectoryName(command.ArchivePathArg!);
     return string.IsNullOrEmpty(dir) ? "." : dir;
 }

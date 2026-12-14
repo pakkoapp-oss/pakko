@@ -7,6 +7,10 @@ public sealed record ArchiveResult
 
     public IReadOnlyList<string> CreatedFiles { get; init; } = [];
 
+    /// <summary>T-F606: the archive went whole into <see cref="ArchiveOptions.OutputStream"/>, its
+    /// last byte flushed - what <see cref="CreatedFiles"/> is for a file.</summary>
+    public bool StreamedArchive { get; init; }
+
     /// <summary>The PAR2 files written next to the archives in <see cref="CreatedFiles"/>
     /// (T-F275, <see cref="ArchiveOptions.RecoveryPercent"/>): an index and a volume per archive.</summary>
     public IReadOnlyList<string> RecoveryFiles { get; init; } = [];
@@ -53,7 +57,7 @@ public sealed record ArchiveResult
                 return OperationOutcome.Failed;
             if (SkippedFiles.Count == 0)
                 return Warnings.Count > 0 ? OperationOutcome.CompletedWithWarnings : OperationOutcome.Completed;
-            bool anythingDone = CreatedFiles.Count > 0 || Sources.Any(s => s.Outcome != SourceOutcome.NotProcessed);
+            bool anythingDone = CreatedFiles.Count > 0 || StreamedArchive || Sources.Any(s => s.Outcome != SourceOutcome.NotProcessed);
             return anythingDone ? OperationOutcome.CompletedWithSkips : OperationOutcome.NothingDone;
         }
     }

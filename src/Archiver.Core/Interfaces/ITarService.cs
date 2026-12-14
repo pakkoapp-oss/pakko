@@ -120,4 +120,11 @@ public interface ITarService
         ArchiveOptions options,
         IProgress<ProgressReport>? progress = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// T-F606: whether <see cref="CompressAsync"/> can write this archive into
+    /// <see cref="ArchiveOptions.OutputStream"/> as it goes. The default, for an engine that cannot,
+    /// leaves the caller to stage the archive in a file.
+    /// </summary>
+    Task<bool> WritesToStreamAsync(ArchiveOptions options, CancellationToken cancellationToken = default) => Task.FromResult(false);
 }

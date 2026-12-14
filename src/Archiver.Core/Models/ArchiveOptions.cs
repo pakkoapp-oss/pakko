@@ -107,6 +107,15 @@ public sealed record ArchiveOptions
     /// reports <see cref="ProgressReport.CanPause"/> false.
     /// </summary>
     public PauseGate? Pause { get; init; }
+
+    /// <summary>
+    /// T-F606: the archive is written into this stream once, from start to end (a pipe), instead of
+    /// a file in <see cref="DestinationFolder"/>: no temp file, no commit, no conflict. Only for the
+    /// options <see cref="Interfaces.IArchiveCreationRouter.WritesToStreamAsync"/> accepts; others
+    /// are an error. A run that fails part way leaves the stream without a central directory. The
+    /// caller owns the stream.
+    /// </summary>
+    public Stream? OutputStream { get; init; }
 }
 
 /// <summary>Whether multiple source items produce one archive or one archive each.</summary>

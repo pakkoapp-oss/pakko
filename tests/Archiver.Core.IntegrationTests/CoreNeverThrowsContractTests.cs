@@ -534,6 +534,8 @@ public sealed class CoreNeverThrowsContractTests : IDisposable
         ["ITarService.KnownCapabilitiesAsync"] = "the same probe, asked again with more patience; takes no path",
         ["ITarService.CanCreateSevenZipAsync"] = "probes tar.exe's 7z writer in its own temp folder; takes no path",
         ["ITarService.AskSevenZipWriterAsync"] = "the same probe, keeping 'no answer' apart from 'no'; takes no path",
+        ["ITarService.WritesToStreamAsync"] = "T-F606: decides from the format and the writer probe; opens no path",
+        ["IArchiveCreationRouter.WritesToStreamAsync"] = "T-F606: the same decision for ZIP and the tar family; opens no path",
         ["FileHashService.ComputeStreamDigestAsync"] = "hashes a stream the caller opened",
         ["EntryDiskName.AsPakkoWrites"] = "a name inside an archive, never opened",
         ["EntryDiskName.AsTarExeWrites"] = "a name inside an archive, never opened",

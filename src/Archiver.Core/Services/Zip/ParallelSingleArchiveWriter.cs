@@ -54,7 +54,14 @@ internal static class ParallelSingleArchiveWriter
         /// (T-F193), and it cannot store an entry its Deflate grew — at Fastest (zlib-ng level 1)
         /// incompressible data grows by ~5.5% (T-F299).
         /// </summary>
-        public bool RequiresHandRolledWriter => Password is not null || Level == CompressionLevel.Fastest;
+        public bool RequiresHandRolledWriter => Password is not null || Level == CompressionLevel.Fastest || Output is not null;
+
+        /// <summary>
+        /// T-F606: the archive goes into this stream, written once from start to end (a pipe), and
+        /// not to the path <see cref="WriteAsync"/> is given; null writes the file. Only this writer
+        /// can: <c>ZipArchive</c> stores into a stream with no sizes before the data.
+        /// </summary>
+        public Stream? Output { get; init; }
 
         /// <summary>
         /// T-F359: files over <see cref="InMemoryCompressByteThreshold"/> are read one at a time - for
@@ -209,7 +216,11 @@ internal static class ParallelSingleArchiveWriter
         // guarded before any of that machinery is entered, same as SeparateArchives mode's guard.
         if (cancellationToken.IsCancellationRequested)
         {
-            await using var _ = new ZipEntryWriter(tempPath);
+            // T-F606: a stream is sent nothing, as a run with no entry sends nothing.
+            if (settings.Output is null)
+            {
+                await using var _ = new ZipEntryWriter(tempPath);
+            }
             return 0;
         }
 
@@ -231,10 +242,12 @@ internal static class ParallelSingleArchiveWriter
             settings.ChunkBuffers ?? new ChunkBufferPool(settings.ChunkBytes), deflaters, settings.SourceShare,
             (handle, length) => settings.Level == CompressionLevel.NoCompression || ZipStorePredictor.ShouldStore(handle, length, settings.Level),
             tracker.ReportBytes, settings.AfterChunkRead, settings.BeforeChunkDeflate, largeFileGate, settings.Password, settings.Pause,
-            (item, read, ct) => CompressReadFileAsync(item, read, settings, deflaters, tracker, ct), settings.WhileSmallFileRead);
-
+            (item, read, ct) => CompressReadFileAsync(item, read, settings, deflaters, tracker, ct), settings.WhileSmallFileRead)
+        {
+            StoredAsDeflate = settings.Output is not null,
+        };
         return await RunPipelineAsync(
-                tempPath, items,
+                new ArchiveTarget(tempPath, settings.Output), items,
                 (item, ct) => CompressEligibleFileAsync(item, settings, deflaters, tracker, ct),
                 settings.WindowCapacity, totalBytes, progress, callbacks.ReportError, cancellationToken,
                 pause: settings.Pause, chunked: chunked)
@@ -255,7 +268,7 @@ internal static class ParallelSingleArchiveWriter
     // project doesn't force a split here. The parameters are the same "decoupled for whitebox
     // testing" design this method's own doc comment already explains, not accidental sprawl.
     internal static async Task<int> RunPipelineAsync( // NOSONAR: S3776, S107 — see comment above
-        string tempPath,
+        ArchiveTarget target,
         IEnumerable<FileWorkItem> items,
         Func<FileWorkItem, CancellationToken, Task<WorkResult>> compressInMemory,
         int windowCapacity,
@@ -333,7 +346,7 @@ internal static class ParallelSingleArchiveWriter
         int entries;
         try
         {
-            await using var writer = new ZipEntryWriter(tempPath) { Pause = pause };
+            await using ZipEntryWriter writer = target.Open(pause);
             var streamed = new StreamedFile();
 
             await foreach (Task<WorkResult>? task in pipeline.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
@@ -378,6 +391,8 @@ internal static class ParallelSingleArchiveWriter
             }
 
             await producer.ConfigureAwait(false);
+            if (writer.IsSequential)
+                await writer.FinishArchiveAsync(cancellationToken).ConfigureAwait(false);
             entries = writer.EntryCount;
 
             // Real progress (see ProgressTracker) is reported live by the compression workers
@@ -408,12 +423,26 @@ internal static class ParallelSingleArchiveWriter
         return entries;
     }
 
+    /// <summary>T-F606: where the archive goes - the file at <see cref="Path"/>, or <see cref="Stream"/> when there is one.</summary>
+    internal readonly record struct ArchiveTarget(string Path, Stream? Stream = null)
+    {
+        public static implicit operator ArchiveTarget(string path) => new(path);
+
+        public ZipEntryWriter Open(PauseGate? pause) =>
+            Stream is null ? new ZipEntryWriter(Path) { Pause = pause } : ZipEntryWriter.ToStream(Stream, pause);
+    }
+
     /// <summary>T-F597: what the pipeline needs to deflate a large file in chunks.</summary>
     internal sealed record ChunkedDeflate(
         ChunkBufferPool Buffers, DeflateEncoderPool Deflaters, FileShare SourceShare,
         Func<SafeFileHandle, long, bool> ShouldStore, Action<long, string>? OnRead, Action<string, int>? AfterChunkRead,
         Action<string, int>? BeforeChunkDeflate, SemaphoreSlim? LargeFileGate, string? Password, PauseGate? Pause,
-        Func<FileWorkItem, ArraySegment<byte>, CancellationToken, Task<WorkResult>> CompressRead, Action<string>? WhileSmallFileRead);
+        Func<FileWorkItem, ArraySegment<byte>, CancellationToken, Task<WorkResult>> CompressRead, Action<string>? WhileSmallFileRead)
+    {
+        /// <summary>T-F606: a file that would be stored is written as deflate's stored blocks: an
+        /// archive sent to a stream has no Stored entry whose size comes after its data.</summary>
+        public bool StoredAsDeflate { get; init; }
+    }
 
     // T-F595: what a small file's read may hold - one byte past the in-memory size, so a file that
     // grew past it since the walk is still found by the compressor's length check (T-F602).
@@ -669,9 +698,18 @@ internal static class ParallelSingleArchiveWriter
             {
                 chunked.BeforeChunkDeflate?.Invoke(piece.Item.EntryName, (int)piece.Index);
                 var crc = new Crc32.Accumulator();
-                crc.Update(piece.Input.AsSpan(0, piece.Length));
-                return WorkResult.ForChunk(piece.Item, piece.FileSize, piece.Index, piece.Input, piece.Length, piece.Length, crc.Finish(),
-                    ZipEntryWriter.StoredMethod, piece.Source);
+                ReadOnlySpan<byte> input = piece.Input.AsSpan(0, piece.Length);
+                crc.Update(input);
+                if (!chunked.StoredAsDeflate)
+                {
+                    return WorkResult.ForChunk(piece.Item, piece.FileSize, piece.Index, piece.Input, piece.Length, piece.Length, crc.Finish(),
+                        ZipEntryWriter.StoredMethod, piece.Source);
+                }
+                byte[] output = chunked.Buffers.Rent();
+                int written = StoredDeflateBlocks.Write(input, output, piece.IsLast);
+                chunked.Buffers.Return(piece.Input);
+                return WorkResult.ForChunk(piece.Item, piece.FileSize, piece.Index, output, written, piece.Length, crc.Finish(),
+                    ZipEntryWriter.DeflateMethod, piece.Source);
             }, cancellationToken).ConfigureAwait(false);
             handedOver = true;
             return chunk;
@@ -727,7 +765,8 @@ internal static class ParallelSingleArchiveWriter
         FileStream source = chunk.Source ?? throw new InvalidOperationException($"The last chunk of '{chunk.SourcePath}' came without its source.");
         await using (source.ConfigureAwait(false))
         {
-            if (chunk.Method == ZipEntryWriter.StoredMethod || streamed.Compressed < chunk.UncompressedSize)
+            // T-F606: sent to a stream, what is written stays, as 7-Zip's chunks do.
+            if (writer.IsSequential || chunk.Method == ZipEntryWriter.StoredMethod || streamed.Compressed < chunk.UncompressedSize)
             {
                 writer.FinishStreamedEntry(streamed.Crc);
                 return null;

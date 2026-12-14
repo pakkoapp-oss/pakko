@@ -382,7 +382,7 @@ src/
 │   ├── Program.cs
 │   ├── CliArgumentParser.cs
 │   ├── CliArchiveSources.cs            ← T-F414/T-F410: what 'a' archives and the name parts, 7-Zip's prefix rule and mask search
-│   ├── CliStreamStaging.cs             ← T-F116: -si/-so buffer-then-proceed staging, zero Core changes
+│   ├── CliStreamStaging.cs             ← T-F116: -si/-so buffer-then-proceed staging; T-F606: OpenStdout for a -so Core writes as it goes
 │   ├── CliStagingFolder.cs             ← T-F244: per-run <pid>-<guid> staging folder + dead-run sweep
 │   ├── CliCancellation.cs              ← T-F244: Ctrl+C -> cancel (exit 255), second press ends the process
 │   ├── CliConsoleCharset.cs            ← T-F238: -scc{UTF-8|WIN|DOS} stdout/stderr writers
@@ -2302,7 +2302,15 @@ specifically so the broken-pipe path is unit-testable without a real OS pipe). B
 locations are owned from creation by a disposable `CliStagingFolder` (T-F244: a failed or cancelled
 copy removes its folder), and every `x`/`t`/`l`/`a` run first sweeps folders left by a dead
 process (PID gone, or reused by a later process).
-Rejected out of scope: true zero-copy streaming through Core — `ZipArchive` needs a seekable
+**T-F606:** `a -so` stages only what Core cannot write as it goes. `IArchiveCreationRouter.
+WritesToStreamAsync(options)` says whether it can (ZIP; tar, tar.gz and tar.zst where .NET writes
+them; one archive, no recovery data); then the CLI hands `CliStreamStaging.OpenStdout()` (the T-F419
+`FileStream` over the stdout handle) to Core as `ArchiveOptions.OutputStream`, and the result's
+`ArchiveResult.StreamedArchive` stands where `CreatedFiles` would. Both writers go through
+`Zip.SequentialOutput` (a buffer that counts what was written and drops, never flushes, what a
+failed run left); `ZipEntryWriter.ToStream` writes a large entry's sizes in a descriptor and refuses
+anything that would take bytes back; `StoredDeflateBlocks` stands in for Stored there.
+Rejected out of scope for reading: true zero-copy streaming through Core — `ZipArchive` needs a seekable
 stream to read its central directory, `TarSandboxedService`'s T-F49 pre-scan needs a real file to
 scan before extraction runs, and `SandboxedProcessLauncher` has no stdin-redirection plumbing —
 see `DECISIONS.md`'s T-F116 entry, which also records the empirical finding that native

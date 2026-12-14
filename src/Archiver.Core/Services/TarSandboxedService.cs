@@ -1414,6 +1414,8 @@ public sealed partial class TarSandboxedService : ITarService
             return new ArchiveResult { CreatedFiles = createdFiles, Errors = errors, SkippedFiles = skippedFiles };
         }
 
+        if (options.OutputStream is not null)
+            return await CompressToStreamAsync(options, names, writer, progress, cancellationToken).ConfigureAwait(false);
         if (DestinationFolder.ReservedArchiveName(options) is { } reserved)
             return reserved;
         if (DestinationFolder.TryCreate(options.DestinationFolder) is { } folderFailure)

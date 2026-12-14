@@ -177,7 +177,7 @@ its own code page, so non-ASCII text (including a conflict prompt on stderr) sho
 expected, and the same with 7-Zip. The console's own code page is never changed (pakko does not call `SetConsoleOutputCP`). Input is unaffected: prompts read keys as Unicode |
 | `-snz[0\|1\|2]` | Propagate Zone.Identifier (the download mark) | T-F360, `x` only (exit 7 on other commands). `-snz`/`-snz1` = every file (Pakko's default anyway), `-snz0` = no mark — 7-Zip's numbering (NanaZip's vendored `ArchiveCommandLine.cpp`). `-snz2` (7-Zip: Office files only) is recognized but refused (exit 7) — Pakko has no such mode, and its own "unsafe types" list (Group Policy `EnforceMOTW=2`) means something else. Given twice: exit 7 (T-F411). A set `EnforceMOTW` Group Policy overrides it; pakko then prints `pakko: warning: -snz asked for ..., but Group Policy (EnforceMOTW) decides: ...` on stderr before extracting, and the exit code is unaffected |
 | `-si` | Read the archive from stdin | Supported on `x`/`t`/`l` (T-F116, buffered — stages stdin to a temp file first, see below) and on `h` (T-F128/T-F09 follow-up, **genuinely zero-copy** — CRC-32/SHA-256 need no seeking, so `ComputeStreamDigestAsync` hashes stdin directly, no temp file at all; the only `-si` on any command that's a real single-pass stream) |
-| `-so` | Write output to stdout | Supported on `x` (only when extraction resolves to exactly one file) and `a` (T-F116). Not applicable to `h` — its report already prints to stdout by default, there's no separate result file to stream |
+| `-so` | Write output to stdout | Supported on `x` (only when extraction resolves to exactly one file) and `a` (T-F116; written straight to stdout for ZIP, tar, tar.gz and tar.zst by .NET, T-F606, see below). Not applicable to `h` — its report already prints to stdout by default, there's no separate result file to stream |
 | `-scrc{method}` | Hash method | Only meaningful for `h` (added T-F128/T-F09 follow-up). Two real spellings map onto `HashAlgorithmKind`: `-scrcCRC32` (default when `-scrc` is omitted, matching real 7z's own default) and `-scrcSHA256`, case-insensitive. 7-Zip computes every `-scrc` given; Pakko computes one, so a second `-scrc` is exit 7 rather than dropped (T-F411). Every other real 7z method (`CRC64`, `SHA1`, `SHA3-256`, `XXH64`, `BLAKE2SP`, etc.) is recognized but rejected — Pakko only implements the two `Archiver.Core.IO`/`System.Security.Cryptography` already provided elsewhere in the app |
 | `--` | End of switches | **T-F407.** Every argument after the first `--` is a name, even one that starts with `-` or a second `--`, as in 7-Zip's `CommandLineParser.cpp`. `-scc` and the output switches count only before it. With no command before it, the command is the first name after it (`pakko -- x a.zip`, T-F411) |
 | `-sa{s\|e\|a}` | How `a` names the archive | **T-F411 (part).** `-sas` is the default rule (a name with no extension gets the type's); `-sae` writes the name exactly as typed, extension or not (patool passes it); `-saa` always adds the type's (`a -ttar -saa n.tar` writes `n.tar.tar`, and the name-against-type check is off, so `a -t7z -saa x.zip` writes `x.zip.7z`, as in 7-Zip). Unlike 7-Zip, the default type stays ZIP, so `a -saa named.zip` writes `named.zip.zip` where 7-Zip writes `named.zip.7z` |
@@ -201,10 +201,26 @@ expected, and the same with 7-Zip. The console's own code page is never changed 
 
 ## Stdin/stdout streaming (`-si`/`-so`, T-F116)
 
-Buffered, not zero-copy, **for `x`/`t`/`l`/`a`**: `-si` stages the full stdin stream to a private
-temp file before the operation starts; `-so` runs the operation to a private temp location, then
-streams the single resulting file to stdout once it's complete. A failed operation never emits
-partial output. `-so` on `x` requires the extraction to resolve to exactly one file (multiple
+Buffered, not zero-copy, **for `x`/`t`/`l`** and for `a` in the formats below: `-si` stages the
+full stdin stream to a private temp file before the operation starts; `-so` runs the operation to a
+private temp location, then streams the single resulting file to stdout once it's complete. A
+staged operation that fails never emits partial output.
+
+**`a -so` writes straight to stdout (T-F606)** what Pakko makes in its own process: ZIP, tar,
+tar.gz, and tar.zst where .NET writes it (no `-rr`, which is exit 7 anyway). Nothing is staged, so
+the archive needs no room in `%TEMP%` and the first bytes come at once. As 7-Zip's ZIP to stdout, a
+file larger than 1 MiB gets a data descriptor after its data and is never Stored: where it would be
+(`-mx0`, data that does not shrink) it is deflate's stored blocks, 5 bytes per 64 KiB (7-Zip
+refuses `-mx0 -so`). A file of up to 1 MiB has its sizes before its data, as in a file. What is
+sent cannot be taken back: a large file that changes or cannot be read part way, a closed pipe,
+Ctrl+C or `-sse`'s unreadable file ends the run with exit 2 (255 on Ctrl+C) and the output without
+its ending (no central directory, no tar end blocks), and `-sdel` deletes nothing. A run with
+nothing to write sends nothing. The formats the archive helper or `tar.exe` writes (7z, tar.bz2,
+tar.xz, tar.lzma, a bare .bz2/.xz, tar.zst where they write zstd) and a bare `.gz`/`.zst` are
+staged as before: a bare one is a series of complete members, so one cut short by a failure would
+still read as a whole, shorter file.
+
+`-so` on `x` requires the extraction to resolve to exactly one file (multiple
 files → a named error, exit 2). `Archiver.Core`'s public API is unchanged — see `ARCHITECTURE.md`'s
 T-F116 entry for why true zero-copy streaming was rejected for these commands: `ZipArchive` needs a
 seekable file to read its central directory, and `TarSandboxedService`'s whole-archive pre-scan

@@ -1417,7 +1417,11 @@ operation's work root next to it (`ArchiveTempFile.WorkRootFor`, `NewPath`), an 
 folder being archived is deleted first (`RemoveOldArchiveInsideSources`), and the temporary file is
 renamed into place by `ArchiveTempFile.CommitAsync` only when the writer returned and something was
 written; otherwise, and on a cancel, it is deleted. Nothing else is written beside the archive (T-F602).
-PAR2 (10d) runs after that commit, on the committed archive.
+PAR2 (10d) runs after that commit, on the committed archive. **T-F606:** with
+`ArchiveOptions.OutputStream` (`a -so`) there is no temporary file, commit or PAR2: ZIP (10a only) and
+tar, tar.gz, tar.zst (10c) write through `Zip.SequentialOutput` into the stream, which a failed run
+leaves without its ending; `ZipArchiveService.ArchiveToStreamAsync` and
+`TarSandboxedService.CompressToStreamAsync` stand where the single-archive mode does.
 
 ### 10a. `ParallelSingleArchiveWriter` — ZIP, the hand-rolled writer
 
@@ -1434,7 +1438,7 @@ flowchart TD
     G --> R["per 4 MiB chunk: pause gate, a computeGate slot, a pooled buffer,<br/>ReadExactly, on the last chunk one more byte: FixedLengthSource throws<br/>if the file is shorter or longer than at its open"]
     R -- "read failed: IOException, UnauthorizedAccessException" --> RE
     R -- "Deflate" --> DC["DeflateChunkAsync on the pool: CRC, Deflater.CompressChunk,<br/>sync flush, final block on the last chunk.<br/>The last chunk's result carries the FileStream, T-F602"]
-    R -- "Stored" --> SC["StoreChunkAsync on the pool: CRC only, the read buffer is the chunk.<br/>The last chunk's result carries the FileStream"]
+    R -- "Stored" --> SC["StoreChunkAsync on the pool: CRC only, the read buffer is the chunk.<br/>To a stream, T-F606: StoredDeflateBlocks, method Deflate.<br/>The last chunk's result carries the FileStream"]
     M["CompressEligibleFileAsync on the pool, a computeGate slot:<br/>CompressSmallFile, FileStream bufferSize 0, ZipEntryCompressor.Compress<br/>reads at most 1 MiB, more is IOException, the file's error.<br/>Pooled Deflater, Stored when Deflate did not shrink it, T-F299.<br/>AES-256 AE-2 with a password"]
     RE --> CH
     RD --> CH
@@ -1444,14 +1448,14 @@ flowchart TD
     CH["bounded Channel of tasks, capacity = window, in walk order"] --> MG{"merge, one loop: pause gate, await the next task"}
     MG -- "Compressed" --> WC["WriteCompressedEntryAsync: local header, data"]
     MG -- "DirectoryPlaceholder" --> WD["WriteDirectoryPlaceholderAsync"]
-    MG -- "Error" --> WE["a streamed entry open: AbandonStreamedEntry, the archive cut back<br/>to its header. reportError, the rest goes on"]
+    MG -- "Error" --> WE["a streamed entry open: AbandonStreamedEntry, the archive cut back<br/>to its header. reportError, the rest goes on.<br/>To a stream, T-F606: AbandonStreamedEntry throws, the run fails"]
     MG -- "Chunk" --> WK["index 0: BeginStreamedEntry, header with sizes unknown,<br/>with a password the AES stream starts. Else: order checked, Crc32.Combine.<br/>AppendStreamedAsync, the buffer back to the pool"]
     WK -- "not the last" --> MG
-    WK -- "last, Stored or deflated smaller than the file" --> FIN["FinishStreamedEntry: header rewritten with CRC and sizes, the handle closed"]
-    WK -- "last, deflated not smaller: T-F299" --> FB["AbandonStreamedEntry, Seek 0 on the handed-over handle"]
+    WK -- "last, Stored or deflated smaller than the file, or to a stream" --> FIN["FinishStreamedEntry: header rewritten with CRC and sizes, the handle closed.<br/>To a stream, T-F606: a data descriptor after the data instead"]
+    WK -- "last, deflated not smaller, to a file: T-F299" --> FB["AbandonStreamedEntry, Seek 0 on the handed-over handle"]
     FB -- "password" --> FE["WriteEncryptedStoredEntryFromSourceAsync, header after the data:<br/>a read failure cuts the entry back and is the file's error,<br/>a write failure throws"]
     FB -- "no password" --> FS["WriteStoredEntryFromSourceAsync, header first, PausableCopy 4 MiB blocks:<br/>CRC, length or end that disagree throw, the run fails"]
-    MG -- "channel completed" --> END["await the producer, EntryCount, report 100 %.<br/>finally: cancel the producer, await every dispatched task,<br/>close a last chunk's handle the merge never took"]
+    MG -- "channel completed" --> END["await the producer. To a stream, T-F606: FinishArchiveAsync,<br/>the central directory only when there is an entry, flushed.<br/>EntryCount, report 100 %.<br/>finally: cancel the producer, await every dispatched task,<br/>close a last chunk's handle the merge never took"]
 ```
 
 ### 10b. `ZipArchive` — ZIP through .NET's writer
@@ -1460,7 +1464,7 @@ flowchart TD
 flowchart TD
     S{"which ZIP writer"} -- "one archive, UsesParallelWriter false: no password, not Fastest,<br/>64 files or fewer, none over 1 MiB, and NoCompression, or under 8 MiB<br/>beside the largest file, or a disk not known to lack a seek penalty" --> Q["WriteSequentialSingleArchiveAsync: one ZipArchive, sources in sorted order"]
     S -- "one archive per item: no password,<br/>NoCompression, T-F503's one exception" --> SA["ArchiveSingleSeparatePathAsync: one ZipArchive per source"]
-    S -- "otherwise" --> X["10a"]
+    S -- "otherwise, and always to a stream, T-F606" --> X["10a"]
     Q --> A["AddEntryFromFileAsync per file: FileStream opened before the entry, T-F21,<br/>share Read, ReadWrite with -ssw"]
     SA --> A
     A --> B["ZipStorePredictor.ShouldStore on the handle, by offset: Stored or the level, T-F592"]
@@ -1473,7 +1477,7 @@ flowchart TD
 ```mermaid
 flowchart TD
     F["FeedItems: Pakko's walk, the entries named as the helper names them"] --> CC{"ChunkChoice of format and level"}
-    CC -- "Tar: none" --> A["archive FileStream CreateNew, 64 KiB buffer, synchronous.<br/>PaxHeaderNameStream writes it synchronously, T-F602"]
+    CC -- "Tar: none" --> A["archive FileStream CreateNew, 64 KiB buffer, synchronous.<br/>To a stream, T-F606: SequentialOutput over it instead, 1 MiB buffer.<br/>PaxHeaderNameStream writes it synchronously, T-F602"]
     CC -- "TarGz, GZip: gzip 0, 2, 4, 9. TarZst, Zstd: zstd 3, 2, 3, 19" --> C["ChunkedCompressionStream over the archive: 4 MiB gzip members<br/>or 16 MiB zstd frames, window from CompressionThreads.ForChunks,<br/>each chunk on the pool, at the codec's cheapest level when its samples<br/>do not compress, T-F600. A write waits for the oldest chunk when the window is full"]
     C -- "GZip, Zstd" --> G["WriteFileAsync: each file's bytes, no name, no time, T-F413, T-F608"]
     C -- "TarGz, TarZst" --> PX["PaxHeaderNameStream, writes awaited"]

@@ -37,6 +37,25 @@ internal static class DotNetTarWriter
         CancellationToken cancellationToken)
     {
         await using var archive = new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16);
+        await WriteToAsync(archive, options, window, items, reading, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// T-F606: as <see cref="WriteAsync"/>, the same bytes, into <paramref name="pipe"/>, which is
+    /// written once in order and left open; a run that fails leaves it without the ending.
+    /// </summary>
+    internal static async Task WriteToStreamAsync(
+        Stream pipe, ArchiveOptions options, int window, IEnumerable<HelperWriter.FeedItem> items, SourceReading reading,
+        CancellationToken cancellationToken)
+    {
+        await using var archive = new Zip.SequentialOutput(pipe);
+        await WriteToAsync(archive, options, window, items, reading, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task WriteToAsync(
+        Stream archive, ArchiveOptions options, int window, IEnumerable<HelperWriter.FeedItem> items, SourceReading reading,
+        CancellationToken cancellationToken)
+    {
         if (TarSandboxedService.ChunkChoice(options.Format, options.CompressionLevel) is not { } choice)
         {
             await WriteTarAsync(archive, writeSynchronously: true, items, reading, cancellationToken).ConfigureAwait(false);

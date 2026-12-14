@@ -849,13 +849,22 @@ re-measured with T-F346's script before and after.
 ### T-F607 - PAR2 reads the archive twice (P3, from T-F602, 2026-12-14)
 
 - [ ] **Status:** open. `Par2FileHasher.Hash`, then `Par2SliceCombiner.Combine`, each read the whole
-  archive, and each recovery packet is read back for its MD5. When a slice fits one range (16 MiB),
+  archive, and each recovery packet is read back for its MD5. **Measured 2026-12-14** (40 GB, `-mx0
+  -rr5`, USB SSD E:, quiet machine; an earlier 3,883 s ran beside a test run and is void): run 1,267 s,
+  the archive 370 s at ~110-167 MB/s; the hash pass ~420 s on one core at 100 MB/s, the same rate as
+  from the cache (97 MB/s on 4 GB), so CPU-bound, not the disk; the combine ~470 s at ~95 MB/s on ~7
+  cores (about 13.5 MB/s a core both off and on the cache: reads do not overlap the compute). Levers:
+  the hash pass's slice MD5/CRC on every core with the file MD5 on its own; reading the next batch
+  while one is computed; a Vector256 kernel (par2cmdline-turbo 1.4 s against Pakko's 4.3 s on 512 MiB). When a slice fits one range (16 MiB),
   `Combine` reads the slices in file order and could take the hashes in the same pass. Measure on a
   file larger than the cache first; a gain only off the cache is still one.
 
 ### T-F606 - `pakko a -so` writes the archive whole into %TEMP% before stdout (P2, user, 2026-12-14)
 
-- [ ] **Status:** open, in this release (the user, 2026-12-14: the wave's stage 2). The user: write nothing on another disk and
+- [~] **Status:** written 2026-12-14 (`docs/DECISIONS.md`, "T-F606"): ZIP, tar, tar.gz and tar.zst by .NET
+  go straight to stdout; a bare .gz/.zst and what the helper or tar.exe writes stay staged (the
+  AppContainer boundary or T-F579 would have to change: the user's call). Left: the SMOKE row on the
+  device, the PakkoW10 run. Was: open, in this release (the user, 2026-12-14: the wave's stage 2). The user: write nothing on another disk and
   nothing whole in memory; stream what can be streamed. Now `a -so` stages the whole archive in
   `%TEMP%\Archiver.CLI.Stdout` (`CliStreamStaging.StdoutRoot`, `Program.cs`), usually C:, then copies
   it to stdout: the room of the whole archive on the system drive, and the bytes written twice.
