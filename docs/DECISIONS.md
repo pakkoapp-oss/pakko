@@ -15019,6 +15019,16 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
   `AfterChunkRead` hook, before the producer opens it. The size, end and CRC check of the
   encrypted stored copy lives in `ZipEntryWriter` beside the unencrypted one's (one owner of
   "changed while it was being archived", `ChunkedCompressionOwnerTests`).
+- **Closing review (advisor), tests added:** the encrypted stored copy of a source that changed (CRC,
+  longer, shorter) is not written and the next entry starts in its place (red against Finish for
+  Abandon); an entry of many chunks with one byte changed, or read with a wrong password, fails the
+  read (.NET's reader checks the authentication code; red against an HMAC fed only the first write).
+  `ChunksThatDoNotShrink_StoreTheEntry` and its encrypted row reach a stored entry through the
+  probe, not through T-F299's fallback: with chunks, a file whose samples compress shrinks as a
+  whole, so the fallback is about unreachable there (T-F602).
+- **Where the 4-10 s go:** `WinZipAesEncryptStream` alone over 1.15 GB takes 9.1 s: HMAC-SHA1 (the
+  BCL's) 4.2 s, AES-ECB 0.4 s, and the rest `AesCtrKeystream.Apply`'s byte-at-a-time XOR. The merge
+  encrypts on one thread, so that is the gap.
 
 ## T-F598 - a stored file is read once, through the chunks (2026-12-13)
 

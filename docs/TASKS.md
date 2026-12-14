@@ -886,6 +886,9 @@ re-measured with T-F346's script before and after.
   `WorkResultKind.SourceStored`: a CRC pass, then the copy) only when it shrank to 1 MiB or less
   between the walk and its open: route that to the in-memory path and remove the chunk-file path,
   `SourceStored` and the chunk folder, if the in-memory path bounds a file that grew back.
+- [ ] From T-F599: T-F299's fallback for chunked files (`WriteChunkAsync`, chunks that did not
+  shrink) is about unreachable: a file whose probe samples compress shrinks as a whole. Its tests
+  reach a stored entry through the probe instead. Decide: a fixture that reaches it, or remove it.
 - [ ] From T-F598: SeparateArchives keeps every NoCompression run on `ZipArchive`
   (`SeparateArchivesTakeHandRolledWriter`, T-F503), where SingleArchive now stores a file over 1 MiB
   through the chunks (6 GiB from the cache: 11.8 s against `ZipArchive`'s 13.8 s). Decide per source.
