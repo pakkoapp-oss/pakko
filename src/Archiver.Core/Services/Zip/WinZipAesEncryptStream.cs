@@ -88,6 +88,19 @@ internal sealed class WinZipAesEncryptStream : Stream
     public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
         WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
+    /// <summary>
+    /// T-F599: drops an entry that is being cut out of the archive: the keys go, and no
+    /// authentication code is written where the next entry is to start.
+    /// </summary>
+    public void Discard()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        _hmac.Dispose();
+        _keystream.Dispose();
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing && !_disposed)

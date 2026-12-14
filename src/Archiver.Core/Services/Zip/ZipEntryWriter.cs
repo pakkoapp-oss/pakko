@@ -101,7 +101,10 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     private StreamedEntry? _streamed;
 
     // T-F597: an entry whose deflated chunks are written as they come; its header is completed at the end.
-    private sealed record StreamedEntry(string Name, DateTime LastWriteTime, long UncompressedSize, long Offset, bool Zip64, ushort Method);
+    // T-F599: an encrypted one is one AE-2 stream from its first chunk to its last.
+    private sealed record StreamedEntry(
+        string Name, DateTime LastWriteTime, long UncompressedSize, long Offset, long DataOffset, bool Zip64, EntryMethod Method,
+        WinZipAesEncryptStream? Aes);
 
     public int EntryCount => _records.Count;
 
@@ -191,60 +194,102 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     /// or, T-F598, stored as they are: its local header is written now and completed by
     /// <see cref="FinishStreamedEntry"/>, which needs a seekable output - this writer's own file.
     /// Zip64 is decided here, before the data (<see cref="StreamedNeedsZip64"/>); the central
-    /// directory, as for every entry, follows the real sizes.
+    /// directory, as for every entry, follows the real sizes. T-F599: with a
+    /// <paramref name="password"/> the entry is WinZip AE-2, its salt written now and its
+    /// authentication code by <see cref="FinishStreamedEntry"/>.
     /// </summary>
-    internal void BeginStreamedEntry(string entryName, DateTime lastWriteTime, long uncompressedSize, ushort method)
+    internal void BeginStreamedEntry(string entryName, DateTime lastWriteTime, long uncompressedSize, ushort method, string? password = null)
     {
         if (_streamed is not null)
             throw new InvalidOperationException($"'{_streamed.Name}' is still being written.");
-        bool zip64 = StreamedNeedsZip64(method, uncompressedSize);
+        bool encrypted = password is not null;
+        bool zip64 = StreamedNeedsZip64(method, uncompressedSize, encrypted);
+        var entryMethod = new EntryMethod(method, encrypted);
         long offset = _output.Position;
-        WriteLocalFileHeader(entryName, lastWriteTime, 0, 0, uncompressedSize, new EntryMethod(method), zip64);
-        _streamed = new StreamedEntry(entryName, lastWriteTime, uncompressedSize, offset, zip64, method);
+        WriteLocalFileHeader(entryName, lastWriteTime, 0, 0, uncompressedSize, entryMethod, zip64);
+        long dataOffset = _output.Position;
+        WinZipAesEncryptStream? aes = password is null ? null : new WinZipAesEncryptStream(_output, password, uncompressedSize);
+        _streamed = new StreamedEntry(entryName, lastWriteTime, uncompressedSize, offset, dataOffset, zip64, entryMethod, aes);
     }
 
     /// <summary>
     /// A stored entry's compressed size is its size, so its size alone decides, as for
     /// <see cref="WriteStoredEntryFromSourceAsync"/>; a deflated one's is not known yet, so the
-    /// largest deflate stream the size can give decides.
+    /// largest deflate stream the size can give decides. An encrypted entry's data is longer by
+    /// <see cref="WinZipAesEncryptStream.Overhead"/>.
     /// </summary>
-    internal static bool StreamedNeedsZip64(ushort method, long uncompressedSize) => method switch
+    internal static bool StreamedNeedsZip64(ushort method, long uncompressedSize, bool isAesEncrypted)
     {
-        StoredMethod => uncompressedSize >= Zip64Threshold,
-        DeflateMethod => uncompressedSize >= Zip64Threshold || DeflateEncoder.GetMaxCompressedLength(uncompressedSize) >= Zip64Threshold,
-        _ => throw new ArgumentOutOfRangeException(nameof(method), method, null),
-    };
+        long overhead = isAesEncrypted ? WinZipAesEncryptStream.Overhead : 0;
+        return method switch
+        {
+            StoredMethod => uncompressedSize + overhead >= Zip64Threshold,
+            DeflateMethod => uncompressedSize >= Zip64Threshold
+                || DeflateEncoder.GetMaxCompressedLength(uncompressedSize) + overhead >= Zip64Threshold,
+            _ => throw new ArgumentOutOfRangeException(nameof(method), method, null),
+        };
+    }
 
     /// <summary>T-F597: the next chunk of the entry <see cref="BeginStreamedEntry"/> started.</summary>
     internal async Task AppendStreamedAsync(ReadOnlyMemory<byte> chunk, CancellationToken ct)
     {
-        if (_streamed is null)
-            throw new InvalidOperationException("No entry is being written.");
-        await _output.WriteAsync(chunk, ct).ConfigureAwait(false);
+        StreamedEntry entry = _streamed ?? throw new InvalidOperationException("No entry is being written.");
+        if (entry.Aes is { } aes)
+            aes.Write(chunk.Span);
+        else
+            await _output.WriteAsync(chunk, ct).ConfigureAwait(false);
         if (Pause is not null)
             await Pause.WaitAsync(ct).ConfigureAwait(false);
     }
 
-    /// <summary>T-F597: writes the started entry's CRC and compressed size into its header and records it.</summary>
-    internal void FinishStreamedEntry(uint crc32, long compressedSize)
+    /// <summary>
+    /// T-F299 with a password (T-F599): a Stored entry encrypted as it is copied from its source,
+    /// its header written after the data. The data must be exactly <paramref name="size"/> bytes
+    /// with the source then at its end and the same CRC, as <see cref="WriteStoredEntryFromSourceAsync"/>
+    /// checks; here the entry can still be cut back, so a source that changed is not written and
+    /// its error is returned (null when the entry is written). A failure while copying throws.
+    /// </summary>
+    internal async Task<IOException?> WriteEncryptedStoredEntryFromSourceAsync(
+        string entryName, FileStream source, long size, uint crc32, DateTime lastWriteTime, string password, CancellationToken ct)
+    {
+        BeginStreamedEntry(entryName, lastWriteTime, size, StoredMethod, password);
+        var acc = new Crc32.Accumulator();
+        long copied = await PausableCopy.CopyBlocksAsync(
+            source, _streamed!.Aes!, _block ??= new byte[CopyBlockSize], size, new CopyHooks(Pause, block => acc.Update(block.Span), null), ct)
+            .ConfigureAwait(false);
+        if (copied != size || source.ReadByte() != -1 || acc.Finish() != crc32)
+        {
+            AbandonStreamedEntry();
+            return new IOException($"'{entryName}' changed while it was being archived.");
+        }
+        FinishStreamedEntry(crc32);
+        return null;
+    }
+
+    /// <summary>T-F597: writes the started entry's CRC and compressed size into its header and records it;
+    /// the compressed size is what was written since the header, an encrypted entry's code included.</summary>
+    internal void FinishStreamedEntry(uint crc32)
     {
         StreamedEntry entry = _streamed ?? throw new InvalidOperationException("No entry is being written.");
         _streamed = null;
-        var method = new EntryMethod(entry.Method);
+        entry.Aes?.Dispose();
         long end = _output.Position;
+        long compressedSize = end - entry.DataOffset;
         _output.Position = entry.Offset;
-        WriteLocalFileHeader(entry.Name, entry.LastWriteTime, crc32, compressedSize, entry.UncompressedSize, method, entry.Zip64);
+        WriteLocalFileHeader(entry.Name, entry.LastWriteTime, crc32, compressedSize, entry.UncompressedSize, entry.Method, entry.Zip64);
         _output.Position = end;
-        RecordEntry(entry.Name, entry.LastWriteTime, crc32, method, compressedSize, entry.UncompressedSize, entry.Offset, isDirectory: false,
+        RecordEntry(entry.Name, entry.LastWriteTime, crc32, entry.Method, compressedSize, entry.UncompressedSize, entry.Offset, isDirectory: false,
             sizesInZip64: entry.Zip64);
     }
 
     /// <summary>T-F597: removes the started entry from the archive, header and all: its source
-    /// changed or could not be read, or its chunks did not shrink it.</summary>
+    /// changed or could not be read, or its chunks did not shrink it. An encrypted entry's keys
+    /// are dropped and no authentication code is written (T-F599).</summary>
     internal void AbandonStreamedEntry()
     {
         StreamedEntry entry = _streamed ?? throw new InvalidOperationException("No entry is being written.");
         _streamed = null;
+        entry.Aes?.Discard();
         Truncate(entry.Offset);
     }
 
@@ -340,6 +385,7 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _streamed?.Aes?.Discard();
 
         // T-F500: the output closes even when the central directory, the flush or the close fails -
         // an open handle (FileShare.None) kept the caller's cleanup from deleting the temp file.

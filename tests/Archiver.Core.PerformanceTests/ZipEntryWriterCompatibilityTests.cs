@@ -87,7 +87,7 @@ public sealed class ZipEntryWriterCompatibilityTests : IDisposable
         {
             writer.BeginStreamedEntry("streamed.bin", DateTime.UtcNow, declared, ZipEntryWriter.DeflateMethod);
             await writer.AppendStreamedAsync("tiny"u8.ToArray(), CancellationToken.None);
-            writer.FinishStreamedEntry(crc32: 0x12345678, compressedSize: 4);
+            writer.FinishStreamedEntry(crc32: 0x12345678);
         }
 
         byte[] bytes = await File.ReadAllBytesAsync(archivePath);

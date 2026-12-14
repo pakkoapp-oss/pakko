@@ -1176,13 +1176,20 @@ internal sealed class ZipEntryWriter : IAsyncDisposable
         long compressedLength, long uncompressedLength, uint crc32, ushort method,
         DateTime lastWriteTime, CancellationToken ct); // temp-file-sourced, streamed copy, no size ceiling
     public Task WriteDirectoryPlaceholderAsync(string entryName, DateTime lastWriteTime, CancellationToken ct);
-    // T-F597: one entry in chunks, deflated or (T-F598) stored. Zip64 in the local header by
-    // StreamedNeedsZip64: a stored entry's size, or a deflated one's size or Deflate bound, reaching
-    // 4 GiB; Abandon truncates back to the header (a file that changed, T-F299).
-    internal void BeginStreamedEntry(string entryName, DateTime lastWriteTime, long uncompressedSize, ushort method);
-    internal static bool StreamedNeedsZip64(ushort method, long uncompressedSize);
+    // T-F597: one entry in chunks, deflated or (T-F598) stored; T-F599: with a password one AE-2
+    // stream (WinZipAesEncryptStream) from the first chunk to the last. Zip64 in the local header by
+    // StreamedNeedsZip64: a stored entry's size, or a deflated one's size or Deflate bound, plus the
+    // AES overhead when encrypted, reaching 4 GiB. Finish takes the compressed size from what was
+    // written; Abandon drops the AES keys (Discard, no authentication code) and truncates back to
+    // the header (a file that changed, T-F299).
+    internal void BeginStreamedEntry(string entryName, DateTime lastWriteTime, long uncompressedSize, ushort method, string? password = null);
+    internal static bool StreamedNeedsZip64(ushort method, long uncompressedSize, bool isAesEncrypted);
     internal Task AppendStreamedAsync(ReadOnlyMemory<byte> deflated, CancellationToken ct);
-    internal void FinishStreamedEntry(uint crc32, long compressedSize);
+    // T-F299 with a password: Stored+AES from the source, header after the data; returns the error
+    // of a source that changed (the entry cut back), null when written.
+    internal Task<IOException?> WriteEncryptedStoredEntryFromSourceAsync(string entryName, FileStream source, long size,
+        uint crc32, DateTime lastWriteTime, string password, CancellationToken ct);
+    internal void FinishStreamedEntry(uint crc32);
     internal void AbandonStreamedEntry();
     public ValueTask DisposeAsync(); // writes central directory + EOCD (+ Zip64 if needed)
 

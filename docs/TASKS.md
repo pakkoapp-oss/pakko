@@ -763,7 +763,9 @@ re-measured with T-F346's script before and after.
 
 ### T-F599 - a compressible file over 1 MiB crosses the disk four times (P3, 2026-12-13)
 
-- [ ] **Status:** open, the encrypted case only. Read, deflated into a chunk file, the chunk file
+- [x] **Status:** done 2026-12-14 (`docs/DECISIONS.md`, "T-F599"): an encrypted file over 1 MiB
+  goes through T-F597's chunks, encrypted by the merge as one AE-2 stream; 2 GiB of text at
+  `-mx=5 -p` from 119 s to 16-22 s (unencrypted 12.2 s, `7za -mem=AES256` 313-320 s). **Was:** Read, deflated into a chunk file, the chunk file
   read back, written into the archive. T-F597 removed it for every unencrypted entry (chunks deflated
   in memory, appended in order); an encrypted entry still takes the chunk file, where its AES salt
   and authentication code are made. Option: encrypt each deflated chunk in the merge as it is
@@ -879,11 +881,11 @@ re-measured with T-F346's script before and after.
 - [ ] From T-F600: the tar writer costs about 0.07 ms an entry more than the ZIP writer at `-mx=0`
   (3,000 files: 0.64 s against 0.43 s, `7za -ttar` 0.41 s); overlapped I/O was slower. Find where.
 - [ ] Known already: the ZIP chunk folder is made by `ParallelSingleArchiveWriter` itself, beside the
-  temporary archive, not through `WorkRoot.Folder` (T-F596). Since T-F597 only an encrypted entry
-  writes a chunk file (T-F599); since T-F598 an unencrypted file reaches `CompressToTempFileAsync`
-  only when it shrank to 1 MiB or less between the walk and its open, and only that keeps
-  `WorkResultKind.SourceStored` (a CRC pass, then the copy) alive: route it to the in-memory path and
-  remove `SourceStored`, if the in-memory path bounds a file that grew back.
+  temporary archive, not through `WorkRoot.Folder` (T-F596). Since T-F599 a file, encrypted
+  or not, reaches `CompressToTempFileAsync` (a chunk file, or for an unencrypted stored one
+  `WorkResultKind.SourceStored`: a CRC pass, then the copy) only when it shrank to 1 MiB or less
+  between the walk and its open: route that to the in-memory path and remove the chunk-file path,
+  `SourceStored` and the chunk folder, if the in-memory path bounds a file that grew back.
 - [ ] From T-F598: SeparateArchives keeps every NoCompression run on `ZipArchive`
   (`SeparateArchivesTakeHandRolledWriter`, T-F503), where SingleArchive now stores a file over 1 MiB
   through the chunks (6 GiB from the cache: 11.8 s against `ZipArchive`'s 13.8 s). Decide per source.

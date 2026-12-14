@@ -11,6 +11,7 @@ namespace Archiver.Core.Tests.Services.Zip;
 public sealed class ChunkedDeflateTests : IDisposable
 {
     private const int Chunk = 256 * 1024;
+    private const string Password = "Corr3ct Horse~!";
     private readonly string _dir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
 
     public ChunkedDeflateTests() => Directory.CreateDirectory(_dir);
@@ -225,13 +226,107 @@ public sealed class ChunkedDeflateTests : IDisposable
 
     // T-F598: a streamed entry decides Zip64 before its data, by its method: a stored one by its size
     // alone, as WriteStoredEntryFromSourceAsync did, so the stored bytes stay the same at 4 GiB - 1.
+    // T-F599: an encrypted one counts the AES salt, verifier and code its data grows by.
     [Theory]
-    [InlineData(ZipEntryWriter.StoredMethod, 0xFFFFFFFEL, false)]
-    [InlineData(ZipEntryWriter.StoredMethod, 0xFFFFFFFFL, true)]
-    [InlineData(ZipEntryWriter.DeflateMethod, 0xFFFFFFFEL, true)]
-    [InlineData(ZipEntryWriter.DeflateMethod, 1L << 20, false)]
-    public void StreamedEntry_DecidesZip64ByItsMethod(ushort method, long size, bool zip64) =>
-        ZipEntryWriter.StreamedNeedsZip64(method, size).Should().Be(zip64);
+    [InlineData(ZipEntryWriter.StoredMethod, 0xFFFFFFFEL, false, false)]
+    [InlineData(ZipEntryWriter.StoredMethod, 0xFFFFFFFFL, false, true)]
+    [InlineData(ZipEntryWriter.DeflateMethod, 0xFFFFFFFEL, false, true)]
+    [InlineData(ZipEntryWriter.DeflateMethod, 1L << 20, false, false)]
+    [InlineData(ZipEntryWriter.StoredMethod, 0xFFFFFFFFL - 29, true, false)]
+    [InlineData(ZipEntryWriter.StoredMethod, 0xFFFFFFFFL - 28, true, true)]
+    [InlineData(ZipEntryWriter.DeflateMethod, 1L << 20, true, false)]
+    public void StreamedEntry_DecidesZip64ByItsMethodAndEncryption(ushort method, long size, bool encrypted, bool zip64) =>
+        ZipEntryWriter.StreamedNeedsZip64(method, size, encrypted).Should().Be(zip64);
+
+    // T-F599: an encrypted file goes through the same chunks, deflated on the workers and encrypted
+    // in the merge as one AE-2 stream: before, one worker deflated and encrypted it whole into a
+    // chunk file (2 GiB of text: 119 s, unencrypted 12.5 s).
+    [Theory]
+    [InlineData(CompressionLevel.Optimal, false, 5 * Chunk + 3)]
+    [InlineData(CompressionLevel.Optimal, true, 5 * Chunk + 3)]
+    [InlineData(CompressionLevel.Optimal, false, 5 * Chunk)]
+    [InlineData(CompressionLevel.NoCompression, false, 4 * Chunk + 1)]
+    public async Task EncryptedFile_IsReadOnceInChunks_AndDecrypts(CompressionLevel level, bool random, int size)
+    {
+        byte[] data = random ? RandomBytes(size, seed: size) : DeflatableBytes.Create(size, seed: size);
+        string source = Source("big.bin", data);
+        var reports = new List<ProgressReport>();
+        int chunksRead = 0;
+
+        (string archive, List<ArchiveError> errors) = await WriteAsync([source], level,
+            afterChunkRead: (_, _) => chunksRead++, progress: new Inline(reports.Add), password: Password);
+
+        errors.Should().BeEmpty();
+        chunksRead.Should().Be((size + Chunk - 1) / Chunk, "each byte is read once, by the producer");
+        Directory.GetDirectories(_dir, ".pakko-*").Should().BeEmpty("no chunk folder is made");
+        ReadBack(archive, "big.bin", Password).Should().Equal(data);
+        using (ZipArchive zip = ZipFile.OpenRead(archive))
+        {
+            ZipArchiveEntry entry = zip.GetEntry("big.bin")!;
+            entry.IsEncrypted.Should().BeTrue();
+            if (random || level == CompressionLevel.NoCompression)
+                entry.CompressedLength.Should().Be(size + WinZipAesEncryptStream.Overhead);
+            else
+                entry.CompressedLength.Should().BeLessThan(size);
+        }
+        reports.Should().OnlyContain(r => r.BytesTransferred <= r.TotalBytes);
+        reports[^1].Percent.Should().Be(100);
+    }
+
+    // The entry is cut back to its header's start: nothing of it, not even its authentication code,
+    // stays before the next entry.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task EncryptedFileThatChangesWhileRead_IsLeftOutWithAnError_AndTheNextEntryStartsAtItsPlace(bool random, bool grows)
+    {
+        string folder = Path.Combine(_dir, "src-" + Path.GetRandomFileName());
+        Directory.CreateDirectory(folder);
+        string big = Path.Combine(folder, "a.bin");
+        File.WriteAllBytes(big, random ? RandomBytes(8 * Chunk, seed: 31) : DeflatableBytes.Create(8 * Chunk, seed: 31));
+        byte[] smallData = DeflatableBytes.Create(2000, seed: 32);
+        string small = Path.Combine(folder, "b.txt");
+        File.WriteAllBytes(small, smallData);
+
+        (string archive, List<ArchiveError> errors) = await WriteAsync([big, small], CompressionLevel.Optimal,
+            afterChunkRead: (name, index) =>
+            {
+                if (name != "a.bin" || index != 2)
+                    return;
+                using var fs = new FileStream(big, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+                fs.SetLength(grows ? 8 * Chunk + 100 : 4 * Chunk + 5);
+            }, password: Password);
+
+        errors.Should().ContainSingle().Which.SourcePath.Should().Be(big);
+        byte[] bytes = File.ReadAllBytes(archive);
+        bytes.AsSpan(0, 4).ToArray().Should().Equal((byte)'P', (byte)'K', (byte)3, (byte)4);
+        System.Text.Encoding.ASCII.GetString(bytes, 30, 5).Should().Be("b.txt");
+        using (ZipArchive zip = ZipFile.OpenRead(archive))
+            zip.Entries.Select(e => e.FullName).Should().Equal("b.txt");
+        ReadBack(archive, "b.txt", Password).Should().Equal(smallData);
+    }
+
+    // T-F299 with a password: chunks that did not shrink give a stored entry, encrypted from the source.
+    [Fact]
+    public async Task EncryptedChunksThatDoNotShrink_StoreTheEntry()
+    {
+        const int size = 8 * Chunk;
+        byte[] data = new byte[size];
+        new Random(33).NextBytes(data);
+        byte[] deflatable = DeflatableBytes.Create(16 * 1024, seed: 34);
+        for (int i = 0; i < 8; i++)
+            deflatable.CopyTo(data, (long)size * (2 * i + 1) / 16);
+        string source = Source("mixed.bin", data);
+
+        (string archive, List<ArchiveError> errors) = await WriteAsync([source], CompressionLevel.Fastest, password: Password);
+
+        errors.Should().BeEmpty();
+        using (ZipArchive zip = ZipFile.OpenRead(archive))
+            zip.GetEntry("mixed.bin")!.CompressedLength.Should().Be(size + WinZipAesEncryptStream.Overhead);
+        ReadBack(archive, "mixed.bin", Password).Should().Equal(data);
+    }
 
     [Theory]
     [InlineData(CompressionLevel.Optimal)]
@@ -304,14 +399,16 @@ public sealed class ChunkedDeflateTests : IDisposable
         using (new FileStream(source, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { /* opens only once Pakko closed it */ }
     }
 
-    [Fact]
-    public async Task CancelMidFile_ClosesTheSource()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(Password)]
+    public async Task CancelMidFile_ClosesTheSource(string? password)
     {
         string source = Source("big.txt", DeflatableBytes.Create(16 * Chunk, seed: 13));
         using var cancel = new CancellationTokenSource();
 
         Func<Task> act = async () => await WriteAsync([source], CompressionLevel.Optimal,
-            afterChunkRead: (_, index) => { if (index == 3) cancel.Cancel(); }, cancellationToken: cancel.Token);
+            afterChunkRead: (_, index) => { if (index == 3) cancel.Cancel(); }, cancellationToken: cancel.Token, password: password);
 
         await act.Should().ThrowAsync<OperationCanceledException>();
         using (new FileStream(source, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { /* opens only once Pakko closed it */ }
@@ -329,11 +426,11 @@ public sealed class ChunkedDeflateTests : IDisposable
     private async Task<(string Archive, List<ArchiveError> Errors)> WriteAsync( // NOSONAR: S107 - test helper
         string[] sources, CompressionLevel level, Action<string, int>? afterChunkRead = null, int maxThreads = 0,
         ChunkBufferPool? buffers = null, IProgress<ProgressReport>? progress = null, Action<string, int>? beforeChunkDeflate = null,
-        CancellationToken cancellationToken = default)
+        string? password = null, CancellationToken cancellationToken = default)
     {
         string archive = Path.Combine(_dir, Path.GetRandomFileName() + ".zip");
         var errors = new List<ArchiveError>();
-        var settings = new ParallelSingleArchiveWriter.CompressionSettings(level)
+        var settings = new ParallelSingleArchiveWriter.CompressionSettings(level, password)
         {
             ChunkBytes = Chunk, AfterChunkRead = afterChunkRead, BeforeChunkDeflate = beforeChunkDeflate, MaxThreads = maxThreads, ChunkBuffers = buffers,
             ReadFilesOpenForWriting = true,
@@ -352,10 +449,10 @@ public sealed class ChunkedDeflateTests : IDisposable
         return data;
     }
 
-    private static byte[] ReadBack(string archive, string name)
+    private static byte[] ReadBack(string archive, string name, string? password = null)
     {
         using ZipArchive zip = ZipFile.OpenRead(archive);
-        using Stream entry = zip.GetEntry(name)!.Open();
+        using Stream entry = password is null ? zip.GetEntry(name)!.Open() : zip.GetEntry(name)!.Open(password);
         using var back = new MemoryStream();
         entry.CopyTo(back);
         return back.ToArray();

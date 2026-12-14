@@ -263,14 +263,12 @@ internal static class ParallelSingleArchiveWriter
         if (largeFileGate is not null)
             compressToTempFile = OneAtATime(compressToTempFile, largeFileGate);
 
-        // T-F597: an encrypted entry keeps the chunk file, where its AES salt and code are made.
-        // T-F598: at NoCompression every large file goes through the chunks, stored.
-        ChunkedDeflate? chunked = settings.Password is not null
-            ? null
-            : new ChunkedDeflate(
-                settings.ChunkBuffers ?? new ChunkBufferPool(settings.ChunkBytes), deflaters, settings.SourceShare,
-                (handle, length) => settings.Level == CompressionLevel.NoCompression || ZipStorePredictor.ShouldStore(handle, length, settings.Level),
-                tracker.ReportBytes, settings.AfterChunkRead, settings.BeforeChunkDeflate, largeFileGate);
+        // T-F598: at NoCompression every large file goes through the chunks, stored. T-F599: an
+        // encrypted one too, encrypted by the merge as it appends the chunks.
+        var chunked = new ChunkedDeflate(
+            settings.ChunkBuffers ?? new ChunkBufferPool(settings.ChunkBytes), deflaters, settings.SourceShare,
+            (handle, length) => settings.Level == CompressionLevel.NoCompression || ZipStorePredictor.ShouldStore(handle, length, settings.Level),
+            tracker.ReportBytes, settings.AfterChunkRead, settings.BeforeChunkDeflate, largeFileGate, settings.Password);
 
         try
         {
@@ -531,7 +529,7 @@ internal static class ParallelSingleArchiveWriter
     internal sealed record ChunkedDeflate(
         ChunkBufferPool Buffers, DeflateEncoderPool Deflaters, FileShare SourceShare,
         Func<SafeFileHandle, long, bool> ShouldStore, Action<long, string>? OnRead, Action<string, int>? AfterChunkRead,
-        Action<string, int>? BeforeChunkDeflate, SemaphoreSlim? LargeFileGate);
+        Action<string, int>? BeforeChunkDeflate, SemaphoreSlim? LargeFileGate, string? Password);
 
     // T-F597: the merge's state between the chunks of one file.
     private sealed class StreamedFile
@@ -721,7 +719,7 @@ internal static class ParallelSingleArchiveWriter
         {
             if (streamed.Open)
                 throw new InvalidOperationException($"'{chunk.SourcePath}' started inside '{streamed.SourcePath}'.");
-            writer.BeginStreamedEntry(chunk.EntryName, chunk.LastWriteTime, chunk.UncompressedSize, chunk.Method);
+            writer.BeginStreamedEntry(chunk.EntryName, chunk.LastWriteTime, chunk.UncompressedSize, chunk.Method, chunked.Password);
             (streamed.Open, streamed.SourcePath, streamed.Crc, streamed.Compressed, streamed.NextIndex) = (true, chunk.SourcePath, chunk.Crc32, 0, 1);
         }
         else if (!streamed.Open || streamed.SourcePath != chunk.SourcePath || chunk.ChunkIndex != streamed.NextIndex)
@@ -745,11 +743,12 @@ internal static class ParallelSingleArchiveWriter
         streamed.Open = false;
         if (chunk.Method == ZipEntryWriter.StoredMethod || streamed.Compressed < chunk.UncompressedSize)
         {
-            writer.FinishStreamedEntry(streamed.Crc, streamed.Compressed);
+            writer.FinishStreamedEntry(streamed.Crc);
             return null;
         }
 
         writer.AbandonStreamedEntry();
+        var item = new FileWorkItem(chunk.SourcePath, chunk.EntryName, FileWorkKind.File, chunk.UncompressedSize, chunk.LastWriteTime);
         FileStream source;
         try
         {
@@ -757,18 +756,27 @@ internal static class ParallelSingleArchiveWriter
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return ReadFailed(new FileWorkItem(chunk.SourcePath, chunk.EntryName, FileWorkKind.File, chunk.UncompressedSize, chunk.LastWriteTime), ex);
+            return ReadFailed(item, ex);
         }
 
-        // As T-F357's stored copy: a failure while copying (the source changed, the archive's disk
-        // is full) fails the run, since a failed write to the archive is not this file's error.
         await using (source.ConfigureAwait(false))
         {
+            // T-F599: encrypted, the header comes after the data, so a source that changed is left out with its error.
+            if (chunked.Password is not null)
+            {
+                return await writer.WriteEncryptedStoredEntryFromSourceAsync(
+                    chunk.EntryName, source, chunk.UncompressedSize, streamed.Crc, chunk.LastWriteTime, chunked.Password, cancellationToken)
+                    .ConfigureAwait(false) is { } changed ? ReadFailed(item, changed) : null;
+            }
+
+            // As T-F357's stored copy: a failure while copying (the source changed, the archive's disk
+            // is full) fails the run, since a failed write to the archive is not this file's error.
             await writer.WriteStoredEntryFromSourceAsync(chunk.EntryName, source, chunk.UncompressedSize, streamed.Crc, chunk.LastWriteTime, cancellationToken)
                 .ConfigureAwait(false);
         }
         return null;
     }
+
 
     // T-F141: FileShare.Read, not FileShare.None. This chunk file was already fully written and
     // closed by its worker (the write side's own FileShare.None, in CompressToTempFileAsync

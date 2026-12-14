@@ -821,11 +821,12 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
     {
         string sourceDir = Path.Combine(_tempDir, "source");
         Directory.CreateDirectory(sourceDir);
-        for (int i = 0; i < 8; i++)
+        for (int i = 0; i < 2; i++)
             File.WriteAllBytes(Path.Combine(sourceDir, $"f{i}.bin"), DeflatableBytes.Create(8 * 1024 * 1024, i));
+        string shrinking = Path.Combine(sourceDir, "f1.bin");
 
         string archivePath = TempArchivePath;
-        // T-F500: looked at from inside the run (a synchronous progress report while a large file is
+        // T-F500: looked at from inside the run (a synchronous progress report while a file is
         // compressed through its chunk), not by polling a clock - a 2 s poll lost the race once under
         // the whole suite's load.
         string[] seenDuringRun = [];
@@ -838,9 +839,20 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
             if (seenDuringRun.Length == 1)
                 attributesDuringRun = File.GetAttributes(seenDuringRun[0]);
         });
-        // T-F597: only an encrypted entry still goes through a chunk file; a plain one is deflated in chunks in memory.
+        // T-F597..T-F599: every file over 1 MiB, encrypted or not, goes through the chunks in memory; only
+        // one that shrank to 1 MiB or less between the walk and its open still takes a chunk file. The
+        // producer opens f1 after reading f0's first chunk, so shrinking it there is deterministic.
+        var settings = new ParallelSingleArchiveWriter.CompressionSettings(CompressionLevel.Optimal, "secret")
+        {
+            AfterChunkRead = (name, index) =>
+            {
+                if (name == "source/f0.bin" && index == 0)
+                    using (var fs = new FileStream(shrinking, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) fs.SetLength(512 * 1024);
+            },
+            ReadFilesOpenForWriting = true,
+        };
         await ParallelSingleArchiveWriter.WriteAsync(
-            archivePath, [sourceDir], new ParallelSingleArchiveWriter.CompressionSettings(CompressionLevel.Optimal, "secret"), totalBytes: 64 * 1024 * 1024,
+            archivePath, [sourceDir], settings, totalBytes: 16 * 1024 * 1024,
             new ParallelSingleArchiveWriter.ReportCallbacks(_ => { }, _ => { }), progress, CancellationToken.None);
 
         seenDuringRun.Should().ContainSingle("exactly one per-operation chunk folder should exist while archiving runs");

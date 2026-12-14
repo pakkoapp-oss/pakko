@@ -14983,6 +14983,43 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F599 - an encrypted file is deflated in chunks and encrypted by the merge (2026-12-14)
+
+- **Measured first.** 2 GiB of generated text (random words, compresses to 53 %) on D:, read from the
+  cache, archived to C:: `pakko a -mx=5` 12.9, 12.2 s; with `-p` 119.3, 118.9 s; `7za a -tzip -mx=5
+  -p -mem=AES256` 320, 313, 313 s (1,187 MB against Pakko's 1,147 MB). T-F597 had left every
+  encrypted entry on the chunk-file path: one worker deflated and encrypted the file whole into a
+  chunk file, which the merge then copied in.
+- **Decision.** An encrypted file over 1 MiB takes T-F597's chunks as an unencrypted one does: the
+  workers deflate (or, T-F598, only take the CRC of) each chunk, and the merge, which appends them in
+  order, writes the entry as one WinZip AE-2 stream: `BeginStreamedEntry` with the password writes
+  the header (method 99, the 0x9901 extra, CRC 0) and the salt and verifier, `AppendStreamedAsync`
+  encrypts each chunk through the entry's one `WinZipAesEncryptStream` (one key, one CTR counter, one
+  HMAC over the ciphertext in order, as AE-2 needs; none of that can run beside the deflate, and all
+  of it is cheap next to it), and `FinishStreamedEntry` appends the authentication code and rewrites
+  the header with the size written since it. A fresh salt per entry, as before.
+- **Zip64** for an encrypted streamed entry counts the 28 bytes of salt, verifier and code
+  (`StreamedNeedsZip64`), so a stored file of 4 GiB - 28 bytes gets Zip64 sizes.
+- **A file that changes while read** is cut out with its error as an unencrypted one is; the entry's
+  keys are dropped without an authentication code (`WinZipAesEncryptStream.Discard`). With the
+  truncation after it, writing the code there would also leave nothing (a mutant that does so
+  survives the tests); `Discard` is for a writer disposed mid-entry, which then writes nothing more.
+- **T-F299 with a password** (chunks that did not shrink): the entry is written stored and encrypted
+  from the source, its header after the data, and the copy checked against the CRC the chunks gave;
+  a source that no longer matches is left out with an error (the header comes after the data, so it
+  can be cut back), where an unencrypted stored copy, whose header comes first, still fails the run
+  (T-F357). A failure while copying fails the run in both.
+- **After:** the same file with `-p` 16.3, 22.4, 19.0 s (unencrypted 12.3, 12.2, 12.2 s, the same
+  size); `7za t -p` passes; extracted by `7za` byte for byte. The 4-10 s left are not traced yet (the merge encrypts
+  on one thread). Tests first: the encrypted chunk rows and the Zip64 rows red against the old rule
+  and against a Zip64 rule without the overhead; smoke CLI-090.
+- **What still reaches the chunk-file path:** only a file that shrank to 1 MiB or less between the
+  walk and its open, encrypted or not; its removal is in T-F602. `WriteAsync_WhileRunning_ChunkFolderIsHiddenAndNextToDestination`
+  reached the folder through encrypted files; it now shrinks the next file from the producer's
+  `AfterChunkRead` hook, before the producer opens it. The size, end and CRC check of the
+  encrypted stored copy lives in `ZipEntryWriter` beside the unencrypted one's (one owner of
+  "changed while it was being archived", `ChunkedCompressionOwnerTests`).
+
 ## T-F598 - a stored file is read once, through the chunks (2026-12-13)
 
 - **Measured first, the cache cold.** One 40 GiB file of random bytes on E: (a SATA SSD on USB, no
