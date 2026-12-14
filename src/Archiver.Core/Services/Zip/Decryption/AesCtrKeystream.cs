@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Numerics;
 using System.Security.Cryptography;
 
 namespace Archiver.Core.Services.Zip.Decryption;
@@ -16,7 +18,7 @@ internal sealed class AesCtrKeystream : IDisposable
 
     private readonly Aes _aes;
     private readonly ICryptoTransform _encryptor;
-    private readonly byte[] _counter = new byte[BlockSize];
+    private UInt128 _counter = 1;
     private readonly byte[] _counterBatch;
     private readonly byte[] _keystream;
     private int _keystreamOffset;
@@ -34,7 +36,6 @@ internal sealed class AesCtrKeystream : IDisposable
         _aes.Mode = CipherMode.ECB;
         _aes.Padding = PaddingMode.None;
         _encryptor = _aes.CreateEncryptor();
-        _counter[0] = 1;
     }
 
     /// <summary>Writes <paramref name="input"/> XOR keystream into <paramref name="output"/> (may be the same span).</summary>
@@ -43,32 +44,40 @@ internal sealed class AesCtrKeystream : IDisposable
         if (output.Length < input.Length)
             throw new ArgumentException("Output is shorter than input.", nameof(output));
 
-        for (int i = 0; i < input.Length; i++)
+        // T-F599: a batch of keystream at a time, XORed in vectors: a byte at a time took about half of
+        // the 9 s an encrypted 1.15 GB entry spent in WinZipAesEncryptStream.
+        while (!input.IsEmpty)
         {
             if (_keystreamOffset >= _keystream.Length)
                 RefillKeystream();
-            output[i] = (byte)(input[i] ^ _keystream[_keystreamOffset++]);
+            int count = Math.Min(input.Length, _keystream.Length - _keystreamOffset);
+            Xor(input[..count], _keystream.AsSpan(_keystreamOffset, count), output[..count]);
+            _keystreamOffset += count;
+            input = input[count..];
+            output = output[count..];
         }
+    }
+
+    // Element by element at the same index, so output may be input itself.
+    private static void Xor(ReadOnlySpan<byte> data, ReadOnlySpan<byte> keystream, Span<byte> output)
+    {
+        int i = 0;
+        if (Vector.IsHardwareAccelerated)
+        {
+            for (; i <= data.Length - Vector<byte>.Count; i += Vector<byte>.Count)
+                (new Vector<byte>(data[i..]) ^ new Vector<byte>(keystream[i..])).CopyTo(output[i..]);
+        }
+        for (; i < data.Length; i++)
+            output[i] = (byte)(data[i] ^ keystream[i]);
     }
 
     private void RefillKeystream()
     {
+        // The counter is 128 bits little-endian; UInt128 wraps at 2^128 as the byte-wise carry did.
         for (int block = 0; block < _counterBatch.Length / BlockSize; block++)
-        {
-            Buffer.BlockCopy(_counter, 0, _counterBatch, block * BlockSize, BlockSize);
-            IncrementCounter();
-        }
+            BinaryPrimitives.WriteUInt128LittleEndian(_counterBatch.AsSpan(block * BlockSize, BlockSize), _counter++);
         _encryptor.TransformBlock(_counterBatch, 0, _counterBatch.Length, _keystream, 0);
         _keystreamOffset = 0;
-    }
-
-    private void IncrementCounter()
-    {
-        for (int i = 0; i < _counter.Length; i++)
-        {
-            if (++_counter[i] != 0)
-                break;
-        }
     }
 
     public void Dispose()

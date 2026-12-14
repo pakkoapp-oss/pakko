@@ -889,6 +889,12 @@ re-measured with T-F346's script before and after.
 - [ ] From T-F599: T-F299's fallback for chunked files (`WriteChunkAsync`, chunks that did not
   shrink) is about unreachable: a file whose probe samples compress shrinks as a whole. Its tests
   reach a stored entry through the probe instead. Decide: a fixture that reaches it, or remove it.
+  If it stays, two regressions against `main` the independent review (2026-12-14) found there: the
+  merge reopens the source by path after the producer closed it (without `-ssw` `main` held the
+  one `FileShare.Read` handle until the copy, so no writer could change it in between); and a
+  failure reading the source during the encrypted stored copy fails the run, where on `main` it was
+  that file's error (here the header comes after the data, so it could be cut back). Fix both by
+  handing the producer's handle to the merge with the last chunk, as `WorkResult.Source` did.
 - [ ] From T-F598: SeparateArchives keeps every NoCompression run on `ZipArchive`
   (`SeparateArchivesTakeHandRolledWriter`, T-F503), where SingleArchive now stores a file over 1 MiB
   through the chunks (6 GiB from the cache: 11.8 s against `ZipArchive`'s 13.8 s). Decide per source.

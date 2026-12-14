@@ -44,7 +44,7 @@ public static class CliCommandValidator
         bool password = command.Password is not null || command.PromptForPassword;
         // T-F342: Windows' tar.exe writes 7z without encryption, and Pakko has no 7z code of its own.
         if (password && command.ArchiveFormat == ArchiveContainerFormat.SevenZip)
-            return "not supported by Pakko: -p with -t7z — Pakko cannot encrypt a 7z archive; only ZIP archives can be password-protected";
+            return $"not supported by Pakko: -p with {command.ArchiveTypeSwitch ?? "a name ending in .7z"} — Pakko cannot encrypt a 7z archive; only ZIP archives can be password-protected";
         if (password && ArchiveFormatPolicy.IsSingleFileFormat(command.ArchiveFormat))
             return $"not supported by Pakko: -p with {command.ArchiveTypeSwitch ?? "a name ending in " + ArchiveNaming.GetExtension(command.ArchiveFormat)} — gzip, bzip2 and xz have no encryption; only ZIP archives can be password-protected";
         if (password && command.ArchiveFormat != ArchiveContainerFormat.Zip)
@@ -83,6 +83,7 @@ public static class CliCommandValidator
     [
         (".tgz", ArchiveContainerFormat.TarGz),
         (".tbz2", ArchiveContainerFormat.TarBz2),
+        (".tbz", ArchiveContainerFormat.TarBz2),
         (".txz", ArchiveContainerFormat.TarXz),
         (".tzst", ArchiveContainerFormat.TarZst),
     ];

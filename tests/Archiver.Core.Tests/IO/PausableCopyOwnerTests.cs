@@ -13,7 +13,7 @@ public sealed partial class PausableCopyOwnerTests
     private static readonly (string File, int Count, string Why)[] Allowed =
     [
         ("Archiver.Core/Services/Sandbox/HelperWriter.cs", 1, "the helper's feed: its pipe may refuse a write, which ends the feed"),
-        ("Archiver.Core/Services/Zip/ParallelSingleArchiveWriter.cs", 1, "the merge, between entries"),
+        ("Archiver.Core/Services/Zip/ParallelSingleArchiveWriter.cs", 2, "the merge, between entries; the chunk producer, before each chunk it reads"),
         ("Archiver.Core/Services/Zip/ZipEntryWriter.cs", 1, "between deflated chunks appended, not a copy"),
     ];
 

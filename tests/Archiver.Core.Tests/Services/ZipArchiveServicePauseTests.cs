@@ -12,6 +12,7 @@ namespace Archiver.Core.Tests.Services;
 public sealed class ZipArchiveServicePauseTests : IDisposable
 {
     private const int SourceBytes = 3 * 1024 * 1024; // several copy chunks, above the in-memory threshold
+    private const int InMemoryBytes = 1024 * 1024;     // at the in-memory threshold: ZipArchive's
     private readonly TempDirectory _temp = new();
     private readonly ZipArchiveService _sut = new(new GroupPolicyOptions());
 
@@ -22,31 +23,35 @@ public sealed class ZipArchiveServicePauseTests : IDisposable
         public void Report(ProgressReport value) => onReport(value);
     }
 
-    private (string Folder, byte[] Content) WriteSource()
+    private (string Folder, byte[] Content) WriteSource(int bytes = SourceBytes)
     {
         string folder = Path.Combine(_temp.Path, "src");
         Directory.CreateDirectory(folder);
-        byte[] content = new byte[SourceBytes];
+        byte[] content = new byte[bytes];
         new Random(578).NextBytes(content);
         File.WriteAllBytes(Path.Combine(folder, "a.bin"), content);
         File.WriteAllBytes(Path.Combine(folder, "b.bin"), content);
         return (folder, content);
     }
 
-    public static TheoryData<CompressionLevel, ArchiveMode> CreatePaths => new()
+    // T-F597/T-F598: a file over 1 MiB takes the parallel writer at any level; ZipArchive keeps a few
+    // files of 1 MiB or less (ZipArchiveService.UsesParallelWriter).
+    public static TheoryData<CompressionLevel, ArchiveMode, int> CreatePaths => new()
     {
-        { CompressionLevel.Fastest, ArchiveMode.SingleArchive },       // the parallel writer
-        { CompressionLevel.Optimal, ArchiveMode.SingleArchive },       // ZipArchive, few files
-        { CompressionLevel.NoCompression, ArchiveMode.SingleArchive }, // ZipArchive, stored
-        { CompressionLevel.Optimal, ArchiveMode.SeparateArchives },
-        { CompressionLevel.Fastest, ArchiveMode.SeparateArchives },
+        { CompressionLevel.Fastest, ArchiveMode.SingleArchive, SourceBytes },       // the parallel writer
+        { CompressionLevel.Optimal, ArchiveMode.SingleArchive, SourceBytes },       // the parallel writer, deflated chunks
+        { CompressionLevel.NoCompression, ArchiveMode.SingleArchive, SourceBytes }, // the parallel writer, stored chunks
+        { CompressionLevel.Optimal, ArchiveMode.SingleArchive, InMemoryBytes },     // ZipArchive, few files
+        { CompressionLevel.NoCompression, ArchiveMode.SingleArchive, InMemoryBytes }, // ZipArchive, stored
+        { CompressionLevel.Optimal, ArchiveMode.SeparateArchives, SourceBytes },
+        { CompressionLevel.Fastest, ArchiveMode.SeparateArchives, SourceBytes },
     };
 
     [Theory]
     [MemberData(nameof(CreatePaths))]
-    public async Task ArchiveAsync_Paused_StopsUntilResumedThenWritesTheArchive(CompressionLevel level, ArchiveMode mode)
+    public async Task ArchiveAsync_Paused_StopsUntilResumedThenWritesTheArchive(CompressionLevel level, ArchiveMode mode, int bytes)
     {
-        (string folder, byte[] content) = WriteSource();
+        (string folder, byte[] content) = WriteSource(bytes);
         string destination = Path.Combine(_temp.Path, "out");
         var gate = new PauseGate();
         gate.Pause();
@@ -85,9 +90,9 @@ public sealed class ZipArchiveServicePauseTests : IDisposable
 
     [Theory]
     [MemberData(nameof(CreatePaths))]
-    public async Task ArchiveAsync_CancelledWhilePaused_EndsReleasingTheSourcesAndWritesNothing(CompressionLevel level, ArchiveMode mode)
+    public async Task ArchiveAsync_CancelledWhilePaused_EndsReleasingTheSourcesAndWritesNothing(CompressionLevel level, ArchiveMode mode, int bytes)
     {
-        (string folder, _) = WriteSource();
+        (string folder, _) = WriteSource(bytes);
         string destination = Path.Combine(_temp.Path, "out");
         var gate = new PauseGate();
         gate.Pause();
