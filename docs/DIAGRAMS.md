@@ -1497,9 +1497,9 @@ flowchart TD
 ```mermaid
 flowchart TD
     A["RecoveryDataWriter.AddTo after the archive's commit, for each created archive:<br/>earlier sets removed, ChooseParameters, a name another file holds refuses"] --> C["Par2Creator.Create: a work root beside the volume, two temporary paths,<br/>the archive opened once with share Read"]
-    C --> H["pass 1, Par2FileHasher.Hash: the archive read in order,<br/>MD5 of the file and of each slice, CRC of each slice, the first 16 KiB"]
+    C --> H["pass 1, Par2FileHasher.Hash: the archive read in order in 1 MiB blocks, eight at most,<br/>three threads over the same blocks, T-F607: MD5 of the file and the first 16 KiB,<br/>MD5 of each slice, CRC of each slice"]
     H --> V["WriteVolume: critical packets, each recovery packet's header, SetLength"]
-    V --> SC["pass 2, Par2SliceCombiner.Combine: ranges of up to 16 MiB of every slice,<br/>inputs read by offset in batches of up to 64 MiB, combined in parallel,<br/>each range of the outputs written at its offset"]
+    V --> SC["pass 2, Par2SliceCombiner.Combine: ranges of up to 16 MiB of every slice,<br/>inputs read by offset in batches of up to 64 MiB, the next batch read while one is combined,<br/>T-F607, combined in parallel with the AVX2 or SSSE3 kernel,<br/>each range of the outputs written at its offset"]
     SC --> M["pass 3: each recovery packet read back from the volume for its MD5,<br/>written into its header"]
     M --> I["the index file: critical and creator packets"]
     I --> MV["File.Move both over their final names. A failure deletes both temporary files<br/>and is the archive's error, the archive stays"]

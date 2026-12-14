@@ -14983,6 +14983,55 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F607 - PAR2: the hash pass on three threads, the combine reads ahead, an AVX2 kernel (2026-12-14)
+
+**Measured first** (40 GB, `-mx0 -rr5`, USB SSD E:, nothing else running; an earlier 3,883 s ran beside
+a test run and is void): the run took 1,267 s, of it the archive 370 s, the hash pass ~420 s and the
+combine ~470 s. The task's title, "PAR2 reads the archive twice", named the wrong cost: neither pass
+was waiting on the disk most of the time.
+
+- **The hash pass was one thread doing three hashes in turn.** On this machine MD5 runs at 240 MB/s
+  and the CRC-32 at 740 MB/s (`IncrementalHash`, `Crc32.Accumulator`, 512 MiB in memory); file MD5,
+  slice MD5 and CRC one after another give 1/(1/240 + 1/240 + 1/740) = 103 MB/s, which is what the pass
+  ran at, from the cache and from the disk alike. Now the calling thread reads 1 MiB blocks into a
+  pool of eight and each of the three runs on a thread of its own over the same blocks, in file
+  order; a block goes back to the pool when all three are done with it. The pass runs at the slowest
+  hash, the file MD5: 2 GB from the cache 104 -> 250 MB/s, 40 GB off the disk ~420 s -> 180 s (238 MB/s).
+  Memory is eight blocks whatever the slice size (up to 1 GiB in a set Pakko reads).
+- **Rejected: a worker per slice.** It adds nothing while one file MD5 has to see every byte in order
+  (240 MB/s is the ceiling either way), and with slices up to 1 GiB it needs a slice in memory per
+  worker. Also rejected: workers reading their own slices, which turns one sequential read into
+  several interleaved ones.
+- **The combine read a batch, then computed it, on one thread at a time.** It now reads the next
+  batch into a second set of input buffers while the current one is computed (`Par2SliceCombiner.
+  Combine`, 64 MiB more at most). A failed step waits for the read ahead before it returns, so no read
+  runs after the caller has closed its files (a test holds one read and fails without the wait).
+- **The GF(2^16) kernel gains an AVX2 path** (`Gf16Region.MulAddAvx2`): the same split-nibble method,
+  64 bytes a step instead of 32, only `Avx2.*` by name (checked at run time under Native AOT, as
+  T-F375's SSSE3 is). The pack and the unpack both work within each 128-bit lane, so the unpack puts
+  each word back where the pack took it. 2 GB from the cache, `-rr5`: create 22.6 -> 17.0 s. ARM64 has
+  no 256-bit NEON (SVE is still experimental in .NET and absent on most Windows-on-ARM chips):
+  `Avx2.IsSupported` is false there and the 128-bit kernel (TBL) runs as before. Two 128-bit blocks a
+  step on NEON, as ParPar does, may help there; not done without an ARM64 machine to measure on.
+- **Unchanged:** every `.par2` byte (the same SHA-256 on 2 GB and 40 GB before and after; the
+  par2cmdline oracle tests), progress (still from the calling thread), cancellation, the declared
+  length a damaged file may exceed or fall short of. `Hash` serves Test and Repair too, so they gain
+  the same.
+- **Not done: folding the hashes into the combine's read.** The critical packets carry the hashes and
+  are written before the recovery data; the combine reads each slice in ranges across many steps. The
+  three changes above already bring the PAR2 phase from ~900 s to 503-550 s; folding would save the
+  180 s hash pass at the cost of reordering the volume. Left for a measurement that shows the need.
+
+Results (40 GB from E:, PAR2 phase only, `Par2Creator.Create`): before ~900 s; three-thread hash
+553 s; plus read ahead 503 s; plus AVX2 550 s (the disk's noise: off the disk the combine no longer
+waits on compute). 2 GB from the cache: 36.9 -> 17.0 s.
+
+**What now bounds the combine off the disk:** its reads, 2.56 MiB every 21 MB (a range of each slice),
+through the cache: about 150 MB/s at one read at a time, while the same reads unbuffered
+(`FILE_FLAG_NO_BUFFERING`, aligned) ran at 370 MB/s. Unbuffered reads need sector-aligned offsets and
+slices are only 4-byte aligned; several reads at once would cost a disk with a seek penalty. Left
+open in T-F607 for its own measurement.
+
 ## T-F606 - `a -so` streams what .NET writes: the research and the design (2026-12-14)
 
 **7-Zip's source** (ip7z/7zip, main, fetched 2026-12-14), `CPP/7zip/Archive/Zip/ZipAddCommon.cpp`:

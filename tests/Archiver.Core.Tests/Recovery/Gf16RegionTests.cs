@@ -39,6 +39,27 @@ public sealed class Gf16RegionTests
         }
     }
 
+    // T-F607: the AVX2 kernel, 64 bytes a block, where the processor has it (0 bytes elsewhere).
+    [Theory]
+    [MemberData(nameof(Factors))]
+    public void MulAddAvx2_ProcessesWholeBlocks_MatchesPerWordDefinition(int factor)
+    {
+        int block = System.Runtime.Intrinsics.X86.Avx2.IsSupported ? 64 : int.MaxValue;
+        for (int length = 0; length <= 200; length += 2)
+        {
+            byte[] src = RandomBytes(length, factor * 1000 + length);
+            byte[] dst = RandomBytes(length, factor * 1000 + length + 1);
+            byte[] expected = Expected((ushort)factor, src, dst);
+
+            int done = Gf16Region.MulAddAvx2((ushort)factor, src, dst);
+
+            done.Should().Be(block == int.MaxValue ? 0 : length / block * block);
+            dst.AsSpan(0, done).ToArray().Should().Equal(expected.AsSpan(0, done).ToArray());
+            dst.AsSpan(done).ToArray().Should().Equal(RandomBytes(length, factor * 1000 + length + 1).AsSpan(done).ToArray(),
+                "the AVX2 kernel leaves the tail to the others");
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Factors))]
     public void MulAdd_LongRegion_MatchesPerWordDefinition(int factor)

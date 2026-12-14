@@ -41,6 +41,63 @@ public sealed class Par2SliceCombinerTests
         consumed.Should().Be((long)inputCount * sliceSize);
     }
 
+    // T-F607: the next batch is read on another thread. A read that fails throws its own exception,
+    // and no read is still running once Combine has returned (the caller then closes the files).
+    [Fact]
+    public void Combine_ReadFails_ThrowsTheReadsException()
+    {
+        Action combine = () => Par2SliceCombiner.Combine(new Par2CombineShape(100, 130, 2), (_, _) => 1,
+            (i, _, buffer) =>
+            {
+                if (i == 70)
+                    throw new IOException("read failed");
+                buffer.Clear();
+            },
+            (_, _, _) => { }, null, CancellationToken.None, 8);
+
+        combine.Should().Throw<IOException>().WithMessage("read failed");
+    }
+
+    [Fact]
+    public void Combine_StepFails_WaitsForTheReadAhead()
+    {
+        using var gate = new ManualResetEventSlim();
+        using var recorded = new ManualResetEventSlim();
+        bool returned = false;
+        bool readAfterReturn = false;
+
+        Action combine = () => Par2SliceCombiner.Combine(new Par2CombineShape(100, 130, 2),
+            (_, i) => i == 64 ? throw new InvalidOperationException("step failed") : (ushort)1,
+            (i, _, buffer) =>
+            {
+                if (i == 128)
+                {
+                    gate.Wait(TimeSpan.FromSeconds(2));
+                    readAfterReturn = Volatile.Read(ref returned);
+                    recorded.Set();
+                }
+                buffer.Clear();
+            },
+            (_, _, _) => { }, null, CancellationToken.None, 8);
+
+        combine.Should().Throw<InvalidOperationException>();
+        Volatile.Write(ref returned, true);
+        gate.Set();
+        recorded.Wait(TimeSpan.FromSeconds(10)).Should().BeTrue();
+        readAfterReturn.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Combine_Cancelled_ThrowsOperationCanceled()
+    {
+        using var cts = new CancellationTokenSource();
+
+        Action combine = () => Par2SliceCombiner.Combine(new Par2CombineShape(100, 130, 2), (_, _) => 1,
+            (_, _, buffer) => buffer.Clear(), (_, _, _) => { }, _ => cts.Cancel(), cts.Token, 8);
+
+        combine.Should().Throw<OperationCanceledException>();
+    }
+
     [Theory]
     [InlineData(4L, 1, 4)]
     [InlineData(1L << 30, 1, 16 << 20)]

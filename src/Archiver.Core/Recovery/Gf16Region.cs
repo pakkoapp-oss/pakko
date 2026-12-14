@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.X86;
 
@@ -20,7 +21,9 @@ internal static class Gf16Region
             throw new ArgumentException("Regions must have the same even length.", nameof(src));
         if (factor == 0)
             return;
-        int done = Vector128.IsHardwareAccelerated ? MulAddVector(factor, src, dst) : 0;
+        int done = MulAddAvx2(factor, src, dst);
+        if (Vector128.IsHardwareAccelerated)
+            done += MulAddVector(factor, src[done..], dst[done..]);
         MulAddScalar(factor, src[done..], dst[done..]);
     }
 
@@ -92,6 +95,72 @@ internal static class Gf16Region
         }
         return done;
     }
+
+    /// <summary>
+    /// T-F607: <see cref="MulAddVector"/> 32 bytes at a time on AVX2, 64-byte blocks; 0 without AVX2.
+    /// Only <c>Avx2.*</c> by name, which the Native AOT build checks at run time (as T-F375 does for
+    /// SSSE3). The pack and the unpack both work within each 128-bit lane, so the unpack puts every
+    /// word back where the pack took it from.
+    /// </summary>
+    internal static int MulAddAvx2(ushort factor, ReadOnlySpan<byte> src, Span<byte> dst)
+    {
+        if (!Avx2.IsSupported)
+            return 0;
+        Span<byte> tables = stackalloc byte[128];
+        for (int k = 0; k < 4; k++)
+        {
+            for (int n = 0; n < 16; n++)
+            {
+                ushort product = Gf16.Mul(factor, (ushort)(n << (4 * k)));
+                tables[k * 16 + n] = (byte)product;
+                tables[64 + k * 16 + n] = (byte)(product >> 8);
+            }
+        }
+        Vector256<byte> lo0 = Lane(tables, 0), lo1 = Lane(tables, 16), lo2 = Lane(tables, 32), lo3 = Lane(tables, 48);
+        Vector256<byte> hi0 = Lane(tables, 64), hi1 = Lane(tables, 80), hi2 = Lane(tables, 96), hi3 = Lane(tables, 112);
+        var nibble = Vector256.Create((byte)0x0F);
+        var lowByte = Vector256.Create((short)0x00FF);
+
+        int done = 0;
+        for (; done + 2 * Avx2Block <= src.Length; done += 2 * Avx2Block)
+        {
+            Vector256<short> w0 = Load(src.Slice(done, Avx2Block)).AsInt16();
+            Vector256<short> w1 = Load(src.Slice(done + Avx2Block, Avx2Block)).AsInt16();
+            Vector256<byte> low = Avx2.PackUnsignedSaturate(Avx2.And(w0, lowByte), Avx2.And(w1, lowByte));
+            Vector256<byte> high = Avx2.PackUnsignedSaturate(Avx2.ShiftRightLogical(w0, 8), Avx2.ShiftRightLogical(w1, 8));
+            Vector256<byte> n0 = Avx2.And(low, nibble);
+            Vector256<byte> n1 = Avx2.And(Avx2.ShiftRightLogical(low.AsUInt16(), 4).AsByte(), nibble);
+            Vector256<byte> n2 = Avx2.And(high, nibble);
+            Vector256<byte> n3 = Avx2.And(Avx2.ShiftRightLogical(high.AsUInt16(), 4).AsByte(), nibble);
+
+            Vector256<byte> resultLow = Avx2.Xor(Avx2.Xor(Avx2.Shuffle(lo0, n0), Avx2.Shuffle(lo1, n1)),
+                Avx2.Xor(Avx2.Shuffle(lo2, n2), Avx2.Shuffle(lo3, n3)));
+            Vector256<byte> resultHigh = Avx2.Xor(Avx2.Xor(Avx2.Shuffle(hi0, n0), Avx2.Shuffle(hi1, n1)),
+                Avx2.Xor(Avx2.Shuffle(hi2, n2), Avx2.Shuffle(hi3, n3)));
+
+            Span<byte> d0 = dst.Slice(done, Avx2Block);
+            Span<byte> d1 = dst.Slice(done + Avx2Block, Avx2Block);
+            Store(d0, Avx2.Xor(Load(d0), Avx2.UnpackLow(resultLow, resultHigh)));
+            Store(d1, Avx2.Xor(Load(d1), Avx2.UnpackHigh(resultLow, resultHigh)));
+        }
+        return done;
+    }
+
+    private const int Avx2Block = 32;
+
+    private static Vector256<byte> Lane(ReadOnlySpan<byte> tables, int at)
+    {
+        Vector128<byte> table = Unsafe.ReadUnaligned<Vector128<byte>>(ref MemoryMarshal.GetReference(tables.Slice(at, 16)));
+        return Vector256.Create(table, table);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector256<byte> Load(ReadOnlySpan<byte> block) =>
+        Unsafe.ReadUnaligned<Vector256<byte>>(ref MemoryMarshal.GetReference(block));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Store(Span<byte> block, Vector256<byte> value) =>
+        Unsafe.WriteUnaligned(ref MemoryMarshal.GetReference(block), value);
 
     // T-F375: the Native AOT build compiles for a baseline x64 processor without SSSE3, where
     // Vector128.ShuffleNative becomes a per-byte fallback (six times slower over a whole archive);
