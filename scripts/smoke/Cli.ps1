@@ -2035,3 +2035,36 @@ Add-SmokeStep 'CLI-089' {
     }
     'a stored 9 MiB file at -mx=5 and -mx=0: 7za lists Store and tests it; extracted byte for byte'
 }
+
+Add-SmokeStep 'CLI-090' {
+    # T-F599: an encrypted file over 1 MiB goes through the chunks, the merge encrypting the entry as
+    # one AE-2 stream; one that deflates, one the probe stores. 7za must test and extract both.
+    $folder = Get-StepFolder 'cli090'
+    $text = Join-Path $folder 'text.txt'
+    $line = 'An encrypted entry deflated in chunks and encrypted by the merge. '
+    [IO.File]::WriteAllText($text, ($line * 150000))
+    $photo = Join-Path $folder 'photo.jpg'
+    Write-RandomFile -Path $photo -Length 9MB -Seed 599
+    $archive = Join-Path $folder 'enc.zip'
+    $run = Invoke-Pakko @('a', '-mx=5', '-pCorr3ct', $archive, $text, $photo)
+    Assert-Smoke ($run.ExitCode -eq 0) "a -p: exit $($run.ExitCode) $($run.Text)"
+    if (Test-Path -LiteralPath $Smoke.SevenZip) {
+        $list = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('l', '-slt', '-pCorr3ct', $archive)
+        Assert-Smoke ($list.Output -match 'AES-256 Deflate' -and $list.Output -match 'AES-256 Store') "7za lists: $($list.Output)"
+        $test = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('t', '-pCorr3ct', $archive)
+        Assert-Smoke ($test.ExitCode -eq 0) "7za t exit $($test.ExitCode) $($test.Output)"
+        $out7 = Join-Path $folder 'out7'
+        $x7 = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('x', '-pCorr3ct', "-o$out7", $archive)
+        Assert-Smoke ($x7.ExitCode -eq 0) "7za x exit $($x7.ExitCode) $($x7.Output)"
+        foreach ($name in @('text.txt', 'photo.jpg')) {
+            Assert-Smoke ((Get-FileHash -LiteralPath (Join-Path $out7 $name)).Hash -eq (Get-FileHash -LiteralPath (Join-Path $folder $name)).Hash) "7za: $name differs"
+        }
+    }
+    $out = Join-Path $folder 'out'
+    $x = Invoke-Pakko @('x', '-pCorr3ct', $archive, "-o$out")
+    Assert-Smoke ($x.ExitCode -eq 0) "x: exit $($x.ExitCode) $($x.Text)"
+    foreach ($name in @('text.txt', 'photo.jpg')) {
+        Assert-Smoke ((Get-FileHash -LiteralPath (Join-Path $out $name)).Hash -eq (Get-FileHash -LiteralPath (Join-Path $folder $name)).Hash) "pakko: $name differs"
+    }
+    'an encrypted 10 MB text file and a 9 MiB random one: 7za lists AES-256 Deflate and Store, tests and extracts both byte for byte, as pakko x does'
+}

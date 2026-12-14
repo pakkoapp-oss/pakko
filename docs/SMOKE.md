@@ -146,6 +146,7 @@ budgets, `REL` the release's files, `STO` the Store.
 | CLI-087 | quick | script | dev | `pakko a` with no `-t` of a text file into `n.tar`, `n.tar.gz`, `n.tgz` and `n.gz`, of a folder into `dir.gz`, and of the file into `n.zst` (T-F604) | Each file is the type its name says (a tar's `ustar`, gzip's `1F 8B`), never a ZIP; `dir.gz` is exit 2 and `n.zst` exit 7, neither written, as 7za refuses them | `cli:a` `cli:-t` T-F604 |
 | CLI-088 | quick | script | dev | `pakko a -ttgz -mx=5` of 12 MiB of random bytes and 8 MiB of text; Windows' `tar.exe -xf` and `7za t` of it (T-F600) | The archive is the random file's size plus under 1 MiB (the text deflated; which chunks were written at level 0 is `ChunkedCompressionStreamTests`'); tar.exe extracts both files byte for byte; 7za's Test passes | `cli:a` T-F600 T-F579 |
 | CLI-089 | quick | script | dev | `pakko a -mx=5` and `-mx=0` of 9 MiB of random bytes; `7za l -slt` and `7za t` of each; `pakko x` (T-F598) | Each entry is listed as `Method = Store` and passes 7za's Test; the extracted file matches its source byte for byte | `cli:a` T-F598 T-F597 |
+| CLI-090 | quick | script | dev | `pakko a -mx=5 -p` of 10 MB of text and 9 MiB of random bytes; `7za l -slt`, `7za t` and `7za x` with the password; `pakko x` (T-F599) | 7za lists `AES-256 Deflate` and `AES-256 Store`, tests the archive and extracts both files byte for byte, as `pakko x` does | `cli:a` T-F599 T-F597 |
 
 ## SHL - `Archiver.Shell.exe`, started as Explorer starts it
 
