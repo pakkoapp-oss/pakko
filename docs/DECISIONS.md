@@ -15032,6 +15032,60 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
   too (the write-failure test), the merge not closing the handed-over handle (14 tests: the temporary
   folder cannot be removed), the producer closing the handle it handed over (the four fallback tests),
   the in-memory limit removed (the grown-file test).
+- **One archive per item at NoCompression stays on `ZipArchive`** (T-F503's one exception). Measured
+  2026-12-14 with a scratch build that sends it to the hand-rolled writer, D: to D:, from the cache,
+  three runs each: one 2 GiB file 4.35-6.99 s against 4.12-4.75 s, one 307 MB file 0.82-1.06 s
+  against 0.81-0.83 s, 273 photos (2.1 GB) 2.85-4.46 s against 2.52-3.15 s, 3,000 small files
+  14.0-14.2 s against 13.8-14.5 s (the file system's and Defender's cost per archive); CPU time about
+  1.3x on the photos (10-12 s against 12.5-13.5 s), 1.05x on the 2 GiB file, unsteady on the small files. T-F598's 11.8 s against 13.8 s was one archive of 6 GiB;
+  here each archive is one source and `ZipArchive` already copies it once, so there is nothing to win.
+- **The tar writer's cost per entry (T-F600's 0.07 ms) was the thread pool.** Pakko opens sources and
+  the archive synchronously (T-F600: overlapped I/O was slower), but `TarWriter.WriteEntryAsync` reads
+  and writes them through `ReadAsync`/`WriteAsync`, and a synchronous `FileStream` runs each such call
+  on the thread pool: a hop per read and per write. A scratch program writing 3,000 files (1-128 KiB,
+  188 MiB) with .NET's `TarWriter` alone: async 0.73-0.76 s, sync 0.51-0.55 s, async with reads and
+  writes made synchronous 0.53-0.54 s; a `BufferedStream` in front of the archive did not help (the
+  data writes pass its buffer). Now `FixedLengthSource.ReadAsync` reads its file synchronously (both
+  of its callers open it so) and checks the cancellation before each read, and `PaxHeaderNameStream`
+  writes a plain tar's archive synchronously, told so by `DotNetTarWriter`, which alone knows its
+  output (a tar.gz or tar.zst goes to `ChunkedCompressionStream`, whose writes wait for the workers
+  and stay async). `TarWriter.WriteEntry`, sync throughout, is not used: pause, progress and a cancel
+  within a file reach a source only through `FixedLengthSource.CopyToAsync`. Measured with Native AOT
+  builds, D: to D:, from the cache, median of three: a tar of those 3,000 files 0.865 s to 0.722 s
+  (ZIP `-mx=0` 0.53 s); unchanged within noise and byte-identical: ZIP `-mx=5` of 307 MB 1.505 /
+  1.515 s, of 2 GiB of text 12.20 / 12.18 s, of 273 photos 3.27 / 3.27 s, tar.zst 307 MB `-mx=5`
+  3.70 / 3.65 s, 2 GiB `-mx=3` 40.4 / 40.5 s. The same sync write in `ZipEntryWriter` gave nothing
+  (0.528 / 0.514 s, its merge overlaps the workers) and was not kept. What is left between tar and ZIP
+  (about 0.2 s): the raw sync `TarWriter` takes 0.52 s alone, so it is .NET's pax writer (an extended
+  header block per entry) and the one-byte probe past each file's end, which stays: it is how a file
+  that grew is seen. Test: `DotNetTarWriterCancellationTests.CancelledAtTheFirstChunk_StopsWithinTheFile`
+  (four formats); the mutant without the read's cancellation check fails it for tar (16 MiB copied,
+  at most 2 MiB allowed).
+- **Every writer drawn** (`docs/DIAGRAMS.md`, diagram 10: the parallel ZIP writer, `ZipArchive`, the
+  .NET tar writer, PAR2; the work root and the commit drawn once). **Special cases, each with the task
+  that added it and the verdict** (read from the code 2026-12-14):
+
+  | Case | Added by | Verdict |
+  |---|---|---|
+  | A file of at most 1 MiB compressed whole in memory, one task | T-F35 | holds: one task and no chunk bookkeeping per small file (`Archive/ManySmallFiles`) |
+  | A larger file read once in 4 MiB chunks, deflated on the workers | T-F597 | holds: the path for every large file |
+  | A stored file through the same chunks, CRC only | T-F598 | holds |
+  | Encrypted: the merge encrypts the chunks as one AE-2 stream | T-F599 | holds |
+  | Chunks that did not shrink: stored from the read handle | T-F299, T-F602 | holds: reachable (above) |
+  | A file that shrank to 1 MiB before its open takes the in-memory path | T-F602 | holds: the only way left for it |
+  | The chunk file, `SourceStored`, the free-space check | T-F35, T-F357, T-F299 | removed (above) |
+  | One large file at a time on a disk with a seek penalty | T-F359 | holds: the producer holds the gate around a file's chunks |
+  | `WriteCompressedEntryAsync`'s Zip64 check | T-F35 | holds as a guard: an in-memory entry is at most 1 MiB now, so it never fires |
+  | `ZipArchive` for a small selection in one archive | T-F352 | holds: measured there; files over 1 MiB already leave it (T-F597) |
+  | `ZipArchive` for one archive per item at NoCompression | T-F503 | holds: measured above |
+  | A zero-byte entry always stored | T-F35 | holds: 7-Zip's reader |
+  | `PausableCopy.CopyAsync` without a gate is `Stream.CopyToAsync` | T-F578 | holds: one owner, two forms |
+  | The archive helper's feed has its own copy loop | T-F576, T-F600 | holds: its pipe may refuse a write (listed in "Single Owners") |
+  | `HelperWriter` and `ZipEntryWriter` check a source's length themselves, not through `FixedLengthSource` | T-F357, T-F576 | holds: both write the size before the data and predate it (listed in "Single Owners") |
+  | `ZipArchive`'s path reads a file to its end, no length fixed at the open | - | holds: `ZipArchive` writes the header after the data, so they cannot disagree |
+  | A plain tar written synchronously, a compressed one through awaited writes | T-F602 | holds: the compressed writes wait for the workers |
+  | A chunk whose samples do not compress at the codec's cheapest level | T-F600 | holds |
+  | PAR2 reads the archive twice (hashes, then the recovery data) and reads each recovery packet back for its MD5 | T-F275 | open: a measurement first (TASKS T-F602) |
 
 ## T-F599 - an encrypted file is deflated in chunks and encrypted by the merge (2026-12-14)
 

@@ -22,12 +22,21 @@ internal sealed class PaxHeaderNameStream : Stream
     private const int MagicOffset = 257;
 
     private readonly Stream _output;
+    private readonly bool _writeSynchronously;
     private readonly byte[] _header = new byte[Block];
     private string? _entryName;
     private int _held;
 
     /// <param name="output">Where the tar goes; not disposed here.</param>
-    internal PaxHeaderNameStream(Stream output) => _output = output;
+    /// <param name="writeSynchronously">T-F602: <paramref name="output"/> is the archive's own synchronous
+    /// <see cref="FileStream"/>, written synchronously: its <c>WriteAsync</c> moved each write to the
+    /// thread pool, about 10 % of a tar of 3,000 small files. False for a stream whose writes wait for
+    /// work (<see cref="IO.ChunkedCompressionStream"/>).</param>
+    internal PaxHeaderNameStream(Stream output, bool writeSynchronously = false)
+    {
+        _output = output;
+        _writeSynchronously = writeSynchronously;
+    }
 
     /// <summary>
     /// Writes <paramref name="entry"/> through <paramref name="writer"/>, which writes into this stream,
@@ -78,6 +87,11 @@ internal sealed class PaxHeaderNameStream : Stream
 
     public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
     {
+        if (_writeSynchronously)
+        {
+            Write(buffer.Span);
+            return;
+        }
         int held = Hold(buffer.Span);
         if (_entryName is null && held > 0)
             await _output.WriteAsync(_header, cancellationToken).ConfigureAwait(false);

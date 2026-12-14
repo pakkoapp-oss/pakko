@@ -52,4 +52,34 @@ public sealed class DotNetTarWriterCancellationTests : IDisposable
 
         await write.Should().ThrowAsync<OperationCanceledException>();
     }
+
+    // T-F602: the sources and a plain tar's archive are read and written synchronously; a cancel must
+    // still stop the copy at the next chunk, not at the end of a file of any size.
+    [Theory]
+    [InlineData(ArchiveContainerFormat.Tar)]
+    [InlineData(ArchiveContainerFormat.TarGz)]
+    [InlineData(ArchiveContainerFormat.TarZst)]
+    [InlineData(ArchiveContainerFormat.GZip)]
+    public async Task CancelledAtTheFirstChunk_StopsWithinTheFile(ArchiveContainerFormat format)
+    {
+        const int Chunk = 1 << 20;
+        string large = Path.Combine(_temp.Path, "large.bin");
+        byte[] bytes = new byte[16 * Chunk];
+        new Random(602).NextBytes(bytes);
+        await File.WriteAllBytesAsync(large, bytes);
+        HelperWriter.FeedItem[] items = [new("large.bin", large, DateTime.UtcNow, large)];
+        using var cancellation = new CancellationTokenSource();
+        long reported = 0;
+        var reading = new DotNetTarWriter.SourceReading(null, FileShare.Read, (n, _) =>
+        {
+            reported += n;
+            cancellation.Cancel();
+        }, (_, _) => { });
+        var options = new ArchiveOptions { SourcePaths = [large], DestinationFolder = _temp.Path, ArchiveName = "out", Format = format };
+
+        Func<Task> write = () => DotNetTarWriter.WriteAsync(Path.Combine(_temp.Path, "out.bin"), options, 4, items, reading, cancellation.Token);
+
+        await write.Should().ThrowAsync<OperationCanceledException>();
+        reported.Should().BeLessThanOrEqualTo(2L * Chunk);
+    }
 }

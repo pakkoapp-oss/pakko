@@ -39,7 +39,7 @@ internal static class DotNetTarWriter
         await using var archive = new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16);
         if (TarSandboxedService.ChunkChoice(options.Format, options.CompressionLevel) is not { } choice)
         {
-            await WriteTarAsync(archive, items, reading, cancellationToken).ConfigureAwait(false);
+            await WriteTarAsync(archive, writeSynchronously: true, items, reading, cancellationToken).ConfigureAwait(false);
         }
         else
         {
@@ -47,16 +47,17 @@ internal static class DotNetTarWriter
             if (options.Format == ArchiveContainerFormat.GZip)
                 await WriteFileAsync(chunked, items, reading, cancellationToken).ConfigureAwait(false);
             else
-                await WriteTarAsync(chunked, items, reading, cancellationToken).ConfigureAwait(false);
+                await WriteTarAsync(chunked, writeSynchronously: false, items, reading, cancellationToken).ConfigureAwait(false);
             await chunked.CompleteAsync(cancellationToken).ConfigureAwait(false);
         }
         // Disk full surfaces here, before the commit, as an IOException the caller reports.
         await archive.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task WriteTarAsync(Stream output, IEnumerable<HelperWriter.FeedItem> items, SourceReading reading, CancellationToken cancellationToken)
+    private static async Task WriteTarAsync(
+        Stream output, bool writeSynchronously, IEnumerable<HelperWriter.FeedItem> items, SourceReading reading, CancellationToken cancellationToken)
     {
-        var renaming = new PaxHeaderNameStream(output);
+        var renaming = new PaxHeaderNameStream(output, writeSynchronously);
         var writer = new TarWriter(renaming, TarEntryFormat.Pax, leaveOpen: true);
         await using (writer.ConfigureAwait(false))
         {

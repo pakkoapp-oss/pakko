@@ -8,6 +8,10 @@ namespace Archiver.Core.IO;
 /// archive never holds a header whose size disagrees with its data. Seekable only so that
 /// <c>TarWriter</c> takes the length from it rather than copying the data into memory; it never seeks.
 /// The copy stops between chunks while <see cref="PauseGate"/> is paused, and reports each chunk.
+/// T-F602: the file is a synchronous <see cref="FileStream"/> (T-F600: overlapped reads were slower), and
+/// <see cref="ReadAsync(Memory{byte}, CancellationToken)"/> reads it synchronously: its own
+/// <c>ReadAsync</c> moved each read to the thread pool, a hop per file that cost a tar of 3,000 small
+/// files about 5 %. The cancellation is checked before each read.
 /// </summary>
 internal sealed class FixedLengthSource : Stream
 {
@@ -21,7 +25,7 @@ internal sealed class FixedLengthSource : Stream
     private readonly bool _leaveOpen;
     private long _position;
 
-    /// <param name="file">The source, just opened; disposed with this stream.</param>
+    /// <param name="file">The source, just opened synchronously; disposed with this stream.</param>
     /// <param name="path">The path an error about it names.</param>
     /// <param name="pause">The run's gate; null: no pause.</param>
     /// <param name="onBytes">Called with each chunk's size as it is read.</param>
@@ -65,16 +69,18 @@ internal sealed class FixedLengthSource : Stream
         return Counted(read);
     }
 
-    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
-        if (_position == _length)
+        if (cancellationToken.IsCancellationRequested)
+            return ValueTask.FromCanceled<int>(cancellationToken);
+        try
         {
-            byte[] probe = new byte[1];
-            EnsureEnded(await _file.ReadAsync(probe, cancellationToken).ConfigureAwait(false) == 0 ? -1 : probe[0]);
-            return 0;
+            return ValueTask.FromResult(Read(buffer.Span));
         }
-        int read = await _file.ReadAsync(buffer[..(int)Math.Min(buffer.Length, _length - _position)], cancellationToken).ConfigureAwait(false);
-        return Counted(read);
+        catch (Exception ex) // a Stream's async read reports its failure in the task
+        {
+            return ValueTask.FromException<int>(ex);
+        }
     }
 
     public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>

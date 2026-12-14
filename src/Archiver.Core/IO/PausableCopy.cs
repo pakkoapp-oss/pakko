@@ -12,7 +12,7 @@ internal readonly record struct CopyHooks(PauseGate? Pause, Action<ReadOnlyMemor
 /// T-F578: a stream copy that stops at its next chunk while <see cref="PauseGate"/> is paused; without
 /// a gate it is <see cref="Stream.CopyToAsync(Stream, int, CancellationToken)"/> itself.
 /// T-F600: the one loop that copies bytes block by block (<see cref="CopyBlocksAsync"/>): ZIP's
-/// Stored entries and finished chunks, a tar's sources, the encrypted chunk file, ZipArchive's
+/// Stored entries and finished chunks, a tar's sources, ZipArchive's
 /// entries and extraction. The archive helper's feed keeps its own, as its pipe may refuse a write.
 /// </summary>
 internal static class PausableCopy
