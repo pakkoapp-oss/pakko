@@ -14983,6 +14983,22 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F590 - the phase shows when its work starts (2026-12-14)
+
+- **PAR2:** `RecoveryProgressSplit` passed a PAR2 report on only when the percent changed, so for
+  about 10 s of a 4 GiB set the status kept the archive's last speed. Its first PAR2 report now goes
+  out at the percent already shown. First tried: a separate `BeginRecovery` sent before the PAR2 task
+  started; `RewrittenWithRecoveryData_CancelledWhileCreating_EarlierSetGone` then cancelled before
+  `RemoveEarlierSets`, which by design leaves a set whole when cancelled first ("whole or gone"), so
+  the report moved to the PAR2 work itself (its first callback comes after the first MiB hashed).
+  An explicit `progress(0)` after the removal added nothing a test could see (its mutant survived)
+  and was dropped.
+- **Test and extraction of a tar the .NET reader takes:** its first pass, inside
+  `ISandboxedArchiveReader.OpenAsync`, decompresses the whole archive; extraction reported the
+  checking phase only after the open, Test never. Both report it before the open now; the App and
+  the Shell already restart the time-left estimate when that phase ends. List and scan report no
+  percent, so nothing changes there.
+
 ## T-F605 - tar.zst is slow because of its level, not its threads (2026-12-14)
 
 **Measured** (one 2 GiB text file, T-F599's `t599`, from the cache, D: to D:, AMD Ryzen 5 PRO 4650U:

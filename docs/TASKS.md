@@ -1167,7 +1167,13 @@ re-measured with T-F346's script before and after.
 
 ### T-F590 - A silent stretch keeps a stale status (P3, agent, 2026-12-08)
 
-- [ ] **Status:** open. Seen in the v1.13.0 release run (1.13.0.1, 4 GiB): (1) a ZIP with recovery
+- [~] **Status:** fixed 2026-12-14, awaiting the device check (`docs/DECISIONS.md`, "T-F590"): the
+  first PAR2 report goes out at the percent already shown, so the phase shows when the sets start;
+  extraction and Test report the checking phase before the open, whose .NET first pass reads the
+  whole archive. Tests seen red (`RecoveryProgressSplitTests`, `ArchiveCreationRouterRecoveryTests`,
+  `TarSandboxedServiceExtractTests`). Left: the App's footer and the operation window on a 4 GiB run
+  with `-rr`, and a Test of a large tar.gz.
+- Seen in the v1.13.0 release run (1.13.0.1, 4 GiB): (1) a ZIP with recovery
   data: after the archive is written the PAR2 work reports only when the bar's percent changes, so
   for about 10 s the status keeps the archive's last speed before it says "Creating recovery data";
   (2) Test of a tar.gz through .NET: `DotNetTarReader.TryOpenAsync` reads the whole stream once (the
