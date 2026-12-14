@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>”{0}” on yksittäinen tiedosto, joka on pakattu muodossa {1}, jossa ei ole tarkistussummaa: vauriota ei voisi havaita, joten Pakko ei avaa sitä.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>se ei läpäissyt testiä, joten sitä ei säilytetty: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>Virtaan lähetettävää arkistoa ei voi testata ennen sen lähettämistä: kirjoita se tiedostoon testataksesi sen.</value>
+  </data>
 </root>

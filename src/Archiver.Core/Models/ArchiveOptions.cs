@@ -116,7 +116,27 @@ public sealed record ArchiveOptions
     /// caller owns the stream.
     /// </summary>
     public Stream? OutputStream { get; init; }
+
+    /// <summary>
+    /// T-F603: each archive is tested, as Test archive tests it, before it is put in place; one that
+    /// fails is not kept, and an archive it would replace stays. Honoured by
+    /// <see cref="Interfaces.IArchiveCreationRouter"/>, as <see cref="RecoveryPercent"/> is; Group
+    /// Policy TestCreatedArchives turns it on for every run. Refused with <see cref="OutputStream"/>.
+    /// </summary>
+    public bool TestArchive { get; init; }
+
+    /// <summary>T-F603: the router's test of a written temporary archive, run just before its commit;
+    /// null when nothing is tested.</summary>
+    internal ArchiveTest? TestBeforeCommit { get; init; }
+
+    /// <summary>T-F603, tests: called with the temporary archive's path once it is written, before it is tested.</summary>
+    internal Action<string>? AfterWrittenBeforeTest { get; init; }
 }
+
+/// <summary>T-F603: tests the temporary archive at <paramref name="tempPath"/>, to be committed as
+/// <paramref name="destPath"/> and written with <paramref name="password"/> (null: none); throws an
+/// <see cref="IOException"/> naming why it failed.</summary>
+internal delegate Task ArchiveTest(string tempPath, string destPath, string? password, CancellationToken cancellationToken);
 
 /// <summary>Whether multiple source items produce one archive or one archive each.</summary>
 public enum ArchiveMode

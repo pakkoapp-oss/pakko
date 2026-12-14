@@ -88,6 +88,7 @@ public static class CliHints
         MessageCode.ScanFilesMissing, MessageCode.TarFilesMissing, MessageCode.TarListedNameUntrusted,
         MessageCode.SourceNameTrimmed, MessageCode.TooManyEntries, MessageCode.CatalogTooLarge, MessageCode.ListingLineTooLong,
         MessageCode.EntryKeptDamaged, MessageCode.KeepDamagedZipOnly, MessageCode.EntryHeadersDisagree, MessageCode.SourceNameNotUnicode, MessageCode.SingleStreamWithoutChecksum,
+        MessageCode.ArchiveFailedItsTest, MessageCode.ArchiveTestNeedsAFile,
     ];
 
     /// <summary>Every code and its hint; <see cref="CliHint.None"/> is a decision too.</summary>

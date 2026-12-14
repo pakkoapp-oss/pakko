@@ -1304,7 +1304,7 @@ flowchart TD
     S5 --> S6{"cancelled? then: any entry in the .tmp?"}
     S6 -- "cancelled" --> SX["delete .tmp, rethrow OperationCanceledException"]
     S6 -- "StopOnUnreadableSource and an error while writing (T-F411, -sse)" --> S8
-    S6 -- "entries" --> S7["ArchiveTempFile.CommitAsync .tmp → name.zip — retries ~1.5 s<br/>while either file is held (T-F312). Replaces only an archive that existed<br/>at the start (Overwrite); one that appeared during the run is kept and<br/>this one takes name (N).zip (T-F321). CreatedFiles += the path it landed at"]
+    S6 -- "entries" --> S7["ArchiveTempFile.CommitAsync .tmp → name.zip — retries ~1.5 s<br/>while either file is held (T-F312). Replaces only an archive that existed<br/>at the start (Overwrite); one that appeared during the run is kept and<br/>this one takes name (N).zip (T-F321). CreatedFiles += the path it landed at.<br/>T-F603: with TestBeforeCommit the .tmp is tested first, a failure goes to S9"]
     S6 -- "none" --> S8["delete .tmp — no empty archive (T-F60)"]
     S4 & S5 -. "IOException / UnauthorizedAccessException / any other exception" .-> S9["delete .tmp, Errors += CannotCreateArchive /<br/>AccessDeniedCreatingArchive / UnexpectedError — never thrown"]
 
@@ -1417,7 +1417,12 @@ operation's work root next to it (`ArchiveTempFile.WorkRootFor`, `NewPath`), an 
 folder being archived is deleted first (`RemoveOldArchiveInsideSources`), and the temporary file is
 renamed into place by `ArchiveTempFile.CommitAsync` only when the writer returned and something was
 written; otherwise, and on a cancel, it is deleted. Nothing else is written beside the archive (T-F602).
-PAR2 (10d) runs after that commit, on the committed archive. **T-F606:** with
+**T-F603:** when a test is asked for (`ArchiveOptions.TestArchive`, `-stest`, or the policy
+`TestCreatedArchives`), `CommitAsync` first runs `ArchiveOptions.TestBeforeCommit` on the temporary file
+(`ArchiveTestRun.TestAsync`, `ExtractionRouter.TestAsync` as `pakko t` tests); a failure throws
+`ArchiveFailedItsTest` before the rename, so the writer's own IOException path deletes the temporary file
+and an archive it would replace stays. A test asks for a file, so `OutputStream` with a test is refused
+and `a -so` is staged. PAR2 (10d) runs after that commit, on the committed archive. **T-F606:** with
 `ArchiveOptions.OutputStream` (`a -so`) there is no temporary file, commit or PAR2: ZIP (10a only) and
 tar, tar.gz, tar.zst (10c) write through `Zip.SequentialOutput` into the stream, which a failed run
 leaves without its ending; `ZipArchiveService.ArchiveToStreamAsync` and

@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>„{0}“ ist eine einzelne mit {1} komprimierte Datei, ein Format ohne Prüfsumme: Schäden darin wären nicht erkennbar, daher öffnet Pakko sie nicht.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>es hat den Test nicht bestanden und wurde daher nicht behalten: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>Ein Archiv, das in einen Datenstrom gesendet wird, kann vor dem Senden nicht getestet werden: Schreiben Sie es in eine Datei, um es zu testen.</value>
+  </data>
 </root>

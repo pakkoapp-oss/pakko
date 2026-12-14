@@ -123,4 +123,7 @@
   <data name="WindowCancelling" xml:space="preserve">
     <value>취소하는 중...</value>
   </data>
+  <data name="StatusTestingArchive" xml:space="preserve">
+    <value>압축 파일을 테스트하는 중...</value>
+  </data>
 </root>

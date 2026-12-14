@@ -49,6 +49,18 @@ public sealed class ProgressTextTests : IDisposable
             .Should().Be(expected);
     }
 
+    // T-F603: the archive's test before it is kept moves the percent but counts no bytes.
+    [Theory]
+    [InlineData("en-US", "80%  ·  Testing the archive...")]
+    [InlineData("uk-UA", "80%  ·  Тестування архіву...")]
+    public void FormatStatus_TestingArchive_SaysSoWithThePercent(string culture, string expected)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+
+        ProgressText.FormatStatus(new Archiver.Core.Models.ProgressReport { Percent = 80, Phase = Archiver.Core.Models.ProgressPhase.TestingArchive }, null)
+            .Should().Be(expected);
+    }
+
     // T-F431: the operation window's time left, worded as the App's footer. T-F601: rounded as an
     // estimate is read; five hours used to show as "315:21".
     [Theory]

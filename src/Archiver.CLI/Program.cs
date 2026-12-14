@@ -843,6 +843,7 @@ static ArchiveOptions BuildArchiveOptions(
         SetArchiveTimeFromNewestEntry = command.SetArchiveTime,
         ReadFilesOpenForWriting = command.ReadFilesOpenForWriting,
         StopOnUnreadableSource = command.StopOnUnreadableSource,
+        TestArchive = command.TestArchive,
     };
 }
 

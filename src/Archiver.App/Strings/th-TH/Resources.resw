@@ -674,4 +674,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>ไฟล์ที่ไม่ผ่านการตรวจสอบจะถูกบันทึกเป็น name.damaged พร้อมไบต์ที่อ่านได้ สำหรับการแตกไฟล์ครั้งนี้เท่านั้น</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>ทดสอบไฟล์บีบอัดก่อนเก็บไว้</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>ไฟล์บีบอัดที่ไม่ผ่านการทดสอบจะไม่ถูกเก็บไว้ และไฟล์บีบอัดที่จะถูกแทนที่จะยังคงเหมือนเดิม</value>
+  </data>
 </root>

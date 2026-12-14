@@ -17,6 +17,7 @@
                 <majorVersion name="Pakko14" displayName="$(string.Pakko14)" versionIndex="1400000" />
                 <majorVersion name="Pakko18" displayName="$(string.Pakko18)" versionIndex="1800000" />
                 <majorVersion name="Pakko112" displayName="$(string.Pakko112)" versionIndex="11200000" />
+                <majorVersion name="Pakko114" displayName="$(string.Pakko114)" versionIndex="11400000" />
             </product>
         </products>
         <definitions>
@@ -33,6 +34,11 @@
             <definition name="SUPPORTED_Pakko112" displayName="$(string.SUPPORTED_Pakko112)">
                 <and>
                     <range ref="Pakko112" />
+                </and>
+            </definition>
+            <definition name="SUPPORTED_Pakko114" displayName="$(string.SUPPORTED_Pakko114)">
+                <and>
+                    <range ref="Pakko114" />
                 </and>
             </definition>
         </definitions>
@@ -144,6 +150,23 @@
             valueName="DisableKeepDamagedFiles">
             <parentCategory ref="PakkoPolicies" />
             <supportedOn ref="SUPPORTED_Pakko112" />
+            <enabledValue>
+                <decimal value="1" />
+            </enabledValue>
+            <disabledValue>
+                <decimal value="0" />
+            </disabledValue>
+        </policy>
+
+        <policy
+            name="TestCreatedArchives"
+            class="Machine"
+            displayName="$(string.TestCreatedArchives)"
+            explainText="$(string.TestCreatedArchivesExplain)"
+            key="SOFTWARE\Policies\Pakko"
+            valueName="TestCreatedArchives">
+            <parentCategory ref="PakkoPolicies" />
+            <supportedOn ref="SUPPORTED_Pakko114" />
             <enabledValue>
                 <decimal value="1" />
             </enabledValue>

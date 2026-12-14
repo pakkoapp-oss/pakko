@@ -123,4 +123,7 @@
   <data name="WindowCancelling" xml:space="preserve">
     <value>Đang hủy...</value>
   </data>
+  <data name="StatusTestingArchive" xml:space="preserve">
+    <value>Đang kiểm tra tệp nén...</value>
+  </data>
 </root>

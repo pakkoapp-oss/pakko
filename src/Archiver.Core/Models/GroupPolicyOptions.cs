@@ -34,6 +34,10 @@ public sealed record GroupPolicyOptions
     /// leaves nothing on disk.</summary>
     public bool DisableKeepDamagedFiles { get; init; }
 
+    /// <summary>T-F603: every archive Pakko creates is tested before it is put in place, as with
+    /// <see cref="ArchiveOptions.TestArchive"/>; an archive sent to a stream is refused.</summary>
+    public bool TestCreatedArchives { get; init; }
+
     /// <summary>
     /// The mode an extraction uses: the policy's when it is set, otherwise the user's choice —
     /// <see cref="MotwMode"/> with the mark on, <see cref="MotwMode.Disabled"/> with it off (T-F360).

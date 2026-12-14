@@ -674,4 +674,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>검사에 실패한 파일은 읽을 수 있었던 바이트와 함께 name.damaged로 저장됩니다. 이번 압축 풀기에만 적용됩니다.</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>유지하기 전에 압축 파일 테스트</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>테스트에 실패한 압축 파일은 유지되지 않으며, 그것이 대체할 압축 파일은 그대로 남습니다.</value>
+  </data>
 </root>

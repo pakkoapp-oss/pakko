@@ -123,4 +123,7 @@
   <data name="WindowCancelling" xml:space="preserve">
     <value>Peruutetaan...</value>
   </data>
+  <data name="StatusTestingArchive" xml:space="preserve">
+    <value>Testataan arkistoa...</value>
+  </data>
 </root>

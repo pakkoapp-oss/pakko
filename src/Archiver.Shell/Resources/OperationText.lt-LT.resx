@@ -123,4 +123,7 @@
   <data name="WindowCancelling" xml:space="preserve">
     <value>Atšaukiama...</value>
   </data>
+  <data name="StatusTestingArchive" xml:space="preserve">
+    <value>Testuojamas archyvas...</value>
+  </data>
 </root>

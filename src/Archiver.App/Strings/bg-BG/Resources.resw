@@ -674,4 +674,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>Файл, който не премине проверката, се записва като name.damaged с байтовете, които са могли да бъдат прочетени. Само за това извличане.</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>Тестване на архива, преди да бъде запазен</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>Архив, който не премине теста, не се запазва, а архивът, който би заменил, остава непроменен.</value>
+  </data>
 </root>

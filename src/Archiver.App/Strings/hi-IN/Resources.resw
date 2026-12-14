@@ -674,4 +674,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>जाँच में विफल होने वाली फ़ाइल को पढ़े जा सके बाइट्स के साथ name.damaged के रूप में सहेजा जाता है। केवल इस निष्कर्षण के लिए।</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>रखने से पहले संग्रह का परीक्षण करें</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>परीक्षण में विफल संग्रह रखा नहीं जाता, और जिस संग्रह को वह बदलता, वह जैसा था वैसा ही रहता है।</value>
+  </data>
 </root>

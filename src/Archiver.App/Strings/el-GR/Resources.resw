@@ -674,4 +674,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>Ένα αρχείο που αποτυγχάνει στον έλεγχο αποθηκεύεται ως name.damaged με τα byte που μπόρεσαν να διαβαστούν. Μόνο για αυτήν την εξαγωγή.</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>Δοκιμή του αρχείου συμπίεσης πριν διατηρηθεί</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>Ένα αρχείο συμπίεσης που αποτυγχάνει στη δοκιμή δεν διατηρείται, και το αρχείο συμπίεσης που θα αντικαθιστούσε μένει όπως ήταν.</value>
+  </data>
 </root>

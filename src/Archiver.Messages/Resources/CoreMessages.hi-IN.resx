@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>'{0}' {1} से संपीड़ित एक अकेली फ़ाइल है, जिस फ़ॉर्मेट में चेकसम नहीं होता: इसमें क्षति का पता नहीं चल सकता, इसलिए Pakko इसे नहीं खोलता।</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>यह परीक्षण में विफल रहा, इसलिए इसे रखा नहीं गया: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>स्ट्रीम पर भेजे जाने वाले संग्रह का परीक्षण भेजने से पहले नहीं किया जा सकता: परीक्षण के लिए इसे किसी फ़ाइल में लिखें।</value>
+  </data>
 </root>

@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>'{0}' ni faili moja lililobanwa kwa {1}, umbizo lisilo na checksum: uharibifu ndani yake usingeweza kugunduliwa, kwa hivyo Pakko halifungui.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>haikupita jaribio, kwa hivyo haikuhifadhiwa: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>Kumbukumbu inayotumwa kwenye mtiririko haiwezi kujaribiwa kabla ya kutumwa: iandike kwenye faili ili kuijaribu.</value>
+  </data>
 </root>

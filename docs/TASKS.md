@@ -933,14 +933,17 @@ re-measured with T-F346's script before and after.
 
 ### T-F603 - verify an archive's bytes as it is created, an option of advanced creation (P3, user, 2026-12-13)
 
-- [ ] **Status:** open, in this release (the user, 2026-12-14: the wave's stage 2). The user (2026-12-13), asking what guards T-F597's chunked deflate:
+- [x] **Status:** done 2026-12-14 (`docs/DECISIONS.md`, "T-F603"); on-device rows CLI-092, APP-044,
+  POL-012 run at the wave's close. The user (2026-12-13), asking what guards T-F597's chunked deflate:
   a failed read or a failed worker is caught (the entry is cut out, or the run fails and nothing is
   committed), but the deflated bytes are not inflated again to check them against the CRC taken from
   the source; a reader does that on extraction or Test. Wanted later, "when the need comes": an
   option in advanced creation (App's dialog, the CLI's switch, Group Policy if it fits) that checks
   each entry after it is written, and its cost measured (one more pass over the compressed bytes).
-- [ ] Decide the form: inflate each chunk on its worker before it is queued, or Test the finished
-  archive before the commit; measure both on the Books set.
+- [x] Decided 2026-12-14: Test the finished archive before the commit (`ArchiveTempFile.CommitAsync`),
+  every format, not only ZIP's deflate; Books (2.25 GB ZIP) 22.9 s to write, +18 s to test; a check on
+  the workers would cover only ZIP's deflated data. App: "Test the archive before keeping it"; CLI:
+  `-stest` (7-Zip has none); policy `TestCreatedArchives`; `a -so` with a test is staged, tested, sent.
 
 ### T-F602 - every archive Pakko writes through .NET: its pipeline from start to end, with nothing temporary in it (P2, user, 2026-12-13)
 

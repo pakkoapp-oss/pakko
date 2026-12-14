@@ -674,4 +674,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>Un fișier care nu trece verificarea este salvat ca name.damaged cu octeții care au putut fi citiți. Doar pentru această extragere.</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>Testează arhiva înainte de a o păstra</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>O arhivă care nu trece testul nu este păstrată, iar arhiva pe care ar înlocui-o rămâne neschimbată.</value>
+  </data>
 </root>

@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>„{0}” je jedna datoteka kompresovana u formatu {1}, koji nema kontrolni zbir: oštećenje ne bi moglo da se otkrije, pa je Pakko ne otvara.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>nije prošla test pa nije zadržana: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>Arhiva koja se šalje u tok ne može da se testira pre slanja: upišite je u datoteku da biste je testirali.</value>
+  </data>
 </root>

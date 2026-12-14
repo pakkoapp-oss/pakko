@@ -674,4 +674,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>Datoteka, ki ne prestane preverjanja, se shrani kot name.damaged z bajti, ki jih je bilo mogoče prebrati. Samo za to razširjanje.</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>Preizkusi arhiv, preden se ohrani</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>Arhiv, ki ne prestane preizkusa, se ne ohrani, arhiv, ki bi ga nadomestil, pa ostane nespremenjen.</value>
+  </data>
 </root>

@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>'{0}' ملف واحد مضغوط بتنسيق {1}، وهو تنسيق بلا مجموع اختباري: لا يمكن اكتشاف أي تلف فيه، لذلك لا يفتحه Pakko.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>فشل في الاختبار، لذا لم يُحتفظ به: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>لا يمكن اختبار أرشيف يُرسل إلى تدفق قبل إرساله: اكتبه إلى ملف لاختباره.</value>
+  </data>
 </root>

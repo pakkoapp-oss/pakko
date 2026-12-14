@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>'{0}' は {1} で圧縮された単一のファイルで、この形式にはチェックサムがありません。破損を検出できないため、Pakko は開きません。</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>テストに失敗したため、保持されませんでした: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>ストリームに送るアーカイブは、送る前にテストできません。テストするにはファイルに書き込んでください。</value>
+  </data>
 </root>

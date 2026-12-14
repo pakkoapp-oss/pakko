@@ -64,6 +64,15 @@ public sealed class ArchiveCreationRouter(
             });
         }
 
+        // T-F603: a stream is sent as it is written, so nothing is held back to test.
+        if (options.OutputStream is not null && TestsArchives(options))
+        {
+            return Task.FromResult(new ArchiveResult
+            {
+                Errors = [CoreMessages.Error(ArchiveNaming.RefusedArchivePath(options), MessageCode.ArchiveTestNeedsAFile)],
+            });
+        }
+
         if (options.RecoveryPercent > 0)
             return ArchiveWithRecoveryDataAsync(options, progress, cancellationToken);
         return _policy.DisableRecoveryData
@@ -74,21 +83,36 @@ public sealed class ArchiveCreationRouter(
     /// <inheritdoc/>
     public async Task<bool> WritesToStreamAsync(ArchiveOptions options, CancellationToken cancellationToken = default)
     {
-        if (options.RecoveryPercent != 0 || options.Mode != ArchiveMode.SingleArchive)
+        if (options.RecoveryPercent != 0 || options.Mode != ArchiveMode.SingleArchive || TestsArchives(options))
             return false;
         if (options.Format == ArchiveContainerFormat.Zip)
             return true;
         return !_policy.DisableTarExtraction && await tarService.WritesToStreamAsync(options, cancellationToken).ConfigureAwait(false);
     }
 
+    // T-F603: the user's choice, or the policy's for every run.
+    private bool TestsArchives(ArchiveOptions options) => options.TestArchive || _policy.TestCreatedArchives;
+
     private async Task<ArchiveResult> Engine(ArchiveOptions options, IProgress<ProgressReport>? progress, CancellationToken cancellationToken)
     {
+        // T-F603: tested with the same engines, under the same policy, as Test archive.
+        ArchiveTestRun? testing = TestsArchives(options)
+            ? new ArchiveTestRun(new ExtractionRouter(archiveService, tarService, tarService.KnownCapabilitiesAsync, _policy), options, progress)
+            : null;
+        ArchiveOptions run = testing is null ? options : options with { TestBeforeCommit = testing.TestAsync };
+        IProgress<ProgressReport>? engineProgress = testing is null ? progress : testing.Archive;
+
         // On the thread pool: an engine runs synchronously up to its first real await (ZIP walks every
         // source for its totals first), which froze the App's window for seconds on a large folder.
         // CancellationToken.None: a cancelled run is the engine's to end, as before (T-F12).
-        ArchiveResult result = await Task.Run(() => options.Format == ArchiveContainerFormat.Zip
-            ? archiveService.ArchiveAsync(options, progress, cancellationToken)
-            : tarService.CompressAsync(options, progress, cancellationToken), CancellationToken.None).ConfigureAwait(false);
+        ArchiveResult result = await Task.Run(() => run.Format == ArchiveContainerFormat.Zip
+            ? archiveService.ArchiveAsync(run, engineProgress, cancellationToken)
+            : tarService.CompressAsync(run, engineProgress, cancellationToken), CancellationToken.None).ConfigureAwait(false);
+        if (testing is not null)
+        {
+            result = testing.Warnings.Count == 0 ? result : result with { Warnings = [.. result.Warnings, .. testing.Warnings] };
+            testing.Complete();
+        }
         // Not cancellable: the archive is committed, and its time is metadata (best-effort).
         if (options.SetArchiveTimeFromNewestEntry && options.Mode == ArchiveMode.SingleArchive && result.CreatedFiles is [string archive])
             await Task.Run(() => SetTimeFromNewestSource(archive, options), CancellationToken.None).ConfigureAwait(false);

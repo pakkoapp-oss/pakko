@@ -674,4 +674,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>Faili isiyopita ukaguzi huhifadhiwa kama name.damaged pamoja na baiti zilizoweza kusomwa. Kwa utoaji huu pekee.</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>Jaribu kumbukumbu kabla ya kuihifadhi</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>Kumbukumbu isiyopita jaribio haihifadhiwi, na kumbukumbu ambayo ingeibadilisha inabaki kama ilivyokuwa.</value>
+  </data>
 </root>

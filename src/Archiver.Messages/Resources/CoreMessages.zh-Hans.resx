@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>“{0}”是用 {1} 压缩的单个文件，该格式没有校验和：无法检测其中的损坏，因此 Pakko 不会打开它。</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>未通过测试，因此未保留: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>发送到流的压缩包无法在发送前测试: 请将其写入文件后再测试。</value>
+  </data>
 </root>

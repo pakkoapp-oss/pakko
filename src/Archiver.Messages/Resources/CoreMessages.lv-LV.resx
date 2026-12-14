@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>“{0}” ir viens fails, saspiests formātā {1}, kam nav kontrolsummas: bojājumu nevarētu atklāt, tāpēc Pakko to neatver.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>tas neizturēja testu, tāpēc netika saglabāts: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>Straumē sūtītu arhīvu nevar testēt pirms tā nosūtīšanas: lai to testētu, ierakstiet to failā.</value>
+  </data>
 </root>

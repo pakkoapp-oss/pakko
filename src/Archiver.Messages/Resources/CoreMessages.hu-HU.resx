@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>A(z) „{0}” egyetlen, {1} formátumban tömörített fájl, amelynek nincs ellenőrzőösszege: a sérülése nem volna észlelhető, ezért a Pakko nem nyitja meg.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>nem ment át a teszten, ezért nem maradt meg: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>Adatfolyamba küldött archívum nem tesztelhető a küldés előtt: a teszteléshez írja fájlba.</value>
+  </data>
 </root>

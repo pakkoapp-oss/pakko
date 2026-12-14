@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>Το «{0}» είναι ένα μεμονωμένο αρχείο συμπιεσμένο με {1}, μορφή χωρίς άθροισμα ελέγχου: μια βλάβη δεν θα μπορούσε να εντοπιστεί, γι' αυτό το Pakko δεν το ανοίγει.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>απέτυχε στη δοκιμή, γι' αυτό δεν διατηρήθηκε: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>Ένα αρχείο συμπίεσης που στέλνεται σε ροή δεν μπορεί να δοκιμαστεί πριν σταλεί: γράψτε το σε αρχείο για να το δοκιμάσετε.</value>
+  </data>
 </root>

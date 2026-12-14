@@ -438,4 +438,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>«{0}» — один файл, стиснутий у {1}, форматі без контрольної суми: пошкодження в ньому не виявити, тому Pakko його не відкриває.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>він не пройшов тест, тому його не збережено: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>Архів, що надсилається в потік, не можна протестувати до надсилання: щоб протестувати, запишіть його у файл.</value>
+  </data>
 </root>

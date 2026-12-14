@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>„{0}” este un singur fișier comprimat cu {1}, un format fără sumă de control: deteriorarea nu ar putea fi detectată, așa că Pakko nu îl deschide.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>nu a trecut testul, așa că nu a fost păstrată: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>O arhivă trimisă către un flux nu poate fi testată înainte de a fi trimisă: scrieți-o într-un fișier pentru a o testa.</value>
+  </data>
 </root>

@@ -11,7 +11,8 @@ namespace Archiver.CLI;
 public static class CliSwitchNames
 {
     // kSwitchForms of ArchiveCommandLine.cpp (26.02), without the leading '-'; "rr" is Pakko's own
-    // (WinRAR's recovery-record spelling, T-F275). Multi: the switch may be given more than once.
+    // (WinRAR's recovery-record spelling, T-F275), and so are "kb" (T-F496) and "stest" (T-F603: no
+    // 7-Zip name prefixes it, and it prefixes none). Multi: the switch may be given more than once.
     private static readonly (string Name, bool Multi)[] Forms =
     [
         ("?", false), ("h", false), ("-help", false),
@@ -34,6 +35,7 @@ public static class CliSwitchNames
         ("p", false),
         ("rr", false),
         ("kb", false),
+        ("stest", false),
     ];
 
     /// <summary>

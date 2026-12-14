@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>'{0}' เป็นไฟล์เดียวที่บีบอัดด้วย {1} ซึ่งเป็นรูปแบบที่ไม่มีผลรวมตรวจสอบ: ไม่สามารถตรวจพบความเสียหายได้ Pakko จึงไม่เปิดไฟล์นี้</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>ไม่ผ่านการทดสอบ จึงไม่ได้เก็บไว้: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>ไฟล์บีบอัดที่ส่งไปยังสตรีมไม่สามารถทดสอบก่อนส่งได้ ให้เขียนลงไฟล์เพื่อทดสอบ</value>
+  </data>
 </root>

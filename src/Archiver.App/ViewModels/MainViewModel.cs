@@ -123,6 +123,7 @@ public sealed partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsArchiveNameAndNotBusy))]
     [NotifyPropertyChangedFor(nameof(IsCompressionLevelEnabled))]
     [NotifyPropertyChangedFor(nameof(IsRecoveryPercentEnabled))]
+    [NotifyPropertyChangedFor(nameof(IsTestArchiveEnabled))]
     [NotifyPropertyChangedFor(nameof(DownloadMarkCanChange))]
     [NotifyCanExecuteChangedFor(nameof(NavigateDestinationUpCommand))]
     public partial bool IsBusy { get; set; } = false;
@@ -703,6 +704,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     private int RecoveryPercent => RecoveryDataOption.PercentFor(_policy, AddRecoveryData, RecoveryPercentIndex);
 
+    // T-F603: each archive tested before it is kept; ticked and fixed under the TestCreatedArchives
+    // policy, which is read once at startup.
+    [ObservableProperty]
+    public partial bool TestArchiveAfterCreation { get; set; }
+
+    public bool IsTestArchiveEnabled => IsNotBusy && TestArchiveOption.CanChange(_policy);
+
     private static string RecoveryPercentText(int percent) =>
         RecoveryDataOption.PercentText(percent, System.Globalization.CultureInfo.CurrentCulture);
 
@@ -957,6 +965,7 @@ public sealed partial class MainViewModel : ObservableObject
         _dialogService = dialogService;
         _logService = logService;
         _policy = groupPolicyOptions;
+        TestArchiveAfterCreation = TestArchiveOption.InitiallyChecked(groupPolicyOptions);
         // T-F403: the 7z methods this tar.exe can write, in list order.
         _sevenZipMethods = ArchiveFormatPolicy.CreatableSevenZipMethods(tarCapabilities);
         foreach (string name in SevenZipMethodOption.NamesOf(_sevenZipMethods))
@@ -1109,6 +1118,7 @@ public sealed partial class MainViewModel : ObservableObject
                 Format = SelectedContainerFormat,
                 SevenZipMethod = SelectedSevenZipMethod,
                 RecoveryPercent = RecoveryPercent,
+                TestArchive = TestArchiveOption.Requested(_policy, TestArchiveAfterCreation),
                 ResolveConflictAsync = conflict => _dialogService.ShowConflictDialogAsync(conflict, Cancel),
                 Pause = StartPause().Gate,
             };
@@ -2361,6 +2371,12 @@ public sealed partial class MainViewModel : ObservableObject
         if (report.Phase == ProgressPhase.CreatingRecoveryData)
         {
             StatusMessage = $"{_operationStatusPrefix}  ·  {_res.GetString("StatusCreatingRecoveryData")}";
+            return;
+        }
+        // T-F603: the archive's test before it is kept; the byte counts are zero, as above.
+        if (report.Phase == ProgressPhase.TestingArchive)
+        {
+            StatusMessage = $"{_operationStatusPrefix}  ·  {_res.GetString("StatusTesting")}";
             return;
         }
         if (_checkingArchive)

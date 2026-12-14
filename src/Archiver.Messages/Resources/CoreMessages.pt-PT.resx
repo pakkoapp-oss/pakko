@@ -411,4 +411,10 @@
   <data name="SingleStreamWithoutChecksum" xml:space="preserve">
     <value>'{0}' é um único ficheiro comprimido com {1}, um formato sem soma de verificação: danos não seriam detetados, por isso o Pakko não o abre.</value>
   </data>
+  <data name="ArchiveFailedItsTest" xml:space="preserve">
+    <value>falhou o teste, pelo que não foi mantido: {0}</value>
+  </data>
+  <data name="ArchiveTestNeedsAFile" xml:space="preserve">
+    <value>Um arquivo enviado para uma sequência não pode ser testado antes de ser enviado: escreva-o num ficheiro para o testar.</value>
+  </data>
 </root>

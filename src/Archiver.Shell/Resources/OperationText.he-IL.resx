@@ -123,4 +123,7 @@
   <data name="WindowCancelling" xml:space="preserve">
     <value>מבטל...</value>
   </data>
+  <data name="StatusTestingArchive" xml:space="preserve">
+    <value>בודק את הארכיון...</value>
+  </data>
 </root>

@@ -123,4 +123,7 @@
   <data name="WindowCancelling" xml:space="preserve">
     <value>正在取消...</value>
   </data>
+  <data name="StatusTestingArchive" xml:space="preserve">
+    <value>正在测试压缩包...</value>
+  </data>
 </root>

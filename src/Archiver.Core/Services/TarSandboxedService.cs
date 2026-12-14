@@ -1643,7 +1643,8 @@ public sealed partial class TarSandboxedService : ITarService
                     return;
                 }
 
-                createdFiles.Add(await ArchiveTempFile.CommitAsync(tempPath, destPath, replacesExisting, cancellationToken).ConfigureAwait(false));
+                createdFiles.Add(await ArchiveTempFile.CommitAsync(tempPath, destPath, replacesExisting, options.TestBeforeCommit, password: null, cancellationToken)
+                    .ConfigureAwait(false));
                 progress?.Report(new ProgressReport { Percent = 100, BytesTransferred = totalBytesForProgress, TotalBytes = totalBytesForProgress });
             }
             catch (OperationCanceledException)

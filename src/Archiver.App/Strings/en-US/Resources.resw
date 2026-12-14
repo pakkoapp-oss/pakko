@@ -728,4 +728,10 @@
   <data name="KeepDamagedNote.Text" xml:space="preserve">
     <value>A file that fails its check is saved as name.damaged, with the bytes that could be read. For this extraction only.</value>
   </data>
+  <data name="TestArchiveCheck.Content" xml:space="preserve">
+    <value>Test the archive before keeping it</value>
+  </data>
+  <data name="TestArchiveNote.Text" xml:space="preserve">
+    <value>An archive that fails its test is not kept, and an archive it would replace stays as it was.</value>
+  </data>
 </root>

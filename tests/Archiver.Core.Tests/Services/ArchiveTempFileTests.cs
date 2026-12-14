@@ -124,7 +124,7 @@ public sealed class ArchiveTempFileTests : IDisposable
         var held = new FileStream(dest, FileMode.Open, FileAccess.Read, FileShare.None);
         _ = Task.Delay(300).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
 
-        await ArchiveTempFile.CommitAsync(temp, dest, replaceExisting: true, CancellationToken.None);
+        await ArchiveTempFile.CommitAsync(temp, dest, replaceExisting: true, test: null, password: null, CancellationToken.None);
 
         File.ReadAllText(dest).Should().Be("new archive");
         File.Exists(temp).Should().BeFalse();
@@ -138,7 +138,7 @@ public sealed class ArchiveTempFileTests : IDisposable
         var held = new FileStream(temp, FileMode.Open, FileAccess.Read, FileShare.Read);
         _ = Task.Delay(300).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
 
-        await ArchiveTempFile.CommitAsync(temp, dest, replaceExisting: false, CancellationToken.None);
+        await ArchiveTempFile.CommitAsync(temp, dest, replaceExisting: false, test: null, password: null, CancellationToken.None);
 
         File.ReadAllText(dest).Should().Be("new archive");
     }
@@ -150,7 +150,7 @@ public sealed class ArchiveTempFileTests : IDisposable
         string dest = _temp.CreateFile("a.zip", "old archive");
         using var held = new FileStream(dest, FileMode.Open, FileAccess.Read, FileShare.None);
 
-        Func<Task> act = () => ArchiveTempFile.CommitAsync(temp, dest, replaceExisting: true, CancellationToken.None);
+        Func<Task> act = () => ArchiveTempFile.CommitAsync(temp, dest, replaceExisting: true, test: null, password: null, CancellationToken.None);
 
         await act.Should().ThrowAsync<Exception>().Where(e => e is IOException || e is UnauthorizedAccessException);
         File.Exists(temp).Should().BeTrue("the caller removes the temporary file");
@@ -163,7 +163,7 @@ public sealed class ArchiveTempFileTests : IDisposable
     {
         string dest = Path.Combine(_temp.Path, "a.zip");
 
-        Func<Task> act = () => ArchiveTempFile.CommitAsync(Path.Combine(_temp.Path, "none.tmp"), dest, replaceExisting: false, new CancellationToken(canceled: true));
+        Func<Task> act = () => ArchiveTempFile.CommitAsync(Path.Combine(_temp.Path, "none.tmp"), dest, replaceExisting: false, test: null, password: null, new CancellationToken(canceled: true));
 
         await act.Should().ThrowAsync<FileNotFoundException>("only a held file is worth waiting for");
     }
@@ -174,7 +174,7 @@ public sealed class ArchiveTempFileTests : IDisposable
         string temp = _temp.CreateFile("t.tmp", "new archive");
         string dest = _temp.CreateFile("a.zip", "old archive");
         using var held = new FileStream(dest, FileMode.Open, FileAccess.Read, FileShare.None);
-        Func<Task> act = () => ArchiveTempFile.CommitAsync(temp, dest, replaceExisting: true, new CancellationToken(canceled: true));
+        Func<Task> act = () => ArchiveTempFile.CommitAsync(temp, dest, replaceExisting: true, test: null, password: null, new CancellationToken(canceled: true));
 
         await act.Should().ThrowAsync<OperationCanceledException>();
     }
@@ -188,7 +188,7 @@ public sealed class ArchiveTempFileTests : IDisposable
         string temp = _temp.CreateFile("t.tmp", "new archive");
         string dest = _temp.CreateFile("a.zip", "another run's archive");
 
-        string committed = await ArchiveTempFile.CommitAsync(temp, dest, replaceExisting: false, CancellationToken.None);
+        string committed = await ArchiveTempFile.CommitAsync(temp, dest, replaceExisting: false, test: null, password: null, CancellationToken.None);
 
         committed.Should().Be(Path.Combine(_temp.Path, "a (1).zip"));
         File.ReadAllText(dest).Should().Be("another run's archive");
@@ -202,7 +202,7 @@ public sealed class ArchiveTempFileTests : IDisposable
         string temp = _temp.CreateFile("t.tmp", "new archive");
         string dest = Path.Combine(_temp.Path, "a.zip");
 
-        string committed = await ArchiveTempFile.CommitAsync(temp, dest, replaceExisting: false, CancellationToken.None);
+        string committed = await ArchiveTempFile.CommitAsync(temp, dest, replaceExisting: false, test: null, password: null, CancellationToken.None);
 
         committed.Should().Be(dest);
         File.ReadAllText(dest).Should().Be("new archive");
@@ -214,7 +214,7 @@ public sealed class ArchiveTempFileTests : IDisposable
         string temp = _temp.CreateFile("t.tmp", "new archive");
         string dest = _temp.CreateFile("a.zip", "old archive");
 
-        string committed = await ArchiveTempFile.CommitAsync(temp, dest, replaceExisting: true, CancellationToken.None);
+        string committed = await ArchiveTempFile.CommitAsync(temp, dest, replaceExisting: true, test: null, password: null, CancellationToken.None);
 
         committed.Should().Be(dest);
         File.ReadAllText(dest).Should().Be("new archive");

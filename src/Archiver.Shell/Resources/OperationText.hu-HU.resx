@@ -123,4 +123,7 @@
   <data name="WindowCancelling" xml:space="preserve">
     <value>Megszakítás...</value>
   </data>
+  <data name="StatusTestingArchive" xml:space="preserve">
+    <value>Az archívum tesztelése...</value>
+  </data>
 </root>
