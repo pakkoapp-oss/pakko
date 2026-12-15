@@ -875,7 +875,10 @@ re-measured with T-F346's script before and after.
 
 - [~] **Status:** done in code 2026-12-14 (`docs/DECISIONS.md`, "T-F607"): the hash pass on three
   threads, the combine reads ahead, an AVX2 kernel; 40 GB PAR2 phase ~900 s -> 503-550 s, the `.par2` bytes
-  unchanged. Left: the time under Native AOT on the deployed build (step 6); the combine's strided reads
+  unchanged. Under Native AOT on the deployed build (1.13.1.8, 2026-12-15, the same 40 GB `-mx0 -rr5`
+  run on E:): about 1,007 s in all against 1,267 s before, by the files' times (the run's exit code
+  was lost with the session; the `.par2` files were whole); the hash pass ended near 600 s at ~2.4
+  cores, 175-230 MB/s. Left: the combine's strided reads
   through the cache (~150 MB/s against 370 MB/s unbuffered on E:, DECISIONS) - its own measurement; on ARM64 the 128-bit kernel
   is unchanged (no AVX2 there), two NEON blocks a step left until an ARM64 machine can measure it. Was: open. `Par2FileHasher.Hash`, then `Par2SliceCombiner.Combine`, each read the whole
   archive, and each recovery packet is read back for its MD5. **Measured 2026-12-14** (40 GB, `-mx0
@@ -917,8 +920,9 @@ re-measured with T-F346's script before and after.
 
 ### T-F605 - tar.zst of 2 GiB of text in 42 s, ZIP in 12 s: the level, not the threads (P3, 2026-12-14)
 
-- [~] **Status:** Optimal is zstd 3 in both writers (the user, 2026-12-14); left: the time on the
-  final build. Measured 2026-12-14 (`docs/DECISIONS.md`, "T-F605"): the helper and tar.exe both
+- [x] **Status:** done. Optimal is zstd 3 in both writers (the user, 2026-12-14). The final build
+  (1.13.1.8, Native AOT, 2026-12-15, the same 2 GiB text, D: to D:): `a -ttzst -mx=3` 17.2-19.4 s for
+  875 MB, `a -mx=5` ZIP 14.5-16.4 s for 1.2 GB; was 42-44 s at zstd 9. Measured 2026-12-14 (`docs/DECISIONS.md`, "T-F605"): the helper and tar.exe both
   get `zstd:threads=12` and keep about ten logical cores busy; .NET's zstd on 12 threads is as fast
   at the same level (44 against 47 MiB/s). Optimal maps to zstd 9, which on this text packs no
   smaller than 6 at 1.75 times the time; at ZIP's size (level 1) tar.zst takes about 4.5 s. No
@@ -963,7 +967,13 @@ re-measured with T-F346's script before and after.
 - [x] **Status:** done 2026-12-14 (`docs/DECISIONS.md`, "T-F603"); on-device rows CLI-092, APP-044,
   POL-012 run at the wave's close. PakkoW10 (2026-12-15, bsdtar 3.5.2): CLI-092's ZIP, AES ZIP, tar.gz
   and tar.zst kept and `7za t` passes, the tar warns (exit 1) and is kept, `-so` staged and tested; 7z
-  is refused there as without `-stest` (tar.exe 3.5.2 writes no LZMA2, T-F342). CLI-093 passes too. The user (2026-12-13), asking what guards T-F597's chunked deflate:
+  is refused there as without `-stest` (tar.exe 3.5.2 writes no LZMA2, T-F342). CLI-093 passes too.
+  APP-044 on the device (2026-12-15, 2 GiB of text as ZIP): the note shows, the footer reads
+  "Testing..." after the writing (10 s writing, 22 s test), the archive is kept. It found Pause gone for
+  the whole test: `ArchiveTestRun`'s relay rebuilt the test's reports without their `CanPause`, so the
+  App and Explorer's window hid Pause though ZIP's and .NET tar's tests await the gate. Fixed: the relay
+  carries it, and a change of it is sent at the same percent (`ArchiveTestRunTests`,
+  `TestArchive_WithAPauseGate_TheTestOffersPause`, both seen red). The user (2026-12-13), asking what guards T-F597's chunked deflate:
   a failed read or a failed worker is caught (the entry is cut out, or the run fails and nothing is
   committed), but the deflated bytes are not inflated again to check them against the CRC taken from
   the source; a reader does that on extraction or Test. Wanted later, "when the need comes": an
