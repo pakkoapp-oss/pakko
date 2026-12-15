@@ -62,6 +62,12 @@ public sealed class ZipArchiveService : IArchiveService
     // a share or a disk that does not answer is neither.
     internal Func<string, bool> HasSeekPenalty { get; init; } = DiskSeekPenalty.IsKnownPresent;
 
+    // T-F609: a Test's entries go to its readers in runs of consecutive entries of one catalog batch,
+    // up to this much declared content: every reader that reads an entry of a batch reads the whole
+    // batch, so a batch of small entries goes to one reader, and a large entry goes alone. Tests make
+    // it small, to get many runs from a small archive.
+    internal long TestRunBytes { get; init; } = 16L << 20;
+
     // T-F497/T-F528: one archive per item makes one work root per destination folder for the run
     // (its first archive sweeps the folder). Tests count the calls.
     internal Func<string, WorkRoot> WorkRootFor { get; init; } = WorkRoot.Near;
@@ -1347,8 +1353,9 @@ public sealed class ZipArchiveService : IArchiveService
         {
             // T-F609: every core where the archive's disk is known to have no seek penalty; one entry
             // at a time where it has one or does not answer, as the parallel writer decides (T-F352).
-            int readers = HasNoSeekPenalty(archivePath) ? Environment.ProcessorCount : 1;
-            var run = new EntryTestRun(archivePath, password, NameCodePages, entryFilter, meter);
+            // Asked only of an archive with more than one run of content.
+            Func<int> readers = () => HasNoSeekPenalty(archivePath) ? Environment.ProcessorCount : 1;
+            var run = new EntryTestRun(archivePath, password, NameCodePages, entryFilter, meter, TestRunBytes);
             await Task.Run(() => TestArchiveEntries(run, readers, errors), cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -1492,26 +1499,32 @@ public sealed class ZipArchiveService : IArchiveService
     // "successfully" with silently wrong content. T-F189: password is non-null only when this
     // archive contains at least one encrypted entry and a password was already resolved once,
     // upfront, in TestAsync — same "once per archive" rule as ExtractAsync.
-    private static void TestArchiveEntries(EntryTestRun run, int readers, List<ArchiveError> errors)
+    private static void TestArchiveEntries(EntryTestRun run, Func<int> readers, List<ArchiveError> errors)
     {
         using var catalog = ZipCatalog.Open(run.ArchivePath, run.CodePages);
         // T-F529: the whole archive's checks, before any entry is reported.
         catalog.Check(run.Locate, run.Meter.Token);
-        run.Meter.SetTotal(TestedBytes(catalog));
+        long tested = TestedBytes(catalog);
+        run.Meter.SetTotal(tested);
 
         // T-F280: as 7-Zip's Test reports "Headers Error".
         if (DescribeLocalHeaderMismatch(catalog) is { } mismatch)
             errors.Add(CoreMessages.Error(run.ArchivePath, mismatch));
 
-        if (readers > 1)
-            TestEntriesSideBySide(catalog, run, readers, errors);
+        // T-F609: no more readers than runs of content: a small archive (most of a selection of many)
+        // is read one entry at a time, with no threads started for it.
+        long runs = (tested / run.RunBytes) + 1;
+        int useful = runs > 1 ? (int)Math.Min(readers(), runs) : 1;
+        if (useful > 1)
+            TestEntriesSideBySide(catalog, run, useful, errors);
         else
             TestEntriesOneAtATime(catalog, run, errors);
     }
 
     // One archive's Test, as each entry's reader needs it.
     private sealed record EntryTestRun(
-        string ArchivePath, ResolvedZipPassword? Password, ZipNameCodePages CodePages, Func<string, bool, bool>? EntryFilter, TestMeter Meter)
+        string ArchivePath, ResolvedZipPassword? Password, ZipNameCodePages CodePages, Func<string, bool, bool>? EntryFilter, TestMeter Meter,
+        long RunBytes)
     {
         public ZipLocate Locate => Password is not null ? ZipLocate.Required : ZipLocate.None;
 
@@ -1564,11 +1577,6 @@ public sealed class ZipArchiveService : IArchiveService
         else
             TestPlainEntry(run.ArchivePath, named.FullName, named.Entry, errors, run.Meter);
     }
-
-    // T-F609: entries go to the readers in runs of consecutive entries of one catalog batch, up to this
-    // much declared content: every reader that reads an entry of a batch reads the whole batch, so a
-    // batch of small entries goes to one reader, and a large entry goes alone.
-    private const long SideBySideRunBytes = 16L << 20;
 
     /// <summary>
     /// T-F609: one Test's entries read on several cores. <see cref="QueueEntries"/> decides each entry
@@ -1636,7 +1644,7 @@ public sealed class ZipArchiveService : IArchiveService
                         refusals.Add((named.Index, refusal));
                     continue;
                 }
-                if (pending.Count > 0 && (named.BatchStart != pendingBatch || pendingBytes >= SideBySideRunBytes))
+                if (pending.Count > 0 && (named.BatchStart != pendingBatch || pendingBytes >= run.RunBytes))
                     Send();
                 pending.Add(named.Index);
                 pendingBatch = named.BatchStart;
@@ -1801,7 +1809,8 @@ public sealed class ZipArchiveService : IArchiveService
 
     /// <summary>
     /// T-F578: a Test's bar inside each archive and its pause. The bytes come from the entries'
-    /// streams on one pool thread (T-F279), so the gate is waited for there without await. The
+    /// streams read synchronously (T-F279), on one pool thread or, since T-F609, on each reader's own
+    /// thread, so the gate is waited for there without await. The
     /// percent climbs across the archives and reaches 100 only at the last one's end.
     /// </summary>
     private sealed class TestMeter(IProgress<ProgressReport>? progress, PauseGate? pause, int archiveCount, CancellationToken token)

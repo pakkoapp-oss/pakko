@@ -15021,6 +15021,14 @@ the test now adds about 2.5 s instead of 12. No disk with a seek penalty here
 (all three answer "no penalty", the USB SSD too): the one-reader rule is held by a test, not measured.
 Not tested: a read failing mid-archive (only a device error throws there; no seam).
 
+**Many small archives (the closing review).** The first version started a reader thread per core for
+every archive: `pakko t` of 300 ZIPs of about 30 KB went 0.67 s to 3.9 s. Now no more readers than
+runs of content (the declared bytes over 16 MiB, plus one), and the disk is asked only when there is
+more than one: an archive under 16 MiB takes the old loop with no thread and no question. 300 small
+ZIPs: median 0.714 s against 0.733 s, the same minimum (noise); Books and the 120,000 entries as
+above. Pakko's `-mmt` is for `a` only (T-F411), so `t` has no thread cap to honour; `a -mmt=1 -stest`
+still tests on every core: decided so, since the Test contract of every engine has no thread count.
+
 ## T-F603 - test an archive before it is put in place, an option of advanced creation (2026-12-14)
 
 **Two forms were weighed** (the task): (a) each worker inflates the chunk it deflated and compares it

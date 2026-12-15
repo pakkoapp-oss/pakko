@@ -2159,23 +2159,24 @@ Add-SmokeStep 'CLI-093' {
     $folder = Get-StepFolder 'cli093'
     $source = Join-Path $folder 'src'
     $null = [System.IO.Directory]::CreateDirectory($source)
-    for ($i = 0; $i -lt 16; $i++) {
-        [System.IO.File]::WriteAllText((Join-Path $source ('t{0:D2}.txt' -f $i)), ("marker-$i;" + ('tested side by side ' * 50000)))
+    # Each file over the 16 MiB a reader is given at once, so the two damaged ones go to two readers.
+    for ($i = 0; $i -lt 8; $i++) {
+        [System.IO.File]::WriteAllText((Join-Path $source ('t{0:D2}.txt' -f $i)), ("marker-$i;" + ('tested side by side ' * 900000)))
     }
     $archive = Join-Path $folder 'o.zip'
     $made = Invoke-Pakko @('a', '-mx=0', $archive, $source)
     Assert-Smoke ($made.ExitCode -eq 0) "a -mx=0: exit $($made.ExitCode) $($made.Text)"
     $bytes = [System.IO.File]::ReadAllBytes($archive)
     $text = [System.Text.Encoding]::ASCII.GetString($bytes)
-    foreach ($damaged in @('marker-3;', 'marker-12;')) {
+    foreach ($damaged in @('marker-2;', 'marker-6;')) {
         $at = $text.IndexOf($damaged, [System.StringComparison]::Ordinal)
         Assert-Smoke ($at -ge 0) "no $damaged in the stored archive"
         $bytes[$at] = $bytes[$at] -bxor 0xFF
     }
     [System.IO.File]::WriteAllBytes($archive, $bytes)
     $test = Invoke-Pakko @('t', $archive)
-    $first = $test.Text.IndexOf('t03.txt', [System.StringComparison]::Ordinal)
-    $second = $test.Text.IndexOf('t12.txt', [System.StringComparison]::Ordinal)
+    $first = $test.Text.IndexOf('t02.txt', [System.StringComparison]::Ordinal)
+    $second = $test.Text.IndexOf('t06.txt', [System.StringComparison]::Ordinal)
     Assert-Smoke ($test.ExitCode -eq 2 -and $first -ge 0 -and $second -gt $first) "t of two damaged entries: exit $($test.ExitCode) $($test.Text)"
-    'pakko t: two damaged entries of 16 reported, exit 2, in the archive''s order'
+    'pakko t: two damaged entries of 8 reported, exit 2, in the archive''s order'
 }

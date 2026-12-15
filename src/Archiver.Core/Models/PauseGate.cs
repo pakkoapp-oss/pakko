@@ -42,8 +42,9 @@ public sealed class PauseGate
     internal int WaitingCount => Volatile.Read(ref _waiting);
 
     /// <summary>
-    /// The synchronous <see cref="WaitAsync"/>, for a loop that reads synchronously on a pool thread
-    /// (ZIP's Test, T-F279): blocks that thread while paused, returns on resume, throws on the token.
+    /// The synchronous <see cref="WaitAsync"/>, for a loop that reads synchronously (ZIP's Test, T-F279,
+    /// on a pool thread or on each of its readers' threads, T-F609): blocks that thread while paused,
+    /// returns on resume, throws on the token.
     /// </summary>
     internal void Wait(CancellationToken cancellationToken)
     {
