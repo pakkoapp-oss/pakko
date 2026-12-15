@@ -28,6 +28,10 @@ internal sealed record NamedZipEntry(ZipArchiveEntry Entry, string FullName, boo
     /// <summary>T-F529: the entry's place in the central directory.</summary>
     public int Index { get; init; }
 
+    /// <summary>T-F609: the index of the first entry of the walk's batch that holds it; every walk of
+    /// one archive makes the same batches.</summary>
+    public int BatchStart { get; init; }
+
     /// <summary>T-F571: its local header and central record disagree on encryption or method; no
     /// reader decodes its content.</summary>
     public bool HeadersDisagree { get; init; }
@@ -167,7 +171,11 @@ internal sealed class ZipCatalog : IDisposable
     /// </summary>
     /// T-F571: each entry's local header is compared with its central record unless
     /// <paramref name="compareHeaders"/> is false (a walk that reads no content: a list, a count).
-    public IEnumerable<NamedZipEntry> Entries(bool collisions = false, ZipLocate locate = ZipLocate.None, bool compareHeaders = true)
+    /// T-F609: <paramref name="readsBatch"/>, asked with a batch's first index and count once the walk
+    /// has its records, skips a batch whose entries the caller does not want (a Test's reader, which
+    /// wants a few entries of the archive); its entries are then neither read nor given.
+    public IEnumerable<NamedZipEntry> Entries(bool collisions = false, ZipLocate locate = ZipLocate.None, bool compareHeaders = true,
+        Func<int, int, bool>? readsBatch = null)
     {
         Dictionary<string, RawName>? firstRawByName = collisions ? new(StringComparer.Ordinal) : null;
         var names = new NameBudget(_settings.MaxNameChars);
@@ -180,13 +188,16 @@ internal sealed class ZipCatalog : IDisposable
             batchBytes += record.RecordEnd - record.RecordStart;
             if (batch.Count < _settings.BatchEntries && batchBytes < BatchBytes)
                 continue;
-            foreach (NamedZipEntry entry in ReadBatch(batch, firstIndex, names, firstRawByName, locate, compareHeaders))
-                yield return entry;
+            if (readsBatch is null || readsBatch(firstIndex, batch.Count))
+            {
+                foreach (NamedZipEntry entry in ReadBatch(batch, firstIndex, names, firstRawByName, locate, compareHeaders))
+                    yield return entry;
+            }
             firstIndex += batch.Count;
             batch.Clear();
             batchBytes = 0;
         }
-        if (batch.Count > 0)
+        if (batch.Count > 0 && (readsBatch is null || readsBatch(firstIndex, batch.Count)))
         {
             foreach (NamedZipEntry entry in ReadBatch(batch, firstIndex, names, firstRawByName, locate, compareHeaders))
                 yield return entry;
@@ -236,7 +247,7 @@ internal sealed class ZipCatalog : IDisposable
             int index = firstIndex + i;
             string name = Decode(record, names);
             yield return new NamedZipEntry(entries[i], name, Collides(firstRawByName, name, record.NameBytes),
-                ZipExtendedTime.TryReadModifiedUtc(record.Extra), located?[i]) { Index = index, HeadersDisagree = compareHeaders && disagree![i] };
+                ZipExtendedTime.TryReadModifiedUtc(record.Extra), located?[i]) { Index = index, BatchStart = firstIndex, HeadersDisagree = compareHeaders && disagree![i] };
         }
     }
 

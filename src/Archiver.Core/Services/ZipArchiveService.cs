@@ -1345,7 +1345,11 @@ public sealed class ZipArchiveService : IArchiveService
         int errorsBefore = errors.Count;
         try
         {
-            await Task.Run(() => TestArchiveEntries(archivePath, password, NameCodePages, entryFilter, errors, meter), cancellationToken)
+            // T-F609: every core where the archive's disk is known to have no seek penalty; one entry
+            // at a time where it has one or does not answer, as the parallel writer decides (T-F352).
+            int readers = HasNoSeekPenalty(archivePath) ? Environment.ProcessorCount : 1;
+            var run = new EntryTestRun(archivePath, password, NameCodePages, entryFilter, meter);
+            await Task.Run(() => TestArchiveEntries(run, readers, errors), cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (IOException ex)
@@ -1488,53 +1492,275 @@ public sealed class ZipArchiveService : IArchiveService
     // "successfully" with silently wrong content. T-F189: password is non-null only when this
     // archive contains at least one encrypted entry and a password was already resolved once,
     // upfront, in TestAsync — same "once per archive" rule as ExtractAsync.
-    private static void TestArchiveEntries(
-        string archivePath, ResolvedZipPassword? password, ZipNameCodePages codePages, Func<string, bool, bool>? entryFilter,
-        List<ArchiveError> errors, TestMeter meter)
+    private static void TestArchiveEntries(EntryTestRun run, int readers, List<ArchiveError> errors)
     {
-        CancellationToken cancellationToken = meter.Token;
-        using var catalog = ZipCatalog.Open(archivePath, codePages);
+        using var catalog = ZipCatalog.Open(run.ArchivePath, run.CodePages);
         // T-F529: the whole archive's checks, before any entry is reported.
-        ZipLocate locate = password is not null ? ZipLocate.Required : ZipLocate.None;
-        catalog.Check(locate, cancellationToken);
-        meter.SetTotal(TestedBytes(catalog));
+        catalog.Check(run.Locate, run.Meter.Token);
+        run.Meter.SetTotal(TestedBytes(catalog));
 
         // T-F280: as 7-Zip's Test reports "Headers Error".
         if (DescribeLocalHeaderMismatch(catalog) is { } mismatch)
-            errors.Add(CoreMessages.Error(archivePath, mismatch));
+            errors.Add(CoreMessages.Error(run.ArchivePath, mismatch));
 
-        using FileStream? rawArchiveStream = password is not null ? File.OpenRead(archivePath) : null;
+        if (readers > 1)
+            TestEntriesSideBySide(catalog, run, readers, errors);
+        else
+            TestEntriesOneAtATime(catalog, run, errors);
+    }
 
-        foreach (NamedZipEntry named in catalog.Entries(collisions: true, locate))
+    // One archive's Test, as each entry's reader needs it.
+    private sealed record EntryTestRun(
+        string ArchivePath, ResolvedZipPassword? Password, ZipNameCodePages CodePages, Func<string, bool, bool>? EntryFilter, TestMeter Meter)
+    {
+        public ZipLocate Locate => Password is not null ? ZipLocate.Required : ZipLocate.None;
+
+        public FileStream? OpenRawArchive() => Password is not null ? File.OpenRead(ArchivePath) : null;
+    }
+
+    private static void TestEntriesOneAtATime(ZipCatalog catalog, EntryTestRun run, List<ArchiveError> errors)
+    {
+        using FileStream? rawArchiveStream = run.OpenRawArchive();
+        foreach (NamedZipEntry named in catalog.Entries(collisions: true, run.Locate))
         {
             // T-F279: was `break`, which reported a cancelled archive as tested with no errors.
-            cancellationToken.ThrowIfCancellationRequested();
-
-            ZipArchiveEntry entry = named.Entry;
-            bool isFolder = named.FullName.EndsWith('/');
-            // T-F410: asked first, folders too, so a filter counts what it let through as on extraction.
-            if (FilteredOut(entryFilter, named.FullName, isFolder))
-                continue;
-            // T-F571: a folder too, as extraction reports it (7-Zip's Test reports one as well).
-            if (named.HeadersDisagree)
-            {
-                errors.Add(CoreMessages.Error(archivePath, CoreMessages.Text(MessageCode.EntryHeadersDisagree, named.FullName)));
-                continue;
-            }
-            if (isFolder)
-                continue; // directory entry — no data to verify
-
-            if (named.CollidesAfterDecoding)
-            {
-                errors.Add(CoreMessages.Error(archivePath, CollisionMessage(named.FullName)));
-                continue;
-            }
-
-            if (named.Encrypted is { } located2)
-                TestEncryptedEntry(archivePath, named.FullName, located2, rawArchiveStream!, password!, errors, meter);
-            else
-                TestPlainEntry(archivePath, named.FullName, entry, errors, meter);
+            run.Meter.Token.ThrowIfCancellationRequested();
+            if (ReadsData(run, named, out ArchiveError? refusal))
+                TestEntryData(run, named, rawArchiveStream, errors);
+            else if (refusal is not null)
+                errors.Add(refusal);
         }
+    }
+
+    // What a Test does with an entry before its data: true to read the data; otherwise the error the
+    // entry is refused with, if any.
+    private static bool ReadsData(EntryTestRun run, NamedZipEntry named, out ArchiveError? refusal)
+    {
+        refusal = null;
+        bool isFolder = named.FullName.EndsWith('/');
+        // T-F410: asked first, folders too, so a filter counts what it let through as on extraction.
+        if (FilteredOut(run.EntryFilter, named.FullName, isFolder))
+            return false;
+        // T-F571: a folder too, as extraction reports it (7-Zip's Test reports one as well).
+        if (named.HeadersDisagree)
+        {
+            refusal = CoreMessages.Error(run.ArchivePath, CoreMessages.Text(MessageCode.EntryHeadersDisagree, named.FullName));
+            return false;
+        }
+        if (isFolder)
+            return false; // directory entry — no data to verify
+        if (named.CollidesAfterDecoding)
+        {
+            refusal = CoreMessages.Error(run.ArchivePath, CollisionMessage(named.FullName));
+            return false;
+        }
+        return true;
+    }
+
+    private static void TestEntryData(EntryTestRun run, NamedZipEntry named, Stream? rawArchiveStream, List<ArchiveError> errors)
+    {
+        if (named.Encrypted is { } located)
+            TestEncryptedEntry(run.ArchivePath, named.FullName, located, rawArchiveStream!, run.Password!, errors, run.Meter);
+        else
+            TestPlainEntry(run.ArchivePath, named.FullName, named.Entry, errors, run.Meter);
+    }
+
+    // T-F609: entries go to the readers in runs of consecutive entries of one catalog batch, up to this
+    // much declared content: every reader that reads an entry of a batch reads the whole batch, so a
+    // batch of small entries goes to one reader, and a large entry goes alone.
+    private const long SideBySideRunBytes = 16L << 20;
+
+    /// <summary>
+    /// T-F609: one Test's entries read on several cores. <see cref="QueueEntries"/> decides each entry
+    /// as <see cref="TestEntriesOneAtATime"/> does; the entries with data to read go by their indices
+    /// through a bounded queue to readers with catalogs of their own. The queue is first in, first out,
+    /// so each reader's indices rise and its walk only moves forward, reading just the batches that hold
+    /// its entries. Every error keeps its entry's index and goes into the list in the walk's order at
+    /// the end. A failure that ends the Test (a read, the walk) keeps only the errors before the entry
+    /// it came at and is thrown, as one at a time; a cancel is thrown as itself.
+    /// </summary>
+    private static void TestEntriesSideBySide(ZipCatalog catalog, EntryTestRun run, int readers, List<ArchiveError> errors)
+    {
+        CancellationToken token = run.Meter.Token;
+        using var failures = new TestFailures(token);
+        var refusals = new List<(int Index, ArchiveError Error)>();
+        var readerTasks = new Task<List<(int Index, ArchiveError Error)>>[readers];
+        using (var queue = new BlockingCollection<int[]>(boundedCapacity: 2 * readers))
+        {
+            for (int i = 0; i < readers; i++)
+            {
+                readerTasks[i] = Task.Factory.StartNew(() => ReadQueuedEntries(run, queue, failures),
+                    CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            }
+
+            try
+            {
+                QueueEntries(catalog, run, queue, failures, refusals);
+            }
+            finally
+            {
+                queue.CompleteAdding();
+                // The readers catch what they throw (ReadQueuedEntries); none is left to wait on.
+                Task.WaitAll(readerTasks, CancellationToken.None);
+            }
+        }
+
+        token.ThrowIfCancellationRequested(); // T-F279: a cancelled Test never reports what it tested
+        int end = failures.FirstIndex;
+        errors.AddRange(refusals.Concat(readerTasks.SelectMany(task => task.Result))
+            .Where(found => found.Index < end)
+            .OrderBy(found => found.Index)
+            .Select(found => found.Error));
+        failures.ThrowFirst();
+    }
+
+    // TestEntriesSideBySide's walk. A failure of its own comes at the entry after the last it met: what
+    // it decided before goes to the readers first.
+    private static void QueueEntries(ZipCatalog catalog, EntryTestRun run, BlockingCollection<int[]> queue, TestFailures failures,
+        List<(int Index, ArchiveError Error)> refusals)
+    {
+        var pending = new List<int>();
+        int pendingBatch = -1;
+        long pendingBytes = 0;
+        int next = 0;
+        Exception? failure = null;
+        try
+        {
+            foreach (NamedZipEntry named in catalog.Entries(collisions: true, run.Locate))
+            {
+                next = named.Index + 1;
+                run.Meter.Token.ThrowIfCancellationRequested();
+                if (!ReadsData(run, named, out ArchiveError? refusal))
+                {
+                    if (refusal is not null)
+                        refusals.Add((named.Index, refusal));
+                    continue;
+                }
+                if (pending.Count > 0 && (named.BatchStart != pendingBatch || pendingBytes >= SideBySideRunBytes))
+                    Send();
+                pending.Add(named.Index);
+                pendingBatch = named.BatchStart;
+                pendingBytes += Math.Max(0, named.Entry.Length);
+            }
+        }
+        catch (OperationCanceledException) when (failures.Stopping.IsCancellationRequested)
+        {
+            return; // a reader failed or the Test was cancelled: TestEntriesSideBySide throws that
+        }
+        catch (Exception ex) // kept, and thrown by TestEntriesSideBySide once the readers are done
+        {
+            failure = ex;
+        }
+
+        try
+        {
+            Send();
+        }
+        catch (OperationCanceledException) when (failures.Stopping.IsCancellationRequested)
+        {
+            // A reader failed or the Test was cancelled meanwhile: TestEntriesSideBySide throws that.
+        }
+        if (failure is not null)
+            failures.Fail(next, failure);
+
+        void Send()
+        {
+            if (pending.Count == 0)
+                return;
+            queue.Add([.. pending], failures.Stopping);
+            pending.Clear();
+            pendingBytes = 0;
+        }
+    }
+
+    // One reader of TestEntriesSideBySide: the errors of the entries it read, each with its index.
+    private static List<(int Index, ArchiveError Error)> ReadQueuedEntries(
+        EntryTestRun run, BlockingCollection<int[]> queue, TestFailures failures)
+    {
+        var found = new List<(int Index, ArchiveError Error)>();
+        var entryErrors = new List<ArchiveError>();
+        ZipCatalog? catalog = null;
+        IEnumerator<NamedZipEntry>? walk = null;
+        FileStream? rawArchiveStream = null;
+        int wanted = -1;
+        try
+        {
+            foreach (int[] entries in queue.GetConsumingEnumerable())
+            {
+                foreach (int index in entries)
+                {
+                    // Past a failure the queue is only emptied: its later entries were never reached.
+                    if (index >= failures.FirstIndex)
+                        break;
+                    run.Meter.Token.ThrowIfCancellationRequested();
+                    wanted = index;
+                    if (catalog is null)
+                    {
+                        catalog = ZipCatalog.Open(run.ArchivePath, run.CodePages);
+                        walk = catalog.Entries(locate: run.Locate, compareHeaders: false,
+                            readsBatch: (first, count) => first + count > wanted).GetEnumerator();
+                        rawArchiveStream = run.OpenRawArchive();
+                    }
+                    TestEntryData(run, WalkTo(walk!, index), rawArchiveStream, entryErrors);
+                    found.AddRange(entryErrors.Select(error => (index, error)));
+                    entryErrors.Clear();
+                }
+            }
+        }
+        catch (Exception ex) // kept, and thrown by TestEntriesSideBySide if it came first
+        {
+            failures.Fail(wanted, ex);
+        }
+        finally
+        {
+            walk?.Dispose();
+            rawArchiveStream?.Dispose();
+            catalog?.Dispose();
+        }
+        return found;
+    }
+
+    // A reader's walk to its next entry. The decision walk met the same entry in the same file.
+    private static NamedZipEntry WalkTo(IEnumerator<NamedZipEntry> walk, int index)
+    {
+        while (walk.MoveNext())
+        {
+            if (walk.Current.Index == index)
+                return walk.Current;
+        }
+        throw new InvalidDataException("The archive changed while it was being tested.");
+    }
+
+    // TestEntriesSideBySide's failures: the earliest entry's is the one thrown, as one at a time
+    // would have met it first. Stopping ends the walk's wait on a full queue once one has failed.
+    private sealed class TestFailures(CancellationToken token) : IDisposable
+    {
+        private readonly Lock _lock = new();
+        private readonly CancellationTokenSource _stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        private int _firstIndex = int.MaxValue;
+        private Exception? _first;
+
+        public CancellationToken Stopping => _stop.Token;
+
+        public int FirstIndex => Volatile.Read(ref _firstIndex);
+
+        public void Fail(int index, Exception exception)
+        {
+            lock (_lock)
+            {
+                if (index < _firstIndex)
+                    (_first, _firstIndex) = (exception, index);
+            }
+            _stop.Cancel();
+        }
+
+        public void ThrowFirst()
+        {
+            if (_first is not null)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(_first);
+        }
+
+        public void Dispose() => _stop.Dispose();
     }
 
     // T-F246/T-F231: the same wrapper extraction uses, so Test and Extract agree (a stored entry
@@ -1581,6 +1807,7 @@ public sealed class ZipArchiveService : IArchiveService
     private sealed class TestMeter(IProgress<ProgressReport>? progress, PauseGate? pause, int archiveCount, CancellationToken token)
     {
         private const long ReportIntervalMs = 100;
+        private readonly Lock _reportLock = new();
         private int _archive;
         private long _total;
         private long _read;
@@ -1592,18 +1819,25 @@ public sealed class ZipArchiveService : IArchiveService
 
         public void SetTotal(long total) => _total = total;
 
-        /// <summary>After each buffer: stops on cancel, waits while paused, reports at most every 100 ms.</summary>
+        /// <summary>After each buffer: stops on cancel, waits while paused, reports at most every 100 ms.
+        /// T-F609: called by every reader of a Test at once; a report is made under the lock, so the
+        /// percent never goes back.</summary>
         public void Read(int bytes)
         {
             token.ThrowIfCancellationRequested();
-            _read += bytes;
+            Interlocked.Add(ref _read, bytes);
             pause?.Wait(token);
-            long now = Environment.TickCount64;
-            if (progress is null || now - _lastReportMs < ReportIntervalMs)
+            if (progress is null)
                 return;
-            _lastReportMs = now;
-            double fraction = _total > 0 ? Math.Clamp((double)_read / _total, 0, 1) : 0;
-            progress.Report(new ProgressReport { Percent = Math.Min(99, (int)((_archive + fraction) * 100 / archiveCount)) });
+            long now = Environment.TickCount64;
+            lock (_reportLock)
+            {
+                if (now - _lastReportMs < ReportIntervalMs)
+                    return;
+                _lastReportMs = now;
+                double fraction = _total > 0 ? Math.Clamp((double)Interlocked.Read(ref _read) / _total, 0, 1) : 0;
+                progress.Report(new ProgressReport { Percent = Math.Min(99, (int)((_archive + fraction) * 100 / archiveCount)) });
+            }
         }
 
         public void EndArchive() => progress?.Report(new ProgressReport { Percent = (_archive + 1) * 100 / archiveCount });

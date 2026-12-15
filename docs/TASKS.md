@@ -828,7 +828,13 @@ re-measured with T-F346's script before and after.
 
 ### T-F609 - Test of a ZIP on every core: T-F603's test is as slow as one core inflates (P2, user, 2026-12-15)
 
-- [ ] **Status:** open, in this release (the user, 2026-12-15: in the wave). T-F603's test before the
+- [~] **Status:** done in code 2026-12-15 (`docs/DECISIONS.md`, "T-F609"): where the disk has no seek
+  penalty, the Test's walk decides each entry and readers with catalogs of their own read the entries
+  on every core, in runs within one catalog batch; the errors and their order unchanged. Books as one
+  ZIP (3,387 entries, 4.2 GB) 13.5-14 s to 4 s, `a -stest` of it 37.5 s to 27.3 s (about 25 s
+  without the test); 120,000 small entries no slower; one large entry the same. Left: the time under Native AOT on the deployed build (step 6). The first measurements below
+  came from another Books archive; the DECISIONS entry names the one measured.
+- Opened as: in this release (the user, 2026-12-15: in the wave). T-F603's test before the
   commit, like `pakko t`, inflates a ZIP's entries one after another: Books (2.25 GB ZIP) 18 s on one
   core (about 125 MB/s) against 22.9 s to write it on all cores; a 100 GB archive would take over 13
   minutes to test, though the disk reads faster. ZIP entries are independent, so they can be inflated
@@ -836,9 +842,9 @@ re-measured with T-F346's script before and after.
   often still in the cache). One entry stays on one core: a deflate stream is inflated from its start
   (7-Zip and Info-ZIP do the same), so a 40 GB archive of one file gains nothing; Books (23 files of
   64-208 MB, 2.3 GB) should.
-- [ ] Measure `pakko t` and `a -stest` on Books before and after, and on a disk with a seek penalty
-  (T-F595's rule: one reader there); the outcome, errors and their order stay as they are now, and
-  memory follows the window, not the entry count.
+- [x] Measure `pakko t` and `a -stest` on Books before and after; a disk with a seek penalty: none
+  here, the one-reader rule is held by a test (T-F595's rule); the outcome, errors and their order
+  stay as they were (tests), and memory follows the readers' batches, not the entry count.
 - [ ] The user (2026-12-15) keeps T-F603's outcome: an archive that fails its test is not kept, as
   Info-ZIP's `zip -T` does, even after a long run.
 
