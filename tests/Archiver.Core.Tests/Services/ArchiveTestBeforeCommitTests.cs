@@ -73,6 +73,23 @@ public sealed class ArchiveTestBeforeCommitTests : IDisposable
         progress.Reports.Where(r => r.Phase == ProgressPhase.TestingArchive).Should().OnlyContain(r => r.BytesTransferred == 0 && r.TotalBytes == 0);
     }
 
+    // The test of an archive Pakko reads itself awaits the run's gate, so the busy button offers
+    // Pause through it; the 100 the run ends on does not.
+    [Theory]
+    [InlineData(ArchiveContainerFormat.Zip, 400_000)]
+    [InlineData(ArchiveContainerFormat.TarGz, 400_000)]
+    public async Task TestArchive_WithAPauseGate_TheTestOffersPause(ArchiveContainerFormat format, int lines)
+    {
+        string source = Source(lines: lines);
+        var progress = new RecordingProgress();
+
+        ArchiveResult result = await Archive(Options(source) with { Format = format, Pause = new PauseGate() }, progress: progress);
+
+        result.Errors.Should().BeEmpty();
+        progress.Reports.Should().Contain(r => r.Phase == ProgressPhase.TestingArchive && r.CanPause);
+        progress.Reports[^1].CanPause.Should().BeFalse();
+    }
+
     [Fact]
     public async Task TestArchive_Encrypted_IsTestedWithThePasswordItWasWrittenWith_AskingOnce()
     {

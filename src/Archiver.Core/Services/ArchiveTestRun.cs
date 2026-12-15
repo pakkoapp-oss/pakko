@@ -26,6 +26,7 @@ internal sealed class ArchiveTestRun
     private readonly ConcurrentQueue<ArchiveWarning> _warnings = new();
     private readonly Lock _lock = new();
     private int _shown = -1;
+    private bool _shownCanPause;
 
     internal ArchiveTestRun(IExtractionRouter tester, ArchiveOptions options, IProgress<ProgressReport>? target)
     {
@@ -51,7 +52,7 @@ internal sealed class ArchiveTestRun
         if (_shared)
         {
             // T-F590: the phase shows when the test starts, not when its first percent changes.
-            SendTest(0, onlyWhenChanged: false);
+            SendTest(0, canPause: false, onlyWhenChanged: false);
             testProgress = new TestRelay(this);
         }
         Func<PasswordPromptInfo, Task<PasswordDecision>>? resolvePassword = password is null
@@ -79,9 +80,10 @@ internal sealed class ArchiveTestRun
             Send(100, onlyWhenChanged: true, p => new ProgressReport { Percent = p, Phase = ProgressPhase.TestingArchive });
     }
 
-    private void SendTest(int testPercent, bool onlyWhenChanged) =>
+    // The test's own report says whether it awaits the run's gate (a reader in another process does not).
+    private void SendTest(int testPercent, bool canPause, bool onlyWhenChanged) =>
         Send(Scale(ArchiveShare * 100 + (1 - ArchiveShare) * Math.Clamp(testPercent, 0, 100)), onlyWhenChanged,
-            p => new ProgressReport { Percent = p, Phase = ProgressPhase.TestingArchive });
+            p => new ProgressReport { Percent = p, Phase = ProgressPhase.TestingArchive, CanPause = canPause });
 
     private static int Scale(double percent) => Math.Min(99, (int)percent);
 
@@ -91,10 +93,12 @@ internal sealed class ArchiveTestRun
         lock (_lock)
         {
             int shown = Math.Max(_shown, percent);
-            if (onlyWhenChanged && shown == _shown)
+            report = build(shown);
+            // Pause comes and goes with the work, so a change of it is news at the same percent.
+            if (onlyWhenChanged && shown == _shown && report.CanPause == _shownCanPause)
                 return;
             _shown = shown;
-            report = build(shown);
+            _shownCanPause = report.CanPause;
         }
         _target!.Report(report);
     }
@@ -115,6 +119,6 @@ internal sealed class ArchiveTestRun
 
     private sealed class TestRelay(ArchiveTestRun owner) : IProgress<ProgressReport>
     {
-        public void Report(ProgressReport value) => owner.SendTest(value.Percent, onlyWhenChanged: true);
+        public void Report(ProgressReport value) => owner.SendTest(value.Percent, value.CanPause, onlyWhenChanged: true);
     }
 }
