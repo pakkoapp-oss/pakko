@@ -18015,3 +18015,333 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
 - **Direction:** count the gzip trailers read (or check the end of the stream as the bare .zst does), and
   report `ContentsChecked` only then; the same end check for a tar.zst.
 - **Reported by:** the opus review of T-F579, 2026-12-06.
+
+## Graduated 2026-12-16 (the T-F602 wave: what Pakko writes through .NET)
+
+### T-F595 - Stored entries and chunk files go into the archive 80 KB at a time, one after another (P2, user, 2026-12-12)
+
+- [x] **Status:** done 2026-12-14 (small files on a spinning disk: below, not measured, no such disk here);
+  decisions in `docs/DECISIONS.md`'s T-F595 entry. Seen on the user's run of 2026-12-12: Explorer's default ZIP of
+  `E:\Disk D` (409 GB, ~84,000 files, mostly photos and video) into a file on the same USB 3 SSD
+  went at 14-21 MB/s, ETA 5-8 h, with 1.35 of 12 cores busy and no thread at 100 %.
+  - The disk was not the limit: an unbuffered read on the same disk during the run gave 307 MB/s in
+    1 MiB blocks and 123 MB/s in 64 KB blocks.
+  - The process counters: ~190 reads and ~190 writes a second, 76 KB each on average. Since T-F592
+    such files are Stored, and `ZipEntryWriter.WriteStoredEntryFromSourceAsync` copies them on the
+    one merge thread with an 81,920-byte buffer (`CopyBufferSize`), read then write, never both at
+    once. At ~2.5 ms an operation on USB that caps the run near 15 MB/s. Chunk files
+    (`WriteTempFileResultAsync`) take the same loop, so this predates T-F592; it now carries the
+    whole run.
+- [x] Copy in fixed blocks of 4 MiB (the user: bigger within reason, nothing dynamic), read then
+  write (both the Stored-from-source copy and the chunk-file merge). The archive's bytes stay the
+  same. A first version also read the next block during the write; measured no faster, removed.
+- [x] Measured 2026-12-13 against 6293bafc, CLI builds side by side, archive into an uncompressed
+  folder on the same disk: photos and video 24.4 to 13.7 s on the USB SSD, 7.7 to 7.2 s on NVMe;
+  Books (Optimal) 119 to 100 s; every archive byte-identical (`docs/DECISIONS.md`, T-F595).
+- [x] Tests first (`ZipEntryWriterBlockCopyTests`): the copy is byte-identical for sizes around the
+  block (1, block-1, block, block+1, several blocks); no read starts while a block is written; a
+  grown file still fails; a cancel stops between blocks; progress adds up; the buffer is allocated
+  once.
+- [x] On a spinning disk, small files (up to 1 MiB) are still read by several workers at once
+  (T-F359 serializes only files that go through a chunk file). The user, 2026-12-12: several threads
+  must not load a spinning disk. Read them one at a time there, compress side by side. Done
+  2026-12-14: where T-F359's gate is on, the producer reads each small file under it and a worker
+  compresses it from memory (`SmallFileOneReaderTests`, seen red). Not measured: this machine has no
+  spinning disk (`docs/DECISIONS.md`, "T-F595 - small files on a disk with a seek penalty").
+- **2026-12-13, the user's second run (build 1.13.1.5), cancelled after ~9 GB:** ~27 MB/s on the bar
+  against 14-21 before; copies went in 2.5-4 MB operations, reads and writes side by side. But the
+  disk-level counters (`typeperf`, `PhysicalDisk(2 E:)`) showed E: idle 55-90 % of the time, queue
+  0.1-0.6: the disk was not the limit either. The larger causes are T-F596 and T-F597.
+
+### T-F596 - work files in an NTFS-compressed folder are compressed again by Windows (P1, user, 2026-12-13)
+
+- [x] **Status:** done 2026-12-13. Device check 2026-12-13, dev package 1.13.1.6: an archive made by
+  the installed Shell in an NTFS-compressed folder on E: has no Compressed attribute (CLI-085 passed
+  on the CLI too). The root of
+  the user's E: has the NTFS "Compressed" attribute, so the work root (`WorkRoot`, `.pakko-w-...`)
+  and every chunk file and the archive written in it inherited it, and the kernel compressed with
+  LZNT1 whatever was written there. Measured 2026-12-13, one 208 MB PDF read from the cache,
+  `pakko a -mx=1`, Pakko 1.13.1.5, archive on E:, two runs each, alternated: into an uncompressed
+  folder 10.1 and 9.7 s (2.1 s kernel), into a compressed one 25.9 and 26.7 s (17.2 and 17.5 s
+  kernel). Source on E: and archive on NVMe D: 7.1 s, so only the write side costs. LZNT1 saved
+  2.4 MB on 6 GB of finished ZIP archives (0.04 %).
+- [x] The user, 2026-12-13: the archive itself is always written without NTFS compression, whatever
+  the format. The work root of a creation (`ArchiveTempFile.WorkRootFor` -> `WorkRoot.ForArchiveNear`)
+  turns the attribute off on itself (`NtfsCompression.TurnOffFor`, `FSCTL_SET_COMPRESSION`,
+  best-effort: a folder without the attribute is not touched, a volume without it changes nothing),
+  so the archive, the chunk folder, the 7z writer's folder, the exclusion list and PAR2's files made
+  in it are not compressed; the rename keeps that.
+- [x] Extraction's roots (`WorkRoot.Near`: staging, quarantine, `-si`) are untouched: extracted files
+  keep the destination folder's compression, as the user chose.
+- [x] Tests first (`NtfsCompressionTests`, four seen red): the archive root's file and folder in a
+  compressed folder are not compressed; a ZIP through `ZipArchive` and through the parallel writer and
+  a tar.gz written into one are not; an extraction root and an extracted file keep it; a plain folder
+  changes nothing. Smoke CLI-085 (FAIL on 6293bafc's CLI, OK on this one).
+- [x] Measured: 2.1 GB of photos and video, `-mx=1`, into a compressed folder on E:: 80.6 s before,
+  13.3 s after (median of runs 2-3), the same bytes.
+- [x] The ZIP chunk folder was still made by `ParallelSingleArchiveWriter` itself: gone with the
+  chunk-file path (T-F602, 2026-12-14), nothing is made beside the temporary archive now.
+
+### T-F597 - the ZIP writer keeps 2-3 of 12 cores busy on large files; 7-Zip keeps 6 (P1, user, 2026-12-13)
+
+- [x] **Status:** done 2026-12-13, device-checked. A file over 1 MiB that Deflate is to
+  compress (no password) is read once, in order, in 4 MiB chunks, each deflated on a worker and
+  appended by the merge; no chunk file (`docs/DECISIONS.md`, "T-F597"). Books on E:, median of runs
+  2-3: Optimal 111 s to 45 s, Fastest 55.5 s to 24 s; `7za -mx=5` 71 s at the same size (3,609 MB
+  against 3,611). One 300 MB text file: 11.6 s to 1.5 s (Optimal), 24 s to 3.2 s (SmallestSize),
+  +0.1 % in size. Photos on NVMe: 7.7 s to 6.9 s. `7za t` passes on each. Smoke CLI-086.
+- [x] Device check 2026-12-13, dev package 1.13.1.6: the installed `Archiver.Shell.exe --archive`
+  (Explorer's verb, launched directly) of 23 books, 2.3 GB, at the default level into an
+  NTFS-compressed folder on E:: 26.8 s, 7.1 cores busy on average (2.87 before), 8.9 at most;
+  `7za t` clean; no `.pakko-` folder left. The progress window was not seen (the screen was locked).
+- [x] **Before (2026-12-13):** Books (3.9 GB, 113 files over 1 MB, Optimal), archive in an uncompressed
+  folder on E:, measured 2026-12-13: Pakko 113 s, 3.53 GB, 2.87 cores on average; 7-Zip's command
+  line (`7za a -tzip -mx=5`, the vendored copy) 79 s, 3.52 GB, 6.3 cores. Fastest: Pakko 60 s,
+  3.68 GB, 2.0 cores; `7za -mx=1` 63 s, 3.53 GB, 5.2 cores (not equal size: compare at equal size).
+  Find where the workers wait before changing anything: a large file at the head of the ordered
+  window (`WindowCapacity` = cores, the channel and `computeGate`) holds the finished entries behind
+  it; a 208 MB PDF takes ~7 s alone at Fastest on one thread.
+- [x] **Measured 2026-12-13** (a scratch build tracing each entry: queued, started, done, merged;
+  Books, Optimal, 112 s): the producer waited 101 s on a full window and the merge 92 s on the head
+  entry; one or two files compressed at once for 46 % of the run, all twelve for 10 %. The longest
+  head waits were the large PDFs and DjVu files, 10-18 s each on one thread. A model fed the measured
+  times reproduces the run (window 12: 113 s); a window of 48 items gives 78 s, a window bounded by
+  source bytes needs 1-2 GiB pending for 45-60 s; large files deflated in 4 MiB chunks across the
+  workers, window unchanged, give about 37-45 s. Chunks cost nothing measurable in size: +0.00 % on
+  PDF and DjVu, +0.07 % on 11 MiB of text at level 6 (+0.00 % with the previous 32 KiB as a
+  dictionary). Next: a plan for chunked deflate of large files (the advisor at both ends). Candidates, decided by that measurement: a window counted in bytes as
+  well as entries; compressing one large file in parallel in fixed chunks (as tar.gz does since
+  T-F579: deflate blocks with a full flush at fixed offsets, CRC combined), so the bytes never depend
+  on the machine.
+- [x] Compared with 7-Zip's command line at the same level and at equal size, on NVMe and on the USB
+  disk, before and after (above). No slowdown on many small files: the perf suite's
+  `Archive/ManySmallFiles` passes unchanged (small files take the in-memory path as before).
+
+### T-F598 - a Stored file is read twice: once for its CRC, once to copy it (P2, 2026-12-13)
+
+- [x] **Status:** done 2026-12-13 (`docs/DECISIONS.md`, "T-F598"): a stored file over 1 MiB goes
+  through T-F597's chunks, read once; 40 GiB with the cache cold 290-299 s to 129-230 s (`7za` 147 s),
+  photos `-mx=5` 4.1 to 2.5 s, the same bytes. Since T-F357 a worker read a Stored file for its CRC
+  (the local header carries the CRC before the data), and the merge reads it again to copy it.
+  The process counters show reads at ~2x writes on such files. On the user's machine (30 GB RAM)
+  the second read is mostly served from the cache. On a file larger than the cache, or under memory
+  pressure, it reaches the disk again.
+- [x] Measure with the cache cold (a file larger than free memory) whether the second read costs.
+  Only if it does: compute the CRC while copying and write it into the local header afterwards (the
+  archive is a seekable file, as `ZipArchive` itself does), same bytes as now, a file that changed
+  still fails.
+
+### T-F599 - a compressible file over 1 MiB crosses the disk four times (P3, 2026-12-13)
+
+- [x] **Status:** done 2026-12-14 (`docs/DECISIONS.md`, "T-F599"): an encrypted file over 1 MiB
+  goes through T-F597's chunks, encrypted by the merge as one AE-2 stream; 2 GiB of text at
+  `-mx=5 -p` from 119 s to 13.0 s with the keystream vectorized (unencrypted 12.2 s, `7za -mem=AES256` 313-320 s). **Was:** Read, deflated into a chunk file, the chunk file
+  read back, written into the archive. T-F597 removed it for every unencrypted entry (chunks deflated
+  in memory, appended in order); an encrypted entry still takes the chunk file, where its AES salt
+  and authentication code are made. Option: encrypt each deflated chunk in the merge as it is
+  appended (one AES-CTR stream and HMAC across the entry).
+
+### T-F600 - the .NET tar, tar.gz, tar.zst and .gz writer gets the same copy rules as ZIP (P2, user, 2026-12-13)
+
+- [x] **Status:** done 2026-12-13 (`docs/DECISIONS.md`, "T-F600"): a gzip chunk that does not
+  compress is written at level 0 by T-F592's rule (photos tar.gz 11.6 s to 4.6 s, +0.26 %), a
+  Zstandard one at level 1 (random bytes at level 19: 38 s to 0.31 s for 512 MiB); one block-copy
+  loop, `PausableCopy.CopyBlocksAsync`; smoke CLI-088. The cost an entry is left to T-F602. Block size and read ahead were not
+  the cause. The user: whatever Pakko compresses through .NET gets the same optimizations.
+  `DotNetTarWriter` reads each file through `FixedLengthSource` in 1 MiB chunks, serially, into a
+  `FileStream` with a 64 KiB buffer; tar.gz and tar.zst then compress 4/16 MiB chunks in parallel
+  (`ChunkedCompressionStream`). Compared with T-F595: no 4 MiB blocks, no read ahead.
+- [x] One owner of "copy existing bytes into the archive" (block size, read ahead only where every
+  disk answers no seek penalty, never past the length, the pause between blocks) used by both
+  writers, not two loops with different rules.
+- [x] Measured on the same folders as T-F597 for tar, tar.gz and tar.zst, before and after, against
+  7-Zip's command line where it writes the format (`-ttar`, `-tgzip` of a tar) at the same level.
+  The bytes stay the same for any thread count.
+- [x] **Measured before (2026-12-13,** `pakko` 1.13.1 + T-F597; medians of runs 2-n, archive beside
+  its source): the stated cause is not it. Block size and read ahead do not matter for tar: 4 MiB
+  source chunks in place of 1 MiB gave nothing (photos on NVMe, min 3.82 s against 3.35 s); Books
+  (3.9 GB, E:, a SATA SSD on USB) tar 31.3 s, `7za -ttar` 32.3 s; one 300 MB file 0.45 s each; one 2.1 GB file 4.9
+  s against 4.6 s (noise: all three tools had 8-15 s runs from the NVMe write cache). Photos (2.1 GB,
+  273 files, NVMe): tar min 3.35 s, `7za` 3.04 s.
+  - **tar.gz on bytes that do not compress:** photos 12.7 s at `-mx=1`, 16.1 s at `-mx=5`, 2,133 MB
+    (157 CPU-seconds to save 0.3 %); the ZIP of them 6.9 s (T-F592 stores them). `7za a -ttar -so |
+    7za a -tgzip -si`: 116 s at `-mx=1`, 140 s at `-mx=5` (one thread), 2,133 MB. Books tar.gz 45 s
+    (`7za` 416 s); one 300 MB text file 1.4 s (`7za` 86.8 s).
+  - **Per entry:** 3,000 files of 64 KiB, output to a file, repeated: tar 0.64 s, `pakko a -mx=0` ZIP
+    0.43 s, `7za -ttar` 0.41 s: about 0.07 ms an entry in the tar writer itself (a first run, 1.09 s,
+    came right after 2 GB archives were written).
+  - tar.zst of the photos: 9.3 s, written by the archive helper here, not .NET (T-F579); `7za` writes
+    no zstd.
+- [x] **Plan from the numbers:** (1) a gzip chunk that does not compress is written at zlib level 0
+  (stored blocks, still one gzip member), decided by T-F592's rule on the chunk's own bytes
+  (`ZipStorePredictor`, one owner of the 49/50 rule), so the bytes stay the same for any window;
+  (2) find the tar writer's cost an entry; (3) the one owner of the copy loop above, as structure
+  (A/B shows no slowdown). (2) is not found: moved to T-F602.
+
+### T-F602 - every archive Pakko writes through .NET: its pipeline from start to end, with nothing temporary in it (P2, user, 2026-12-13)
+
+- [x] **Status:** done 2026-12-14 (`docs/DECISIONS.md`, "T-F602"); PAR2's reads went to T-F607, the
+  tar.zst time to T-F605. The user: the pipeline must be clear end to end, no workarounds, and this
+  holds for every format Pakko creates through .NET, not only ZIP (2026-12-13): ZIP (both writers,
+  `ZipArchive` and `ParallelSingleArchiveWriter`), tar, tar.gz, tar.zst and a bare .gz
+  (`DotNetTarWriter`, `ChunkedCompressionStream`, `BareGzipEngine`), and the PAR2 files written beside
+  an archive.
+- [x] Drawn 2026-12-14: `docs/DIAGRAMS.md` diagram 10, one per writer (the parallel ZIP writer,
+  `ZipArchive`, the .NET tar writer, PAR2), the work root and the commit drawn once.
+- [x] Listed 2026-12-14 (`docs/DECISIONS.md`, "T-F602", the table): each special case, its task and
+  verdict; the chunk-file path removed, the rest holds, the shared rules have one owner each
+  ("Single Owners"), PAR2's reads left to T-F607.
+- [x] Found 2026-12-14 (`docs/DECISIONS.md`, "T-F602"): `TarWriter`'s async reads and writes ran on
+  the thread pool over synchronous handles; read and written synchronously now, 3,000 files 0.865 s
+  to 0.722 s (ZIP 0.53 s); the rest is .NET's pax writer and the end-of-file probe.
+- [x] Done 2026-12-14 (`docs/DECISIONS.md`, "T-F602"): the chunk-file path, `SourceStored`, the
+  chunk folder and the free-space check with its message are gone; a file that shrank to 1 MiB or
+  less before its open takes the in-memory path, which now reads at most 1 MiB (a file that grew past
+  it is its error; before, read whole into memory).
+- [x] Done 2026-12-14: T-F299's fallback for chunked files is reachable (deflatable bytes exactly where
+  the probe samples; its two tests missed it until then) and stays; the review's two regressions are
+  fixed by handing the producer's handle to the merge with the last chunk, and an encrypted source
+  that fails to read is that file's error again.
+- [x] Decided 2026-12-14 (`docs/DECISIONS.md`, "T-F602"): SeparateArchives at NoCompression stays on
+  `ZipArchive` (T-F503): the hand-rolled writer measured no faster per archive (2 GiB, 307 MB, photos,
+  3,000 small files) and used more CPU.
+
+### T-F603 - verify an archive's bytes as it is created, an option of advanced creation (P3, user, 2026-12-13)
+
+- [x] **Status:** done 2026-12-14 (`docs/DECISIONS.md`, "T-F603"); on-device rows CLI-092, APP-044,
+  POL-012 run at the wave's close. PakkoW10 (2026-12-15, bsdtar 3.5.2): CLI-092's ZIP, AES ZIP, tar.gz
+  and tar.zst kept and `7za t` passes, the tar warns (exit 1) and is kept, `-so` staged and tested; 7z
+  is refused there as without `-stest` (tar.exe 3.5.2 writes no LZMA2, T-F342). CLI-093 passes too.
+  APP-044 on the device (2026-12-15, 2 GiB of text as ZIP): the note shows, the footer reads
+  "Testing..." after the writing (10 s writing, 22 s test), the archive is kept. It found Pause gone for
+  the whole test: `ArchiveTestRun`'s relay rebuilt the test's reports without their `CanPause`, so the
+  App and Explorer's window hid Pause though ZIP's and .NET tar's tests await the gate. Fixed: the relay
+  carries it, and a change of it is sent at the same percent (`ArchiveTestRunTests`,
+  `TestArchive_WithAPauseGate_TheTestOffersPause`, both seen red). The user (2026-12-13), asking what guards T-F597's chunked deflate:
+  a failed read or a failed worker is caught (the entry is cut out, or the run fails and nothing is
+  committed), but the deflated bytes are not inflated again to check them against the CRC taken from
+  the source; a reader does that on extraction or Test. Wanted later, "when the need comes": an
+  option in advanced creation (App's dialog, the CLI's switch, Group Policy if it fits) that checks
+  each entry after it is written, and its cost measured (one more pass over the compressed bytes).
+- [x] Decided 2026-12-14: Test the finished archive before the commit (`ArchiveTempFile.CommitAsync`),
+  every format, not only ZIP's deflate; Books (2.25 GB ZIP) 22.9 s to write, +18 s to test; a check on
+  the workers would cover only ZIP's deflated data. App: "Test the archive before keeping it"; CLI:
+  `-stest` (7-Zip has none); policy `TestCreatedArchives`; `a -so` with a test is staged, tested, sent.
+
+### T-F604 - `pakko a` without `-t` takes the type from the archive name, as 7-Zip does (P2, user, 2026-12-13)
+
+- [x] **Status:** done 2026-12-13 (`docs/DECISIONS.md`, "T-F604"); the user left the choice to the
+  agent. With no `-t` the name gives the type; a format Pakko only reads is exit 7; smoke CLI-087. The user (2026-12-13), after a bench
+  script failed on it: `pakko` should be as close to `7za` as it can be. Found running both on a folder of two files and on one file, no `-t`
+  (vendored `7za` against `pakko` 1.13.1 + T-F597):
+
+  | Name | `7za a <name> <src>` | `pakko a <name> <src>` |
+  |---|---|---|
+  | `o.tar` | tar | exit 7, "add -ttar" |
+  | `o.7z` | 7z | exit 7, "add -t7z" |
+  | `o.tar.gz`, `o.tgz` | exit 2, "The parameter is incorrect" | exit 7, "add -ttar.gz" |
+  | `o.gz`, a folder | exit 2, "The parameter is incorrect" | exit 0, **a ZIP named `o.gz`** |
+  | `o.gz`, one file | gzip | exit 0, **a ZIP named `o.gz`** |
+  | `o.zst`, `o.lzma`, `o.cab` | exit 2, "Not implemented" | exit 0, **a ZIP under that name** |
+  | `o.rar`, `o.iso`, `o.lz`, `o.Z` | 7z (its default) | exit 0, a ZIP under that name |
+  | `o.xyz` | 7z | ZIP (Declined in `docs/CLI.md`: ZIP is Pakko's default) |
+
+- [x] The ZIP named `.gz` is T-F294's defect again (a file whose name says one format and whose
+  bytes are another): `CliCommandValidator.TypeAgainstName` checks a single-file extension (`.gz`,
+  `.bz2`, `.xz`, `.zst`) only when `-t` already names a single-file format. Fix it whatever is
+  decided below; tests first in `Archiver.CLI.Tests`.
+- [x] Decided (yes, as recommended), against T-F296's rule (user decision 2026-10-03: a name whose extension is a type
+  Pakko writes must agree with `-t`): with no `-t`, take the type from the name for every type Pakko
+  writes (`.tar`, `.7z`, `.zip`, `.gz` of one file, and `.tar.gz`/`.tgz`, `.tar.zst`, where `7za`
+  fails but the name leaves no doubt). Recommended: yes; exit 7 stays for a contradiction between
+  `-t` and the name, and for `.gz` of a folder (7-Zip refuses it too). `docs/CLI.md` (the `a` name
+  rule, the 7-Zip comparison table), `--help`, smoke rows.
+
+### T-F605 - tar.zst of 2 GiB of text in 42 s, ZIP in 12 s: the level, not the threads (P3, 2026-12-14)
+
+- [x] **Status:** done. Optimal is zstd 3 in both writers (the user, 2026-12-14). The final build
+  (1.13.1.8, Native AOT, 2026-12-15, the same 2 GiB text, D: to D:): `a -ttzst -mx=3` 17.2-19.4 s for
+  875 MB, `a -mx=5` ZIP 14.5-16.4 s for 1.2 GB; was 42-44 s at zstd 9. Measured 2026-12-14 (`docs/DECISIONS.md`, "T-F605"): the helper and tar.exe both
+  get `zstd:threads=12` and keep about ten logical cores busy; .NET's zstd on 12 threads is as fast
+  at the same level (44 against 47 MiB/s). Optimal maps to zstd 9, which on this text packs no
+  smaller than 6 at 1.75 times the time; at ZIP's size (level 1) tar.zst takes about 4.5 s. No
+  defect found.
+- [x] The user's choice (2026-12-14): Optimal is zstd's own default, 3
+  (`TarSandboxedService.ZstdOptimalLevel`, both writers); tests first (`ChunkWindowAndLevelTests`,
+  `SingleFileStreamCreationTests`, seen red).
+- [x] `pakko a -ttar.zst -mx=5` of the 2 GiB text on the wave's final build, helper beside it: about
+  14 s expected (150 MiB/s on 12 threads at level 3); measured 17.2-19.4 s (the status above).
+
+### T-F606 - `pakko a -so` writes the archive whole into %TEMP% before stdout (P2, user, 2026-12-14)
+
+- [x] **Status:** done 2026-12-16: CLI-091 passes on the deployed 1.13.1.9. Written 2026-12-14 (`docs/DECISIONS.md`, "T-F606"): ZIP, tar, tar.gz and tar.zst by .NET
+  go straight to stdout; a bare .gz/.zst and what the helper or tar.exe writes stay staged (the
+  AppContainer boundary or T-F579 would have to change: the user's call). PakkoW10 (2026-12-15,
+  bsdtar 3.5.2): `a -so` of tar, tar.gz, tar.zst and ZIP through cmd, each tested by `pakko t` (the tar
+  with its structure-only warning) and, but tar.zst, extracted by tar.exe byte for byte. Left: the
+  SMOKE row on the device. Was: open, in this release (the user, 2026-12-14: the wave's stage 2). The user: write nothing on another disk and
+  nothing whole in memory; stream what can be streamed. Now `a -so` stages the whole archive in
+  `%TEMP%\Archiver.CLI.Stdout` (`CliStreamStaging.StdoutRoot`, `Program.cs`), usually C:, then copies
+  it to stdout: the room of the whole archive on the system drive, and the bytes written twice.
+  T-F528 left it there because stdout has no folder beside it.
+- [x] tar, tar.gz, tar.zst and a bare .gz written by .NET: `DotNetTarWriter` already writes in order
+  with a bounded window; write straight into stdout, no staging. Decide what a failure mid-stream
+  leaves (the reader sees a cut stream; the exit code says so). Where the helper or tar.exe writes the
+  format, check whether its output can be the pipe.
+- [x] ZIP: a streamed ZIP needs no seek if each entry's CRC and sizes follow its data (general purpose
+  bit 3, a data descriptor). Fetch and quote how 7-Zip's `a -so` and Info-ZIP's `zip -` do it before
+  choosing (CLAUDE.md research rule). The store probe (T-F592) still decides Stored or Deflate before the
+  data, from the source's samples, so an incompressible file is stored from its start in a stream too.
+  Only T-F299's rare case (samples that compress, a file that does not) cannot be rewritten as Stored
+  there; instead a chunk Deflate did not shrink can be written as a stored block inside the deflate
+  stream (about 5 bytes per 64 KiB), which also helps the seekable path. Also: Zip64 decided before the
+  data (as T-F597 does), readers that refuse descriptors.
+- [x] Tests: the four categories, a stdout that closes early, memory bounded by the window on a file
+  larger than it; `docs/CLI.md`, `docs/SMOKE.md` (`StreamOutputTests`, CLI-091).
+
+### T-F608 - create a single `.zst` file, as a single `.gz` is (P2, user, 2026-12-14)
+
+- [x] **Status:** done 2026-12-14; CLI-087 passes on the deployed 1.13.1.9, 2026-12-16 (`docs/DECISIONS.md`,
+  "T-F608"). In this release (the user, 2026-12-14: "add creation, by analogy with the
+  other .NET ones, like ZIP"). A single `.zst` is read (T-F579) but `pakko a n.zst` is refused (exit
+  7, as `7za` refuses it; CLI-087). Write it through .NET, as `BareGzipEngine` writes a single `.gz`:
+  `ChunkedCompressionStream`'s Zstandard frames on every core, the work root and the commit of every
+  other writer, the store rule of T-F600 (level 1 for a frame that does not compress), the levels of
+  tar.zst (`ChunkChoice`, Optimal 3 since T-F605). One file only; a folder or several files refused
+  as a `.gz` of them is (exit 2).
+- [x] Every front end that offers a single `.gz`: `-t` spelling and the name rule (T-F604). The App's
+  list and the Explorer menu offer no single-file format (T-F413), so neither offers `.zst`; Group
+  Policy's name is `zstd`, as tar.zst's; no new text, so no locale changes.
+- [x] Tests: an empty file, 40 MiB across three frames (one random) byte-identical over two runs and
+  extracted by Pakko's own reader, a folder and two files refused, cancel rows, the CLI's type and
+  name rules. A read failure goes through the writer's shared source path (`DotNetTarWriter`), no
+  zstd row of its own. `7za t` reads one (by hand). Docs: README format table, CLI.md, SMOKE
+  (CLI-087's `n.zst` becomes a success row), DIAGRAMS 10c. PakkoW10 (2026-12-15, bsdtar 3.5.2, the
+  published CLI): `a n.zst` and `t n.zst` exit 0, as do `a -ttzst` and `t` of it.
+
+### T-F609 - Test of a ZIP on every core: T-F603's test is as slow as one core inflates (P2, user, 2026-12-15)
+
+- [x] **Status:** done 2026-12-16. Under Native AOT on the deployed 1.13.1.9 (Books as one ZIP at
+  `-mx=5`, 3,786,393,496 bytes, read from E:, written to D:): `pakko t` 4.6-4.9 s, `a` 30.0 s,
+  `a -stest` 33.0 s; CLI-093 passes. Done in code 2026-12-15 (`docs/DECISIONS.md`, "T-F609"): where the disk has no seek
+  penalty, the Test's walk decides each entry and readers with catalogs of their own read the entries
+  on every core, in runs within one catalog batch; the errors and their order unchanged. Books as one
+  ZIP (3,387 entries, 4.2 GB) 13.5-14 s to 4 s, `a -stest` of it 37.5 s to 27.3 s (about 25 s
+  without the test); 120,000 small entries no slower; one large entry the same. Left: the time under Native AOT on the deployed build (step 6). The first measurements below
+  came from another Books archive; the DECISIONS entry names the one measured.
+- Opened as: in this release (the user, 2026-12-15: in the wave). T-F603's test before the
+  commit, like `pakko t`, inflates a ZIP's entries one after another: Books (2.25 GB ZIP) 18 s on one
+  core (about 125 MB/s) against 22.9 s to write it on all cores; a 100 GB archive would take over 13
+  minutes to test, though the disk reads faster. ZIP entries are independent, so they can be inflated
+  and checked against their CRCs on every core, the run then bound by the disk (a fresh archive is
+  often still in the cache). One entry stays on one core: a deflate stream is inflated from its start
+  (7-Zip and Info-ZIP do the same), so a 40 GB archive of one file gains nothing; Books (23 files of
+  64-208 MB, 2.3 GB) should.
+- [x] Measure `pakko t` and `a -stest` on Books before and after; a disk with a seek penalty: none
+  here, the one-reader rule is held by a test (T-F595's rule); the outcome, errors and their order
+  stay as they were (tests), and memory follows the readers' batches, not the entry count.
+- [x] The user (2026-12-15) keeps T-F603's outcome: an archive that fails its test is not kept, as
+  Info-ZIP's `zip -T` does, even after a long run.
+- [x] Decided: `a -mmt=1 -stest` limits the writing to one thread, and its test still reads on every
+  core. `-mmt` is a compression switch, `a` only (T-F411), and the Test contract
+  (`ExtractionRouter.TestAsync`, every engine) has no thread count; adding one is bigger than this task.
