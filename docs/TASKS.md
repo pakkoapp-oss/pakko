@@ -868,8 +868,8 @@ re-measured with T-F346's script before and after.
   extracted by Pakko's own reader, a folder and two files refused, cancel rows, the CLI's type and
   name rules. A read failure goes through the writer's shared source path (`DotNetTarWriter`), no
   zstd row of its own. `7za t` reads one (by hand). Docs: README format table, CLI.md, SMOKE
-  (CLI-087's `n.zst` becomes a success row), DIAGRAMS 10c. Left for step 6: the PakkoW10 run, where
-  tar.exe 3.5.2 has no zstd and .NET still writes it.
+  (CLI-087's `n.zst` becomes a success row), DIAGRAMS 10c. PakkoW10 (2026-12-15, bsdtar 3.5.2, the
+  published CLI): `a n.zst` and `t n.zst` exit 0, as do `a -ttzst` and `t` of it.
 
 ### T-F607 - PAR2 reads the archive twice (P3, from T-F602, 2026-12-14)
 
@@ -892,8 +892,10 @@ re-measured with T-F346's script before and after.
 
 - [~] **Status:** written 2026-12-14 (`docs/DECISIONS.md`, "T-F606"): ZIP, tar, tar.gz and tar.zst by .NET
   go straight to stdout; a bare .gz/.zst and what the helper or tar.exe writes stay staged (the
-  AppContainer boundary or T-F579 would have to change: the user's call). Left: the SMOKE row on the
-  device, the PakkoW10 run. Was: open, in this release (the user, 2026-12-14: the wave's stage 2). The user: write nothing on another disk and
+  AppContainer boundary or T-F579 would have to change: the user's call). PakkoW10 (2026-12-15,
+  bsdtar 3.5.2): `a -so` of tar, tar.gz, tar.zst and ZIP through cmd, each tested by `pakko t` (the tar
+  with its structure-only warning) and, but tar.zst, extracted by tar.exe byte for byte. Left: the
+  SMOKE row on the device. Was: open, in this release (the user, 2026-12-14: the wave's stage 2). The user: write nothing on another disk and
   nothing whole in memory; stream what can be streamed. Now `a -so` stages the whole archive in
   `%TEMP%\Archiver.CLI.Stdout` (`CliStreamStaging.StdoutRoot`, `Program.cs`), usually C:, then copies
   it to stdout: the room of the whole archive on the system drive, and the bytes written twice.
@@ -959,7 +961,9 @@ re-measured with T-F346's script before and after.
 ### T-F603 - verify an archive's bytes as it is created, an option of advanced creation (P3, user, 2026-12-13)
 
 - [x] **Status:** done 2026-12-14 (`docs/DECISIONS.md`, "T-F603"); on-device rows CLI-092, APP-044,
-  POL-012 run at the wave's close. The user (2026-12-13), asking what guards T-F597's chunked deflate:
+  POL-012 run at the wave's close. PakkoW10 (2026-12-15, bsdtar 3.5.2): CLI-092's ZIP, AES ZIP, tar.gz
+  and tar.zst kept and `7za t` passes, the tar warns (exit 1) and is kept, `-so` staged and tested; 7z
+  is refused there as without `-stest` (tar.exe 3.5.2 writes no LZMA2, T-F342). CLI-093 passes too. The user (2026-12-13), asking what guards T-F597's chunked deflate:
   a failed read or a failed worker is caught (the entry is cut out, or the run fails and nothing is
   committed), but the deflated bytes are not inflated again to check them against the CRC taken from
   the source; a reader does that on extraction or Test. Wanted later, "when the need comes": an

@@ -2128,13 +2128,23 @@ Add-SmokeStep 'CLI-092' {
     $null = [System.IO.Directory]::CreateDirectory($source)
     Write-RandomFile -Path (Join-Path $source 'photo.jpg') -Length 3MB -Seed 603
     [System.IO.File]::WriteAllText((Join-Path $source 'text.txt'), ('tested before it is kept ' * 100000))
-    foreach ($case in @(@('-mx=5', 'o.zip'), @('-pRight-1', 'enc.zip'), @('-ttgz', 'o.tar.gz'), @('-ttzst', 'o.tar.zst'), @('-t7z', 'o.7z'))) {
-        $archive = Join-Path $folder $case[1]
-        $made = Invoke-Pakko @('a', '-stest', $case[0], $archive, $source)
-        Assert-Smoke ($made.ExitCode -eq 0) "a -stest $($case -join ' '): exit $($made.ExitCode) $($made.Text)"
+    # As CLI-078: Windows 10's libarchive has zlib only, so its 7z is made with Deflate.
+    $info = (Invoke-Pakko @('i')).Text
+    $sevenZip = if ($info -match '(?m)^\s*methods for 7z:.*LZMA2') { @('-t7z') } else { @('-t7z', '-m0=deflate') }
+    $cases = @(
+        @{ Switches = @('-mx=5'); File = 'o.zip' }
+        @{ Switches = @('-pRight-1'); File = 'enc.zip' }
+        @{ Switches = @('-ttgz'); File = 'o.tar.gz' }
+        @{ Switches = @('-ttzst'); File = 'o.tar.zst' }
+        @{ Switches = $sevenZip; File = 'o.7z' }
+    )
+    foreach ($case in $cases) {
+        $archive = Join-Path $folder $case.File
+        $made = Invoke-Pakko (@('a', '-stest') + $case.Switches + @($archive, $source))
+        Assert-Smoke ($made.ExitCode -eq 0) "a -stest $($case.Switches -join ' ') $($case.File): exit $($made.ExitCode) $($made.Text)"
         if ((Test-Path -LiteralPath $Smoke.SevenZip) -and $archive -notlike '*.zst') {
             $test = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('t', '-pRight-1', $archive)
-            Assert-Smoke ($test.ExitCode -eq 0) "7za t $($case[1]): exit $($test.ExitCode) $($test.Output)"
+            Assert-Smoke ($test.ExitCode -eq 0) "7za t $($case.File): exit $($test.ExitCode) $($test.Output)"
         }
     }
     $tar = Join-Path $folder 'o.tar'
