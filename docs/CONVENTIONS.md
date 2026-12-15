@@ -531,8 +531,11 @@ Won't-fix categories recorded so far:
   `// NOSONAR: S3267` on the `foreach`.
 - **S8949 (pass a token to `GetConsumingEnumerable`) on `ZipArchiveService.ReadQueuedEntries`** (T-F609):
   past a failure a reader still tests the entries queued before it, as a Test of one entry at a time
-  would have, so it drains the queue; the producer's `CompleteAdding` ends the loop. A token there
-  would drop those entries' errors. Marked `// NOSONAR: S8949`.
+  would have, so it drains the queue; the producer's `CompleteAdding` ends the loop. With a token, a
+  reader waiting there when another fails records the cancel at its own, lower index, and the Test
+  then throws a cancel the user never asked for. Marked `// NOSONAR: S8949`. No test pins it (a
+  mutant with the token survived the T-F609 tests, 2026-12-16): a failure that ends the Test cannot
+  be placed at a chosen entry from outside, as a progress report names no entry.
 - **S2589 ("always false") on `errors.Count > 0` after `ArchiveToStreamAsync`** (T-F606): the method
   fills `errors` through the tuple it takes, which Sonar's flow analysis does not follow. Marked
   `// NOSONAR: S2589`.
