@@ -597,8 +597,9 @@ internal static class ParallelSingleArchiveWriter
     {
         int chunkBytes = chunked.Buffers.ChunkBytes;
         long offset = 0;
+        long index = 0;
         bool last = false;
-        for (long index = 0; !last; index++)
+        while (!last)
         {
             // T-F578: a pause stops the reading here, at the next chunk, not once the window is full.
             if (chunked.Pause is { } pause)
@@ -635,6 +636,7 @@ internal static class ParallelSingleArchiveWriter
             dispatchedTasks.TryAdd(task, 0);
             await pipeline.WriteAsync(task, cancellationToken).ConfigureAwait(false);
             offset += wanted;
+            index++;
         }
         return true;
     }
