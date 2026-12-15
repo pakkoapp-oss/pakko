@@ -14983,6 +14983,44 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F609 - a ZIP's Test reads its entries on every core (2026-12-15)
+
+**Measured first** (Release CLI, the archive on the NVMe D:, warm cache, nothing else running):
+`E:\Disk D\Books` as one `-mx=5` ZIP, 3,387 entries, 4.2 GB in 3.79 GB, 3.27 GB of it Deflate.
+`pakko t` took 13-14 s with one core at 100 % the whole run; a plain read of the file took 1.2 s;
+`7za t` 20-23 s (21 s with `-mmt=1`, its ZIP test is one thread too). The first three runs right
+after creating the archive took 29 s: the 3.8 GB just written was still being flushed; not cited.
+So the Test was bound by inflating on one core, not by the disk.
+
+**The shape.** `ZipCatalog` reads the directory in batches whose entries share one `ZipArchive` over
+one stream, so entries cannot be opened side by side from one walk. The Test's own walk stays as it
+was (the filter, T-F571's disagreeing headers, T-F234's collisions, folders) and only decides; each
+entry with data to read goes by its index through a bounded queue (twice the readers) to a reader
+with a catalog of its own, which walks forward to it. The queue is first in, first out, so a
+reader's indices only rise, and `Entries(readsBatch:)` lets it skip the batches holding none of
+them. Entries go in runs of consecutive entries of one batch, up to 16 MiB declared: a first version
+sent single entries, and on 120,000 small entries every reader read every batch (4.4 s to 6.6 s,
+85 to 200 MB); with runs a batch of small entries goes to one reader. The readers are dedicated
+threads (`LongRunning`), not the pool (the ramp-up trap in `.claude/rules/core.md`).
+
+**The contract kept.** Every error keeps its entry's index; the list is put in the walk's order at
+the end, so the errors and their order are those of one entry at a time (a 5,000-entry archive with
+damaged entries, collisions, disagreeing headers and a disagreeing local name in both batches; an AES
+archive with a damaged entry). A failure that ends the Test (a read, the walk) keeps only the errors
+before its entry and is thrown as itself; a cancel is thrown as `OperationCanceledException` (T-F279).
+Pause parks every reader (`TestMeter.Read` adds with `Interlocked` and reports under a lock, so the
+percent never goes back). Where the archive's disk has a seek penalty or does not answer, one reader,
+as T-F352 decides for the parallel writer; the old loop runs unchanged then.
+
+**Result** (A/B, alternating, same machine): Books 13.5-14.0 s to 4.0 s (peak working set 51 to
+~120 MB); 120,000 small Deflate entries (135 MB) 4.4 s to 3.7-4.3 s (85 to ~150 MB: each reader holds
+one batch, whatever the entry count); one 4 GB stored entry 4.2-4.35 s either way (33 MB). One entry
+is still one core: a Deflate stream is inflated from its start. T-F603's `a -stest -mx=5` of Books
+(the ZIP on D:): 36.8-37.9 s to 27.0-27.7 s, against about 25 s to create it without the test, so
+the test now adds about 2.5 s instead of 12. No disk with a seek penalty here
+(all three answer "no penalty", the USB SSD too): the one-reader rule is held by a test, not measured.
+Not tested: a read failing mid-archive (only a device error throws there; no seam).
+
 ## T-F603 - test an archive before it is put in place, an option of advanced creation (2026-12-14)
 
 **Two forms were weighed** (the task): (a) each worker inflates the chunk it deflated and compares it

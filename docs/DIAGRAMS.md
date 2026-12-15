@@ -519,7 +519,9 @@ archive format (`GetKnownArchiveReason` returns `null`) is skipped with no `Skip
 and no `ArchiveError` — mirroring `ExtractAsync`'s identical existing gap for the same input
 shape (same `if (!IsZipFile(...)) { ...; if (reason is not null) ...; continue; }` pattern).
 Not a new gap `TestAsync` introduces; not fixed here as it's `ExtractAsync`'s pre-existing
-behavior, out of scope for T-F62.
+behavior, out of scope for T-F62. Since T-F609 (2026-12-15) an archive's entries are read by several
+readers where its disk has no seek penalty, each decided by the one walk first; still no writes, so
+still not this diagram's subject.
 
 The GUI path surfaces this correctly — `ShowOperationSummaryAsync` receives the full
 `ArchiveResult` including `SkippedFiles`. **The shell path was fixed to match (T-F68, 2026-07-06):**
