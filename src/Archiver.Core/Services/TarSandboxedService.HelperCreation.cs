@@ -241,7 +241,7 @@ public sealed partial class TarSandboxedService
     }
 
     // T-F606: -sse's stop in an archive sent to a stream, thrown once from the unopened-file callback.
-    private sealed class StoppedAtUnreadableSourceException : Exception;
+    private sealed class StoppedAtUnreadableSourceException : Exception; // NOSONAR: S3871 - private on purpose: caught in this class, never seen outside it
 
     // The sources to feed and their bytes; null, with the reason added, when there is none to archive
     // or one is gone since the walk.

@@ -233,7 +233,7 @@ Add-SmokeStep 'CLI-086' {
     for ($i = 0; $i -lt $text.Length; $i++) { $text[$i] = $line[($i + [int]($i / 65536)) % $line.Length] }
     [System.IO.File]::WriteAllBytes((Join-Path $source 'large.txt'), $text)
     Write-RandomFile -Path (Join-Path $source 'random.bin') -Length 9MB -Seed 597
-    $password = 'Smoke597'
+    $password = [guid]::NewGuid().ToString('N')
     $cases = @(
         @{ Name = 'mx5'; Args = @('-mx=5'); Test = @() },
         @{ Name = 'mx9'; Args = @('-mx=9'); Test = @() },

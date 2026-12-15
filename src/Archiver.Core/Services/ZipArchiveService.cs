@@ -123,14 +123,9 @@ public sealed class ZipArchiveService : IArchiveService
         // T-F193: resolved before either mode runs, never after the destination-conflict step —
         // that step can already have deleted an existing archive the user chose to overwrite, and
         // a cancelled prompt afterward would leave them with neither the old archive nor a new one.
-        string? password = null;
-        if (options.ResolvePasswordAsync is not null)
-        {
-            ArchiveError? passwordError;
-            (password, passwordError) = await ResolveEncryptionPasswordAsync(options).ConfigureAwait(false);
-            if (passwordError is not null)
-                return new ArchiveResult { CreatedFiles = [], Errors = [passwordError], SkippedFiles = [] };
-        }
+        (string? password, ArchiveError? passwordError) = await ResolveEncryptionPasswordAsync(options).ConfigureAwait(false);
+        if (passwordError is not null)
+            return new ArchiveResult { CreatedFiles = [], Errors = [passwordError], SkippedFiles = [] };
         var run = new ArchiveRunContext(conflictResolver, password, HasNoSeekPenalty, HasSeekPenalty, names, new RunSourceFiles(options.SourcePaths))
         {
             WorkRootFor = WorkRootFor,
@@ -141,7 +136,7 @@ public sealed class ZipArchiveService : IArchiveService
         if (toStream)
         {
             streamed = await ArchiveToStreamAsync(options, run, (errors, skippedFiles), progress, cancellationToken).ConfigureAwait(false);
-            sources = SourceOutcomeRules.ClassifyShared(options.SourcePaths, streamed, errors.Count > 0 || names.Filters, skippedFiles);
+            sources = SourceOutcomeRules.ClassifyShared(options.SourcePaths, streamed, errors.Count > 0 || names.Filters, skippedFiles); // NOSONAR: S2589 - ArchiveToStreamAsync fills errors through the tuple it takes
         }
         else if (options.Mode == ArchiveMode.SingleArchive)
         {
@@ -191,9 +186,11 @@ public sealed class ZipArchiveService : IArchiveService
 
     // T-F193: one prompt per ArchiveAsync call, never retried — there is nothing to verify a new
     // password against, so a wrong attempt cannot exist (maxAttempts: 1). The App/CLI prompts ask
-    // for a confirmation themselves; Core only refuses a cancelled or empty answer.
+    // for a confirmation themselves; Core only refuses a cancelled or empty answer. No resolver: no password.
     private static async Task<(string? Password, ArchiveError? Error)> ResolveEncryptionPasswordAsync(ArchiveOptions options)
     {
+        if (options.ResolvePasswordAsync is null)
+            return (null, null);
         string archiveName = ArchiveNaming.SingleArchiveFileName(options with { Format = ArchiveContainerFormat.Zip });
         var resolver = new PasswordResolver(options.ResolvePasswordAsync, maxAttempts: 1);
         string? password = await resolver.ResolveAsync(archiveName, PasswordPurpose.Encrypt, verify: _ => true).ConfigureAwait(false);
@@ -284,7 +281,7 @@ public sealed class ZipArchiveService : IArchiveService
     }
 
     // T-F606: -sse's stop in an archive sent to a stream, thrown once from the error callback.
-    private sealed class StoppedAtUnreadableSourceException : Exception;
+    private sealed class StoppedAtUnreadableSourceException : Exception; // NOSONAR: S3871 - private on purpose: caught in this class, never seen outside it
 
     private static async Task<ArchiveResult?> ArchiveSingleArchiveModeAsync(
         ArchiveOptions options, ArchiveRunContext run,
@@ -817,7 +814,7 @@ public sealed class ZipArchiveService : IArchiveService
             cancellationToken.ThrowIfCancellationRequested();
             bool stoppedAtUnreadable = settings.StopOnUnreadableSource && Interlocked.CompareExchange(ref errorCount, 0, 0) > 0;
             committed = await CommitSeparateIfWrittenAsync(
-                separateTempPath, destPath, replacesExisting, stoppedAtUnreadable || hasEntries == false, hasEntries is null, sink, settings, cancellationToken)
+                separateTempPath, destPath, replacesExisting, stoppedAtUnreadable ? false : hasEntries, sink, settings, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -848,11 +845,12 @@ public sealed class ZipArchiveService : IArchiveService
         sink.Sources.Add(SourceOutcomeRules.Classify(sourcePath, committed, clean));
     }
 
+    // hasEntries: false to discard the archive, null when only opening it can tell.
     private static async Task<bool> CommitSeparateIfWrittenAsync(
-        string tempPath, string destPath, bool replacesExisting, bool discard, bool openToCount,
+        string tempPath, string destPath, bool replacesExisting, bool? hasEntries,
         ArchiveResultSink sink, Zip.ParallelSingleArchiveWriter.CompressionSettings settings, CancellationToken cancellationToken)
     {
-        if (discard || (openToCount && !HasTempEntries(tempPath)))
+        if (hasEntries == false || (hasEntries is null && !HasTempEntries(tempPath)))
         {
             TryDeleteBestEffort(tempPath);
             return false;
@@ -1302,16 +1300,13 @@ public sealed class ZipArchiveService : IArchiveService
         };
     }
 
-    // One archive of TestAsync's loop.
-    private async Task TestOneArchiveAsync(
-        string archivePath, PasswordResolver passwordResolver, Func<string, bool, bool>? entryFilter, List<ArchiveError> errors,
-        List<SkippedFile> skippedFiles, List<SourceResult> sources, TestMeter meter)
+    // TestOneArchiveAsync's refusals of the archive as a whole, each added as an error or a skip.
+    private bool RefusedBeforeEntries(string archivePath, List<ArchiveError> errors, List<SkippedFile> skippedFiles)
     {
-        CancellationToken cancellationToken = meter.Token;
         if (InputPaths.ArchiveProblem(archivePath) is { } pathProblem)
         {
             errors.Add(CoreMessages.Error(archivePath, pathProblem));
-            return;
+            return true;
         }
 
         if (!IsZipFile(archivePath))
@@ -1323,14 +1318,25 @@ public sealed class ZipArchiveService : IArchiveService
                 skippedFiles.Add(CoreMessages.Skip(archivePath, reason));
             else
                 errors.Add(CoreMessages.Error(archivePath, CoreMessages.Text(MessageCode.NotAnArchiveTest)));
-            return;
+            return true;
         }
 
         if (IsZipBlocked)
         {
             skippedFiles.Add(CoreMessages.Skip(archivePath, ZipBlockedReason));
-            return;
+            return true;
         }
+        return false;
+    }
+
+    // One archive of TestAsync's loop.
+    private async Task TestOneArchiveAsync(
+        string archivePath, PasswordResolver passwordResolver, Func<string, bool, bool>? entryFilter, List<ArchiveError> errors,
+        List<SkippedFile> skippedFiles, List<SourceResult> sources, TestMeter meter)
+    {
+        CancellationToken cancellationToken = meter.Token;
+        if (RefusedBeforeEntries(archivePath, errors, skippedFiles))
+            return;
 
         ResolvedZipPassword? password = null;
         Func<string, bool>? passes = entryFilter is null ? null : name => entryFilter(name, name.EndsWith('/'));
@@ -1545,6 +1551,16 @@ public sealed class ZipArchiveService : IArchiveService
         }
     }
 
+    // ReadsData for TestEntriesSideBySide: a refusal kept with its entry's index.
+    private static bool ReadsData(EntryTestRun run, NamedZipEntry named, List<(int Index, ArchiveError Error)> refusals)
+    {
+        if (ReadsData(run, named, out ArchiveError? refusal))
+            return true;
+        if (refusal is not null)
+            refusals.Add((named.Index, refusal));
+        return false;
+    }
+
     // What a Test does with an entry before its data: true to read the data; otherwise the error the
     // entry is refused with, if any.
     private static bool ReadsData(EntryTestRun run, NamedZipEntry named, out ArchiveError? refusal)
@@ -1638,12 +1654,8 @@ public sealed class ZipArchiveService : IArchiveService
             {
                 next = named.Index + 1;
                 run.Meter.Token.ThrowIfCancellationRequested();
-                if (!ReadsData(run, named, out ArchiveError? refusal))
-                {
-                    if (refusal is not null)
-                        refusals.Add((named.Index, refusal));
+                if (!ReadsData(run, named, refusals))
                     continue;
-                }
                 if (pending.Count > 0 && (named.BatchStart != pendingBatch || pendingBytes >= run.RunBytes))
                     Send();
                 pending.Add(named.Index);
@@ -1693,7 +1705,9 @@ public sealed class ZipArchiveService : IArchiveService
         int wanted = -1;
         try
         {
-            foreach (int[] entries in queue.GetConsumingEnumerable())
+            // No token: past a failure a reader still tests the queued entries before it, as one at a
+            // time would have, and the producer's CompleteAdding ends the loop.
+            foreach (int[] entries in queue.GetConsumingEnumerable()) // NOSONAR: S8949 - drained on purpose, see above
             {
                 foreach (int index in entries)
                 {

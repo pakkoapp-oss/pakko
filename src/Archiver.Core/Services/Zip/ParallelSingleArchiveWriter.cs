@@ -597,7 +597,8 @@ internal static class ParallelSingleArchiveWriter
     {
         int chunkBytes = chunked.Buffers.ChunkBytes;
         long offset = 0;
-        for (long index = 0; ; index++)
+        bool last = false;
+        for (long index = 0; !last; index++)
         {
             // T-F578: a pause stops the reading here, at the next chunk, not once the window is full.
             if (chunked.Pause is { } pause)
@@ -605,7 +606,7 @@ internal static class ParallelSingleArchiveWriter
             await computeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             byte[] input = chunked.Buffers.Rent();
             int wanted = (int)Math.Min(chunkBytes, size - offset);
-            bool last = offset + wanted == size;
+            last = offset + wanted == size;
             WorkResult? failure = null;
             try
             {
@@ -634,9 +635,8 @@ internal static class ParallelSingleArchiveWriter
             dispatchedTasks.TryAdd(task, 0);
             await pipeline.WriteAsync(task, cancellationToken).ConfigureAwait(false);
             offset += wanted;
-            if (last)
-                return true;
         }
+        return true;
     }
 
     /// <summary>One chunk as the producer read it; <see cref="Source"/> is the file's handle on its last chunk only.</summary>

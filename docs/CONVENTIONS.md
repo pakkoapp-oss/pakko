@@ -478,7 +478,8 @@ Won't-fix categories recorded so far:
   configuration would reopen that exact risk — this is a security-motivated hardcode, not laziness.
 - **S3871 (exception should be `public`) on `TarSignatureVerificationException`,
   `SandboxSetupException`, `TarArchiveRejectedException`** (and `ListingCallback`'s private
-  `CallbackFailureException`, T-F540, unwrapped before it leaves that class): all are deliberately `internal` or `private`,
+  `CallbackFailureException`, T-F540, unwrapped before it leaves that class, and the private
+  `StoppedAtUnreadableSourceException` of `ZipArchiveService` and `TarSandboxedService`, T-F606): all are deliberately `internal` or `private`,
   never escape `Archiver.Core`'s public surface (always caught and converted to `ArchiveError`,
   per this file's own "`Archiver.Core` services must never throw to callers" rule). Making them
   `public` would be pure API-surface bloat against that rule, not a fix — a genuinely public
@@ -528,6 +529,13 @@ Won't-fix categories recorded so far:
 - **S3267 ("use Where") on `TarNames.JudgeByRepeats`'s loop** (T-F440): the loop's condition adds
   each name to the set it checks; a `Where` would hide that side effect in a lambda. Marked
   `// NOSONAR: S3267` on the `foreach`.
+- **S8949 (pass a token to `GetConsumingEnumerable`) on `ZipArchiveService.ReadQueuedEntries`** (T-F609):
+  past a failure a reader still tests the entries queued before it, as a Test of one entry at a time
+  would have, so it drains the queue; the producer's `CompleteAdding` ends the loop. A token there
+  would drop those entries' errors. Marked `// NOSONAR: S8949`.
+- **S2589 ("always false") on `errors.Count > 0` after `ArchiveToStreamAsync`** (T-F606): the method
+  fills `errors` through the tuple it takes, which Sonar's flow analysis does not follow. Marked
+  `// NOSONAR: S2589`.
 - **S2245 (weak random) and S1215 (`GC.Collect`) in `tests/Archiver.Core.Litmus`** (T-F553): the
   fixtures' `Random` is seeded so every run writes the same bytes, nothing secret; the child collects
   before the measured run so T-F498's allocation and fault counters start from a collected heap.
