@@ -612,7 +612,9 @@ public sealed class ChunkedDeflateTests : IDisposable
             ChunkBytes = Chunk, AfterChunkRead = afterChunkRead, BeforeChunkDeflate = beforeChunkDeflate, MaxThreads = maxThreads, ChunkBuffers = buffers,
             ReadFilesOpenForWriting = readFilesOpenForWriting, Pause = pause,
         };
-        long total = sources.Sum(s => Directory.Exists(s) ? Directory.EnumerateFiles(s).Sum(f => new FileInfo(f).Length) : new FileInfo(s).Length);
+        long total = 0;
+        foreach (string source in sources)
+            total += Directory.Exists(source) ? Directory.EnumerateFiles(source).Sum(f => new FileInfo(f).Length) : new FileInfo(source).Length;
         await ParallelSingleArchiveWriter.WriteAsync(
             archive, [.. sources.Order(StringComparer.Ordinal)], settings, total,
             new ParallelSingleArchiveWriter.ReportCallbacks(_ => { }, e => { lock (errors) errors.Add(e); }), progress, cancellationToken);

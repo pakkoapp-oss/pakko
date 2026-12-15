@@ -188,7 +188,7 @@ internal sealed class ZipCatalog : IDisposable
             batchBytes += record.RecordEnd - record.RecordStart;
             if (batch.Count < _settings.BatchEntries && batchBytes < BatchBytes)
                 continue;
-            if (readsBatch is null || readsBatch(firstIndex, batch.Count))
+            if (Reads(readsBatch, firstIndex, batch.Count))
             {
                 foreach (NamedZipEntry entry in ReadBatch(batch, firstIndex, names, firstRawByName, locate, compareHeaders))
                     yield return entry;
@@ -197,12 +197,14 @@ internal sealed class ZipCatalog : IDisposable
             batch.Clear();
             batchBytes = 0;
         }
-        if (batch.Count > 0 && (readsBatch is null || readsBatch(firstIndex, batch.Count)))
+        if (batch.Count > 0 && Reads(readsBatch, firstIndex, batch.Count))
         {
             foreach (NamedZipEntry entry in ReadBatch(batch, firstIndex, names, firstRawByName, locate, compareHeaders))
                 yield return entry;
         }
     }
+
+    private static bool Reads(Func<int, int, bool>? readsBatch, int firstIndex, int count) => readsBatch is null || readsBatch(firstIndex, count);
 
     /// <summary>Walks every entry without acting: what <see cref="Entries"/> would throw, thrown before
     /// a caller acts on any entry (T-F529: as .NET's reader threw on open, when it held them all).

@@ -657,10 +657,7 @@ static async Task<int> ArchiveResolvedSourcesAsync(
         return sourcesCode;
     if (RejectUnsafeDeletion(command, sources) is { } deletionError)
         return deletionError;
-    // T-F411: -sdel deletes from what was there before archiving, never from what is there after.
-    CliSourceSnapshot? toDelete = command.DeleteSourcesAfter
-        ? CliSourceSnapshot.Take(sources.Sources.Select(source => source.FullPath))
-        : null;
+    CliSourceSnapshot? toDelete = SnapshotToDelete(command, sources);
 
     IArchiveCreationRouter router = services.CreationRouter;
 
@@ -669,11 +666,8 @@ static async Task<int> ArchiveResolvedSourcesAsync(
     {
         EntryFilter = excludes is null ? null : excludes.Includes,
     };
-    // T-F606: -so writes what Core makes in its own process straight to stdout; the rest is staged.
-    await using Stream? stdout = command.WriteToStdout && await router.WritesToStreamAsync(options, cancellationToken).ConfigureAwait(false)
-        ? CliStreamStaging.OpenStdout()
-        : null;
-    using CliStagingFolder? stdoutFolder = command.WriteToStdout && stdout is null ? CliStagingFolder.Create(CliStreamStaging.StdoutRoot) : null;
+    await using Stream? stdout = await OpenDirectStdoutAsync(command, router, options, cancellationToken).ConfigureAwait(false);
+    using CliStagingFolder? stdoutFolder = StdoutStaging(command, stdout);
     if (stdoutFolder is not null)
         options = options with { DestinationFolder = stdoutFolder.Path };
     options = options with { OutputStream = stdout };
@@ -683,6 +677,20 @@ static async Task<int> ArchiveResolvedSourcesAsync(
     int code = await ReportArchiveResultAsync(result, prompt.Value, sourcesCode, stdoutFolder, options, cancellationToken).ConfigureAwait(false);
     return toDelete is null ? code : await DeleteArchivedSourcesAsync(toDelete, result, code).ConfigureAwait(false);
 }
+
+// T-F411: -sdel deletes from what was there before archiving, never from what is there after.
+static CliSourceSnapshot? SnapshotToDelete(ParsedCliCommand command, CliArchiveSourceList sources) =>
+    command.DeleteSourcesAfter ? CliSourceSnapshot.Take(sources.Sources.Select(source => source.FullPath)) : null;
+
+// T-F606: -so writes what Core makes in its own process straight to stdout; the rest is staged.
+static async Task<Stream?> OpenDirectStdoutAsync(
+    ParsedCliCommand command, IArchiveCreationRouter router, ArchiveOptions options, CancellationToken cancellationToken) =>
+    command.WriteToStdout && await router.WritesToStreamAsync(options, cancellationToken).ConfigureAwait(false)
+        ? CliStreamStaging.OpenStdout()
+        : null;
+
+static CliStagingFolder? StdoutStaging(ParsedCliCommand command, Stream? directStdout) =>
+    command.WriteToStdout && directStdout is null ? CliStagingFolder.Create(CliStreamStaging.StdoutRoot) : null;
 
 // T-F606: an archive was written - into a file, or whole into stdout.
 static bool ArchiveWritten(ArchiveResult result) => result.CreatedFiles.Count > 0 || result.StreamedArchive;

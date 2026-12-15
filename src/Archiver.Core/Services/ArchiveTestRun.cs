@@ -63,9 +63,12 @@ internal sealed class ArchiveTestRun
             .ConfigureAwait(false);
 
         // A test that could not open the archive (a format refused, a reader missing) checked nothing.
-        CoreText? failure = tested.Errors is [ArchiveError error, ..] ? error.Text ?? CoreText.Raw(error.Message)
-            : tested.SkippedFiles is [SkippedFile skipped, ..] ? skipped.Text ?? CoreText.Raw(skipped.Reason)
-            : null;
+        CoreText? failure = tested switch
+        {
+            { Errors: [ArchiveError error, ..] } => error.Text ?? CoreText.Raw(error.Message),
+            { SkippedFiles: [SkippedFile skipped, ..] } => skipped.Text ?? CoreText.Raw(skipped.Reason),
+            _ => null,
+        };
         if (failure is not null)
             throw new CoreTextIOException(CoreMessages.Text(MessageCode.ArchiveFailedItsTest, failure));
         foreach (ArchiveWarning warning in tested.Warnings)
