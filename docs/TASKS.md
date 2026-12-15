@@ -847,6 +847,9 @@ re-measured with T-F346's script before and after.
   stay as they were (tests), and memory follows the readers' batches, not the entry count.
 - [ ] The user (2026-12-15) keeps T-F603's outcome: an archive that fails its test is not kept, as
   Info-ZIP's `zip -T` does, even after a long run.
+- [x] Decided: `a -mmt=1 -stest` limits the writing to one thread, and its test still reads on every
+  core. `-mmt` is a compression switch, `a` only (T-F411), and the Test contract
+  (`ExtractionRouter.TestAsync`, every engine) has no thread count; adding one is bigger than this task.
 
 ### T-F608 - create a single `.zst` file, as a single `.gz` is (P2, user, 2026-12-14)
 

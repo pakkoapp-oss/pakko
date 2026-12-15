@@ -17,14 +17,14 @@ namespace Archiver.Core.Tests.Services;
 /// </summary>
 public sealed class ZipArchiveServiceParallelTestTests : IDisposable
 {
-    // A run a reader is given holds up to 16 MiB of entries: an entry this large goes to a reader alone.
-    private const int EntryBytes = 16 * 1024 * 1024;
+    private const int EntryBytes = 3 * 1024 * 1024; // several 80 KB buffers: a reader parks inside it
     private const ushort Utf8Flag = 0x0800;
     private const string Password = "s3cret-pass";
 
     private readonly TempDirectory _temp = new();
-    private readonly ZipArchiveService _sideBySide = new(new GroupPolicyOptions()) { HasNoSeekPenalty = _ => true };
-    private readonly ZipArchiveService _oneAtATime = new(new GroupPolicyOptions()) { HasNoSeekPenalty = _ => false };
+    // Runs of 4 KB: every entry here is a run of its own, and a small archive makes many.
+    private readonly ZipArchiveService _sideBySide = new(new GroupPolicyOptions()) { HasNoSeekPenalty = _ => true, TestRunBytes = 4096 };
+    private readonly ZipArchiveService _oneAtATime = new(new GroupPolicyOptions()) { HasNoSeekPenalty = _ => false, TestRunBytes = 4096 };
 
     public void Dispose() => _temp.Dispose();
 
@@ -76,6 +76,28 @@ public sealed class ZipArchiveServiceParallelTestTests : IDisposable
         ArchiveResult result = await run;
 
         result.Success.Should().BeTrue();
+    }
+
+    // 5,000 small entries are two catalog batches, so two runs, but less content than one run of the
+    // default 16 MiB: one reader, no threads started.
+    [Fact]
+    public async Task TestAsync_ArchiveSmallerThanOneRun_ReadsOneEntryAtATime()
+    {
+        string archive = ManyEntriesWithErrors();
+        var gate = new PauseGate();
+        gate.Pause();
+        var sut = new ZipArchiveService(new GroupPolicyOptions()) { HasNoSeekPenalty = _ => true };
+
+        Task<ArchiveResult> run = sut.TestAsync([archive], pause: gate);
+        await PauseGateTests.WaitForWaitersAsync(gate, 1);
+        for (int i = 0; i < 20; i++)
+        {
+            await Task.Delay(10);
+            gate.WaitingCount.Should().Be(1);
+        }
+        gate.Resume();
+
+        (await run).Errors.Should().HaveCount(8);
     }
 
     [Fact]
@@ -152,6 +174,27 @@ public sealed class ZipArchiveServiceParallelTestTests : IDisposable
         oneAtATime.Errors.Should().HaveCount(8, "one archive-wide, three damaged, two collisions, two disagreeing headers");
         sideBySide.Errors.Select(e => e.Message).Should().Equal(oneAtATime.Errors.Select(e => e.Message));
         sideBySide.Errors.Select(e => e.SourcePath).Should().AllBe(archive);
+    }
+
+    // T-F410: the filter is asked by the walk, once per entry, as one at a time asks it.
+    [Fact]
+    public async Task TestAsync_ManyEntriesWithErrorsFiltered_ReportsWhatOneAtATimeReports()
+    {
+        string archive = ManyEntriesWithErrors();
+        var askedOneAtATime = new List<string>();
+        var askedSideBySide = new List<string>();
+        static Func<string, bool, bool> Filter(List<string> asked) => (name, _) =>
+        {
+            asked.Add(name);
+            return !name.Contains("0150", StringComparison.Ordinal) && !name.StartsWith("f42", StringComparison.Ordinal);
+        };
+
+        ArchiveResult oneAtATime = await _oneAtATime.TestAsync([archive], entryFilter: Filter(askedOneAtATime));
+        ArchiveResult sideBySide = await _sideBySide.TestAsync([archive], entryFilter: Filter(askedSideBySide));
+
+        oneAtATime.Errors.Should().HaveCount(6, "the damaged f0150 and the disagreeing f4200 are filtered out");
+        sideBySide.Errors.Select(e => e.Message).Should().Equal(oneAtATime.Errors.Select(e => e.Message));
+        askedSideBySide.Should().Equal(askedOneAtATime);
     }
 
     [Fact]
