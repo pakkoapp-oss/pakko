@@ -824,7 +824,48 @@ re-measured with T-F346's script before and after.
   `RemainingTime`, `RemainingSeconds` removed, the result lines take the duration in place of
   "{0} s". Tests first (both `ProgressTextTests`, `OutcomeAndEncryptionSummaryTests`, seen red),
   `RoughDurationTests`. `CliTimeStats` (`-bt`) is 7-Zip's own format and stays.
-- [ ] On the device: the operation window and the App's footer on a long run, in uk and en.
+- [ ] On the device: the operation window and the App's footer on a long run, in uk and en. uk seen
+  2026-12-15 (1.13.1.9): "Залишилось ~10 с", "~5 с", "Стиснуто за 28 с", the window's "Залишилось ~10 с";
+  en left. Seen there, older than this task: on a run of photos then one text file the estimate read
+  "~5 с" for 14 s and then went blank while 7 s were left, as the speed fell from 390 to 100 MB/s (the
+  estimate follows the run's average rate).
+
+### T-F610 - Test of a tar.gz decompresses it three times; Pakko's own tar.gz always the slow way (P2, agent, 2026-12-16)
+
+- [ ] **Status:** open.
+- **Seen** (1.13.1.9, 3.4 GB tar.gz of photos and text, D: to D:): `pakko t` 121-129 s, `pakko l`
+  52 s, `pakko x` 57 s; .NET's `GZipStream` alone reads it in 16.5 s, `TarReader` over it with every
+  entry's data in 22 s. `main` (c5bf7188) takes 142 s, so nothing in the T-F602 wave caused it. The
+  App's bar shows where the time goes: 0-42 s the open's first pass (`DotNetTarReader.First`, the
+  whole stream decompressed for the headers and the gzip CRC) and `CatalogAsync`'s own walk (Test
+  opens without `keepCatalog`); 42-68 s the content pass; 68-116 s
+  `BareGzip.EveryTrailerHolds`. That check reads 8 bytes only for a one-member gzip, "what every
+  writer makes", but `ChunkedCompressionStream` (T-F579) writes a member per chunk, so the last
+  trailer holds only the last chunk (ISIZE 484,864 here) and every Test of Pakko's own tar.gz falls
+  to `Inflate`, one more single-threaded pass.
+- **Cost:** T-F603's test before the commit of a tar.gz costs about 5 times a plain read, not the
+  +80 % measured for ZIP.
+- **Direction:** Test in one pass: headers, data, every member's CRC and trailer checked as the
+  stream is read (`Inflate`'s member walk is the place that sees each trailer); the digest that every
+  later pass must match is not needed when there is no later pass. List and extract: the catalog kept
+  from the first pass. Measured against .NET's own read (22 s), with the bar moving through every pass
+  that is left (T-F590).
+- **Reported by:** the agent, 2026-12-16, T-F590's device check.
+
+### T-F611 - A listing that ends during a Test sets "Ready" over it (P3, agent, 2026-12-16)
+
+- [ ] **Status:** open.
+- **Seen** (1.13.1.9): the App opens a 3.4 GB tar.gz; its listing takes about 43 s with
+  "Завершення..." and an indeterminate bar, and Test can be started meanwhile (`CanTestBrowsedArchive`
+  asks only `IsBusy`, which the listing does not set). When the listing ends,
+  `ListArchiveWithProgressAsync`'s `finally` sets `StatusReady` and turns the indeterminate bar off,
+  so the footer read "Готово" from 43 s to 118 s while the Test ran with Cancel on. Extract all, Scan
+  and Repair have the same gate. Nothing is lost; the run looks finished when it is not, and two passes
+  read the archive at once.
+- **Direction:** one owner for "an operation may start in the browser": no operation starts while
+  `BrowseWork.InFlight` (as Close archive already waits), or the listing leaves the status alone
+  while a run owns it; a test in `Archiver.App.Core` for the rule.
+- **Reported by:** the agent, 2026-12-16, T-F590's device check.
 
 ### T-F609 - Test of a ZIP on every core: T-F603's test is as slow as one core inflates (P2, user, 2026-12-15)
 
@@ -1235,6 +1276,12 @@ re-measured with T-F346's script before and after.
   whole archive. Tests seen red (`RecoveryProgressSplitTests`, `ArchiveCreationRouterRecoveryTests`,
   `TarSandboxedServiceExtractTests`). Left: the App's footer and the operation window on a 4 GiB run
   with `-rr`, and a Test of a large tar.gz.
+- On the device 2026-12-16 (1.13.1.9): PAR2 holds: a 2 GiB ZIP with recovery data, the footer turns
+  to "Створення даних для відновлення..." 0.3 s after the archive's last speed. The Test of a 3.4 GB
+  tar.gz (made by `pakko a -ttgz -mx=1`) half holds: "Тестування..." shows at once, but the bar
+  stays at 0 for 42 s (the open's first pass and the catalog's own pass) and at 99 for 48 s (the
+  gzip trailers walked again), 112 s in all. Both stretches are passes T-F610 removes; the bar
+  through what is left goes with it.
 - Seen in the v1.13.0 release run (1.13.0.1, 4 GiB): (1) a ZIP with recovery
   data: after the archive is written the PAR2 work reports only when the bar's percent changes, so
   for about 10 s the status keeps the archive's last speed before it says "Creating recovery data";

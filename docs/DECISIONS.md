@@ -14983,6 +14983,22 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## The T-F602 wave on the device - the rows run before the merge (2026-12-15 and 2026-12-16)
+
+Build 1.13.1.9 (Native AOT, Deploy.ps1, title-bar time 2026-12-15 23:34), uk-UA, sources in a bench
+folder on D:. Not a release record: the release reruns its own table.
+
+| Row | Result |
+|---|---|
+| APP-043 | OK: Cancel mid-archive, Pause then Cancel, Cancel of a 4 GB extraction and of a Test, "Delete after" with Cancel off during "Очищення..."; no partial output left |
+| APP-044 | OK after the fix in this wave: the test before the commit offered no Pause (`ArchiveTestRun`'s relay dropped `CanPause`); on 1.13.1.9 Pause shows "Призупинено", Resume goes on, the time taken leaves the pause out |
+| OPW-008 | OK: Cancel, Cancel then Esc, the title-bar X at the conflict prompt; no archive or work files left. The taskbar bar not looked at |
+| OPW-009 | OK for the resize during the run; the window closes itself on success, so the result's resize was not seen |
+| CLI-083 | OK: Ctrl+C prints `Stopping...` at once, then `pakko: operation stopped by user`, exit 255; with `2> err.txt` the file holds only that last line; no archive or work root left |
+| T-F590 | PAR2 OK; the Test of a large tar.gz half: see T-F610 and T-F611 in `docs/TASKS.md` |
+| T-F601 | uk OK; en not run (the App follows the Windows display language) |
+| T-F605, T-F607 | timed, in `docs/TASKS.md` |
+
 ## T-F609 - a ZIP's Test reads its entries on every core (2026-12-15)
 
 **Measured first** (Release CLI, the archive on the NVMe D:, warm cache, nothing else running):
