@@ -138,7 +138,10 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
                 nameChars = ArchiveLimits.CountName(nameChars, entry.Name.Length + entry.LinkName.Length, nameCharLimit);
                 // A decline anywhere wins over a refusal: names .NET may have decoded wrongly are not judged.
                 if (IsForeign(entry))
+                {
+                    ReadCodecToEnd(data, codec, cancellationToken);
                     return new FirstPass(false, null, [], 0);
+                }
                 digest.Add(index, entry);
                 if (checks is not null && Listed(index, entry) is { } listed && checks.Take(listed) is { } taken)
                     testing?.Read(entry, taken, cancellationToken);
@@ -148,6 +151,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         catch (Exception ex) when (IsDamage(ex))
         {
             // Headers .NET could not parse: another backend may read them.
+            ReadCodecToEnd(data, codec, cancellationToken);
             return new FirstPass(false, CoreMessages.Wrap(MessageCode.CannotReadArchive, ex), [], 0);
         }
         // Past the archive's end: a gzip CRC, a zstd checksum. libarchive checks no gzip CRC (measured,
@@ -194,6 +198,15 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     }
 
     // The stream read to its end: a gzip member's CRC and a zstd frame's checksum are checked only then.
+    // T-F610: a tar.gz .NET declines goes to a backend that checks no gzip CRC (libarchive), so .NET reads
+    // what is left of its stream first; damage there is final (FinalDamage). One more read, only for
+    // the archives .NET declines.
+    private static void ReadCodecToEnd(Stream data, ArchiveFormat codec, CancellationToken cancellationToken)
+    {
+        if (codec == ArchiveFormat.GZip)
+            Drain(data, cancellationToken);
+    }
+
     private static void EnsureWhole(Stream data, CancellationToken cancellationToken)
     {
         try
@@ -287,13 +300,13 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
 
     // A later pass: each entry goes to onEntry with its index; the pass must list exactly what the
     // first one did. Damage throws CoreTextIOException; what onEntry throws reaches the caller as thrown.
-    private void Walk(Action<long, TarEntry> onEntry, CancellationToken cancellationToken, WholeStreamCrc? whole = null)
+    private void Walk(Action<long, TarEntry> onEntry, CancellationToken cancellationToken)
     {
         using var digest = new EntryDigest();
         Stream data;
         try
         {
-            data = whole is null ? OpenPass() : whole.Over(OpenPass());
+            data = OpenPass();
         }
         catch (Exception ex) when (IsDamage(ex))
         {
@@ -481,45 +494,15 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     public async Task<TestOutcome> TestAsync(
         IProgress<ProgressReport>? progress, Func<string, bool, bool>? entryFilter, PauseGate? pause, CancellationToken cancellationToken)
     {
-        CatalogEntry[] entries = await CatalogAsync(refuseEncrypted: false, cancellationToken).ConfigureAwait(false);
-        // T-F610: the first pass read the files already, with this run's progress, filter and pause.
-        if (_tested is { } tested)
-        {
-            if (tested.NothingRead)
-                return tested;
-            bool? checkedByFormat = await Task.Run(() => EveryCheckRead(_testedWhole, cancellationToken), cancellationToken).ConfigureAwait(false);
-            return tested with { ContentsChecked = checkedByFormat };
-        }
-        int[] files = [.. Enumerable.Range(0, entries.Length).Where(i => !entries[i].IsFolder && (entryFilter is null || entryFilter(entries[i].Name, false)))];
-        if (entryFilter is not null)
-        {
-            // T-F410: every name is asked, folders too, as on extraction.
-            foreach (CatalogEntry folder in entries.Where(e => e.IsFolder))
-                entryFilter(folder.Name, true);
-        }
-        if (files.Length == 0)
-            return new TestOutcome(null, 0, NothingRead: true);
-        long declared = IndexedCatalog.SizeOf(entries, files);
-        Action<int> onBytes = ContentProgress(PausableProgress.For(pause, progress), declared);
-        WholeStreamCrc? whole = _codec == ArchiveFormat.GZip ? new WholeStreamCrc() : null;
-        bool? contentsChecked;
-        try
-        {
-            contentsChecked = await Task.Run(() =>
-            {
-                ReadFiles(entries, files, null, ((_, bytes) => onBytes(bytes), pause), cancellationToken, whole);
-                return EveryCheckRead(whole, cancellationToken);
-            }, cancellationToken).ConfigureAwait(false);
-        }
-        catch (CoreTextIOException failed)
-        {
-            return new TestOutcome(failed.Text, declared, false);
-        }
-        catch (TarArchiveRejectedException rejected)
-        {
-            return new TestOutcome(rejected.Text, declared, false);
-        }
-        return new TestOutcome(null, declared, false, ContentsChecked: contentsChecked);
+        // The catalog's checks first, as before: an unsafe name refuses the Test.
+        await CatalogAsync(refuseEncrypted: false, cancellationToken).ConfigureAwait(false);
+        // T-F610: the first pass read the files, with this run's progress, filter and pause.
+        if (_tested is not { } tested)
+            throw new InvalidOperationException("A Test opens .NET's reader with its TestPass (ISandboxedArchiveReader.OpenAsync).");
+        if (tested.NothingRead)
+            return tested;
+        bool? checkedByFormat = await Task.Run(() => EveryCheckRead(_testedWhole, cancellationToken), cancellationToken).ConfigureAwait(false);
+        return tested with { ContentsChecked = checkedByFormat };
     }
 
     // T-F587: a gzip's CRC-32s were compared only when every member's trailer was there (which tar.exe
@@ -638,7 +621,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     // One pass over the archive: each selected file's data read in full (into outDir when given),
     // checked against its declared size; every other entry's data skipped by the reader.
     private void ReadFiles(CatalogEntry[] entries, int[] files, string? outDir,
-        (Action<long, int> OnBytes, PauseGate? Pause) run, CancellationToken cancellationToken, WholeStreamCrc? whole = null)
+        (Action<long, int> OnBytes, PauseGate? Pause) run, CancellationToken cancellationToken)
     {
         (Action<long, int> onBytes, PauseGate? pause) = run;
         int next = 0;
@@ -660,7 +643,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
             file.Flush();
             if (wanted.ModifiedUtc is { } utc)
                 FileTimes.TrySetFile(file.SafeFileHandle, utc);
-        }, cancellationToken, whole);
+        }, cancellationToken);
         if (next != files.Length)
             throw Inconsistent();
     }

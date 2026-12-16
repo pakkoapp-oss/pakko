@@ -506,6 +506,30 @@ public sealed class DotNetTarReaderTests : IDisposable
         failed.Should().BeTrue();
     }
 
+    // The same damage past an entry .NET declines ("d//a.bin": libarchive joins it as stored): the
+    // archive goes to another backend, which checks no gzip CRC, so .NET reads the rest of the stream first.
+    [Theory]
+    [InlineData("test")]
+    [InlineData("extract")]
+    [InlineData("list")]
+    public async Task AMiddleMembersTrailer_WrongPastADecline_IsAnError(string operation)
+    {
+        (string archive, long[] memberEnds) = MemberPerChunk(members: 5, first: "d//a.bin");
+        await ShouldNotBeReadByDotNetAsync(archive);
+        byte[] bytes = File.ReadAllBytes(archive);
+        bytes[memberEnds[2] - 8] ^= 0xFF;
+        File.WriteAllBytes(archive, bytes);
+
+        bool failed = operation switch
+        {
+            "test" => (await Service(DotNet).TestAsync([archive])).Errors.Count > 0,
+            "extract" => (await ExtractAsync(archive)).Result.Errors.Count > 0,
+            _ => !(await Service(DotNet).ListEntriesAsync(archive)).Success,
+        };
+
+        failed.Should().BeTrue();
+    }
+
     [Theory]
     [InlineData("the trailer cut by 1")]
     [InlineData("the trailer cut by 8")]
@@ -528,11 +552,9 @@ public sealed class DotNetTarReaderTests : IDisposable
     }
 
     // T-F610: a Test reads the archive once: the open's first pass reads the files too, with the
-    // Test's progress and filter. Without it, the catalog and the content take a pass each.
-    [Theory]
-    [InlineData(false, 3)]
-    [InlineData(true, 1)]
-    public async Task Test_InTheFirstPass_ReadsTheArchiveOnce(bool inFirstPass, int passes)
+    // Test's progress and filter.
+    [Fact]
+    public async Task Test_InTheFirstPass_ReadsTheArchiveOnce()
     {
         (string archive, _) = MemberPerChunk(members: 3);
         var progress = new RecordingProgress();
@@ -545,13 +567,66 @@ public sealed class DotNetTarReaderTests : IDisposable
 
         using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
             archive, needsOutputDir: false, new ReaderChoice(null, ThisTarExe), CancellationToken.None,
-            test: inFirstPass ? new DotNetTarReader.TestPass(progress, Filter, null) : null);
+            test: new DotNetTarReader.TestPass(progress, Filter, null));
         TestOutcome outcome = await reader.TestAsync(progress, Filter, null, CancellationToken.None);
 
         outcome.Should().Be(new TestOutcome(null, 80_000, NothingRead: false, ContentsChecked: true));
         asked.Should().BeEquivalentTo([("a.bin", false), ("b.bin", false), ("c.bin", false)]);
         progress.Reports.Should().NotBeEmpty();
-        reader.Should().BeOfType<DotNetTarReader>().Which.Passes.Should().Be(passes);
+        reader.Should().BeOfType<DotNetTarReader>().Which.Passes.Should().Be(1);
+    }
+
+    // Misuse: a Test of a reader opened without its TestPass would read nothing; it is refused.
+    [Fact]
+    public async Task Test_OfAReaderOpenedWithoutTheTestPass_Throws()
+    {
+        (string archive, _) = MemberPerChunk(members: 3);
+        using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
+            archive, needsOutputDir: false, new ReaderChoice(null, ThisTarExe), CancellationToken.None);
+
+        Func<Task> test = () => reader.TestAsync(null, null, null, CancellationToken.None);
+
+        await test.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    // T-F610: a decline after .NET read files in its first pass sends the archive to another backend,
+    // which tests it from the start: the outcome is that backend's, the filter asked again by it.
+    [Fact]
+    public async Task Test_ADeclineAfterFilesWereRead_IsTestedByTheOtherBackend()
+    {
+        string archive = Write(ArchiveFormat.GZip, w =>
+        {
+            w.WriteEntry(Entry("a.txt", new string('a', 70_000)));
+            w.WriteEntry(Entry("b.txt", "B"));
+            w.WriteEntry(Entry("d//c.txt", "C"));
+        });
+        await ShouldNotBeReadByDotNetAsync(archive);
+        List<string> asked = [];
+
+        ArchiveResult result = await Service(DotNet).TestAsync([archive], entryFilter: (name, _) =>
+        {
+            asked.Add(name);
+            return true;
+        });
+
+        result.Errors.Should().BeEmpty();
+        asked.Should().Contain(["a.txt", "b.txt"]);
+    }
+
+    // T-F610: an unsafe name is refused by the Test as before; the first pass reading files before
+    // it changes nothing.
+    [Fact]
+    public async Task Test_AnUnsafeNameAfterAFile_IsAnError()
+    {
+        string archive = Write(ArchiveFormat.GZip, w =>
+        {
+            w.WriteEntry(Entry("a.txt", new string('a', 70_000)));
+            w.WriteEntry(Entry("../evil.txt", "E"));
+        });
+
+        ArchiveResult result = await Service(DotNet).TestAsync([archive]);
+
+        result.Errors.Should().NotBeEmpty();
     }
 
     // T-F610: data damage found while a Test reads in the first pass is the Test's answer, never a
@@ -743,12 +818,12 @@ public sealed class DotNetTarReaderTests : IDisposable
 
     // A tar of three files cut into equal slices, each its own gzip member, as ChunkedCompressionStream
     // writes; with where each member ends in the file.
-    private (string Path, long[] MemberEnds) MemberPerChunk(int members)
+    private (string Path, long[] MemberEnds) MemberPerChunk(int members, string first = "a.bin")
     {
         using var tar = new MemoryStream();
         using (var writer = new TarWriter(tar, TarEntryFormat.Pax, leaveOpen: true))
         {
-            foreach (string name in new[] { "a.bin", "b.bin", "c.bin" })
+            foreach (string name in new[] { first, "b.bin", "c.bin" })
                 writer.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, name) { DataStream = new MemoryStream(Pattern(40_000)) });
         }
         byte[] all = tar.ToArray();
