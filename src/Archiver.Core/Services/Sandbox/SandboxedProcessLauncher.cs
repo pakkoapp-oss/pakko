@@ -42,6 +42,12 @@ internal static partial class SandboxedProcessLauncher
         // T-F266: refused before anything is created — tar.exe would receive it altered.
         TarCommandLineEncoding.EnsureRepresentable([fileName, .. arguments]);
 
+        // T-F581: a launch the caller gives no Job runs in one of its own, so nothing it leaves outlives
+        // the call or this process. Not inheritable (no security attributes), so the child cannot keep it open.
+        using SafeJobObjectHandle? ownJob = options.Job is null ? CreateOwnJob() : null;
+        if (ownJob is not null)
+            options = options with { Job = ownJob };
+
         // T-F244 item 1: each pipe end is owned by a SafeHandle from the moment it exists, so a
         // failure anywhere below releases every handle created so far.
         SafeFileHandle? stdInRead = null, stdInWrite = null;
@@ -95,6 +101,19 @@ internal static partial class SandboxedProcessLauncher
                     }
                 }
             }
+        }
+    }
+
+    private static SafeJobObjectHandle CreateOwnJob()
+    {
+        try
+        {
+            return SandboxJobObject.CreateKillOnClose();
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Same shape as a failed launch for every caller.
+            throw new IOException(ex.Message, ex);
         }
     }
 
