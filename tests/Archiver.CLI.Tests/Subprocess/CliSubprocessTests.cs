@@ -16,6 +16,10 @@ namespace Archiver.CLI.Tests.Subprocess;
 /// </summary>
 public sealed class CliSubprocessTests
 {
+    // A poll of a folder the running CLI writes into. Its work folder (`.pakko-w-*`) is hidden, and
+    // can be caught while it is deleted or gets its permissions: access denied (CI, PR #323), not missing.
+    private static readonly EnumerationOptions WhileTheRunWrites = new() { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = true };
+
     // --- x: happy path ---
 
     [Fact]
@@ -806,7 +810,7 @@ public sealed class CliSubprocessTests
             process.StandardInput.Close();
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (!process.HasExited && clock.Elapsed < TimeSpan.FromSeconds(60)
-                && !Directory.EnumerateFiles(scratchDir, "a-*.tmp", SearchOption.AllDirectories).Any())
+                && !Directory.EnumerateFiles(scratchDir, "a-*.tmp", WhileTheRunWrites).Any())
             {
                 await Task.Delay(2);
             }
@@ -911,7 +915,7 @@ public sealed class CliSubprocessTests
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (!process.HasExited && clock.Elapsed < TimeSpan.FromSeconds(60)
                 && !(new FileInfo(archivePath) is { Exists: true } info && info.Length > earlierLength
-                    && Directory.EnumerateFiles(folder, "a-*.tmp", SearchOption.AllDirectories).Any()))
+                    && Directory.EnumerateFiles(folder, "a-*.tmp", WhileTheRunWrites).Any()))
             {
                 await Task.Delay(2);
             }
