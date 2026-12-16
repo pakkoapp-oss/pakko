@@ -228,7 +228,11 @@ internal static class ParallelSingleArchiveWriter
             return 0;
         }
 
-        IEnumerable<FileWorkItem> items = WorkItemEnumerator.Enumerate(sortedSourcePaths, settings.Names, callbacks.ReportSkipped, callbacks.ReportError);
+        // The walk reports on the producer's thread, the merge on its own: the caller's sink sees one at a time.
+        Lock reporting = new();
+        void ReportSkipped(SkippedFile skipped) { lock (reporting) callbacks.ReportSkipped(skipped); }
+        void ReportError(ArchiveError error) { lock (reporting) callbacks.ReportError(error); }
+        IEnumerable<FileWorkItem> items = WorkItemEnumerator.Enumerate(sortedSourcePaths, settings.Names, ReportSkipped, ReportError);
 
         var tracker = new ProgressTracker(progress, totalBytes);
 
@@ -253,7 +257,7 @@ internal static class ParallelSingleArchiveWriter
         return await RunPipelineAsync(
                 new ArchiveTarget(tempPath, settings.Output), items,
                 (item, ct) => CompressEligibleFileAsync(item, settings, deflaters, tracker, ct),
-                settings.WindowCapacity, totalBytes, progress, callbacks.ReportError, cancellationToken,
+                settings.WindowCapacity, totalBytes, progress, ReportError, cancellationToken,
                 pause: settings.Pause, chunked: chunked)
             .ConfigureAwait(false);
     }

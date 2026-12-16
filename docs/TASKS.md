@@ -707,6 +707,15 @@ re-measured with T-F346's script before and after.
   while a run owns it; a test in `Archiver.App.Core` for the rule.
 - **Reported by:** the agent, 2026-12-16, T-F590's device check.
 
+### T-F612 - The test before the commit, an archive per item: readers times workers (P3, review, 2026-12-16)
+
+- [ ] **Status:** open.
+- **Seen** (read, not measured): with one archive per item, T-F603 tests the archives on several
+  workers at once, and each ZIP over 16 MiB is tested on `Environment.ProcessorCount` readers
+  (T-F609), so up to about P x P long-running threads read at once.
+- **Direction:** measure it on many large items first; if it costs, one bound on readers for the run.
+- **Reported by:** PR #316's opus reviewer, 2026-12-16.
+
 ### T-F607 - PAR2 reads the archive twice (P3, from T-F602, 2026-12-14)
 
 - [~] **Status:** done in code 2026-12-14 (`docs/DECISIONS.md`, "T-F607"): the hash pass on three

@@ -461,6 +461,41 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
         FindChunkDirectories().Should().BeEmpty("T-F602: nothing is written beside the archive");
     }
 
+    // The opus review, 2026-12-16: the walk reports a missing source on the producer's thread and the merge a
+    // file that failed on its own; the caller's sink is a plain List, so the two reports never overlap.
+    [Fact]
+    public async Task WriteAsync_ErrorsFromTheWalkAndTheMerge_AreReportedOneAtATime()
+    {
+        string lockedPath = Path.Combine(_tempDir, "a-locked.bin");
+        File.WriteAllBytes(lockedPath, DeflatableBytes.Create(64 * 1024, 1));
+        string missingPath = Path.Combine(_tempDir, "z-missing.bin");
+        int inFlight = 0;
+        int mostAtOnce = 0;
+        using var second = new ManualResetEventSlim();
+        var errors = new List<ArchiveError>();
+        void Report(ArchiveError error)
+        {
+            int now = Interlocked.Increment(ref inFlight);
+            InterlockedMax(ref mostAtOnce, now);
+            if (now == 1)
+                second.Wait(TimeSpan.FromSeconds(1));
+            else
+                second.Set();
+            errors.Add(error);
+            Interlocked.Decrement(ref inFlight);
+        }
+
+        using (new FileStream(lockedPath, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            await ParallelSingleArchiveWriter.WriteAsync(
+                TempArchivePath, [lockedPath, missingPath], CompressionLevel.Optimal, totalBytes: 64 * 1024,
+                new ParallelSingleArchiveWriter.ReportCallbacks(_ => { }, Report), progress: null, CancellationToken.None);
+        }
+
+        mostAtOnce.Should().Be(1);
+        errors.Select(e => e.SourcePath).Should().BeEquivalentTo([lockedPath, missingPath]);
+    }
+
     // T-F602: a file that shrank to the in-memory size between the walk and its open is read in memory
     // like any small file; it was the last to take a chunk file, so no chunk folder is made at all.
     [Theory]

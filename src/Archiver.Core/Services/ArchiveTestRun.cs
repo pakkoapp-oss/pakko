@@ -27,6 +27,7 @@ internal sealed class ArchiveTestRun
     private readonly Lock _lock = new();
     private int _shown = -1;
     private bool _shownCanPause;
+    private bool _testing;
 
     internal ArchiveTestRun(IExtractionRouter tester, ArchiveOptions options, IProgress<ProgressReport>? target)
     {
@@ -52,6 +53,8 @@ internal sealed class ArchiveTestRun
         if (_shared)
         {
             // T-F590: the phase shows when the test starts, not when its first percent changes.
+            lock (_lock)
+                _testing = true;
             SendTest(0, canPause: false, onlyWhenChanged: false);
             testProgress = new TestRelay(this);
         }
@@ -90,11 +93,14 @@ internal sealed class ArchiveTestRun
 
     private static int Scale(double percent) => Math.Min(99, (int)percent);
 
-    private void Send(int percent, bool onlyWhenChanged, Func<int, ProgressReport> build)
+    private void Send(int percent, bool onlyWhenChanged, Func<int, ProgressReport> build, bool fromEngine = false)
     {
         ProgressReport report;
         lock (_lock)
         {
+            // An engine reports its 100 after the commit, which comes after the test: the bar stays on the test.
+            if (fromEngine && _testing)
+                return;
             int shown = Math.Max(_shown, percent);
             report = build(shown);
             // Pause comes and goes with the work, so a change of it is news at the same percent.
@@ -117,7 +123,7 @@ internal sealed class ArchiveTestRun
                 CurrentFile = value.CurrentFile,
                 Phase = value.Phase,
                 CanPause = value.CanPause,
-            });
+            }, fromEngine: true);
     }
 
     private sealed class TestRelay(ArchiveTestRun owner) : IProgress<ProgressReport>

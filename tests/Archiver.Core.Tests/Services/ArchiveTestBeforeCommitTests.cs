@@ -73,6 +73,25 @@ public sealed class ArchiveTestBeforeCommitTests : IDisposable
         progress.Reports.Where(r => r.Phase == ProgressPhase.TestingArchive).Should().OnlyContain(r => r.BytesTransferred == 0 && r.TotalBytes == 0);
     }
 
+    // The opus review, 2026-12-16: the tar engines report 100 after their commit, which comes after the
+    // test; the bar must not go back from "Testing" to the writing's phase.
+    [Theory]
+    [InlineData(ArchiveContainerFormat.Zip)]
+    [InlineData(ArchiveContainerFormat.Tar)]
+    [InlineData(ArchiveContainerFormat.TarGz)]
+    public async Task TestArchive_OnceTheTestShows_EveryLaterReportIsTheTests(ArchiveContainerFormat format)
+    {
+        string source = Source();
+        var progress = new RecordingProgress();
+
+        ArchiveResult result = await Archive(Options(source) with { Format = format }, progress: progress);
+
+        result.Errors.Should().BeEmpty();
+        int firstTest = progress.Reports.FindIndex(r => r.Phase == ProgressPhase.TestingArchive);
+        firstTest.Should().BeGreaterThanOrEqualTo(0);
+        progress.Reports.Skip(firstTest).Should().OnlyContain(r => r.Phase == ProgressPhase.TestingArchive);
+    }
+
     // The test of an archive Pakko reads itself awaits the run's gate, so the busy button offers
     // Pause through it; the 100 the run ends on does not.
     [Theory]
@@ -126,6 +145,25 @@ public sealed class ArchiveTestBeforeCommitTests : IDisposable
         error.SourcePath.Should().Be(Path.Combine(Output, "made.zip"));
         error.Text!.Code.Should().Be(MessageCode.CannotCreateArchive);
         error.Message.Should().StartWith("Cannot create archive: it failed its test, so it was not kept: ");
+        LeftInOutput().Should().BeEmpty();
+    }
+
+    // The opus review, 2026-12-16: a bare .gz or .zst is tested in Pakko's process too.
+    [Theory]
+    [InlineData(ArchiveContainerFormat.GZip)]
+    [InlineData(ArchiveContainerFormat.Zstd)]
+    public async Task TestArchive_OneFileCompressed_IsKeptWhole_AndNotKeptDamaged(ArchiveContainerFormat format)
+    {
+        string source = Source();
+
+        ArchiveResult whole = await Archive(Options(source) with { Format = format });
+        whole.Errors.Should().BeEmpty();
+        string kept = whole.CreatedFiles.Should().ContainSingle().Subject;
+        File.Delete(kept);
+        ArchiveResult damaged = await Archive(Options(source) with { Format = format, AfterWrittenBeforeTest = FlipMiddleByte });
+
+        damaged.CreatedFiles.Should().BeEmpty();
+        damaged.Errors.Should().ContainSingle().Which.Text!.Code.Should().Be(MessageCode.CannotCreateArchive);
         LeftInOutput().Should().BeEmpty();
     }
 
