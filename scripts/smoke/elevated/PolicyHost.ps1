@@ -25,7 +25,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $policyKey = 'HKLM:\Software\Policies\Pakko'
 $fipsKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa\FipsAlgorithmPolicy'
-$policyNames = @('EnforceMOTW', 'AllowedFormats', 'BlockedFormats', 'DisableTarExtraction', 'DisableRecoveryData', 'DisableKeepDamagedFiles')
+$policyNames = @('EnforceMOTW', 'AllowedFormats', 'BlockedFormats', 'DisableTarExtraction', 'DisableRecoveryData', 'DisableKeepDamagedFiles', 'TestCreatedArchives')
 $log = Join-Path $Folder 'host.log'
 
 function Write-HostLog {
@@ -33,7 +33,7 @@ function Write-HostLog {
     Add-Content -LiteralPath $log -Value ("{0:HH:mm:ss} {1}" -f (Get-Date), $Text) -Encoding utf8
 }
 
-# What the registry held before the first request: the five values with their kinds.
+# What the registry held before the first request: the listed values with their kinds.
 $keyExisted = Test-Path -LiteralPath $policyKey
 $saved = @{}
 if ($keyExisted) {
