@@ -101,7 +101,7 @@ public sealed class DotNetTarFuzzTests : IDisposable
         try
         {
             DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
-                archive, ArchiveFormatDetector.Detect(archive), workNear, keepCatalog: true, CancellationToken.None);
+                archive, ArchiveFormatDetector.Detect(archive), workNear, DotNetTarReader.FirstPassKeeps.Catalog, CancellationToken.None);
             if (opening.Reader is not { } reader)
                 return;
             using (reader)
@@ -122,10 +122,33 @@ public sealed class DotNetTarFuzzTests : IDisposable
             // expected for a damaged or refused archive; the services turn it into an ArchiveError
         }
 
+        // T-F614: a List's kept rows are the rows a second pass of the same reader gives.
         try
         {
             DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
-                archive, ArchiveFormatDetector.Detect(archive), workNear, keepCatalog: false, CancellationToken.None,
+                archive, ArchiveFormatDetector.Detect(archive), workNear, DotNetTarReader.FirstPassKeeps.ListRows, CancellationToken.None);
+            if (opening.Reader is { } reader)
+            {
+                using (reader)
+                {
+                    List<ArchiveEntryInfo> kept = [];
+                    List<ArchiveEntryInfo> walked = [];
+                    await reader.ListAsync(kept.Add, CancellationToken.None);
+                    await reader.ListAsync(walked.Add, CancellationToken.None);
+                    if (!kept.SequenceEqual(walked))
+                        throw new FuzzViolation($"kept rows ({kept.Count}) differ from a second pass ({walked.Count})");
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or TarSandboxedService.TarArchiveRejectedException)
+        {
+            // expected for a damaged or refused archive; the services turn it into an ArchiveError
+        }
+
+        try
+        {
+            DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
+                archive, ArchiveFormatDetector.Detect(archive), workNear, DotNetTarReader.FirstPassKeeps.Nothing, CancellationToken.None,
                 test: new DotNetTarReader.TestPass(null, null, null));
             if (opening.Reader is not { } reader)
                 return;

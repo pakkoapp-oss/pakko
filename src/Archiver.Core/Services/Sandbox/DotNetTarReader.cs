@@ -38,6 +38,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     private CatalogScanChecks? _firstChecks;
     private readonly TestOutcome? _tested;
     private readonly WholeStreamCrc? _testedWhole;
+    private List<ArchiveEntryInfo>? _rows;
     private CatalogEntry[]? _entries;
     private int[]? _selected;
     private WorkRoot? _work;
@@ -52,7 +53,11 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         _firstChecks = firstChecks;
         _tested = pass.Tested;
         _testedWhole = pass.Whole;
+        _rows = pass.Rows;
     }
+
+    /// <summary>T-F614: whether the first pass kept a List's rows, not yet listed.</summary>
+    internal bool KeepsRows => _rows is not null;
 
     /// <summary>T-F610: how many times the archive was read from its start, the first pass included.</summary>
     internal int Passes { get; private set; } = 1;
@@ -65,25 +70,52 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     /// <summary>Whether <paramref name="format"/>, read from the bytes, is one .NET may read.</summary>
     internal static bool Reads(ArchiveFormat format) => format is ArchiveFormat.Tar or ArchiveFormat.GZip or ArchiveFormat.Zstd;
 
+    /// <summary>What the open's first pass keeps for the operation that follows it.</summary>
+    internal enum FirstPassKeeps
+    {
+        /// <summary>Nothing: a later pass reads what the operation needs.</summary>
+        Nothing,
+
+        /// <summary>The scan's checks, for the scan an extraction runs next.</summary>
+        Catalog,
+
+        /// <summary>T-F614: a List's rows, up to <see cref="OpenLimits.ListedRows"/> of them.</summary>
+        ListRows,
+    }
+
+    /// <summary>T-F614: how many rows, and name characters in them, a List's first pass keeps at most.</summary>
+    internal const int ListRowsKept = 65_536;
+
+    /// <inheritdoc cref="ListRowsKept"/>
+    internal const long ListNameCharsKept = 4L << 20;
+
+    /// <summary>The open's bounds: the archive's (<see cref="ArchiveLimits"/>), and the rows a List keeps (T-F614).</summary>
+    internal sealed record OpenLimits(int Entries, long NameChars, int ListedRows, long ListedNameChars)
+    {
+        public static OpenLimits Default { get; } = new OpenLimits(ArchiveLimits.MaxEntries, ArchiveLimits.MaxCatalogNameChars, ListRowsKept, ListNameCharsKept);
+    }
+
     /// <summary>
-    /// Opens the archive against writes and walks it once without its data. <paramref name="keepCatalog"/>
-    /// keeps the scan's checks of this pass for the scan an extraction, or the catalog a Test (T-F610), runs next.
+    /// Opens the archive against writes and walks it once without its data. <paramref name="keeps"/>
+    /// keeps the scan's checks of this pass for the scan an extraction runs next, or a List's rows (T-F614);
+    /// a Test keeps its catalog (T-F610).
     /// <paramref name="workNear"/> is where the work folder of an extraction goes (its destination).
     /// T-F610: with <paramref name="test"/> the same pass reads every file's data as a Test does, so a
     /// Test reads the archive once; the catalog is kept, and <see cref="TestAsync"/> answers from the pass.
     /// </summary>
     internal static async Task<Opening> TryOpenAsync(
-        string archivePath, ArchiveFormat format, string workNear, bool keepCatalog, CancellationToken cancellationToken,
-        TestPass? test = null, (int Entries, long NameChars)? limits = null)
+        string archivePath, ArchiveFormat format, string workNear, FirstPassKeeps keeps, CancellationToken cancellationToken,
+        TestPass? test = null, OpenLimits? limits = null)
     {
-        (int entryLimit, long nameCharLimit) = limits ?? (ArchiveLimits.MaxEntries, ArchiveLimits.MaxCatalogNameChars);
+        OpenLimits bounds = limits ?? OpenLimits.Default;
         if (!Reads(format) || (format is ArchiveFormat.GZip or ArchiveFormat.Zstd && !BareGzip.HoldsTarOrCpio(archivePath)))
             return new Opening(null, null);
         var archive = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.SequentialScan);
         try
         {
-            CatalogScanChecks? checks = keepCatalog || test is not null ? new CatalogScanChecks(refuseEncrypted: true) : null;
-            FirstPass pass = await Task.Run(() => First(archive, format, (checks, test), entryLimit, nameCharLimit, cancellationToken), cancellationToken)
+            CatalogScanChecks? checks = keeps == FirstPassKeeps.Catalog || test is not null ? new CatalogScanChecks(refuseEncrypted: true) : null;
+            ListedRows? rows = keeps == FirstPassKeeps.ListRows && test is null ? new ListedRows(bounds.ListedRows, bounds.ListedNameChars) : null;
+            FirstPass pass = await Task.Run(() => First(archive, format, (checks, test, rows), bounds, cancellationToken), cancellationToken)
                 .ConfigureAwait(false);
             if (!pass.Parsed)
             {
@@ -110,13 +142,16 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     /// <summary>What a Test reads in the first pass (T-F610): its progress, its filter (T-F410), its pause.</summary>
     internal sealed record TestPass(IProgress<ProgressReport>? Progress, Func<string, bool, bool>? EntryFilter, PauseGate? Pause);
 
-    private readonly record struct FirstPass(bool Parsed, CoreText? Damage, byte[] Digest, long Count, TestOutcome? Tested = null, WholeStreamCrc? Whole = null);
+    private readonly record struct FirstPass(
+        bool Parsed, CoreText? Damage, byte[] Digest, long Count, TestOutcome? Tested = null, WholeStreamCrc? Whole = null,
+        List<ArchiveEntryInfo>? Rows = null);
 
     private static FirstPass First(
-        FileStream archive, ArchiveFormat codec, (CatalogScanChecks? Checks, TestPass? Test) keep, int entryLimit, long nameCharLimit,
+        FileStream archive, ArchiveFormat codec, (CatalogScanChecks? Checks, TestPass? Test, ListedRows? Rows) keep, OpenLimits bounds,
         CancellationToken cancellationToken)
     {
-        (CatalogScanChecks? checks, TestPass? test) = keep;
+        (CatalogScanChecks? checks, TestPass? test, ListedRows? rows) = keep;
+        (int entryLimit, long nameCharLimit) = (bounds.Entries, bounds.NameChars);
         long nameChars = 0;
         long index = 0;
         using var digest = new EntryDigest();
@@ -144,6 +179,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
                     return new FirstPass(false, null, [], 0);
                 }
                 digest.Add(index, entry);
+                rows?.Add(entry);
                 if (checks is not null && Listed(index, entry) is { } listed && checks.Take(listed) is { } taken)
                     testing?.Read(entry, taken, cancellationToken);
                 index++;
@@ -159,7 +195,27 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         // DECISIONS T-F579 step A), so damage found here is final, never left to it. (A cut tar fails
         // above: TarReader's seek past the file's end throws.)
         EnsureWhole(data, cancellationToken);
-        return new FirstPass(true, null, digest.Finish(), index, testing?.Outcome(), whole);
+        return new FirstPass(true, null, digest.Finish(), index, testing?.Outcome(), whole, rows?.Kept);
+    }
+
+    // T-F614: a List's rows from the first pass, up to a fixed budget; past it they are dropped and the
+    // listing reads the archive again, so what is kept never grows with the archive.
+    private sealed class ListedRows(int maxRows, long maxNameChars)
+    {
+        private long _nameChars;
+
+        public List<ArchiveEntryInfo>? Kept { get; private set; } = [];
+
+        public void Add(TarEntry entry)
+        {
+            if (Kept is null || Row(entry) is not { } row)
+                return;
+            _nameChars += row.Path.Length;
+            if (Kept.Count >= maxRows || _nameChars > maxNameChars)
+                Kept = null;
+            else
+                Kept.Add(row);
+        }
     }
 
     // T-F610: a Test's reading inside the first pass: each file the filter passes read in full and held
@@ -367,22 +423,27 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
 
     public async Task<ArchiveListSummary> ListAsync(Action<ArchiveEntryInfo> onEntry, CancellationToken cancellationToken)
     {
+        // T-F614: the rows the first pass kept are the listing; the archive is not read again.
+        if (_rows is { } kept)
+        {
+            _rows = null;
+            await Task.Run(() =>
+            {
+                foreach (ArchiveEntryInfo row in kept)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    onEntry(row);
+                }
+            }, cancellationToken).ConfigureAwait(false);
+            return new ArchiveListSummary { Success = true, Count = kept.Count };
+        }
+
         long passed = 0;
         void Pass(long index, TarEntry entry)
         {
-            if (entry.EntryType == TarEntryType.GlobalExtendedAttributes)
+            if (Row(entry) is not { } row)
                 return;
-            string path = EntryDiskName.StripLeadingDotSlash(entry.Name).TrimEnd('/');
-            if (path.Length == 0)
-                return;
-            bool folder = entry.EntryType == TarEntryType.Directory;
-            onEntry(new ArchiveEntryInfo
-            {
-                Path = path,
-                Size = KindOf(entry.EntryType) is (ListedKind.File, false) ? entry.Length : 0,
-                Modified = ModifiedUtc(entry)?.ToLocalTime(),
-                IsDirectory = folder,
-            });
+            onEntry(row);
             passed++;
         }
 
@@ -399,6 +460,24 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
             return CoreMessages.Summary(CoreMessages.ListFailure(rejected.Text));
         }
         return new ArchiveListSummary { Success = true, Count = passed };
+    }
+
+    // What a listing shows of an entry (T-F540): every name, unsafe ones too; null for a global header
+    // or an empty path. The first pass's kept rows and a later pass's alike (T-F614).
+    private static ArchiveEntryInfo? Row(TarEntry entry)
+    {
+        if (entry.EntryType == TarEntryType.GlobalExtendedAttributes)
+            return null;
+        string path = EntryDiskName.StripLeadingDotSlash(entry.Name).TrimEnd('/');
+        if (path.Length == 0)
+            return null;
+        return new ArchiveEntryInfo
+        {
+            Path = path,
+            Size = KindOf(entry.EntryType) is (ListedKind.File, false) ? entry.Length : 0,
+            Modified = ModifiedUtc(entry)?.ToLocalTime(),
+            IsDirectory = entry.EntryType == TarEntryType.Directory,
+        };
     }
 
     public async Task<ReaderCatalog> ScanAsync(bool sendsNamesBack, CancellationToken cancellationToken)

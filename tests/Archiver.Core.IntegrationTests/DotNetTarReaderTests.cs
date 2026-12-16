@@ -289,7 +289,7 @@ public sealed class DotNetTarReaderTests : IDisposable
                 w.WriteEntry(Entry($"f{i}.txt", "x"));
         });
 
-        Func<Task> open = () => DotNetTarReader.TryOpenAsync(archive, ArchiveFormat.Tar, _temp.Path, keepCatalog: true, CancellationToken.None, limits: (2, ArchiveLimits.MaxCatalogNameChars));
+        Func<Task> open = () => DotNetTarReader.TryOpenAsync(archive, ArchiveFormat.Tar, _temp.Path, DotNetTarReader.FirstPassKeeps.Catalog, CancellationToken.None, limits: DotNetTarReader.OpenLimits.Default with { Entries = 2 });
 
         (await open.Should().ThrowAsync<IOException>()).Which.Message.Should().Contain("2");
     }
@@ -303,7 +303,7 @@ public sealed class DotNetTarReaderTests : IDisposable
             w.WriteEntry(Entry(new string('b', 40), "x"));
         });
 
-        Func<Task> open = () => DotNetTarReader.TryOpenAsync(archive, ArchiveFormat.Tar, _temp.Path, keepCatalog: false, CancellationToken.None, limits: (ArchiveLimits.MaxEntries, 60));
+        Func<Task> open = () => DotNetTarReader.TryOpenAsync(archive, ArchiveFormat.Tar, _temp.Path, DotNetTarReader.FirstPassKeeps.Nothing, CancellationToken.None, limits: DotNetTarReader.OpenLimits.Default with { NameChars = 60 });
 
         await open.Should().ThrowAsync<IOException>();
     }
@@ -343,7 +343,7 @@ public sealed class DotNetTarReaderTests : IDisposable
         string archive = Damaged(damage);
 
         DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
-            archive, ArchiveFormatDetector.Detect(archive), _temp.Path, keepCatalog: true, CancellationToken.None);
+            archive, ArchiveFormatDetector.Detect(archive), _temp.Path, DotNetTarReader.FirstPassKeeps.Catalog, CancellationToken.None);
 
         opening.Reader.Should().BeNull();
         opening.Damage.Should().NotBeNull();
@@ -582,6 +582,132 @@ public sealed class DotNetTarReaderTests : IDisposable
         asked.Should().BeEquivalentTo([("a.bin", false), ("b.bin", false), ("c.bin", false)]);
         progress.Reports.Should().NotBeEmpty();
         reader.Should().BeOfType<DotNetTarReader>().Which.Passes.Should().Be(1);
+    }
+
+    // T-F614: a List of an archive within the budget reads it once; its rows are the ones a second
+    // pass gives, unsafe names, links and folders included.
+    [Theory]
+    [InlineData(ArchiveFormat.Tar)]
+    [InlineData(ArchiveFormat.GZip)]
+    [InlineData(ArchiveFormat.Zstd)]
+    public async Task List_WithinTheBudget_ReadsTheArchiveOnce_WithTheRowsASecondPassGives(ArchiveFormat codec)
+    {
+        string archive = OddEntries(codec);
+
+        (List<ArchiveEntryInfo> once, int passesOnce) = await ListWithRowsAsync(archive, DotNetTarReader.OpenLimits.Default);
+        (List<ArchiveEntryInfo> twice, int passesTwice) = await ListWithRowsAsync(archive, DotNetTarReader.OpenLimits.Default with { ListedRows = 0 });
+
+        passesOnce.Should().Be(1);
+        passesTwice.Should().Be(2);
+        once.Should().Equal(twice);
+        once.Select(r => r.Path).Should().Equal("../evil.txt", "/abs.txt", "d", "d/a.txt", "link");
+    }
+
+    // T-F614: past the budget, in rows or in name characters, the rows are dropped and the listing
+    // reads the archive again: the same rows, in the same order.
+    [Theory]
+    [InlineData(4, DotNetTarReader.ListNameCharsKept)]
+    [InlineData(DotNetTarReader.ListRowsKept, 12L)]
+    public async Task List_PastTheBudget_ReadsTheArchiveAgain_WithTheSameRows(int rows, long nameChars)
+    {
+        string archive = OddEntries(ArchiveFormat.GZip);
+
+        (List<ArchiveEntryInfo> kept, _) = await ListWithRowsAsync(archive, DotNetTarReader.OpenLimits.Default);
+        (List<ArchiveEntryInfo> again, int passes) = await ListWithRowsAsync(
+            archive, DotNetTarReader.OpenLimits.Default with { ListedRows = rows, ListedNameChars = nameChars });
+
+        passes.Should().Be(2);
+        again.Should().Equal(kept);
+    }
+
+    // T-F614: exactly at the budget the rows are still kept.
+    [Fact]
+    public async Task List_ExactlyAtTheBudget_ReadsTheArchiveOnce()
+    {
+        string archive = OddEntries(ArchiveFormat.Tar);
+        int chars = "../evil.txt/abs.txtdd/a.txtlink".Length;
+
+        (_, int passes) = await ListWithRowsAsync(archive, DotNetTarReader.OpenLimits.Default with { ListedRows = 5, ListedNameChars = chars });
+
+        passes.Should().Be(1);
+    }
+
+    // T-F614: a cancel while the kept rows are handed out stops the listing, as it stops a pass.
+    [Fact]
+    public async Task List_CancelledWhileTheKeptRowsGoOut_Throws()
+    {
+        string archive = OddEntries(ArchiveFormat.GZip);
+        DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
+            archive, ArchiveFormat.GZip, _temp.Path, DotNetTarReader.FirstPassKeeps.ListRows, CancellationToken.None);
+        using DotNetTarReader reader = opening.Reader!;
+        using var cts = new CancellationTokenSource();
+        List<string> seen = [];
+
+        Func<Task> list = () => reader.ListAsync(row =>
+        {
+            seen.Add(row.Path);
+            cts.Cancel();
+        }, cts.Token);
+
+        await list.Should().ThrowAsync<OperationCanceledException>();
+        seen.Should().ContainSingle();
+    }
+
+    // T-F614: only a List's open keeps rows; an extraction's (with its catalog) and a Test's never hold
+    // them as well.
+    [Fact]
+    public async Task OnlyAListsOpen_KeepsRows()
+    {
+        string archive = OddEntries(ArchiveFormat.GZip);
+
+        using ISandboxedArchiveReader listing = await ISandboxedArchiveReader.OpenAsync(
+            archive, needsOutputDir: false, new ReaderChoice(null, ThisTarExe), CancellationToken.None, listing: true);
+        using ISandboxedArchiveReader extracting = await ISandboxedArchiveReader.OpenAsync(
+            archive, needsOutputDir: true, new ReaderChoice(null, ThisTarExe), CancellationToken.None, destination: _temp.Path);
+        using ISandboxedArchiveReader testing = await ISandboxedArchiveReader.OpenAsync(
+            archive, needsOutputDir: false, new ReaderChoice(null, ThisTarExe), CancellationToken.None, test: new DotNetTarReader.TestPass(null, null, null));
+        using ISandboxedArchiveReader plain = await ISandboxedArchiveReader.OpenAsync(
+            archive, needsOutputDir: false, new ReaderChoice(null, ThisTarExe), CancellationToken.None);
+
+        listing.Should().BeOfType<DotNetTarReader>().Which.KeepsRows.Should().BeTrue();
+        extracting.Should().BeOfType<DotNetTarReader>().Which.KeepsRows.Should().BeFalse();
+        testing.Should().BeOfType<DotNetTarReader>().Which.KeepsRows.Should().BeFalse();
+        plain.Should().BeOfType<DotNetTarReader>().Which.KeepsRows.Should().BeFalse();
+    }
+
+    // Misuse: a List's open with an extraction's or a Test's purpose means nothing; it is refused.
+    [Fact]
+    public async Task AListsOpen_WithAnotherPurpose_Throws()
+    {
+        string archive = OddEntries(ArchiveFormat.GZip);
+
+        Func<Task> extracting = () => ISandboxedArchiveReader.OpenAsync(
+            archive, needsOutputDir: true, new ReaderChoice(null, ThisTarExe), CancellationToken.None, listing: true);
+        Func<Task> testing = () => ISandboxedArchiveReader.OpenAsync(
+            archive, needsOutputDir: false, new ReaderChoice(null, ThisTarExe), CancellationToken.None,
+            test: new DotNetTarReader.TestPass(null, null, null), listing: true);
+
+        await extracting.Should().ThrowAsync<ArgumentException>();
+        await testing.Should().ThrowAsync<ArgumentException>();
+    }
+
+    // T-F614: rows kept before .NET declines the archive never reach the listing: it is the other
+    // backend's alone, each entry once.
+    [Fact]
+    public async Task List_ADeclineAfterRowsWereKept_ListsEachEntryOnce()
+    {
+        string archive = Write(ArchiveFormat.GZip, w =>
+        {
+            w.WriteEntry(Entry("a.txt", "A"));
+            w.WriteEntry(Entry("b.txt", "B"));
+            w.WriteEntry(Entry("d//c.txt", "C"));
+        });
+        await ShouldNotBeReadByDotNetAsync(archive);
+
+        ArchiveListResult list = await Service(DotNet).ListEntriesAsync(archive);
+
+        list.Success.Should().BeTrue();
+        list.Entries.Select(e => e.Path).Should().OnlyHaveUniqueItems().And.Contain(["a.txt", "b.txt"]);
     }
 
     // Misuse: a Test of a reader opened without its TestPass would read nothing; it is refused.
@@ -849,6 +975,32 @@ public sealed class DotNetTarReaderTests : IDisposable
             }
         }
         return (path, ends);
+    }
+
+    // T-F614: what a listing shows as it is and what it skips: unsafe names, a link, a folder, a "./"
+    // prefix, a global header with a harmless key, and "./" alone (an empty path).
+    private string OddEntries(ArchiveFormat codec) => Write(codec, w =>
+    {
+        w.WriteEntry(new PaxGlobalExtendedAttributesTarEntry(new Dictionary<string, string> { ["comment"] = "c" }));
+        w.WriteEntry(new PaxTarEntry(TarEntryType.Directory, "./"));
+        w.WriteEntry(Entry("../evil.txt", "E"));
+        w.WriteEntry(Entry("/abs.txt", "A"));
+        w.WriteEntry(new PaxTarEntry(TarEntryType.Directory, "d/") { ModificationTime = DateTimeOffset.FromUnixTimeSeconds(Mtime2001) });
+        w.WriteEntry(Entry("./d/a.txt", new string('a', 3000)));
+        w.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "link") { LinkName = "d/a.txt" });
+    });
+
+    private async Task<(List<ArchiveEntryInfo> Rows, int Passes)> ListWithRowsAsync(string archive, DotNetTarReader.OpenLimits limits)
+    {
+        DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
+            archive, ArchiveFormatDetector.Detect(archive), _temp.Path, DotNetTarReader.FirstPassKeeps.ListRows, CancellationToken.None, limits: limits);
+        opening.Reader.Should().NotBeNull(".NET reads {0}", archive);
+        using DotNetTarReader reader = opening.Reader!;
+        List<ArchiveEntryInfo> rows = [];
+        ArchiveListSummary summary = await reader.ListAsync(rows.Add, CancellationToken.None);
+        summary.Success.Should().BeTrue();
+        summary.Count.Should().Be(rows.Count);
+        return (rows, reader.Passes);
     }
 
     private string TwoEntries(ArchiveFormat codec) => Write(codec, w =>

@@ -25,17 +25,26 @@ internal interface ISandboxedArchiveReader : IDisposable
     /// it where <see cref="QuarantineLocation"/> allows (.NET's work folder: next to it always).
     /// T-F610: a Test passes <paramref name="test"/>, and .NET reads the files in its first pass, keeping its
     /// catalog: the archive is read once. Other backends ignore it.
+    /// T-F614: a List passes <paramref name="listing"/>, and .NET keeps the rows of its first pass up to a
+    /// budget, so a List of an archive within it reads it once. Other backends ignore it.
     /// </summary>
     static async Task<ISandboxedArchiveReader> OpenAsync(
         string archivePath, bool needsOutputDir, ReaderChoice readWith, CancellationToken cancellationToken, string? destination = null,
-        DotNetTarReader.TestPass? test = null)
+        DotNetTarReader.TestPass? test = null, bool listing = false)
     {
+        if (listing && (needsOutputDir || test is not null))
+            throw new ArgumentException("A List's open keeps rows, never an extraction's catalog or a Test's pass.", nameof(listing));
         CoreText? damage = null;
         if (readWith.InProcess is { } inProcess)
         {
             ArchiveFormat format = ArchiveFormatDetector.Detect(archivePath);
+            DotNetTarReader.FirstPassKeeps keeps = DotNetTarReader.FirstPassKeeps.Nothing;
+            if (needsOutputDir)
+                keeps = DotNetTarReader.FirstPassKeeps.Catalog;
+            else if (listing)
+                keeps = DotNetTarReader.FirstPassKeeps.ListRows;
             DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
-                    archivePath, format, destination ?? Path.GetTempPath(), keepCatalog: needsOutputDir, cancellationToken, test: test)
+                    archivePath, format, destination ?? Path.GetTempPath(), keeps, cancellationToken, test: test)
                 .ConfigureAwait(false);
             if (opening.Reader is { } reader)
                 return reader;
