@@ -190,7 +190,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
             _onBytes((int)Math.Min(int.MaxValue, moved));
         }
 
-        public TestOutcome Outcome() => new(null, _declared, NothingRead: _files == 0);
+        public TestOutcome Outcome() => new TestOutcome(null, _declared, NothingRead: _files == 0);
     }
 
     // The stream read to its end: a gzip member's CRC and a zstd frame's checksum are checked only then.
