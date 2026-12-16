@@ -32,17 +32,11 @@ internal interface ISandboxedArchiveReader : IDisposable
         string archivePath, bool needsOutputDir, ReaderChoice readWith, CancellationToken cancellationToken, string? destination = null,
         DotNetTarReader.TestPass? test = null, bool listing = false)
     {
-        if (listing && (needsOutputDir || test is not null))
-            throw new ArgumentException("A List's open keeps rows, never an extraction's catalog or a Test's pass.", nameof(listing));
+        DotNetTarReader.FirstPassKeeps keeps = FirstPassKeepsFor(needsOutputDir, test, listing);
         CoreText? damage = null;
         if (readWith.InProcess is { } inProcess)
         {
             ArchiveFormat format = ArchiveFormatDetector.Detect(archivePath);
-            DotNetTarReader.FirstPassKeeps keeps = DotNetTarReader.FirstPassKeeps.Nothing;
-            if (needsOutputDir)
-                keeps = DotNetTarReader.FirstPassKeeps.Catalog;
-            else if (listing)
-                keeps = DotNetTarReader.FirstPassKeeps.ListRows;
             DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
                     archivePath, format, destination ?? Path.GetTempPath(), keeps, cancellationToken, test: test)
                 .ConfigureAwait(false);
@@ -70,6 +64,17 @@ internal interface ISandboxedArchiveReader : IDisposable
             // T-F579: .NET could not parse the archive and no other backend can read it: its damage is the answer.
             throw new CoreTextIOException(damage);
         }
+    }
+
+    // T-F614: what .NET's first pass keeps for the operation that opens: an extraction its catalog, a List
+    // its rows; a Test keeps its own pass. A List's open with another purpose is the caller's mistake.
+    private static DotNetTarReader.FirstPassKeeps FirstPassKeepsFor(bool needsOutputDir, DotNetTarReader.TestPass? test, bool listing)
+    {
+        if (listing && (needsOutputDir || test is not null))
+            throw new ArgumentException("A List's open keeps rows, never an extraction's catalog or a Test's pass.", nameof(listing));
+        if (needsOutputDir)
+            return DotNetTarReader.FirstPassKeeps.Catalog;
+        return listing ? DotNetTarReader.FirstPassKeeps.ListRows : DotNetTarReader.FirstPassKeeps.Nothing;
     }
 
     /// <summary>
