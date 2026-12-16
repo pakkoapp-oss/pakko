@@ -80,10 +80,9 @@ internal static partial class SandboxedProcessLauncher
 
                     using var processHandle = new SafeProcessOrThreadHandle(processInfo.hProcess);
                     using var threadHandle = new SafeProcessOrThreadHandle(processInfo.hThread);
-                    options.OnProcessStarted?.Invoke(processInfo.dwProcessId);
-
                     try
                     {
+                        options.OnProcessStarted?.Invoke(processInfo.dwProcessId);
                         return await RunCreatedProcessAsync(processHandle, threadHandle, options, stdInWrite, stdOutRead, stdErrRead, cancellationToken)
                             .ConfigureAwait(false);
                     }

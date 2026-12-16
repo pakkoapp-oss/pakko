@@ -180,6 +180,27 @@ public sealed class SandboxedProcessLauncherTests
         }
     }
 
+    // T-F582: a callback that throws reaches the caller, and the suspended child is not left behind.
+    [Fact]
+    public async Task RunAsync_OnProcessStartedThrows_ChildHasExitedWhenCallReturns()
+    {
+        int pid = 0;
+        Func<Task> run = () => SandboxedProcessLauncher.RunAsync(
+            @"C:\Windows\System32\ping.exe",
+            ["-n", "30", "127.0.0.1"],
+            new ProcessLaunchOptions(OnProcessStarted: p =>
+            {
+                pid = p;
+                throw new InvalidOperationException("callback failed");
+            }),
+            CancellationToken.None);
+
+        await run.Should().ThrowAsync<InvalidOperationException>().WithMessage("callback failed");
+
+        pid.Should().NotBe(0);
+        ProcessHasExited(pid).Should().BeTrue();
+    }
+
     private static bool ProcessHasExited(int pid)
     {
         try
