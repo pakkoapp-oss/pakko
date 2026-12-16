@@ -145,6 +145,46 @@ public sealed class BrowseModeTests
         raised.Should().Be(2);
     }
 
+    // T-F611: a listing ran without IsBusy, so Test started under it and the listing's end wrote
+    // "Ready" over the run. No operation starts while browse work is in flight, nor while a run is busy.
+    [Fact]
+    public void Work_AllowsAnOperationOnlyWhenIdleAndNotBusy()
+    {
+        var work = new BrowseWork();
+        work.AllowsOperation(isBusy: false).Should().BeTrue();
+        work.AllowsOperation(isBusy: true).Should().BeFalse();
+
+        using (work.Begin())
+        {
+            work.AllowsOperation(isBusy: false).Should().BeFalse();
+            work.AllowsOperation(isBusy: true).Should().BeFalse();
+        }
+
+        work.AllowsOperation(isBusy: false).Should().BeTrue();
+    }
+
+    // T-F611: every operation the browser starts asks the one rule, and hears when it flips.
+    [Theory]
+    [InlineData("CanExtractSelectedFromBrowser", "ExtractSelectedFromBrowserCommand")]
+    [InlineData("CanExtractAllFromBrowser", "ExtractAllFromBrowserCommand")]
+    [InlineData("CanCloseArchive", "CloseArchiveCommand")]
+    [InlineData("CanTestBrowsedArchive", "TestBrowsedArchiveCommand")]
+    [InlineData("CanRepairBrowsedArchive", "RepairBrowsedArchiveCommand")]
+    [InlineData("CanScanArchiveFromBrowser", "ScanArchiveFromBrowserCommand")]
+    public void ViewModel_BrowserOperation_AsksBrowseWork(string canExecute, string command)
+    {
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "windows-archiver-wrapper.sln")))
+            dir = dir.Parent;
+        string source = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Archiver.App", "ViewModels", "MainViewModel.cs"));
+
+        System.Text.RegularExpressions.Match body = System.Text.RegularExpressions.Regex.Match(
+            source, $@"private bool {canExecute}\(\) =>(?<body>[^;]*);");
+        body.Success.Should().BeTrue(canExecute + " is an expression-bodied CanExecute");
+        body.Groups["body"].Value.Should().Contain("_browseWork.AllowsOperation(IsBusy)");
+        source.Should().Contain($"_browseWork.Changed += {command}.NotifyCanExecuteChanged;");
+    }
+
     [Fact]
     public void Work_DisposingAScopeTwiceCountsOnce()
     {
