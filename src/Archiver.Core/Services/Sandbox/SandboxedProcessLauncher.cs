@@ -8,7 +8,7 @@ namespace Archiver.Core.Services.Sandbox;
 /// <summary>
 /// Raw CreateProcessW + STARTUPINFOEX launcher for every tar.exe launch — managed Process.Start
 /// cannot express PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES or PROC_THREAD_ATTRIBUTE_HANDLE_LIST.
-/// Every process is created CREATE_SUSPENDED, optionally assigned to a Job Object, then resumed —
+/// Every process is created CREATE_SUSPENDED, assigned to a Job Object (the caller's, or its own, T-F581), then resumed —
 /// this closes the race where a fast child could otherwise start running (and potentially spawn
 /// its own children) before AssignProcessToJobObject takes effect. The child inherits exactly its
 /// own stdout/stderr pipe ends and nothing else (T-F244 item 5): with bInheritHandles = TRUE alone
