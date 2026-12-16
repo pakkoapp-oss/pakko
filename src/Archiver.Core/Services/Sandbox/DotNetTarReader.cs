@@ -50,6 +50,9 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         _firstChecks = firstChecks;
     }
 
+    /// <summary>T-F610: how many times the archive was read from its start, the first pass included.</summary>
+    internal int Passes { get; private set; } = 1;
+
     /// <summary>What the first pass found: a reader, or why .NET leaves the archive to another backend.</summary>
     /// <param name="Reader">The reader, when .NET reads the archive.</param>
     /// <param name="Damage">When .NET could not parse it: what failed, for when no other backend can read it.</param>
@@ -60,7 +63,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
 
     /// <summary>
     /// Opens the archive against writes and walks it once without its data. <paramref name="keepCatalog"/>
-    /// keeps the scan's checks of this pass for the scan an extraction runs next.
+    /// keeps the scan's checks of this pass for the scan an extraction, or the catalog a Test (T-F610), runs next.
     /// <paramref name="workNear"/> is where the work folder of an extraction goes (its destination).
     /// </summary>
     internal static async Task<Opening> TryOpenAsync(
@@ -212,6 +215,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
 
     private Stream OpenPass()
     {
+        Passes++;
         _archive.Position = 0;
         return Decompressed(_archive, _codec);
     }
@@ -341,7 +345,8 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
             entries.Where(e => !e.IsFolder).Select(e => e.Name));
     }
 
-    // The first pass's checks when it kept them, else a pass of its own.
+    // The first pass's checks when it kept them, else a pass of its own. The kept ones refuse encryption,
+    // which no tar entry .NET reads has, so they serve a Test's catalog too.
     private async Task<CatalogEntry[]> CatalogAsync(bool refuseEncrypted, CancellationToken cancellationToken)
     {
         if (_entries is { } known)
