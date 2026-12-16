@@ -25,7 +25,10 @@ v1.13.0 (pause and resume, ZIP's bar, tar, tar.gz and tar.zst through .NET, name
 single streams in the sandbox with three new extensions, the half-character name, ZIP's progress); the
 description says .NET reads and creates tar, tar.gz and tar.zst and the archive helper the rest, tar.exe only where
 it cannot, the TAR feature line names .NET and Windows' own library, and the sandbox feature line names RAR, 7-Zip
-and ISO instead of TAR (T-F579). What is live in the Store can be read
+and ISO instead of TAR (T-F579). For v1.14.0 (2026-12-16): "What's new" is replaced by six lines on v1.14.0
+(large ZIPs on every core, the test before an archive is kept named as the App names it, Test and opening of
+tar-family archives, tar.zst at Optimal, the time left in hours and minutes, the browser's commands while it lists);
+Partner Center's sv-SE column still held the v1.12.0 text at the v1.14.0 export. What is live in the Store can be read
 without signing in:
 `https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=9P5MW010D8PR&market=CZ&languages=cs-CZ`
 (`ProductDescription`, `ShortDescription`, `SearchTitles`, and `Features` under the SKU).
