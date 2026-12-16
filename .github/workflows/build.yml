@@ -86,7 +86,9 @@ jobs:
   # analysis upload, none of which need more than read access to repo contents.
   test:
     runs-on: windows-latest
-    timeout-minutes: 30
+    # 2026-12-16: the suite takes ~25 min on the runner; one run on PR #319 hit 30 when
+    # Archiver.Core.Tests ran last.
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
