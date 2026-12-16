@@ -23,19 +23,19 @@ internal interface ISandboxedArchiveReader : IDisposable
     /// started, and the archive is refused with the reason the format policy gave before T-F579.
     /// T-F524: an extraction passes its <paramref name="destination"/>, and its quarantine goes next to
     /// it where <see cref="QuarantineLocation"/> allows (.NET's work folder: next to it always).
-    /// T-F610: <paramref name="keepsCatalog"/> (a Test) has .NET keep its first pass's catalog, as an
-    /// extraction does, instead of reading the archive once more for it.
+    /// T-F610: a Test passes <paramref name="test"/>, and .NET reads the files in its first pass, keeping its
+    /// catalog: the archive is read once. Other backends ignore it.
     /// </summary>
     static async Task<ISandboxedArchiveReader> OpenAsync(
         string archivePath, bool needsOutputDir, ReaderChoice readWith, CancellationToken cancellationToken, string? destination = null,
-        bool keepsCatalog = false)
+        DotNetTarReader.TestPass? test = null)
     {
         CoreText? damage = null;
         if (readWith.InProcess is { } inProcess)
         {
             ArchiveFormat format = ArchiveFormatDetector.Detect(archivePath);
             DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
-                    archivePath, format, destination ?? Path.GetTempPath(), keepCatalog: needsOutputDir || keepsCatalog, cancellationToken)
+                    archivePath, format, destination ?? Path.GetTempPath(), keepCatalog: needsOutputDir, cancellationToken, test: test)
                 .ConfigureAwait(false);
             if (opening.Reader is { } reader)
                 return reader;

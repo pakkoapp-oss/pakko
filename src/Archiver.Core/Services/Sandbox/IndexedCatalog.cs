@@ -102,13 +102,16 @@ internal sealed class CatalogScanChecks(bool refuseEncrypted)
     private string? _firstUnsafe;
     private Exception? _firstRefusal;
 
-    public void Take(ListedEntry e)
+    /// <summary>Takes one listed entry; returns it as the catalog keeps it, or null when it keeps none.</summary>
+    public CatalogEntry? Take(ListedEntry e)
     {
         _rawNames.Add(e.Name);
         if (_firstUnsafe is null && IndexedCatalog.IsUnsafeName(e.Name))
             _firstUnsafe = e.Name;
-        if (_firstRefusal is null && Checked(e, refuseEncrypted, out _firstRefusal) is { } entry)
-            _entries.Add(entry);
+        if (_firstRefusal is not null || Checked(e, refuseEncrypted, out _firstRefusal) is not { } entry)
+            return null;
+        _entries.Add(entry);
+        return entry;
     }
 
     public void Restart()
