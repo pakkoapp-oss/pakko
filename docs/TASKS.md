@@ -670,17 +670,6 @@ re-measured with T-F346's script before and after.
   "~5 с" for 14 s and then went blank while 7 s were left, as the speed fell from 390 to 100 MB/s (the
   estimate follows the run's average rate).
 
-### T-F614 - List of a tar.gz reads it twice (P3, from T-F610, 2026-12-16)
-
-- [ ] **Status:** open.
-- **Seen:** after T-F610 a Test reads a tar.gz once; `pakko l` of the same 3.45 GB archive still
-  reads it twice (the open's first pass, then the listing), 44 s against .NET's 22 s.
-- **Direction:** a compact form of what the first pass saw that keeps the names the scan refuses (a
-  listing shows them), bounded as `CatalogEntry[]` is; or a listing streamed from the first pass once
-  .NET can no longer decline the archive. Measure the memory of each first. Why the obvious ways were
-  not taken: `docs/DECISIONS.md`, "T-F610".
-- **Reported by:** the agent, 2026-12-16.
-
 ### T-F607 - PAR2 reads the archive twice (P3, from T-F602, 2026-12-14)
 
 - [~] **Status:** done in code 2026-12-14 (`docs/DECISIONS.md`, "T-F607"): the hash pass on three
