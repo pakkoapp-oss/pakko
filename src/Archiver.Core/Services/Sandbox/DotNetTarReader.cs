@@ -36,18 +36,22 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     private readonly byte[] _digest;
     private readonly long _count;
     private CatalogScanChecks? _firstChecks;
+    private readonly TestOutcome? _tested;
+    private readonly WholeStreamCrc? _testedWhole;
     private CatalogEntry[]? _entries;
     private int[]? _selected;
     private WorkRoot? _work;
 
-    private DotNetTarReader(FileStream archive, ArchiveFormat codec, string workNear, byte[] digest, long count, CatalogScanChecks? firstChecks)
+    private DotNetTarReader(FileStream archive, ArchiveFormat codec, string workNear, FirstPass pass, CatalogScanChecks? firstChecks)
     {
         _archive = archive;
         _codec = codec;
         _workNear = workNear;
-        _digest = digest;
-        _count = count;
+        _digest = pass.Digest;
+        _count = pass.Count;
         _firstChecks = firstChecks;
+        _tested = pass.Tested;
+        _testedWhole = pass.Whole;
     }
 
     /// <summary>T-F610: how many times the archive was read from its start, the first pass included.</summary>
@@ -65,25 +69,27 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     /// Opens the archive against writes and walks it once without its data. <paramref name="keepCatalog"/>
     /// keeps the scan's checks of this pass for the scan an extraction, or the catalog a Test (T-F610), runs next.
     /// <paramref name="workNear"/> is where the work folder of an extraction goes (its destination).
+    /// T-F610: with <paramref name="test"/> the same pass reads every file's data as a Test does, so a
+    /// Test reads the archive once; the catalog is kept, and <see cref="TestAsync"/> answers from the pass.
     /// </summary>
     internal static async Task<Opening> TryOpenAsync(
         string archivePath, ArchiveFormat format, string workNear, bool keepCatalog, CancellationToken cancellationToken,
-        int entryLimit = ArchiveLimits.MaxEntries, long nameCharLimit = ArchiveLimits.MaxCatalogNameChars)
+        int entryLimit = ArchiveLimits.MaxEntries, long nameCharLimit = ArchiveLimits.MaxCatalogNameChars, TestPass? test = null)
     {
         if (!Reads(format) || (format is ArchiveFormat.GZip or ArchiveFormat.Zstd && !BareGzip.HoldsTarOrCpio(archivePath)))
             return new Opening(null, null);
         var archive = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.SequentialScan);
         try
         {
-            CatalogScanChecks? checks = keepCatalog ? new CatalogScanChecks(refuseEncrypted: true) : null;
-            FirstPass pass = await Task.Run(() => First(archive, format, checks, entryLimit, nameCharLimit, cancellationToken), cancellationToken)
+            CatalogScanChecks? checks = keepCatalog || test is not null ? new CatalogScanChecks(refuseEncrypted: true) : null;
+            FirstPass pass = await Task.Run(() => First(archive, format, (checks, test), entryLimit, nameCharLimit, cancellationToken), cancellationToken)
                 .ConfigureAwait(false);
             if (!pass.Parsed)
             {
                 await archive.DisposeAsync().ConfigureAwait(false);
                 return new Opening(null, pass.Damage);
             }
-            return new Opening(new DotNetTarReader(archive, format, workNear, pass.Digest, pass.Count, checks), null);
+            return new Opening(new DotNetTarReader(archive, format, workNear, pass, checks), null);
         }
         catch
         {
@@ -100,17 +106,26 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
 
     // --- The first pass ---
 
-    private readonly record struct FirstPass(bool Parsed, CoreText? Damage, byte[] Digest, long Count);
+    /// <summary>What a Test reads in the first pass (T-F610): its progress, its filter (T-F410), its pause.</summary>
+    internal sealed record TestPass(IProgress<ProgressReport>? Progress, Func<string, bool, bool>? EntryFilter, PauseGate? Pause);
+
+    private readonly record struct FirstPass(bool Parsed, CoreText? Damage, byte[] Digest, long Count, TestOutcome? Tested = null, WholeStreamCrc? Whole = null);
 
     private static FirstPass First(
-        FileStream archive, ArchiveFormat codec, CatalogScanChecks? checks, int entryLimit, long nameCharLimit, CancellationToken cancellationToken)
+        FileStream archive, ArchiveFormat codec, (CatalogScanChecks? Checks, TestPass? Test) keep, int entryLimit, long nameCharLimit,
+        CancellationToken cancellationToken)
     {
+        (CatalogScanChecks? checks, TestPass? test) = keep;
         long nameChars = 0;
         long index = 0;
         using var digest = new EntryDigest();
+        WholeStreamCrc? whole = test is not null && codec == ArchiveFormat.GZip ? new WholeStreamCrc() : null;
+        FirstPassTest? testing = test is null ? null : new FirstPassTest(test, archive);
+        Stream decompressed = Decompressed(archive, codec);
+        Stream observed = whole is null ? decompressed : whole.Over(decompressed);
         // T-F610: zlib checks each member's CRC-32 and size as it ends; such damage is final here too,
         // not a header another backend may read (libarchive checks no gzip CRC and would pass it).
-        using Stream data = codec == ArchiveFormat.GZip ? new FinalDamage(Decompressed(archive, codec)) : Decompressed(archive, codec);
+        using Stream data = codec == ArchiveFormat.GZip ? new FinalDamage(observed) : observed;
         try
         {
             using var reader = new TarReader(data, leaveOpen: true);
@@ -125,8 +140,8 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
                 if (IsForeign(entry))
                     return new FirstPass(false, null, [], 0);
                 digest.Add(index, entry);
-                if (checks is not null && Listed(index, entry) is { } listed)
-                    checks.Take(listed);
+                if (checks is not null && Listed(index, entry) is { } listed && checks.Take(listed) is { } taken)
+                    testing?.Read(entry, taken, cancellationToken);
                 index++;
             }
         }
@@ -139,7 +154,43 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         // DECISIONS T-F579 step A), so damage found here is final, never left to it. (A cut tar fails
         // above: TarReader's seek past the file's end throws.)
         EnsureWhole(data, cancellationToken);
-        return new FirstPass(true, null, digest.Finish(), index);
+        return new FirstPass(true, null, digest.Finish(), index, testing?.Outcome(), whole);
+    }
+
+    // T-F610: a Test's reading inside the first pass: each file the filter passes read in full and held
+    // to its declared size (Copy), every name asked as before (T-F410), the bar moving with the archive's
+    // bytes read, since what the files declare in all is known only at the end.
+    private sealed class FirstPassTest(TestPass test, FileStream archive)
+    {
+        private readonly byte[] _buffer = new byte[CopyBufferSize];
+        private readonly Action<int> _onBytes = ContentProgress(PausableProgress.For(test.Pause, test.Progress), archive.Length);
+        private long _reported;
+        private long _declared;
+        private long _files;
+
+        public void Read(TarEntry entry, CatalogEntry taken, CancellationToken cancellationToken)
+        {
+            if (taken.IsFolder)
+            {
+                test.EntryFilter?.Invoke(taken.Name, true);
+                return;
+            }
+            if (test.EntryFilter is { } filter && !filter(taken.Name, false))
+                return;
+            _files++;
+            _declared += taken.Size;
+            Copy(entry, taken, null, _buffer, (_ => Advance(), test.Pause), cancellationToken);
+            Advance();
+        }
+
+        private void Advance()
+        {
+            long moved = Math.Max(0, archive.Position - _reported);
+            _reported += moved;
+            _onBytes((int)Math.Min(int.MaxValue, moved));
+        }
+
+        public TestOutcome Outcome() => new(null, _declared, NothingRead: _files == 0);
     }
 
     // The stream read to its end: a gzip member's CRC and a zstd frame's checksum are checked only then.
@@ -431,6 +482,14 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         IProgress<ProgressReport>? progress, Func<string, bool, bool>? entryFilter, PauseGate? pause, CancellationToken cancellationToken)
     {
         CatalogEntry[] entries = await CatalogAsync(refuseEncrypted: false, cancellationToken).ConfigureAwait(false);
+        // T-F610: the first pass read the files already, with this run's progress, filter and pause.
+        if (_tested is { } tested)
+        {
+            if (tested.NothingRead)
+                return tested;
+            bool? checkedByFormat = await Task.Run(() => EveryCheckRead(_testedWhole, cancellationToken), cancellationToken).ConfigureAwait(false);
+            return tested with { ContentsChecked = checkedByFormat };
+        }
         int[] files = [.. Enumerable.Range(0, entries.Length).Where(i => !entries[i].IsFolder && (entryFilter is null || entryFilter(entries[i].Name, false)))];
         if (entryFilter is not null)
         {

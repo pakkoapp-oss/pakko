@@ -527,21 +527,45 @@ public sealed class DotNetTarReaderTests : IDisposable
         result.Warnings.Should().Contain(w => w.Text != null && w.Text.Code == MessageCode.TestedStructureOnly);
     }
 
-    // T-F610: a Test keeps the first pass's catalog: the archive is read twice (that pass and the
-    // content), not three times. What TarSandboxedService's Test asks for, read here at the reader.
+    // T-F610: a Test reads the archive once: the open's first pass reads the files too, with the
+    // Test's progress and filter. Without it, the catalog and the content take a pass each.
     [Theory]
     [InlineData(false, 3)]
-    [InlineData(true, 2)]
-    public async Task Test_KeepingTheCatalog_ReadsTheArchiveTwice(bool keepsCatalog, int passes)
+    [InlineData(true, 1)]
+    public async Task Test_InTheFirstPass_ReadsTheArchiveOnce(bool inFirstPass, int passes)
     {
         (string archive, _) = MemberPerChunk(members: 3);
+        var progress = new RecordingProgress();
+        List<(string Name, bool IsFolder)> asked = [];
+        bool Filter(string name, bool isFolder)
+        {
+            asked.Add((name, isFolder));
+            return name != "b.bin";
+        }
 
         using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-            archive, needsOutputDir: false, new ReaderChoice(null, ThisTarExe), CancellationToken.None, keepsCatalog: keepsCatalog);
-        TestOutcome outcome = await reader.TestAsync(null, null, null, CancellationToken.None);
+            archive, needsOutputDir: false, new ReaderChoice(null, ThisTarExe), CancellationToken.None,
+            test: inFirstPass ? new DotNetTarReader.TestPass(progress, Filter, null) : null);
+        TestOutcome outcome = await reader.TestAsync(progress, Filter, null, CancellationToken.None);
 
-        outcome.Failure.Should().BeNull();
+        outcome.Should().Be(new TestOutcome(null, 80_000, NothingRead: false, ContentsChecked: true));
+        asked.Should().BeEquivalentTo([("a.bin", false), ("b.bin", false), ("c.bin", false)]);
+        progress.Reports.Should().NotBeEmpty();
         reader.Should().BeOfType<DotNetTarReader>().Which.Passes.Should().Be(passes);
+    }
+
+    // T-F610: data damage found while a Test reads in the first pass is the Test's answer, never a
+    // reason to leave the archive to another backend.
+    [Theory]
+    [InlineData("cut in data")]
+    [InlineData("a gzip member's CRC")]
+    public async Task Test_DamageInTheFirstPass_IsAnError(string damage)
+    {
+        string archive = Damaged(damage);
+
+        ArchiveResult result = await Service(DotNet).TestAsync([archive]);
+
+        result.Errors.Should().NotBeEmpty();
     }
 
     // --- Concurrency / recovery: a cancel mid-entry leaves nothing behind ---
@@ -855,6 +879,14 @@ public sealed class DotNetTarReaderTests : IDisposable
     }
 
     // Pauses once: a report after the test's Resume must not pause the run again, or it waits forever.
+    // Synchronous (T-F162): every report lands before Report returns.
+    private sealed class RecordingProgress : IProgress<ProgressReport>
+    {
+        public List<ProgressReport> Reports { get; } = [];
+
+        public void Report(ProgressReport value) => Reports.Add(value);
+    }
+
     private sealed class PauseOnFirstBytes(PauseGate gate) : IProgress<ProgressReport>
     {
         private bool _paused;

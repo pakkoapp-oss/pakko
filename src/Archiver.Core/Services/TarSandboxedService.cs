@@ -1218,9 +1218,11 @@ public sealed partial class TarSandboxedService : ITarService
         bool? contentsChecked = null;
         try
         {
-            // T-F590: the .NET first pass in the open reads the whole archive with nothing to report.
+            // T-F590: before the open, which another backend spends reading with nothing to report; .NET
+            // tests in its open's one pass and reports as it reads (T-F610).
             progress?.Report(new ProgressReport { Percent = 0, Phase = ProgressPhase.CheckingArchive });
-            using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: false, readWith, cancellationToken, keepsCatalog: true)
+            using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: false, readWith, cancellationToken,
+                    test: new DotNetTarReader.TestPass(progress, entryFilter, pause))
                 .ConfigureAwait(false);
 
             (CoreText? failure, long declaredSize, nothingRead, contentsChecked) = await reader.TestAsync(progress, entryFilter, pause, cancellationToken)
