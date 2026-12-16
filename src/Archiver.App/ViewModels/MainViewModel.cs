@@ -976,6 +976,11 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedContainerFormat = _startupFormat;
         _ = OfferSevenZipWhenWritableAsync(tarService);
         _browseWork.Changed += CloseArchiveCommand.NotifyCanExecuteChanged;
+        _browseWork.Changed += ExtractSelectedFromBrowserCommand.NotifyCanExecuteChanged;
+        _browseWork.Changed += ExtractAllFromBrowserCommand.NotifyCanExecuteChanged;
+        _browseWork.Changed += TestBrowsedArchiveCommand.NotifyCanExecuteChanged;
+        _browseWork.Changed += RepairBrowsedArchiveCommand.NotifyCanExecuteChanged;
+        _browseWork.Changed += ScanArchiveFromBrowserCommand.NotifyCanExecuteChanged;
 
         // T-F51: defensive only — nothing in this ViewModel currently sets
         // SelectedContainerFormat away from its Zip default except user interaction with the
@@ -1961,14 +1966,14 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     private bool CanExtractSelectedFromBrowser() =>
-        !IsBusy && BrowsedArchivePath is not null && SelectedBrowserEntries.Count > 0;
+        _browseWork.AllowsOperation(IsBusy) && BrowsedArchivePath is not null && SelectedBrowserEntries.Count > 0;
 
     [RelayCommand(CanExecute = nameof(CanExtractSelectedFromBrowser))]
     private Task ExtractSelectedFromBrowserAsync() =>
         RunExtractAsync((string[])[BrowsedArchivePath!], (string[])[.. SelectedBrowserEntries.Select(e => e.FullPath)], fromBrowser: true,
             allowDeleteAfter: Location.OffersDeleteAfter, browserButton: BrowserButton.ExtractSelected);
 
-    private bool CanExtractAllFromBrowser() => !IsBusy && BrowsedArchivePath is not null;
+    private bool CanExtractAllFromBrowser() => _browseWork.AllowsOperation(IsBusy) && BrowsedArchivePath is not null;
 
     [RelayCommand(CanExecute = nameof(CanExtractAllFromBrowser))]
     private Task ExtractAllFromBrowserAsync() =>
@@ -1977,7 +1982,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     // T-F210: back to create mode (the button and Esc). Off while a listing, drill-in or preview
     // is still running, so that work never lands in a closed browser.
-    private bool CanCloseArchive() => IsBrowsingArchive && !IsBusy && !_browseWork.InFlight;
+    private bool CanCloseArchive() => IsBrowsingArchive && _browseWork.AllowsOperation(IsBusy);
 
     [RelayCommand(CanExecute = nameof(CanCloseArchive))]
     private void CloseArchive()
@@ -2006,7 +2011,7 @@ public sealed partial class MainViewModel : ObservableObject
     // T-F397: for every format the browser opens; "no errors" only when the archive was really
     // tested (T-F274) and nothing was left unverified (a warning goes to the summary instead).
     private bool CanTestBrowsedArchive() =>
-        !IsBusy && BrowsedArchivePath is not null;
+        _browseWork.AllowsOperation(IsBusy) && BrowsedArchivePath is not null;
 
     [RelayCommand(CanExecute = nameof(CanTestBrowsedArchive))]
     private async Task TestBrowsedArchiveAsync()
@@ -2085,7 +2090,7 @@ public sealed partial class MainViewModel : ObservableObject
     // After a repair the copy is opened: it is the archive the user wanted to see.
     private const int MaxRepairFolderChoices = 5;
 
-    private bool CanRepairBrowsedArchive() => !IsBusy && BrowsedArchivePath is not null && OffersRecoveryRepair;
+    private bool CanRepairBrowsedArchive() => _browseWork.AllowsOperation(IsBusy) && BrowsedArchivePath is not null && OffersRecoveryRepair;
 
     [RelayCommand(CanExecute = nameof(CanRepairBrowsedArchive))]
     private async Task RepairBrowsedArchiveAsync()
@@ -2185,7 +2190,7 @@ public sealed partial class MainViewModel : ObservableObject
     // NestedArchiveCache temp path, exactly what ExtractSelected/ExtractAll above use identically.
     // Not an archive that did not list (T-F275 step 3c): a scan that cannot read its entries
     // must not end in "no threats found".
-    private bool CanScanArchiveFromBrowser() => !IsBusy && BrowsedArchivePath is not null && !_browseUnlisted;
+    private bool CanScanArchiveFromBrowser() => _browseWork.AllowsOperation(IsBusy) && BrowsedArchivePath is not null && !_browseUnlisted;
 
     [RelayCommand(CanExecute = nameof(CanScanArchiveFromBrowser))]
     private async Task ScanArchiveFromBrowserAsync()
