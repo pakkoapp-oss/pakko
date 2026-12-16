@@ -15031,6 +15031,13 @@ published from each step, `pakko t`):
   an entry is now the Test's error at once, where another backend used to be asked; that backend
   would have read the same damaged bytes.
 
+**On the device** (1.13.1.11, the review's fixes in): `pakko t` of the same archive 27.3 s; the App's Test
+of it moves its bar from the start and ends in "no errors" in 28 s; Pause holds it (the bar and the CPU
+stand still), Resume goes on, Cancel ends it and the browser's buttons come back (APP-042, APP-043 for
+this path); Ctrl+C in `pakko t` prints only `pakko: operation stopped by user` to a redirected stderr,
+exit 255 (CLI-083). PakkoW10 (bsdtar 3.5.2, no dotnet): CLI-094 by hand (t, l, x exit 2) and CLI-081's
+`FormatMatrix.ps1`, 0 failed with and without the helper beside `pakko.exe`.
+
 **Left (not in this fix):** List still reads twice (the open and the listing). Keeping every listed
 entry would grow with the archive against T-F540's streamed listing, `CatalogEntry` drops what the
 scan refuses (a listing shows unsafe names), and streaming from the first pass would show rows before
