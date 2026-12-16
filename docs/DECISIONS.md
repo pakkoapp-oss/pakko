@@ -15001,9 +15001,9 @@ an extraction keeps its catalog and a Test its pass, never both (`OnlyAListsOpen
 
 **Why a fixed budget, not "bounded as `CatalogEntry[]` is"** (what T-F614's entry asked): a List needs
 no global check of the whole archive, which is what justifies an extraction's catalog of up to
-`ArchiveLimits.MaxEntries`; and the user's rule is that no collection grows with the input. An
-archive past the budget keeps the two reads; those are archives of many small entries, where the
-second read is short against the first (the 100,000-entry one below: the same 2.0 s).
+`ArchiveLimits.MaxEntries`; and the user's rule is that no collection grows with the input. Any
+archive past 65,536 rows or 4 Mi name characters reads twice as before, whatever its size; the
+100,000-entry archive below shows only that nothing regressed.
 
 **Measured** (`pakko l`, the CLI published from `main` and from the branch, three runs each, D:):
 

@@ -2217,3 +2217,35 @@ Add-SmokeStep 'CLI-094' {
     Assert-Smoke ($extract.ExitCode -ne 0) "x: exit $($extract.ExitCode) $($extract.Text)"
     'a first member''s CRC damaged: t exit 2, l and x fail'
 }
+
+# T-F614: a List keeps its first pass's rows up to 65,536 and lists from them; past that it reads the
+# archive again. Both ways list what tar.exe lists, an unsafe name included, on the published build.
+Add-SmokeStep 'CLI-095' {
+    $folder = Get-StepFolder 'cli095'
+    $tarExe = Join-Path $env:SystemRoot 'System32\tar.exe'
+    foreach ($case in @(@('within', 0), @('past', 70000))) {
+        $archive = Join-Path $folder "$($case[0]).tar.gz"
+        $file = [System.IO.File]::Create($archive)
+        try {
+            $gzip = [System.IO.Compression.GZipStream]::new($file, [System.IO.Compression.CompressionLevel]::Fastest)
+            $writer = [System.Formats.Tar.TarWriter]::new($gzip, [System.Formats.Tar.TarEntryFormat]::Pax)
+            $writer.WriteEntry([System.Formats.Tar.PaxTarEntry]::new([System.Formats.Tar.TarEntryType]::Directory, 'd/'))
+            foreach ($name in @('d/a.txt', '../evil.txt', 'b.txt')) {
+                $writer.WriteEntry([System.Formats.Tar.PaxTarEntry]::new([System.Formats.Tar.TarEntryType]::RegularFile, $name))
+            }
+            for ($i = 0; $i -lt $case[1]; $i++) {
+                $writer.WriteEntry([System.Formats.Tar.PaxTarEntry]::new([System.Formats.Tar.TarEntryType]::RegularFile, ('m/f{0:D6}' -f $i)))
+            }
+            $writer.Dispose()
+            $gzip.Dispose()
+        }
+        finally { $file.Dispose() }
+        $list = Invoke-Pakko @('l', '-ba', $archive)
+        Assert-Smoke ($list.ExitCode -eq 0) "l of $($case[0]): exit $($list.ExitCode) $($list.Text)"
+        $listed = @($list.Output -split "`r?`n" | Where-Object { $_ } | ForEach-Object { ($_ -split "`t")[-1] })
+        $expected = @(& $tarExe -tzf $archive | ForEach-Object { $_.TrimEnd('/') })
+        Assert-Smoke ($LASTEXITCODE -eq 0) "tar.exe -tzf of $($case[0]) failed"
+        Assert-Smoke (($listed -join '|') -ceq ($expected -join '|')) "l of $($case[0]): $($listed.Count) names against tar.exe's $($expected.Count)"
+    }
+    'within and past the budget of rows: pakko l lists what tar.exe lists, ../evil.txt included'
+}
