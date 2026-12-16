@@ -408,6 +408,8 @@ public sealed class DotNetTarReaderTests : IDisposable
     [InlineData("the trailer cut by 4")]
     [InlineData("the trailer cut by 8")]
     [InlineData("bytes after the last member")]
+    [InlineData("8 zero bytes after the last member")]
+    [InlineData("512 zero bytes after the last member")]
     public async Task Test_ATarGzWhoseTrailerWasNotRead_SaysOnlyTheStructureWasChecked(string damage)
     {
         string archive = TwoEntries(ArchiveFormat.GZip);
@@ -417,6 +419,8 @@ public sealed class DotNetTarReaderTests : IDisposable
             "the trailer cut by 1" => bytes[..^1],
             "the trailer cut by 4" => bytes[..^4],
             "the trailer cut by 8" => bytes[..^8],
+            "8 zero bytes after the last member" => [.. bytes, .. new byte[8]],
+            "512 zero bytes after the last member" => [.. bytes, .. new byte[512]],
             _ => [.. bytes, .. "PAKKO-JUNK"u8.ToArray()],
         };
         File.WriteAllBytes(archive, bytes);
@@ -534,6 +538,8 @@ public sealed class DotNetTarReaderTests : IDisposable
     [InlineData("the trailer cut by 1")]
     [InlineData("the trailer cut by 8")]
     [InlineData("bytes after the last member")]
+    [InlineData("8 zero bytes after the last member")]
+    [InlineData("512 zero bytes after the last member")]
     public async Task Test_ATarGzOfAMemberPerChunk_LastTrailerNotRead_SaysOnlyTheStructureWasChecked(string damage)
     {
         (string archive, _) = MemberPerChunk(members: 5);
@@ -542,6 +548,8 @@ public sealed class DotNetTarReaderTests : IDisposable
         {
             "the trailer cut by 1" => bytes[..^1],
             "the trailer cut by 8" => bytes[..^8],
+            "8 zero bytes after the last member" => [.. bytes, .. new byte[8]],
+            "512 zero bytes after the last member" => [.. bytes, .. new byte[512]],
             _ => [.. bytes, .. "PAKKO-JUNK"u8.ToArray()],
         };
         File.WriteAllBytes(archive, bytes);

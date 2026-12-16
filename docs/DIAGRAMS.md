@@ -900,23 +900,28 @@ The pending list calls `DecidePendingRow` (double-tap only; its keys are Delete 
 the browser `DecideBrowserRow`; Enter on a browser row
 (`ArchiveBrowserList_PreviewKeyDown`) is the same `OpenBrowserRowAsync`. "Archive on disk" is the
 magic-byte probe, run off the UI thread; `-` means the probe must not run. A row name ending in `/`
-is a folder.
+is a folder. "Browse work in flight" is `BrowseWork.InFlight` read before the row opens its own
+scope (T-F611): a listing, preview or drill-in still running, whose end would write over what the
+row starts.
 
 <!-- check:row-open -->
-| List | isBusy | insideArchive | Row | Archive on disk | Action |
-|---|---|---|---|---|---|
-| pending | yes | - | report.zip | - | None |
-| pending | no | - | docs/ | - | None |
-| pending | no | - | report.dat | no | None |
-| pending | no | - | report.zip | yes | OpenArchive |
-| browser | yes | yes | inner.zip | - | None |
-| browser | no | yes | docs/ | - | OpenFolder |
-| browser | no | no | docs/ | - | OpenFolder |
-| browser | no | no | report.dat | yes | OpenArchive |
-| browser | no | no | report.dat | no | None |
-| browser | no | yes | inner.zip | - | DrillIntoNestedArchive |
-| browser | no | yes | photo.jpg | - | Preview |
-| browser | no | yes | setup.exe | - | ExtractWithWarning |
+| List | isBusy | Browse work in flight | insideArchive | Row | Archive on disk | Action |
+|---|---|---|---|---|---|---|
+| pending | yes | - | - | report.zip | - | None |
+| pending | no | - | - | docs/ | - | None |
+| pending | no | - | - | report.dat | no | None |
+| pending | no | - | - | report.zip | yes | OpenArchive |
+| browser | yes | no | yes | inner.zip | - | None |
+| browser | no | no | yes | docs/ | - | OpenFolder |
+| browser | no | no | no | docs/ | - | OpenFolder |
+| browser | no | no | no | report.dat | yes | OpenArchive |
+| browser | no | no | no | report.dat | no | None |
+| browser | no | no | yes | inner.zip | - | DrillIntoNestedArchive |
+| browser | no | no | yes | photo.jpg | - | Preview |
+| browser | no | no | yes | setup.exe | - | ExtractWithWarning |
+| browser | no | yes | yes | docs/ | - | OpenFolder |
+| browser | no | yes | yes | setup.exe | - | None |
+| browser | no | yes | no | report.dat | - | None |
 <!-- /check -->
 
 ```mermaid
@@ -931,7 +936,9 @@ flowchart TD
     BB -- yes --> N2["None"]
     BB -- no --> BF{"folder"}
     BF -- yes --> OF["OpenFolder — NavigateIntoFolder"]
-    BF -- no --> BI{"inside an archive"}
+    BF -- no --> BW{"browse work in flight"}
+    BW -- yes --> N2
+    BW -- no --> BI{"inside an archive"}
     BI -- no --> BA{"magic bytes say archive"}
     BA -- yes --> OA2["OpenArchive — EnterBrowseModeAsync"]
     BA -- no --> N2

@@ -32,18 +32,29 @@ public sealed class BrowserEntryRoutingTests
     [InlineData(true, "photo.jpg", false, RowOpenAction.Preview)]
     [InlineData(true, "setup.exe", false, RowOpenAction.ExtractWithWarning)]
     public void BrowserRow_Inside(bool insideArchive, string name, bool isFolder, RowOpenAction expected) =>
-        BrowserEntryRouting.DecideBrowserRow(false, insideArchive, isFolder, name, MustNotProbe).Should().Be(expected);
+        BrowserEntryRouting.DecideBrowserRow(false, workInFlight: false, insideArchive, isFolder, name, MustNotProbe).Should().Be(expected);
 
     [Theory]
     [InlineData(true, RowOpenAction.OpenArchive)]
     [InlineData(false, RowOpenAction.None)]
     public void BrowserRow_OutsideArchive_OnlyARealArchiveOpens(bool isArchive, RowOpenAction expected) =>
-        BrowserEntryRouting.DecideBrowserRow(false, insideArchive: false, isFolder: false, "report.dat", Archive(isArchive))
+        BrowserEntryRouting.DecideBrowserRow(false, workInFlight: false, insideArchive: false, isFolder: false, "report.dat", Archive(isArchive))
             .Should().Be(expected);
 
     [Fact]
     public void BrowserRow_WhileBusy_DoesNothing() =>
-        BrowserEntryRouting.DecideBrowserRow(true, true, true, "docs", MustNotProbe).Should().Be(RowOpenAction.None);
+        BrowserEntryRouting.DecideBrowserRow(true, workInFlight: false, true, true, "docs", MustNotProbe).Should().Be(RowOpenAction.None);
+
+    // T-F611: while a listing, preview or drill-in is in flight, a row starts nothing whose end it
+    // would write over; a folder still opens, and the disk is not probed.
+    [Theory]
+    [InlineData(true, "docs", true, RowOpenAction.OpenFolder)]
+    [InlineData(true, "inner.zip", false, RowOpenAction.None)]
+    [InlineData(true, "photo.jpg", false, RowOpenAction.None)]
+    [InlineData(true, "setup.exe", false, RowOpenAction.None)]
+    [InlineData(false, "report.dat", false, RowOpenAction.None)]
+    public void BrowserRow_WhileBrowseWorkIsInFlight_OnlyAFolderOpens(bool insideArchive, string name, bool isFolder, RowOpenAction expected) =>
+        BrowserEntryRouting.DecideBrowserRow(false, workInFlight: true, insideArchive, isFolder, name, MustNotProbe).Should().Be(expected);
 
     [Theory]
     [InlineData("a/b.txt", @"a\b.txt")]
@@ -90,7 +101,7 @@ public sealed class BrowserEntryRoutingTests
         BrowserEntryRouting.OpensProtectedArchive(isBusy: false, insideArchive: false, isFolder: false, name).Should().BeTrue();
         // The ordinary routing leaves such a row alone, so the two never both act on it.
         BrowserEntryRouting.DecidePendingRow(isBusy: false, isFolder: false, Archive(false)).Should().Be(RowOpenAction.None);
-        BrowserEntryRouting.DecideBrowserRow(isBusy: false, insideArchive: false, isFolder: false, name, Archive(false)).Should().Be(RowOpenAction.None);
+        BrowserEntryRouting.DecideBrowserRow(isBusy: false, workInFlight: false, insideArchive: false, isFolder: false, name, Archive(false)).Should().Be(RowOpenAction.None);
     }
 
     [Theory]

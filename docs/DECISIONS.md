@@ -14994,6 +14994,12 @@ and for Pakko's own tar.gz (a gzip member per 4 MiB chunk, `ChunkedCompressionSt
 **Characterized first:** zlib checks each member's CRC-32 and size as the member ends; `GZipStream`
 throws `InvalidDataException` on a wrong trailer in a middle member (.NET 11.0.1, by hand and by
 test). Only the last member's trailer can go unread (cut, or bytes after it: T-F587).
+The tail check takes no trailer of an empty member: zero bytes after the last member (padding to a
+block) read as one, the CRC-32 of nothing being 0, and passed as checked (found by the closing opus
+review; the 8 and 512 zero-byte cases seen red for one member and for a member per chunk). Bytes
+written after the last member to look like its trailer (the CRC-32 and length of the stream's last
+bytes) still pass, as a forged whole-stream trailer did before T-F610: zlib has checked every member's
+data by then, so what is lost is only "nothing follows the last member", never damage.
 
 **Found on the way (a defect, fixed in the same wave):** `First` took that exception for a header .NET
 could not parse and left the archive to tar.exe or the helper, whose libarchive checks no gzip CRC:

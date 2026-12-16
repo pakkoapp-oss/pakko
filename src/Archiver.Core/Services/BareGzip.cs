@@ -532,7 +532,8 @@ internal static class BareGzip
             uint lastSize = BinaryPrimitives.ReadUInt32LittleEndian(stored[4..]);
             if (lastCrc == crc && lastSize == (uint)length)
                 return true;
-            if (lastSize <= tail.Length && lastSize <= length && LastBytesCrc(tail, (int)lastSize) == lastCrc)
+            // Zero bytes after the last member read as the trailer of an empty one (CRC-32 of nothing is 0).
+            if (lastSize > 0 && lastSize <= tail.Length && lastSize <= length && LastBytesCrc(tail, (int)lastSize) == lastCrc)
                 return true;
         }
         return !Inflate(file.Name, null, cancellationToken).Damaged;
