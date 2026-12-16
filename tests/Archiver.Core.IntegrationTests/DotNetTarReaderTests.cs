@@ -527,6 +527,23 @@ public sealed class DotNetTarReaderTests : IDisposable
         result.Warnings.Should().Contain(w => w.Text != null && w.Text.Code == MessageCode.TestedStructureOnly);
     }
 
+    // T-F610: a Test keeps the first pass's catalog: the archive is read twice (that pass and the
+    // content), not three times. What TarSandboxedService's Test asks for, read here at the reader.
+    [Theory]
+    [InlineData(false, 3)]
+    [InlineData(true, 2)]
+    public async Task Test_KeepingTheCatalog_ReadsTheArchiveTwice(bool keepsCatalog, int passes)
+    {
+        (string archive, _) = MemberPerChunk(members: 3);
+
+        using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
+            archive, needsOutputDir: false, new ReaderChoice(null, ThisTarExe), CancellationToken.None, keepsCatalog: keepsCatalog);
+        TestOutcome outcome = await reader.TestAsync(null, null, null, CancellationToken.None);
+
+        outcome.Failure.Should().BeNull();
+        reader.Should().BeOfType<DotNetTarReader>().Which.Passes.Should().Be(passes);
+    }
+
     // --- Concurrency / recovery: a cancel mid-entry leaves nothing behind ---
 
     [Fact]
