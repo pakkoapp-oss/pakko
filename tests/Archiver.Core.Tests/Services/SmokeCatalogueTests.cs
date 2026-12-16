@@ -123,6 +123,20 @@ public sealed partial class SmokeCatalogueTests
         found.Should().NotContain("menu:PakkoRootCommand", "the root item only holds the others");
     }
 
+    [Fact]
+    public void ThePolicyHelper_SetsAndRestoresEveryValuePakkoReads()
+    {
+        // scripts/smoke/elevated/PolicyHost.ps1 refuses a value it does not list and puts back only
+        // the values it lists, so a policy Pakko reads but the helper omits can neither be smoked
+        // nor restored.
+        string helper = File.ReadAllText(Path.Combine(RepoRoot, "scripts", "smoke", "elevated", "PolicyHost.ps1"));
+        string[] listed = [.. QuotedSingle().Matches(HelperPolicyNames().Match(helper).Value).Select(m => m.Groups[1].Value)];
+        string[] read = [.. EntryPoints().Where(e => e.StartsWith("policy:", StringComparison.Ordinal)).Select(e => e["policy:".Length..])];
+
+        read.Should().NotBeEmpty();
+        listed.Should().BeEquivalentTo(read);
+    }
+
     private static IEnumerable<string> EntryPoints()
     {
         // T-F408: the output switches every command takes are parsed in CliOutputOptions; T-F410:
@@ -201,6 +215,12 @@ public sealed partial class SmokeCatalogueTests
 
     [GeneratedRegex("PolicyKeyPath, \"(\\w+)\"")]
     private static partial Regex PolicyValue();
+
+    [GeneratedRegex(@"^\$policyNames = @\([^)]*\)", RegexOptions.Multiline)]
+    private static partial Regex HelperPolicyNames();
+
+    [GeneratedRegex("'(\\w+)'")]
+    private static partial Regex QuotedSingle();
 
     private static string FindRepoRoot()
     {
