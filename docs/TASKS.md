@@ -679,17 +679,6 @@ re-measured with T-F346's script before and after.
 - **Direction:** measure it on many large items first; if it costs, one bound on readers for the run.
 - **Reported by:** PR #316's opus reviewer, 2026-12-16.
 
-### T-F613 - An archive opened from Explorer during a run enters the browser over it (P3, agent, 2026-12-16)
-
-- [ ] **Status:** open.
-- **Seen** (read, T-F611's sibling search): a file activation (Explorer's "Open with", a double-click
-  on an archive) reaches `MainViewModel.EnterBrowseModeAsync` through `App.xaml.cs` without asking
-  `IsBusy`, so while a run is busy the window switches to the browser and the listing's end writes
-  "Ready" over the run. Every other way into the browser (a row, a PAR2 file) asks `IsBusy` first.
-- **Direction:** a UX choice: hold the activation until the run ends, or refuse it with a note; the rule
-  then joins `BrowseWork.AllowsOperation`'s side (T-F611).
-- **Reported by:** the agent, 2026-12-16.
-
 ### T-F614 - List of a tar.gz reads it twice (P3, from T-F610, 2026-12-16)
 
 - [ ] **Status:** open.
