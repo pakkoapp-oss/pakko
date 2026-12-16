@@ -54,8 +54,7 @@ public sealed partial class SandboxedProcessLauncherSignaturePolicyTests : IDisp
         (flags!.Value & MicrosoftSignedOnly).Should().Be(MicrosoftSignedOnly);
     }
 
-    // Never throws: OnProcessStarted runs before the launcher's try, so a throw would leave the
-    // suspended child behind (T-F582). A failed query leaves the flags null and the test fails on them.
+    // Never throws: a failed query leaves the flags null and the test fails on them.
     private static uint? SignaturePolicyOf(int pid)
     {
         using var child = Process.GetProcessById(pid);
