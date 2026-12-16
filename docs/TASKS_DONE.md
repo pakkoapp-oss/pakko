@@ -18368,7 +18368,7 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
 
 ### T-F611 - A listing that ends during a Test sets "Ready" over it (P3, agent, 2026-12-16)
 
-- [x] **Status:** done 2026-12-16: `BrowseWork.AllowsOperation` decides every operation the browser starts (Test, Extract all, Extract, Repair, Scan, Close), each command notified when browse work starts or ends; tests seen red. A double-click or Enter on a row (preview, drill-in, warned extract, opening an archive) asks the same thing in `BrowserEntryRouting.DecideBrowserRow`, with `BrowseWork.InFlight` read before the row's own scope; a folder still opens (found by the closing opus review, seen red; diagram 6's row-open table has the column). On 1.13.1.10 (APP-045): all disabled while a 3.45 GB tar.gz lists, enabled after; the Test's status held to its result. Sibling left: T-F613.
+- [x] **Status:** done 2026-12-16: `BrowseWork.AllowsOperation` decides every operation the browser starts (Test, Extract all, Extract, Repair, Scan, Close), each command notified when browse work starts or ends; tests seen red. A double-click or Enter on a row (preview, drill-in, warned extract, opening an archive) asks the same thing in `BrowserEntryRouting.DecideBrowserRow`, with `BrowseWork.InFlight` read before the row's own scope; a folder still opens (found by the closing opus review, seen red; diagram 6's row-open table has the column). On 1.13.1.10 (APP-045): all disabled while a 3.45 GB tar.gz lists, enabled after; the Test's status held to its result. Sibling T-F613 turned out not to be one (each activation is its own process).
 - **Seen** (1.13.1.9): the App opens a 3.4 GB tar.gz; its listing takes about 43 s with
   "Завершення..." and an indeterminate bar, and Test can be started meanwhile (`CanTestBrowsedArchive`
   asks only `IsBusy`, which the listing does not set). When the listing ends,
@@ -18452,3 +18452,17 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
   step starts (`RecoveryProgressSplit`), and the open pass reported, or the speed sampled from the
   first content report.
 - **Reported by:** the agent, 2026-12-08 (`docs/DECISIONS.md`, "v1.13.0 - the release record").
+
+### T-F613 - An archive opened from Explorer during a run enters the browser over it (P3, agent, 2026-12-16)
+
+- [x] **Status:** closed 2026-12-16, not a defect: Pakko is one process per launch (`docs/DECISIONS.md`, "T-F88"),
+  so a file or Explorer activation reaches `HandleActivation` only from `OnLaunched` of a new process, whose
+  window is fresh and runs nothing; a second archive opens in a window of its own. The sibling search read
+  the activation path without its only caller. Asked by the user, who saw it first.
+- **Seen** (read, T-F611's sibling search): a file activation (Explorer's "Open with", a double-click
+  on an archive) reaches `MainViewModel.EnterBrowseModeAsync` through `App.xaml.cs` without asking
+  `IsBusy`, so while a run is busy the window switches to the browser and the listing's end writes
+  "Ready" over the run. Every other way into the browser (a row, a PAR2 file) asks `IsBusy` first.
+- **Direction:** a UX choice: hold the activation until the run ends, or refuse it with a note; the rule
+  then joins `BrowseWork.AllowsOperation`'s side (T-F611).
+- **Reported by:** the agent, 2026-12-16.
