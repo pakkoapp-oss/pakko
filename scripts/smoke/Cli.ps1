@@ -2190,3 +2190,30 @@ Add-SmokeStep 'CLI-093' {
     Assert-Smoke ($test.ExitCode -eq 2 -and $first -ge 0 -and $second -gt $first) "t of two damaged entries: exit $($test.ExitCode) $($test.Text)"
     'pakko t: two damaged entries of 8 reported, exit 2, in the archive''s order'
 }
+
+Add-SmokeStep 'CLI-094' {
+    # T-F610: Pakko's tar.gz is a gzip member per 4 MiB; a wrong trailer in a middle member is found by
+    # .NET's zlib and is final, never left to tar.exe, whose libarchive checks no gzip CRC.
+    $folder = Get-StepFolder 'cli094'
+    $source = Join-Path $folder 'src'
+    $null = [System.IO.Directory]::CreateDirectory($source)
+    [System.IO.File]::WriteAllText((Join-Path $source 'big.txt'), ('a middle member of many ' * 600000))
+    $archive = Join-Path $folder 'o.tar.gz'
+    $made = Invoke-Pakko @('a', '-ttar.gz', $archive, $source)
+    Assert-Smoke ($made.ExitCode -eq 0) "a -ttar.gz: exit $($made.ExitCode) $($made.Text)"
+    $bytes = [System.IO.File]::ReadAllBytes($archive)
+    $next = -1
+    for ($i = 10; $i -lt $bytes.Length - 3; $i++) {
+        if ($bytes[$i] -eq 0x1F -and $bytes[$i + 1] -eq 0x8B -and $bytes[$i + 2] -eq 0x08) { $next = $i; break }
+    }
+    Assert-Smoke ($next -gt 0) 'one gzip member only: the source is not over 4 MiB'
+    $bytes[$next - 8] = $bytes[$next - 8] -bxor 0xFF
+    [System.IO.File]::WriteAllBytes($archive, $bytes)
+    $test = Invoke-Pakko @('t', $archive)
+    Assert-Smoke ($test.ExitCode -eq 2) "t: exit $($test.ExitCode) $($test.Text)"
+    $list = Invoke-Pakko @('l', $archive)
+    Assert-Smoke ($list.ExitCode -ne 0) "l: exit $($list.ExitCode) $($list.Text)"
+    $extract = Invoke-Pakko @('x', $archive, ('-o' + (Join-Path $folder 'out')))
+    Assert-Smoke ($extract.ExitCode -ne 0) "x: exit $($extract.ExitCode) $($extract.Text)"
+    'a first member''s CRC damaged: t exit 2, l and x fail'
+}
