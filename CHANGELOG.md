@@ -10,6 +10,59 @@ the technical account of any task named here.
 
 ---
 
+## v1.14.0 — 2026-12-16
+
+Large archives are created and tested several times faster, a new archive can be tested before it
+is kept, and the time left reads in hours and minutes.
+
+### Added
+
+- **T-F603** - "Test the archive before keeping it" in advanced creation, `-stest` in `pakko` and the
+  `TestCreatedArchives` policy: the new archive is read back before it is kept or replaces anything,
+  and one that fails its test is not kept. With `-so` the archive is tested before it is sent.
+- **T-F608** - `pakko a` creates a single `.zst` file, as it creates a single `.gz`.
+- **T-F604** - `pakko a` without `-t` takes the type from the archive's name, as 7-Zip does; a name
+  of a format Pakko only reads is refused (exit 7).
+- **T-F594** - the site links the newest bundle for an install without the Store, beside the Store
+  badge.
+
+### Changed
+
+- **T-F597, T-F598, T-F599** - a large file going into a ZIP is read once, in 4 MiB chunks
+  compressed on every core: a 3.6 GB folder of books at Optimal 111 s to 45 s (7-Zip 71 s at the
+  same size), 40 GiB stored 290 s to 129-230 s, 2 GiB of text with a password 119 s to 13 s.
+- **T-F595, T-F600, T-F602** - every archive Pakko writes through .NET (ZIP, tar, tar.gz, tar.zst,
+  a single .gz) copies its files in 4 MiB blocks with no temporary copy of a file on the way;
+  in tar.gz and tar.zst a block that does not compress is stored (photos as tar.gz 11.6 s to 4.6 s).
+- **T-F605** - tar.zst at Optimal is zstd level 3: 2 GiB of text 42 s to 17-19 s.
+- **T-F606** - `pakko a -so` of ZIP, tar, tar.gz and tar.zst goes straight to stdout instead of
+  into a temporary file first.
+- **T-F609, T-F610, T-F614** - Test of a ZIP decompresses on every core (the 3.6 GB of books
+  13-14 s to under 5 s); Test of a tar, tar.gz or tar.zst reads it once (a 3.45 GB tar.gz 121 s
+  to 27 s), and so does listing one of up to 65,536 entries (45 s to 23 s).
+- **T-F607** - recovery data (PAR2) is computed on three threads with reads ahead: 40 GB with
+  `-rr5` about 1,267 s to 1,007 s, the same `.par2` files.
+- **T-F601** - the time left is rounded and written in words, "~5 h 15 min remaining", and the
+  result line says "Compressed in 1 h 2 min", instead of "~315:21" and "18921 s".
+- **T-F596** - an archive is written without NTFS compression even into a compressed folder (2.1 GB
+  at Fastest into a compressed folder on a USB SSD: 80.6 s to 13.3 s); extraction keeps the folder's
+  choice.
+
+### Fixed
+
+- **T-F611** - the archive browser keeps Test, Extract, Repair, Scan and Close off while it lists,
+  so a listing that ends no longer sets "Ready" over a running Test.
+- **T-F590** - a long stretch with no progress (recovery data, the Test of a large tar.gz) shows its
+  own status from its start instead of the one before it.
+- **T-F581, T-F582** - a tar.exe left behind by a Pakko process that ended is ended with it.
+
+### Known issues
+
+- **T-F576** - on ARM64 creation through the helper is enabled but not yet measured on a device;
+  **T-F607** - ARM64 computes recovery data without the new vector kernel.
+
+---
+
 ## v1.13.1 — 2026-12-12
 
 Cancel shows itself while a large run stops, ZIP no longer spends time deflating what does not

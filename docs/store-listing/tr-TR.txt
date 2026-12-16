@@ -35,7 +35,9 @@ parolalı zip
 açık kaynak
 
 [What's new in this version]
-• ZIP arşivleri çok daha hızlı oluşturulur: video, fotoğraf ve diğer arşivler gibi sıkıştırılamayan dosyalar olduğu gibi saklanır.
-• İptal hemen görünür: uygulama, Dosya Gezgini penceresi ve pakko komutu iş durana kadar "İptal ediliyor..." gösterir.
-• Düzeltildi: sonu kesik ya da ardından başka veri gelen bir TAR.GZ veya TAR.ZST arşivinin testi artık içeriğin denetlendiğini söylemiyor.
-• Düzeltildi: Dosya Gezgini'ndeki ilerleme penceresi, sürüklediğiniz boyutu korur.
+• Büyük ZIP arşivleri birkaç kat daha hızlı oluşturulur: büyük dosyalar işlemcinin tüm çekirdeklerinde sıkıştırılır.
+• Yeni seçenek "Arşivi saklamadan önce test et": testten geçemeyen bir arşiv saklanmaz.
+• ZIP, TAR, TAR.GZ ve TAR.ZST arşivlerini test etmek birkaç kat daha hızlıdır ve büyük bir TAR.GZ iki kat daha hızlı açılır.
+• TAR.ZST arşivleri yaklaşık iki kat daha hızlı oluşturulur.
+• Kalan süre yuvarlanır ve saat ve dakika olarak gösterilir.
+• Düzeltildi: bir arşiv hâlâ açılırken, listesi tamamlanana kadar komutları kapalı kalır.

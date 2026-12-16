@@ -35,7 +35,9 @@ zip med lösenord
 gratis zip-program
 
 [What's new in this version]
-• ZIP-arkiv skapas mycket snabbare: filer som inte går att komprimera, som video, foton och andra arkiv, lagras som de är.
-• Avbrottet syns direkt: appen, fönstret i Utforskaren och kommandot pakko visar ”Avbryter...” tills arbetet har stoppat.
-• Åtgärdat: test av ett TAR.GZ- eller TAR.ZST-arkiv vars slut är avklippt eller följs av andra data säger inte längre att innehållet har kontrollerats.
-• Åtgärdat: förloppsfönstret i Utforskaren behåller storleken du drar det till.
+• Stora ZIP-arkiv skapas flera gånger snabbare: stora filer komprimeras på alla processorkärnor.
+• Nytt alternativ ”Testa arkivet innan det behålls”: ett arkiv som inte klarar testet behålls inte.
+• Test av ZIP-, TAR-, TAR.GZ- och TAR.ZST-arkiv går flera gånger snabbare, och en stor TAR.GZ öppnas dubbelt så snabbt.
+• TAR.ZST-arkiv skapas ungefär dubbelt så snabbt.
+• Återstående tid avrundas och visas i timmar och minuter.
+• Åtgärdat: medan ett arkiv fortfarande öppnas är dess kommandon avstängda tills listan är klar.

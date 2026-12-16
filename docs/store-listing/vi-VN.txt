@@ -35,7 +35,9 @@ zip mật khẩu
 mã nguồn mở
 
 [What's new in this version]
-• Tệp nén ZIP được tạo nhanh hơn nhiều: các tệp không nén được, như video, ảnh và các tệp nén khác, được lưu nguyên trạng.
-• Việc hủy hiện ra ngay: ứng dụng, cửa sổ trong File Explorer và lệnh pakko hiển thị "Đang hủy..." cho đến khi công việc dừng.
-• Đã sửa: kiểm tra tệp nén TAR.GZ hoặc TAR.ZST bị cắt mất phần cuối hoặc có dữ liệu khác theo sau không còn báo rằng nội dung đã được kiểm tra.
-• Đã sửa: cửa sổ tiến trình trong File Explorer giữ nguyên kích thước bạn kéo.
+• Tệp nén ZIP lớn được tạo nhanh hơn nhiều lần: tệp lớn được nén trên mọi lõi của bộ xử lý.
+• Tùy chọn mới "Kiểm tra tệp nén trước khi giữ lại": tệp nén không vượt qua kiểm tra sẽ không được giữ lại.
+• Kiểm tra tệp nén ZIP, TAR, TAR.GZ và TAR.ZST nhanh hơn nhiều lần, và một tệp TAR.GZ lớn mở nhanh gấp đôi.
+• Tệp nén TAR.ZST được tạo nhanh hơn khoảng gấp đôi.
+• Thời gian còn lại được làm tròn và hiển thị theo giờ và phút.
+• Đã sửa: khi tệp nén vẫn đang mở, các lệnh của nó bị tắt cho đến khi danh sách hoàn tất.

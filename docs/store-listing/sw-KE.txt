@@ -35,7 +35,9 @@ zip yenye nenosiri
 chanzo huria
 
 [What's new in this version]
-• Kumbukumbu za ZIP huundwa haraka zaidi: faili zisizoweza kubanwa, kama video, picha na kumbukumbu nyingine, huhifadhiwa jinsi zilivyo.
-• Kughairi kunaonekana mara moja: programu, dirisha la File Explorer na amri ya pakko huonyesha "Inaghairi..." hadi kazi isimame.
-• Imerekebishwa: kujaribu kumbukumbu ya TAR.GZ au TAR.ZST ambayo mwisho wake umekatwa au inafuatwa na data nyingine hakusemi tena kuwa maudhui yamekaguliwa.
-• Imerekebishwa: dirisha la maendeleo la File Explorer hubaki na ukubwa unaoliburuta.
+• Kumbukumbu kubwa za ZIP zinaundwa haraka mara kadhaa: faili kubwa zinabanwa kwenye viini vyote vya kichakataji.
+• Chaguo jipya "Jaribu kumbukumbu kabla ya kuihifadhi": kumbukumbu isiyofaulu jaribio haihifadhiwi.
+• Kujaribu kumbukumbu za ZIP, TAR, TAR.GZ na TAR.ZST ni haraka mara kadhaa, na TAR.GZ kubwa inafunguka haraka mara mbili.
+• Kumbukumbu za TAR.ZST zinaundwa takriban haraka mara mbili.
+• Muda uliobaki unakadiriwa na kuonyeshwa kwa saa na dakika.
+• Imerekebishwa: wakati kumbukumbu bado inafunguka, amri zake hubaki zimezimwa hadi orodha yake ikamilike.

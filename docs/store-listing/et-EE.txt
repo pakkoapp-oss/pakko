@@ -35,7 +35,9 @@ parooliga zip
 avatud lähtekood
 
 [What's new in this version]
-• ZIP-arhiivid valmivad palju kiiremini: failid, mis ei tihene, nagu video, fotod ja teised arhiivid, salvestatakse muutmata kujul.
-• Tühistamine on kohe näha: rakendus, failihalduri aken ja käsk pakko näitavad „Tühistamine...“, kuni töö on peatunud.
-• Parandatud: TAR.GZ- või TAR.ZST-arhiivi test, mille lõpp on ära lõigatud või mille järel on muid andmeid, ei ütle enam, et sisu kontrolliti.
-• Parandatud: failihalduri edenemisaken jätab alles suuruse, milleks selle venitate.
+• Suured ZIP-arhiivid luuakse mitu korda kiiremini: suured failid tihendatakse kõigil protsessorituumadel.
+• Uus valik „Testi arhiivi enne selle säilitamist“: arhiivi, mis testi ei läbi, ei säilitata.
+• ZIP-, TAR-, TAR.GZ- ja TAR.ZST-arhiivide testimine on mitu korda kiirem ning suur TAR.GZ avaneb kaks korda kiiremini.
+• TAR.ZST-arhiivid luuakse umbes kaks korda kiiremini.
+• Järelejäänud aeg ümardatakse ja seda näidatakse tundides ja minutites.
+• Parandatud: kuni arhiiv alles avaneb, on selle käsud välja lülitatud, kuni loend on valmis.
