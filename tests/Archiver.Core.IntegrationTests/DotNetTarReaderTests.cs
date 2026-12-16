@@ -289,7 +289,7 @@ public sealed class DotNetTarReaderTests : IDisposable
                 w.WriteEntry(Entry($"f{i}.txt", "x"));
         });
 
-        Func<Task> open = () => DotNetTarReader.TryOpenAsync(archive, ArchiveFormat.Tar, _temp.Path, keepCatalog: true, CancellationToken.None, entryLimit: 2);
+        Func<Task> open = () => DotNetTarReader.TryOpenAsync(archive, ArchiveFormat.Tar, _temp.Path, keepCatalog: true, CancellationToken.None, limits: (2, ArchiveLimits.MaxCatalogNameChars));
 
         (await open.Should().ThrowAsync<IOException>()).Which.Message.Should().Contain("2");
     }
@@ -303,7 +303,7 @@ public sealed class DotNetTarReaderTests : IDisposable
             w.WriteEntry(Entry(new string('b', 40), "x"));
         });
 
-        Func<Task> open = () => DotNetTarReader.TryOpenAsync(archive, ArchiveFormat.Tar, _temp.Path, keepCatalog: false, CancellationToken.None, nameCharLimit: 60);
+        Func<Task> open = () => DotNetTarReader.TryOpenAsync(archive, ArchiveFormat.Tar, _temp.Path, keepCatalog: false, CancellationToken.None, limits: (ArchiveLimits.MaxEntries, 60));
 
         await open.Should().ThrowAsync<IOException>();
     }
