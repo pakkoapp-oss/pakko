@@ -74,8 +74,9 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     /// </summary>
     internal static async Task<Opening> TryOpenAsync(
         string archivePath, ArchiveFormat format, string workNear, bool keepCatalog, CancellationToken cancellationToken,
-        int entryLimit = ArchiveLimits.MaxEntries, long nameCharLimit = ArchiveLimits.MaxCatalogNameChars, TestPass? test = null)
+        TestPass? test = null, (int Entries, long NameChars)? limits = null)
     {
+        (int entryLimit, long nameCharLimit) = limits ?? (ArchiveLimits.MaxEntries, ArchiveLimits.MaxCatalogNameChars);
         if (!Reads(format) || (format is ArchiveFormat.GZip or ArchiveFormat.Zstd && !BareGzip.HoldsTarOrCpio(archivePath)))
             return new Opening(null, null);
         var archive = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.SequentialScan);
