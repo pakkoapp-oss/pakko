@@ -14983,6 +14983,39 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F614 - a List of a tar-family archive reads it once, up to a budget of rows (2026-12-16)
+
+**Question:** after T-F610 a Test reads a tar.gz once, but `pakko l` still read it twice: the open's first
+pass (`DotNetTarReader.First`), which must end before .NET may keep the archive, then the listing's own
+pass. T-F610 left it (below): keeping every row grows with the archive, `CatalogEntry` drops the unsafe
+names a listing shows, and rows streamed from the first pass could reach the screen before .NET declines.
+
+**Decided:** a List's open (`ISandboxedArchiveReader.OpenAsync(listing: true)`, `FirstPassKeeps.ListRows`)
+keeps the rows of its first pass up to a fixed budget, `ListRowsKept` = 65,536 rows and
+`ListNameCharsKept` = 4 Mi name characters. Within it, `ListAsync` hands those rows out and reads nothing
+more; past it the rows are dropped as the pass goes on and the listing reads the archive again, as
+before. The rows leave only after the open succeeded, so a decline never shows them. One owner, `Row`,
+decides what a listing shows, for the kept rows and a later pass alike. Only a List's open keeps rows:
+an extraction keeps its catalog and a Test its pass, never both (`OnlyAListsOpen_KeepsRows`), and
+`OpenAsync` refuses `listing` with either.
+
+**Why a fixed budget, not "bounded as `CatalogEntry[]` is"** (what T-F614's entry asked): a List needs
+no global check of the whole archive, which is what justifies an extraction's catalog of up to
+`ArchiveLimits.MaxEntries`; and the user's rule is that no collection grows with the input. An
+archive past the budget keeps the two reads; those are archives of many small entries, where the
+second read is short against the first (the 100,000-entry one below: the same 2.0 s).
+
+**Measured** (`pakko l`, the CLI published from `main` and from the branch, three runs each, D:):
+
+| Archive | Before | After | Peak working set |
+|---|---|---|---|
+| 3.45 GB tar.gz (`photo` and `t599`, 278 rows) | 44.9-45.5 s | 22.9-23.5 s | 22-25 -> 22-25 MiB |
+| `many` tar.gz, 3,000 files | 1.7-1.8 s | 1.1 s | 24-26 -> 24-28 MiB |
+| 100,000 entries, past the budget | 2.0 s | 2.0-2.1 s | 40 -> 50-53 MiB |
+| 65,000 entries of 60-character names, at the budget | 1.5-1.6 s | 1.2 s | 33-36 -> 55-58 MiB |
+
+At the budget the CLI holds about 22 MiB more, once; the App holds every row in its own index anyway.
+
 ## T-F612 - archives tested side by side need no bound on readers (2026-12-16)
 
 **Question:** with one archive per item, the test before the commit (T-F603) runs on several workers
@@ -15068,7 +15101,7 @@ exit 255 (CLI-083). PakkoW10 (bsdtar 3.5.2, no dotnet): CLI-094 by hand (t, l, x
 **Left (not in this fix):** List still reads twice (the open and the listing). Keeping every listed
 entry would grow with the archive against T-F540's streamed listing, `CatalogEntry` drops what the
 scan refuses (a listing shows unsafe names), and streaming from the first pass would show rows before
-.NET might decline the archive. `docs/TASKS.md`, T-F614. A tar.gz cut exactly at a member boundary
+.NET might decline the archive. Since done for archives within a budget of rows: "T-F614". A tar.gz cut exactly at a member boundary
 still passes every check here and in `Inflate`: older than this wave, not changed.
 
 ## T-F565 - the per-file move out of the quarantine: measured, left (2026-12-16)

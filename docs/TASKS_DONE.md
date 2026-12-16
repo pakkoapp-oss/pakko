@@ -18477,3 +18477,18 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
   (T-F609), so up to about P x P long-running threads read at once.
 - **Direction:** measure it on many large items first; if it costs, one bound on readers for the run.
 - **Reported by:** PR #316's opus reviewer, 2026-12-16.
+
+### T-F614 - List of a tar.gz reads it twice (P3, from T-F610, 2026-12-16)
+
+- [x] **Status:** done 2026-12-16 (`docs/DECISIONS.md`, "T-F614"): a List's open keeps its first pass's
+  rows up to 65,536 rows and 4 Mi name characters, and lists from them; past that it reads again, as
+  before. `pakko l` of the 3.45 GB tar.gz 45 s -> 23 s; at the budget about 22 MiB more, once. Tests
+  seen red (`DotNetTarReaderTests`, `List_*`, `OnlyAListsOpen_KeepsRows`); the fuzz compares kept rows
+  with a second pass.
+- **Seen:** after T-F610 a Test reads a tar.gz once; `pakko l` of the same 3.45 GB archive still
+  reads it twice (the open's first pass, then the listing), 44 s against .NET's 22 s.
+- **Direction:** a compact form of what the first pass saw that keeps the names the scan refuses (a
+  listing shows them), bounded as `CatalogEntry[]` is; or a listing streamed from the first pass once
+  .NET can no longer decline the archive. Measure the memory of each first. Why the obvious ways were
+  not taken: `docs/DECISIONS.md`, "T-F610".
+- **Reported by:** the agent, 2026-12-16.
