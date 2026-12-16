@@ -18345,3 +18345,110 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
 - [x] Decided: `a -mmt=1 -stest` limits the writing to one thread, and its test still reads on every
   core. `-mmt` is a compression switch, `a` only (T-F411), and the Test contract
   (`ExtractionRouter.TestAsync`, every engine) has no thread count; adding one is bigger than this task.
+
+### T-F582 - A throwing `OnProcessStarted` leaves the suspended child (P3, review, 2026-12-05)
+
+- [x] **Status:** done 2026-12-16: the callback runs inside the `try` whose `catch` ends the child; `RunAsync_OnProcessStartedThrows_ChildHasExitedWhenCallReturns` seen red.
+- **Seen:** `SandboxedProcessLauncher.RunAsync` calls `options.OnProcessStarted` after `CreateProcessW`
+  and before the `try` whose `catch` calls `TerminateAndWait`. A callback that throws leaves the child
+  suspended, not yet in its Job, never ended. Only tests pass a callback today.
+- **Direction:** move the call inside the `try`; a test with a throwing callback sees no child left.
+- **Reported by:** T-F580's opus reviewer, 2026-12-05.
+
+### T-F581 - An unsandboxed tar.exe outlives a parent that died (P3, agent, 2026-12-05)
+
+- [x] **Status:** done 2026-12-16 (`docs/DECISIONS.md`, "T-F581"): a launch without the caller's Job runs in a kill-on-close Job of the launcher's own (under 50 us); `RunAsync_WithoutCallersJob_WhatTheChildLeftEndsWithTheCall` seen red. Why the probe waited was not reproduced; a child left suspended fits it.
+- **Seen:** two `tar.exe --format=7zip -cf - -T NUL` (the 7z writer probe, `ProbeSevenZipWriterAsync`)
+  started 17:53 were still running at 20:50 with no parent, long past the probe's timeout. The
+  launcher ends a child on a timeout or a cancel (`TerminateAndWait`), but only while Pakko's process
+  lives. The unsandboxed launches (the 7z probe, `--version`, the creation) have no Job, so nothing ends
+  the child when the parent dies. Why the probe itself did not finish is unknown.
+- **Direction:** a kill-on-close Job for every launch, measured first; then why the probe waits.
+- **Reported by:** the agent, 2026-12-05, during T-F580's test runs.
+
+### T-F611 - A listing that ends during a Test sets "Ready" over it (P3, agent, 2026-12-16)
+
+- [x] **Status:** done 2026-12-16: `BrowseWork.AllowsOperation` decides every operation the browser starts (Test, Extract all, Extract, Repair, Scan, Close), each command notified when browse work starts or ends; tests seen red. On 1.13.1.10 (APP-045): all disabled while a 3.45 GB tar.gz lists, enabled after; the Test's status held to its result. Sibling left: T-F613.
+- **Seen** (1.13.1.9): the App opens a 3.4 GB tar.gz; its listing takes about 43 s with
+  "Завершення..." and an indeterminate bar, and Test can be started meanwhile (`CanTestBrowsedArchive`
+  asks only `IsBusy`, which the listing does not set). When the listing ends,
+  `ListArchiveWithProgressAsync`'s `finally` sets `StatusReady` and turns the indeterminate bar off,
+  so the footer read "Готово" from 43 s to 118 s while the Test ran with Cancel on. Extract all, Scan
+  and Repair have the same gate. Nothing is lost; the run looks finished when it is not, and two passes
+  read the archive at once.
+- **Direction:** one owner for "an operation may start in the browser": no operation starts while
+  `BrowseWork.InFlight` (as Close archive already waits), or the listing leaves the status alone
+  while a run owns it; a test in `Archiver.App.Core` for the rule.
+- **Reported by:** the agent, 2026-12-16, T-F590's device check.
+
+### T-F610 - Test of a tar.gz decompresses it three times; Pakko's own tar.gz always the slow way (P2, agent, 2026-12-16)
+
+- [x] **Status:** done 2026-12-16 (`docs/DECISIONS.md`, "T-F610"): a Test of a tar, tar.gz or tar.zst reads the archive once (the open's first pass reads the files too), a member-per-chunk tar.gz's last trailer checked against the kept tail; codec damage .NET finds is final (a damaged middle member used to pass through tar.exe). `pakko t` of the 3.45 GB tar.gz 121 s to 27 s (CLI and the deployed 1.13.1.10 alike); `l` and `x` unchanged; the App's Test bar moves from the start (APP-045), CLI-094 passes. List in one pass: T-F614.
+- **Seen** (1.13.1.9, 3.4 GB tar.gz of photos and text, D: to D:): `pakko t` 121-129 s, `pakko l`
+  52 s, `pakko x` 57 s; .NET's `GZipStream` alone reads it in 16.5 s, `TarReader` over it with every
+  entry's data in 22 s. `main` (c5bf7188) takes 142 s, so nothing in the T-F602 wave caused it. The
+  App's bar shows where the time goes: 0-42 s the open's first pass (`DotNetTarReader.First`, the
+  whole stream decompressed for the headers and the gzip CRC) and `CatalogAsync`'s own walk (Test
+  opens without `keepCatalog`); 42-68 s the content pass; 68-116 s
+  `BareGzip.EveryTrailerHolds`. That check reads 8 bytes only for a one-member gzip, "what every
+  writer makes", but `ChunkedCompressionStream` (T-F579) writes a member per chunk, so the last
+  trailer holds only the last chunk (ISIZE 484,864 here) and every Test of Pakko's own tar.gz falls
+  to `Inflate`, one more single-threaded pass.
+- **Cost:** T-F603's test before the commit of a tar.gz costs about 5 times a plain read, not the
+  +80 % measured for ZIP.
+- **Direction:** Test in one pass: headers, data, every member's CRC and trailer checked as the
+  stream is read (`Inflate`'s member walk is the place that sees each trailer); the digest that every
+  later pass must match is not needed when there is no later pass. List and extract: the catalog kept
+  from the first pass. Measured against .NET's own read (22 s), with the bar moving through every pass
+  that is left (T-F590).
+- **Reported by:** the agent, 2026-12-16, T-F590's device check.
+
+### T-F565 - tar and 7z through tar.exe take 2 to 12 times 7-Zip's time (P3, next release)
+
+- [x] **Status:** closed 2026-12-16: the per-file move out of the quarantine measured again and left (`docs/DECISIONS.md`, "T-F565 - the per-file move": tar 8.5 s, 7z 8.9 s, ZIP 4.6 s against 7za's 4.0, 4.1 and 3.3 s; every lever left was measured and rejected in v1.12.0). Earlier: partly done in the v1.12.0 wave (2026-11-20 to 11-21). Done: the commit moves new folders whole (3,619 files on C:, medians: tar 15.4 s to 9.9 s, 7z 22.6 s to 16.4 s, ZIP 11.4 s to 7.1 s; `docs/DECISIONS.md`, "v1.12.0 batch 2, step 1"); xz and zstd in tar written on libarchive's threads ("batch 3, steps 1-3"). Measured and rejected: the move out of the quarantine on threads, the helper writing a tree, Zstandard in 7z, `TarWriter` (T-F514). Left: that move, 3.3-5.2 s of 8.4-11.3 s on PakkoW10 ("batch 2, closing").
+  Before: open. Measured 2026-11-20 (`docs/DECISIONS.md`, "Pakko against NanaZip and
+  7-Zip"): extracting a tar of the 3,619-file .NET SDK took Pakko 14.8 s against NanaZip's 2.0 s
+  and 7za's 7.7 s, a 7z of it 17 s against 2.6-4.5 s, one large file in a 7z 7 s against 1-2 s;
+  a ZIP of the same files extracts in NanaZip's time. Creating a 7z is slower still (3 to 12
+  times), but that is tar.exe's one-thread LZMA, not ours. Next: split the time of one extraction
+  into the sandbox's start, the unsafe-entry scan, tar.exe or the helper, and placing the files,
+  then decide what can go. Not a regression: v1.10.0 was not measured this way.
+- **2026-11-20, the user:** no figures in the Store listing for now; the next release works on the
+  sandbox around tar.exe, multi-threading and tar.exe's other options, creation included (libarchive's
+  per-format `--options`, e.g. threads for xz and zstd, where its 7z writer has none). Measure with
+  the same data and script as the record, comparing at the same archive size, not the same `-mx`.
+- **2026-11-21, the user (batch 3):** zstd becomes a 7z method the user picks, with a note that
+  7-Zip does not open it (7za 26.02: "Unsupported Method"; Windows 11's tar.exe reads it), offered
+  only where a probe of tar.exe shows it writes zstd in 7z (libarchive 3.8.0+), LZMA2 otherwise;
+  it is not the default of Explorer's "Add to name.7z". xz and zstd in tar get libarchive's threads
+  by default (measured 6 times faster for xz, the same size for zstd), bounded by memory. No
+  "Add to name.tar.zst" item in the submenu.
+- **2026-11-21, the user, later:** Zstandard in 7z dropped after it was built ("not worth it");
+  threads for xz and zstd in tar stay. Why: `docs/DECISIONS.md`, "v1.12.0 batch 3, steps 1-3".
+- **Reported by:** the agent, from the user's request for Store figures, 2026-11-20.
+
+### T-F590 - A silent stretch keeps a stale status (P3, agent, 2026-12-08)
+
+- [x] **Status:** done 2026-12-16: on 1.13.1.10 the Test of the 3.45 GB tar.gz shows "Тестування..." from the start and its bar moves from 12 to 100 in 28 s (T-F610, APP-045). Earlier: fixed 2026-12-14; on the device the PAR2 phase holds and a large tar.gz's Test
+  half does (below): what is left goes with T-F610, the wrong status during a listing is T-F611
+  (`docs/DECISIONS.md`, "T-F590"): the
+  first PAR2 report goes out at the percent already shown, so the phase shows when the sets start;
+  extraction and Test report the checking phase before the open, whose .NET first pass reads the
+  whole archive. Tests seen red (`RecoveryProgressSplitTests`, `ArchiveCreationRouterRecoveryTests`,
+  `TarSandboxedServiceExtractTests`). Left: the App's footer and the operation window on a 4 GiB run
+  with `-rr`, and a Test of a large tar.gz.
+- On the device 2026-12-16 (1.13.1.9): PAR2 holds: a 2 GiB ZIP with recovery data, the footer turns
+  to "Створення даних для відновлення..." 0.3 s after the archive's last speed. The Test of a 3.4 GB
+  tar.gz (made by `pakko a -ttgz -mx=1`) half holds: "Тестування..." shows at once, but the bar
+  stays at 0 for 42 s (the open's first pass and the catalog's own pass) and at 99 for 48 s (the
+  gzip trailers walked again), 112 s in all. Both stretches are passes T-F610 removes; the bar
+  through what is left goes with it.
+- Seen in the v1.13.0 release run (1.13.0.1, 4 GiB): (1) a ZIP with recovery
+  data: after the archive is written the PAR2 work reports only when the bar's percent changes, so
+  for about 10 s the status keeps the archive's last speed before it says "Creating recovery data";
+  (2) Test of a tar.gz through .NET: `DotNetTarReader.TryOpenAsync` reads the whole stream once (the
+  gzip CRC) with no report, about 5 s with "Testing" alone, and the first report's speed reads
+  "1 KB/s". Neither loses data; both look stuck. Direction: the phase change reported when the PAR2
+  step starts (`RecoveryProgressSplit`), and the open pass reported, or the speed sampled from the
+  first content report.
+- **Reported by:** the agent, 2026-12-08 (`docs/DECISIONS.md`, "v1.13.0 - the release record").
