@@ -47,8 +47,10 @@ public sealed class ArchiveTestBeforeCommitIntegrationTests : IDisposable
     private static Task<ArchiveResult> Archive(ArchiveOptions options) =>
         PakkoServices.Create(new GroupPolicyOptions()).CreationRouter.ArchiveAsync(options, null, CancellationToken.None);
 
-    [Theory]
-    [InlineData(ArchiveContainerFormat.TarGz)]
+    [Fact]
+    public Task Whole_IsTestedAndKept_TarGz() => Whole_IsTestedAndKept(ArchiveContainerFormat.TarGz);
+
+    [CreatedHereTheory(ArchiveContainerFormat.TarXz, ArchiveContainerFormat.SevenZip)]
     [InlineData(ArchiveContainerFormat.TarXz)]
     [InlineData(ArchiveContainerFormat.SevenZip)]
     public async Task Whole_IsTestedAndKept(ArchiveContainerFormat format)
@@ -61,8 +63,10 @@ public sealed class ArchiveTestBeforeCommitIntegrationTests : IDisposable
         Directory.GetFiles(Output).Should().Equal(result.CreatedFiles);
     }
 
-    [Theory]
-    [InlineData(ArchiveContainerFormat.TarGz)]
+    [Fact]
+    public Task Damaged_IsNotKept_TarGz() => Damaged_IsNotKept(ArchiveContainerFormat.TarGz);
+
+    [CreatedHereTheory(ArchiveContainerFormat.TarXz, ArchiveContainerFormat.SevenZip)]
     [InlineData(ArchiveContainerFormat.TarXz)]
     [InlineData(ArchiveContainerFormat.SevenZip)]
     public async Task Damaged_IsNotKept(ArchiveContainerFormat format)
@@ -85,5 +89,38 @@ public sealed class ArchiveTestBeforeCommitIntegrationTests : IDisposable
         result.Errors.Should().BeEmpty();
         result.CreatedFiles.Should().ContainSingle();
         result.Warnings.Should().Contain(w => w.Text != null && w.Text.Code == MessageCode.TestedStructureOnly);
+    }
+}
+
+/// <summary>A theory over formats only the archive helper or tar.exe creates: skipped where Pakko itself
+/// refuses one of them on this system (windows-2022's zlib-only libarchive writes no xz or LZMA 7z), the
+/// answer taken from a plain creation, as the App would get it.</summary>
+public sealed class CreatedHereTheoryAttribute : TheoryAttribute
+{
+    public CreatedHereTheoryAttribute(params ArchiveContainerFormat[] formats) =>
+        Skip = formats.Select(CreatedHere.Refusal).FirstOrDefault(reason => reason is not null);
+}
+
+internal static class CreatedHere
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<ArchiveContainerFormat, Lazy<string?>> Answers = new();
+
+    public static string? Refusal(ArchiveContainerFormat format) =>
+        Answers.GetOrAdd(format, f => new Lazy<string?>(() => Probe(f))).Value;
+
+    private static string? Probe(ArchiveContainerFormat format)
+    {
+        using var temp = new TempDirectory();
+        string source = Path.Combine(temp.Path, "probe.txt");
+        File.WriteAllText(source, "probe");
+        ArchiveResult result = PakkoServices.Create(new GroupPolicyOptions()).CreationRouter.ArchiveAsync(new ArchiveOptions
+        {
+            SourcePaths = [source],
+            DestinationFolder = Directory.CreateDirectory(Path.Combine(temp.Path, "out")).FullName,
+            Format = format,
+        }, null, CancellationToken.None).GetAwaiter().GetResult();
+        return result.Errors.FirstOrDefault(e => e.Text?.Code == MessageCode.FormatNotSupportedByTar) is { } refused
+            ? $"Pakko does not create {format} here: {refused.Message}"
+            : null;
     }
 }
