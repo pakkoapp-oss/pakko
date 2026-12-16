@@ -35,22 +35,22 @@ public sealed class DiagramSixTests
         foreach (string[] row in rows)
         {
             bool isBusy = YesNo(row[1]);
-            bool isFolder = row[3].EndsWith('/');
+            bool isFolder = row[4].EndsWith('/');
             bool probed = false;
-            Func<bool> probe = row[4] == "-"
+            Func<bool> probe = row[5] == "-"
                 ? () => throw new InvalidOperationException("the table says the disk probe must not run: " + string.Join(" | ", row))
-                : () => { probed = true; return YesNo(row[4]); };
+                : () => { probed = true; return YesNo(row[5]); };
             RowOpenAction actual = row[0] switch
             {
                 "pending" => BrowserEntryRouting.DecidePendingRow(isBusy, isFolder, probe),
-                "browser" => BrowserEntryRouting.DecideBrowserRow(isBusy, YesNo(row[2]), isFolder, row[3].TrimEnd('/'), probe),
+                "browser" => BrowserEntryRouting.DecideBrowserRow(isBusy, YesNo(row[2]), YesNo(row[3]), isFolder, row[4].TrimEnd('/'), probe),
                 _ => throw new InvalidOperationException("unknown list: " + row[0]),
             };
-            actual.Should().Be(Enum.Parse<RowOpenAction>(row[5]), "row {0}", string.Join(" | ", row));
-            probed.Should().Be(row[4] != "-", "the table's probe column says whether the disk is read: {0}", string.Join(" | ", row));
+            actual.Should().Be(Enum.Parse<RowOpenAction>(row[6]), "row {0}", string.Join(" | ", row));
+            probed.Should().Be(row[5] != "-", "the table's probe column says whether the disk is read: {0}", string.Join(" | ", row));
         }
 
-        rows.Select(r => Enum.Parse<RowOpenAction>(r[5])).Should().Contain(Enum.GetValues<RowOpenAction>());
+        rows.Select(r => Enum.Parse<RowOpenAction>(r[6])).Should().Contain(Enum.GetValues<RowOpenAction>());
     }
 
     [Fact]

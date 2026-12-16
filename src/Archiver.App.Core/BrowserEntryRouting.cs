@@ -40,15 +40,18 @@ public static class BrowserEntryRouting
     /// <summary>
     /// An Archive Browser row. Outside an archive (T-F107) a file opens only when it is a real
     /// archive; inside one an archive entry drills in (T-F98), a previewable one previews (T-F97)
-    /// and anything else is extracted after a warning (T-F109).
+    /// and anything else is extracted after a warning (T-F109). T-F611: while other browse work is in
+    /// flight (<see cref="BrowseWork.InFlight"/> before this row's own scope) only a folder opens.
     /// </summary>
     public static RowOpenAction DecideBrowserRow(
-        bool isBusy, bool insideArchive, bool isFolder, string name, Func<bool> isArchiveOnDisk)
+        bool isBusy, bool workInFlight, bool insideArchive, bool isFolder, string name, Func<bool> isArchiveOnDisk)
     {
         if (isBusy)
             return RowOpenAction.None;
         if (isFolder)
             return RowOpenAction.OpenFolder;
+        if (workInFlight)
+            return RowOpenAction.None;
         if (!insideArchive)
             return isArchiveOnDisk() ? RowOpenAction.OpenArchive : RowOpenAction.None;
         if (ArchiveFormatDetector.IsRecognizedArchiveExtension(name))

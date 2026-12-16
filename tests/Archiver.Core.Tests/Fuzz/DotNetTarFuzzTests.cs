@@ -94,13 +94,14 @@ public sealed class DotNetTarFuzzTests : IDisposable
         }
     }
 
+    // T-F610: a Test opens with its TestPass, which reads the file data in the open; List, Scan and
+    // Extract open without it, as the services do, so damaged data still reaches them.
     private static async Task ReadEveryWayAsync(string archive, string workNear)
     {
         try
         {
             DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
-                archive, ArchiveFormatDetector.Detect(archive), workNear, keepCatalog: true, CancellationToken.None,
-                test: new DotNetTarReader.TestPass(null, null, null));
+                archive, ArchiveFormatDetector.Detect(archive), workNear, keepCatalog: true, CancellationToken.None);
             if (opening.Reader is not { } reader)
                 return;
             using (reader)
@@ -114,8 +115,22 @@ public sealed class DotNetTarFuzzTests : IDisposable
                     if (!File.Exists(file.Path))
                         throw new FuzzViolation($"{file.Path} was named but not written");
                 }
-                await reader.TestAsync(null, null, null, CancellationToken.None);
             }
+        }
+        catch (Exception ex) when (ex is IOException or TarSandboxedService.TarArchiveRejectedException)
+        {
+            // expected for a damaged or refused archive; the services turn it into an ArchiveError
+        }
+
+        try
+        {
+            DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
+                archive, ArchiveFormatDetector.Detect(archive), workNear, keepCatalog: false, CancellationToken.None,
+                test: new DotNetTarReader.TestPass(null, null, null));
+            if (opening.Reader is not { } reader)
+                return;
+            using (reader)
+                await reader.TestAsync(null, null, null, CancellationToken.None);
         }
         catch (Exception ex) when (ex is IOException or TarSandboxedService.TarArchiveRejectedException)
         {

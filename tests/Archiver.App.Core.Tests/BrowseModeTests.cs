@@ -185,6 +185,21 @@ public sealed class BrowseModeTests
         source.Should().Contain($"_browseWork.Changed += {command}.NotifyCanExecuteChanged;");
     }
 
+    // T-F611: a double-clicked row asks for other browse work before it opens its own scope, which
+    // would otherwise always count as in flight.
+    [Fact]
+    public void ViewModel_OpenBrowserRow_ReadsInFlightBeforeItsOwnScope()
+    {
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "windows-archiver-wrapper.sln")))
+            dir = dir.Parent;
+        string source = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Archiver.App", "ViewModels", "MainViewModel.cs"));
+
+        source.Should().MatchRegex(
+            @"public async Task OpenBrowserRowAsync\(ArchiveEntryViewModel entry\)\s*\{\s*bool workInFlight = _browseWork\.InFlight;\s*using IDisposable work = _browseWork\.Begin\(\);");
+        source.Should().Contain("BrowserEntryRouting.DecideBrowserRow(IsBusy, workInFlight,");
+    }
+
     [Fact]
     public void Work_DisposingAScopeTwiceCountsOnce()
     {

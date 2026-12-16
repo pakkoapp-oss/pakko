@@ -1797,11 +1797,12 @@ public sealed partial class MainViewModel : ObservableObject
     // code-behind into BrowserEntryRouting.
     public async Task OpenBrowserRowAsync(ArchiveEntryViewModel entry)
     {
+        bool workInFlight = _browseWork.InFlight;
         using IDisposable work = _browseWork.Begin();
         bool insideArchive = BrowseScope == ArchiveBrowseScope.Archive;
-        bool isArchive = !IsBusy && !entry.IsFolder && !insideArchive
+        bool isArchive = !IsBusy && !workInFlight && !entry.IsFolder && !insideArchive
             && await Task.Run(() => IsArchiveOnDisk(entry.FullPath));
-        switch (BrowserEntryRouting.DecideBrowserRow(IsBusy, insideArchive, entry.IsFolder, entry.Name, () => isArchive))
+        switch (BrowserEntryRouting.DecideBrowserRow(IsBusy, workInFlight, insideArchive, entry.IsFolder, entry.Name, () => isArchive))
         {
             case RowOpenAction.OpenFolder:
                 NavigateIntoFolder(entry);
@@ -1818,7 +1819,7 @@ public sealed partial class MainViewModel : ObservableObject
             case RowOpenAction.ExtractWithWarning:
                 await ExtractSingleBrowserEntryWithWarningAsync(entry);
                 break;
-            case RowOpenAction.None when BrowserEntryRouting.OpensProtectedArchive(IsBusy, insideArchive, entry.IsFolder, entry.FullPath):
+            case RowOpenAction.None when BrowserEntryRouting.OpensProtectedArchive(IsBusy || workInFlight, insideArchive, entry.IsFolder, entry.FullPath):
                 await OpenProtectedArchiveAsync(entry.FullPath);
                 break;
         }
