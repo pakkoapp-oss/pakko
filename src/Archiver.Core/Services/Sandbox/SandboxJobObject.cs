@@ -172,7 +172,37 @@ internal sealed partial class SandboxJobObject : IDisposable
             },
             ProcessMemoryLimit = (UIntPtr)ramLimitBytes,
         };
+        SetExtendedLimits(handle, info);
+    }
 
+    /// <summary>
+    /// T-F581: a Job whose one limit is kill-on-close, for a launch the caller gives no Job: whatever the
+    /// child leaves running ends when the launch's handle closes, or when this process dies.
+    /// </summary>
+    public static SafeJobObjectHandle CreateKillOnClose()
+    {
+        IntPtr rawHandle = NativeMethods.CreateJobObjectW(IntPtr.Zero, null);
+        if (rawHandle == IntPtr.Zero)
+            throw new InvalidOperationException($"CreateJobObjectW failed (Win32 error {Marshal.GetLastWin32Error()}).");
+
+        var handle = new SafeJobObjectHandle(rawHandle);
+        try
+        {
+            SetExtendedLimits(handle, new JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+            {
+                BasicLimitInformation = new JOBOBJECT_BASIC_LIMIT_INFORMATION { LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE },
+            });
+            return handle;
+        }
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
+    }
+
+    private static void SetExtendedLimits(SafeJobObjectHandle handle, JOBOBJECT_EXTENDED_LIMIT_INFORMATION info)
+    {
         int size = Marshal.SizeOf<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>();
         IntPtr buffer = Marshal.AllocHGlobal(size);
         try

@@ -201,6 +201,54 @@ public sealed class SandboxedProcessLauncherTests
         ProcessHasExited(pid).Should().BeTrue();
     }
 
+    // T-F581: a launch without a Job of the caller's still runs in one that ends with the call. The
+    // child starts a grandchild, which inherits the child's pipes and keeps the call waiting; a cancel
+    // ends only the child, so only the Job's kill-on-close can end the grandchild (as it does when
+    // Pakko's process dies).
+    [Fact]
+    public async Task RunAsync_WithoutCallersJob_WhatTheChildLeftEndsWithTheCall()
+    {
+        // waitfor.exe: nothing else in the suite starts one, so a new one is this test's grandchild.
+        HashSet<int> before = [.. WaitforIds()];
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        Func<Task> run = () => SandboxedProcessLauncher.RunAsync(
+            @"C:\Windows\System32\cmd.exe",
+            ["/c", "start", "/b", @"C:\Windows\System32\waitfor.exe", "/t", "60", "PakkoT581Grandchild"],
+            new ProcessLaunchOptions(),
+            cts.Token);
+
+        await run.Should().ThrowAsync<OperationCanceledException>();
+        int[] left = [];
+        try
+        {
+            for (int wait = 0; wait < 50; wait++)
+            {
+                left = [.. WaitforIds().Where(id => !before.Contains(id))];
+                if (left.Length == 0)
+                    break;
+                await Task.Delay(100);
+            }
+            left.Should().BeEmpty();
+        }
+        finally
+        {
+            foreach (int id in left.Where(id => !ProcessHasExited(id)))
+            {
+                using var process = System.Diagnostics.Process.GetProcessById(id);
+                process.Kill();
+            }
+        }
+    }
+
+    private static IEnumerable<int> WaitforIds()
+    {
+        foreach (System.Diagnostics.Process process in System.Diagnostics.Process.GetProcessesByName("waitfor"))
+        {
+            using (process)
+                yield return process.Id;
+        }
+    }
+
     private static bool ProcessHasExited(int pid)
     {
         try
