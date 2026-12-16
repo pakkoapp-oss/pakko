@@ -1113,7 +1113,8 @@ public sealed partial class TarSandboxedService : ITarService
     {
         try
         {
-            using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archivePath, needsOutputDir: false, new ReaderChoice(ForcedTarOutputEncoding, ReadsInProcess, Helper, _gate), cancellationToken)
+            using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
+                    archivePath, needsOutputDir: false, new ReaderChoice(ForcedTarOutputEncoding, ReadsInProcess, Helper, _gate), cancellationToken, listing: true)
                 .ConfigureAwait(false);
             ArchiveListSummary listed = await reader.ListAsync(onEntry, cancellationToken).ConfigureAwait(false);
             // T-F537: the caller resumes on a fresh stack, not on the frames that finished the listing -
