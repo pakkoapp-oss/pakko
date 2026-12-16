@@ -14983,6 +14983,95 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F610 - a Test of a tar.gz reads it once (2026-12-16)
+
+**Seen** (T-F590's device check, 1.13.1.9): `pakko t` of a 3.4 GB tar.gz took 121-129 s where .NET's
+own `TarReader` over `GZipStream` reads it in 22 s. A Test read the archive three or four times: the
+open's first pass, `CatalogAsync`'s own pass (Test opened without `keepCatalog`), the content pass,
+and for Pakko's own tar.gz (a gzip member per 4 MiB chunk, `ChunkedCompressionStream`)
+`BareGzip.Inflate`, which inflates every member twice (`ExactDataEnd`) to find each trailer.
+
+**Characterized first:** zlib checks each member's CRC-32 and size as the member ends; `GZipStream`
+throws `InvalidDataException` on a wrong trailer in a middle member (.NET 11.0.1, by hand and by
+test). Only the last member's trailer can go unread (cut, or bytes after it: T-F587).
+
+**Found on the way (a defect, fixed in the same wave):** `First` took that exception for a header .NET
+could not parse and left the archive to tar.exe or the helper, whose libarchive checks no gzip CRC:
+Test, Extract and List of a tar.gz with a damaged middle member succeeded. `First` now reads a tar.gz
+through `FinalDamage`, so codec damage is final, as damage past the archive's end already was (T-F587's
+"what lies past the end is final"). zstd unchanged: libzstd checks its own checksums, and a window
+past the bound must still go to another backend.
+
+**Done, in three measured steps** (the same 3.45 GB tar.gz of `photo` and `t599`, D: to D:, the CLI
+published from each step, `pakko t`):
+
+| Step | What | Seconds |
+|---|---|---|
+| before | 3-4 reads | 121.3, 118.3 |
+| 1 | the last trailer against the kept tail (`WholeStreamCrc`'s 4 MiB ring); a last member longer than the tail walks the members as before | 71.7, 71.5, 71.1 |
+| 2 | Test keeps the first pass's catalog | 49.9, 49.0, 48.9 |
+| 3 | the open's first pass reads the files too (`DotNetTarReader.TestPass` through `ISandboxedArchiveReader.OpenAsync`) | 27.4, 26.8, 26.9 |
+
+`pakko l` 44.0-44.7 s and `x` 53.3-53.9 s on both builds; a tar.zst of 86 MB tests in 1.6 s against
+3.4 s. One pass is 5 s over .NET's bare read: the entries' copies, the digest, the catalog.
+
+**Decided with step 3:**
+- The bar of a Test through .NET follows the archive's bytes read, not the files' declared total,
+  which is known only at the end. Phase and the final 100 are as before.
+- The filter (T-F410) is asked in the archive's order, every name once, as before.
+- A foreign entry or a header .NET cannot parse still sends the archive to another backend, which tests
+  it from the start: the bar starts over (rare: archives .NET declines). Data damage met before such
+  an entry is now the Test's error at once, where another backend used to be asked; that backend
+  would have read the same damaged bytes.
+
+**Left (not in this fix):** List still reads twice (the open and the listing). Keeping every listed
+entry would grow with the archive against T-F540's streamed listing, `CatalogEntry` drops what the
+scan refuses (a listing shows unsafe names), and streaming from the first pass would show rows before
+.NET might decline the archive. `docs/TASKS.md`, T-F614. A tar.gz cut exactly at a member boundary
+still passes every check here and in `Inflate`: older than this wave, not changed.
+
+## T-F565 - the per-file move out of the quarantine: measured, left (2026-12-16)
+
+What T-F565 left open after v1.12.0's batch 2 is the move of each file out of the quarantine into
+staging (about 3.3 s of 8.4 s on Windows 11, 5 s of 11 s through tar.exe on PakkoW10; "v1.12.0 batch
+2, closing"). Measured again on this wave's CLI (Windows 11, D: to D:, `pakko x -o` into a new folder
+against the vendored 7za 26.02, 3,000 files, 196-201 MB, three runs each):
+
+| Archive | Pakko | 7za |
+|---|---|---|
+| tar | 8.4-8.6 s | 4.0-4.1 s |
+| 7z | 8.8-9.1 s | 4.1-4.2 s |
+| ZIP | 4.5-4.8 s | 3.2-3.4 s |
+
+The gap is where batch 2 found it: ZIP, which writes in process and has no quarantine, is within 1.3 s
+of 7za; tar and 7z, through the AppContainer, cost 4.5 s more. The move has not changed since it was
+measured (T-F570 moved where names are decided, not the move), so PakkoW10 was not run again.
+
+Every lever left is one batch 2 measured and rejected: the moves on threads (slower past two: they
+contend on one folder), the helper writing the tree under Pakko's names (step 3: under the gate of 1.5
+times on C:, and it would make names paths inside the sandbox, against T-F470's wording). What is left
+of the per-file cost is the file system's filters on a rename, not Pakko's checks. Closed: no change
+is made; a new lever (an OS primitive that renames many files at once, a sandbox that writes into the
+destination) reopens it as a task of its own.
+
+## T-F581 - every launch runs in a Job that ends with it (2026-12-16)
+
+**Seen** (2026-12-05): two tar.exe 7z writer probes ran hours past their parent. The unsandboxed
+launches (`--version`, the 7z probe, the creation through tar.exe) had no Job, so nothing ended a
+child once Pakko's process or the call was gone.
+
+**Decided:** `SandboxedProcessLauncher.RunAsync` gives a launch the caller gives no Job a Job of its
+own whose one limit is kill-on-close (`SandboxJobObject.CreateKillOnClose`), held for the whole call
+and not inheritable (no security attributes; the child's handle list holds only its pipes). Nested
+Jobs work since Windows 8, so the sandbox's own Jobs are unchanged. Measured: under 50 us for a Job
+against 51 ms for a launch of cmd.exe. Not covered: the moment between `CreateProcessW` and the
+assignment (the child is suspended then); creating the child in the Job (`PROC_THREAD_ATTRIBUTE_JOB_LIST`)
+would close it, and was not needed for what was seen.
+
+**Why the probe waited:** not reproduced (the probe's tests run in under 100 ms). A child left
+suspended fits what was seen: T-F582's throwing callback left one (fixed in the same wave), and a
+parent that dies between the creation and the resume leaves one too.
+
 ## The T-F602 wave on the device - the rows run before the merge (2026-12-15 and 2026-12-16)
 
 Build 1.13.1.9 (Native AOT, Deploy.ps1, title-bar time 2026-12-15 23:34), uk-UA, sources in a bench
