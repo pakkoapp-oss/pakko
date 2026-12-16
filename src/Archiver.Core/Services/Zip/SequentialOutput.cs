@@ -56,6 +56,12 @@ internal sealed class SequentialOutput : Stream
 
     public override Task FlushAsync(CancellationToken cancellationToken) => _buffered.FlushAsync(cancellationToken);
 
+    /// <summary>
+    /// For a run that failed while a writer is still to be disposed: from here on nothing reaches the
+    /// pipe, the ending that writer's dispose writes included.
+    /// </summary>
+    public void Abandon() => _pipe.Detach();
+
     public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException("An archive sent to a stream is written once, in order.");
     public override void SetLength(long value) => throw new NotSupportedException("An archive sent to a stream cannot be cut back.");

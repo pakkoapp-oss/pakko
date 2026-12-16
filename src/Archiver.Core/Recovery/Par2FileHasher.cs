@@ -110,19 +110,21 @@ internal static class Par2FileHasher
             }
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
-    // After a failed read the reader's own exception is the cause; the workers only saw the cancel.
+    // A worker's own failure is the cause wherever it lands: the reader then saw only the cancel it
+    // sent. Otherwise, after a failed read, the reader's exception says why; the workers saw the cancel.
     private static void WaitForWorkers(Task[] workers, bool readAll)
     {
         try
         {
             Task.WaitAll(workers);
         }
-        catch (AggregateException e) when (readAll)
+        catch (AggregateException e)
         {
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e.InnerExceptions[0]);
-        }
-        catch (AggregateException) when (!readAll)
-        {
+            Exception? failed = e.InnerExceptions.FirstOrDefault(inner => inner is not OperationCanceledException);
+            if (failed is not null)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failed);
+            if (readAll)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e.InnerExceptions[0]);
             /* the reader's exception, already in flight, says why */
         }
     }

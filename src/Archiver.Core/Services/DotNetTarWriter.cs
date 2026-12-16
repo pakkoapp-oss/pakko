@@ -80,23 +80,38 @@ internal static class DotNetTarWriter
         var writer = new TarWriter(renaming, TarEntryFormat.Pax, leaveOpen: true);
         await using (writer.ConfigureAwait(false))
         {
-            foreach (HelperWriter.FeedItem item in items)
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (item.FilePath is null)
-                {
-                    string folder = item.EntryName.EndsWith('/') ? item.EntryName : item.EntryName + "/";
-                    await renaming.WriteEntryAsync(writer, Entry(TarEntryType.Directory, folder, item), cancellationToken).ConfigureAwait(false);
-                    continue;
-                }
-                if (Open(item, reading) is not { } source)
-                    continue;
-                await using (source.ConfigureAwait(false))
-                {
-                    PaxTarEntry entry = Entry(TarEntryType.RegularFile, item.EntryName, item);
-                    entry.DataStream = source;
-                    await renaming.WriteEntryAsync(writer, entry, cancellationToken).ConfigureAwait(false);
-                }
+                await WriteEntriesAsync(writer, renaming, items, reading, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                // TarWriter writes its end blocks as it is disposed, failure or not; a pipe must not get them.
+                (output as Zip.SequentialOutput)?.Abandon();
+                throw;
+            }
+        }
+    }
+
+    private static async Task WriteEntriesAsync(
+        TarWriter writer, PaxHeaderNameStream renaming, IEnumerable<HelperWriter.FeedItem> items, SourceReading reading, CancellationToken cancellationToken)
+    {
+        foreach (HelperWriter.FeedItem item in items)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (item.FilePath is null)
+            {
+                string folder = item.EntryName.EndsWith('/') ? item.EntryName : item.EntryName + "/";
+                await renaming.WriteEntryAsync(writer, Entry(TarEntryType.Directory, folder, item), cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+            if (Open(item, reading) is not { } source)
+                continue;
+            await using (source.ConfigureAwait(false))
+            {
+                PaxTarEntry entry = Entry(TarEntryType.RegularFile, item.EntryName, item);
+                entry.DataStream = source;
+                await renaming.WriteEntryAsync(writer, entry, cancellationToken).ConfigureAwait(false);
             }
         }
     }

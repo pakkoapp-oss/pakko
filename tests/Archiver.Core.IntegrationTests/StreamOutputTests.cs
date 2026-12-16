@@ -187,6 +187,33 @@ public sealed class StreamOutputTests : IDisposable
             bytes.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x50, 0x4B, 0x05, 0x06]).Should().Be(-1, "no central directory");
     }
 
+    // The opus review, 2026-12-16: TarWriter writes its end blocks as it is disposed, failure or not; when
+    // they cross the 1 MiB buffer, the full buffer went to the pipe with them. The first file's size steps
+    // by a block, so one step leaves the buffer a block short of full, whatever the headers take.
+    [Fact]
+    public async Task StopOnUnreadableSource_NearAFullBuffer_SendsNoEndBlock()
+    {
+        for (int blocks = 1; blocks <= 12; blocks++)
+        {
+            string folder = Path.Combine(_temp.Path, "full" + blocks);
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(Path.Combine(folder, "a.txt"), Pattern((1 << 20) - (512 * blocks)));
+            File.WriteAllBytes(Path.Combine(folder, "b.txt"), Pattern(2_000, 8));
+            var pipe = new PipeLikeStream();
+            ArchiveResult result;
+            using (new FileStream(Path.Combine(folder, "b.txt"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                result = await PakkoServices.Create(Policy).CreationRouter.ArchiveAsync(
+                    Options(folder, ArchiveContainerFormat.Tar) with { OutputStream = pipe, StopOnUnreadableSource = true });
+            }
+
+            result.StreamedArchive.Should().BeFalse();
+            byte[] bytes = pipe.ToArray();
+            bool endsInZeroBlock = bytes.Length >= 512 && !bytes.AsSpan(bytes.Length - 512).ContainsAnyExcept((byte)0);
+            endsInZeroBlock.Should().BeFalse($"no end block reaches the pipe ({blocks} blocks short, {bytes.Length} bytes sent)");
+        }
+    }
+
     [Fact]
     public async Task AClosedPipe_IsTheRunsError()
     {
