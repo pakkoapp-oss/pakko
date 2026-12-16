@@ -20,6 +20,97 @@ public sealed class BareGzipTests : IDisposable
 
     public void Dispose() => _temp.Dispose();
 
+    // T-F610: Pakko's tar.gz is a member per chunk. zlib checked each member's trailer as it ended,
+    // so the one GZipStream may not have read is the last, which is checked against the tail of what
+    // was decompressed. A wrong first trailer proves the members were not walked again.
+    [Fact]
+    public void EveryTrailerHolds_AMemberPerChunk_ReadsOnlyTheLastTrailer()
+    {
+        (string path, byte[] all, long[] ends) = MembersOf(3);
+        DamageTrailer(path, ends[0]);
+
+        using FileStream file = File.OpenRead(path);
+        BareGzip.EveryTrailerHolds(file, Crc32.Compute(new MemoryStream(all)), all.Length, all, CancellationToken.None).Should().BeTrue();
+    }
+
+    [Fact]
+    public void EveryTrailerHolds_TheLastTrailerWrong_IsFalse()
+    {
+        (string path, byte[] all, long[] ends) = MembersOf(3);
+        DamageTrailer(path, ends[^1]);
+
+        using FileStream file = File.OpenRead(path);
+        BareGzip.EveryTrailerHolds(file, Crc32.Compute(new MemoryStream(all)), all.Length, all, CancellationToken.None).Should().BeFalse();
+    }
+
+    // A last member longer than the kept tail: the members are walked, as before.
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void EveryTrailerHolds_TheLastMemberPastTheTail_WalksTheMembers(bool firstDamaged, bool holds)
+    {
+        (string path, byte[] all, long[] ends) = MembersOf(3);
+        if (firstDamaged)
+            DamageTrailer(path, ends[0]);
+
+        using FileStream file = File.OpenRead(path);
+        BareGzip.EveryTrailerHolds(file, Crc32.Compute(new MemoryStream(all)), all.Length, all.AsSpan(all.Length - 10), CancellationToken.None)
+            .Should().Be(holds);
+    }
+
+    // The tail a Test keeps: the last bytes of what it read, in order, across the ring's wrap.
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(4 << 20)]
+    [InlineData((4 << 20) + 12_345)]
+    [InlineData(11 << 20)]
+    public void WholeStreamCrc_KeepsTheLastBytesInOrder(int total)
+    {
+        byte[] data = new byte[total];
+        new Random(total).NextBytes(data);
+        var whole = new Archiver.Core.Services.Sandbox.DotNetTarReader.WholeStreamCrc();
+        using (Stream read = whole.Over(new MemoryStream(data)))
+        {
+            byte[] buffer = new byte[(1 << 20) + 7];
+            int size = 1;
+            while (read.Read(buffer, 0, size) > 0)
+                size = size * 3 % buffer.Length + 1;
+        }
+
+        int ring = Archiver.Core.IO.ChunkedCompressionStream.ChunkBytes(Archiver.Core.IO.ChunkCodec.Gzip);
+        whole.Length.Should().Be(total);
+        whole.Crc.Should().Be(Crc32.Compute(new MemoryStream(data)));
+        whole.Tail().Should().Equal(data[^Math.Min(total, ring)..]);
+    }
+
+    private (string Path, byte[] All, long[] Ends) MembersOf(int count)
+    {
+        var random = new Random(610);
+        string path = Path.Combine(_temp.Path, $"members{count}.gz");
+        using var all = new MemoryStream();
+        long[] ends = new long[count];
+        using (FileStream file = File.Create(path))
+        {
+            for (int i = 0; i < count; i++)
+            {
+                byte[] chunk = new byte[30_000 + i * 1000];
+                random.NextBytes(chunk);
+                all.Write(chunk);
+                using (var member = new GZipStream(file, CompressionLevel.Fastest, leaveOpen: true))
+                    member.Write(chunk);
+                ends[i] = file.Position;
+            }
+        }
+        return (path, all.ToArray(), ends);
+    }
+
+    private static void DamageTrailer(string path, long memberEnd)
+    {
+        byte[] bytes = File.ReadAllBytes(path);
+        bytes[memberEnd - 8] ^= 0xFF;
+        File.WriteAllBytes(path, bytes);
+    }
+
     // One gzip member, built by hand so every header field and trailer byte can be set.
     internal static byte[] Member(byte[] data, string? name = null, byte extraFlags = 0, uint mtime = 0, byte[]? extra = null, string? comment = null)
     {

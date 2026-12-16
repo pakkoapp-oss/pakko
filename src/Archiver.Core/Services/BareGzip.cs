@@ -515,15 +515,34 @@ internal static class BareGzip
 
     /// <summary>
     /// T-F587: true when every member's trailer of the gzip <paramref name="file"/> was there and held,
-    /// given the CRC-32 and length of everything it decompressed to. GZipStream ends without a word on a
-    /// cut trailer and on bytes after the last member. One member (what every writer makes) is answered
-    /// by the file's last 8 bytes; anything else walks the members as <see cref="Inflate"/> does.
+    /// given the CRC-32 and length of everything it decompressed to and the <paramref name="tail"/> of it
+    /// that was kept. GZipStream ends without a word on a cut trailer and on bytes after the last member;
+    /// T-F610: every other member's trailer zlib checked as the member ended (a wrong one throws), so the
+    /// file's last 8 bytes answer: the whole stream's for one member, the tail's last bytes for a member
+    /// per chunk (Pakko's own). Anything else walks the members as <see cref="Inflate"/> does.
     /// </summary>
-    internal static bool EveryTrailerHolds(FileStream file, uint crc, long length, CancellationToken cancellationToken)
+    internal static bool EveryTrailerHolds(FileStream file, uint crc, long length, ReadOnlySpan<byte> tail, CancellationToken cancellationToken)
     {
-        if (file.Length >= TrailerLength && TrailerIsAt(file, file.Length - TrailerLength, crc, (uint)length))
-            return true;
+        if (file.Length >= TrailerLength)
+        {
+            Span<byte> stored = stackalloc byte[TrailerLength];
+            file.Position = file.Length - TrailerLength;
+            file.ReadExactly(stored);
+            uint lastCrc = BinaryPrimitives.ReadUInt32LittleEndian(stored);
+            uint lastSize = BinaryPrimitives.ReadUInt32LittleEndian(stored[4..]);
+            if (lastCrc == crc && lastSize == (uint)length)
+                return true;
+            if (lastSize <= tail.Length && lastSize <= length && LastBytesCrc(tail, (int)lastSize) == lastCrc)
+                return true;
+        }
         return !Inflate(file.Name, null, cancellationToken).Damaged;
+    }
+
+    private static uint LastBytesCrc(ReadOnlySpan<byte> tail, int count)
+    {
+        var crc = new Crc32.Accumulator();
+        crc.Update(tail[^count..]);
+        return crc.Finish();
     }
 
     // The 8-byte trailer (CRC-32, size mod 2^32) right where the compressed data ends.

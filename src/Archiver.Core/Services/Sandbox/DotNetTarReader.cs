@@ -463,20 +463,46 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     // make it unchecked, and otherwise its frames' checksum flag decides. A plain tar has no check.
     private bool? EveryCheckRead(WholeStreamCrc? whole, CancellationToken cancellationToken) => _codec switch
     {
-        ArchiveFormat.GZip when whole is not null => BareGzip.EveryTrailerHolds(_archive, whole.Crc, whole.Length, cancellationToken),
+        ArchiveFormat.GZip when whole is not null => BareGzip.EveryTrailerHolds(_archive, whole.Crc, whole.Length, whole.Tail(), cancellationToken),
         ArchiveFormat.Zstd => ZstdFrames.EndWithTheFile(_archive) ? null : false,
         _ => null,
     };
 
-    // The CRC-32 and length of everything a pass decompressed, read through it to the stream's end.
-    private sealed class WholeStreamCrc
+    // The CRC-32 and length of everything a pass decompressed, read through it to the stream's end, and
+    // its last bytes: as many as a chunk of Pakko's tar.gz holds, whose last member's trailer they answer
+    // (T-F610). Memory follows that bound, not the archive.
+    internal sealed class WholeStreamCrc
     {
+        private readonly byte[] _ring = new byte[ChunkedCompressionStream.ChunkBytes(ChunkCodec.Gzip)];
         private Crc32.Accumulator _crc = new();
 
         public uint Crc => _crc.Finish();
         public long Length { get; private set; }
 
         public Stream Over(Stream data) => new Observed(data, this);
+
+        // The last min(Length, ring) bytes, in order.
+        public byte[] Tail()
+        {
+            int kept = (int)Math.Min(Length, _ring.Length);
+            byte[] tail = new byte[kept];
+            int start = (int)((Length - kept) % _ring.Length);
+            int first = Math.Min(kept, _ring.Length - start);
+            _ring.AsSpan(start, first).CopyTo(tail);
+            _ring.AsSpan(0, kept - first).CopyTo(tail.AsSpan(first));
+            return tail;
+        }
+
+        // The bytes just read, the last of Length: each goes to its position mod the ring's size.
+        private void Keep(ReadOnlySpan<byte> read)
+        {
+            if (read.Length >= _ring.Length)
+                read = read[^_ring.Length..];
+            int at = (int)((Length - read.Length) % _ring.Length);
+            int first = Math.Min(read.Length, _ring.Length - at);
+            read[..first].CopyTo(_ring.AsSpan(at));
+            read[first..].CopyTo(_ring);
+        }
 
         private sealed class Observed(Stream inner, WholeStreamCrc owner) : Stream
         {
@@ -493,6 +519,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
                 int read = inner.Read(buffer);
                 owner._crc.Update(buffer[..read]);
                 owner.Length += read;
+                owner.Keep(buffer[..read]);
                 return read;
             }
 
