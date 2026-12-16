@@ -105,7 +105,9 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         long nameChars = 0;
         long index = 0;
         using var digest = new EntryDigest();
-        using Stream data = Decompressed(archive, codec);
+        // T-F610: zlib checks each member's CRC-32 and size as it ends; such damage is final here too,
+        // not a header another backend may read (libarchive checks no gzip CRC and would pass it).
+        using Stream data = codec == ArchiveFormat.GZip ? new FinalDamage(Decompressed(archive, codec)) : Decompressed(archive, codec);
         try
         {
             using var reader = new TarReader(data, leaveOpen: true);
@@ -639,6 +641,40 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         public byte[] Finish() => _hash.GetHashAndReset();
 
         public void Dispose() => _hash.Dispose();
+    }
+
+    // A decompressor whose damage leaves First as final (CoreTextIOException), not as a header .NET
+    // could not parse.
+    private sealed class FinalDamage(Stream inner) : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+        public override int Read(Span<byte> buffer)
+        {
+            try
+            {
+                return inner.Read(buffer);
+            }
+            catch (Exception ex) when (IsDamage(ex))
+            {
+                throw Damaged(ex);
+            }
+        }
+        public override void Flush() { /* read-only */ }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                inner.Dispose();
+            base.Dispose(disposing);
+        }
     }
 
     // The plain tar's own file stream, which a pass must not close.

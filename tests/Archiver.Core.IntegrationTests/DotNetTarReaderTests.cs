@@ -468,6 +468,65 @@ public sealed class DotNetTarReaderTests : IDisposable
         result.Warnings.Should().BeEmpty();
     }
 
+    // T-F610: Pakko writes a tar.gz as a gzip member per chunk (ChunkedCompressionStream), so the
+    // file's last trailer holds only the last chunk. Every member's trailer is still checked.
+    [Fact]
+    public async Task Test_ASoundTarGzOfAMemberPerChunk_SaysItsContentsWereChecked()
+    {
+        (string archive, _) = MemberPerChunk(members: 5);
+        await ShouldBeReadByAsync(DotNet, archive);
+
+        ArchiveResult result = await Service(DotNet).TestAsync([archive]);
+
+        result.Errors.Should().BeEmpty();
+        result.Warnings.Should().BeEmpty();
+    }
+
+    // zlib checks a member's CRC-32 and size as it ends; a wrong one in a middle member is damage,
+    // and damage .NET found is final: libarchive checks no gzip CRC.
+    [Theory]
+    [InlineData("crc", "test")]
+    [InlineData("size", "test")]
+    [InlineData("crc", "extract")]
+    [InlineData("crc", "list")]
+    public async Task AMiddleMembersTrailer_Wrong_IsAnError(string field, string operation)
+    {
+        (string archive, long[] memberEnds) = MemberPerChunk(members: 5);
+        byte[] bytes = File.ReadAllBytes(archive);
+        bytes[memberEnds[1] - (field == "crc" ? 8 : 4)] ^= 0xFF;
+        File.WriteAllBytes(archive, bytes);
+
+        bool failed = operation switch
+        {
+            "test" => (await Service(DotNet).TestAsync([archive])).Errors.Count > 0,
+            "extract" => (await ExtractAsync(archive)).Result.Errors.Count > 0,
+            _ => !(await Service(DotNet).ListEntriesAsync(archive)).Success,
+        };
+
+        failed.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("the trailer cut by 1")]
+    [InlineData("the trailer cut by 8")]
+    [InlineData("bytes after the last member")]
+    public async Task Test_ATarGzOfAMemberPerChunk_LastTrailerNotRead_SaysOnlyTheStructureWasChecked(string damage)
+    {
+        (string archive, _) = MemberPerChunk(members: 5);
+        byte[] bytes = File.ReadAllBytes(archive);
+        bytes = damage switch
+        {
+            "the trailer cut by 1" => bytes[..^1],
+            "the trailer cut by 8" => bytes[..^8],
+            _ => [.. bytes, .. "PAKKO-JUNK"u8.ToArray()],
+        };
+        File.WriteAllBytes(archive, bytes);
+
+        ArchiveResult result = await Service(DotNet).TestAsync([archive]);
+
+        result.Warnings.Should().Contain(w => w.Text != null && w.Text.Code == MessageCode.TestedStructureOnly);
+    }
+
     // --- Concurrency / recovery: a cancel mid-entry leaves nothing behind ---
 
     [Fact]
@@ -639,6 +698,33 @@ public sealed class DotNetTarReaderTests : IDisposable
         using (var writer = new TarWriter(codec == ArchiveFormat.Tar ? file : compressed, TarEntryFormat.Pax, leaveOpen: true))
             fill(writer);
         return path;
+    }
+
+    // A tar of three files cut into equal slices, each its own gzip member, as ChunkedCompressionStream
+    // writes; with where each member ends in the file.
+    private (string Path, long[] MemberEnds) MemberPerChunk(int members)
+    {
+        using var tar = new MemoryStream();
+        using (var writer = new TarWriter(tar, TarEntryFormat.Pax, leaveOpen: true))
+        {
+            foreach (string name in new[] { "a.bin", "b.bin", "c.bin" })
+                writer.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, name) { DataStream = new MemoryStream(Pattern(40_000)) });
+        }
+        byte[] all = tar.ToArray();
+        string path = Path.Combine(_temp.Path, Guid.NewGuid().ToString("N")[..8] + ".tar.gz");
+        long[] ends = new long[members];
+        using (FileStream file = File.Create(path))
+        {
+            int slice = (all.Length + members - 1) / members;
+            for (int i = 0; i < members; i++)
+            {
+                int start = Math.Min(i * slice, all.Length);
+                using (var member = new GZipStream(file, CompressionLevel.Fastest, leaveOpen: true))
+                    member.Write(all, start, Math.Min(slice, all.Length - start));
+                ends[i] = file.Position;
+            }
+        }
+        return (path, ends);
     }
 
     private string TwoEntries(ArchiveFormat codec) => Write(codec, w =>
