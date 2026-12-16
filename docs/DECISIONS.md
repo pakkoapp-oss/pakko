@@ -14983,6 +14983,27 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F612 - archives tested side by side need no bound on readers (2026-12-16)
+
+**Question:** with one archive per item, the test before the commit (T-F603) runs on several workers
+at once, and each ZIP over 16 MiB is tested on up to `Environment.ProcessorCount` readers (T-F609),
+each a `LongRunning` thread: up to P x P readers in theory.
+
+**Measured** (12 items of ~180 MB of JPEGs, Optimal, D: to D:, 12 logical cores, three runs each,
+through `PakkoServices.CreationRouter` in a throwaway program):
+
+| Mode | Without the test | With it | Peak threads | Peak working set |
+|---|---|---|---|---|
+| One archive per item | 3.4-6.3 s | 4.0-6.3 s | 32-36 -> 63-88 | ~195 -> ~215 MiB |
+| One archive | 6.1-9.2 s | 7.5-10.1 s | 18-19 -> 30-31 | ~115 -> ~118 MiB |
+
+The tests add 7-10 s of CPU but 0.6-1.3 s of wall time, inside the runs' own spread; the threads
+peak well under P x P = 144 because the archives finish at different times, and a reader holds
+little memory.
+
+**Decision:** no bound; closed by the measurement. Revisit if a run of many multi-GB items on a
+machine with many more cores shows the threads or the memory climbing.
+
 ## T-F610 - a Test of a tar.gz reads it once (2026-12-16)
 
 **Seen** (T-F590's device check, 1.13.1.9): `pakko t` of a 3.4 GB tar.gz took 121-129 s where .NET's

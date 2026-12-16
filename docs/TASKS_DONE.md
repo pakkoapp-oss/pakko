@@ -18466,3 +18466,14 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
 - **Direction:** a UX choice: hold the activation until the run ends, or refuse it with a note; the rule
   then joins `BrowseWork.AllowsOperation`'s side (T-F611).
 - **Reported by:** the agent, 2026-12-16.
+
+### T-F612 - The test before the commit, an archive per item: readers times workers (P3, review, 2026-12-16)
+
+- [x] **Status:** closed 2026-12-16 by measurement (`docs/DECISIONS.md`, "T-F612"): 12 items of ~180 MB
+  on 12 cores, the tests add 0.6-1.3 s of wall time (inside the spread) and peak at 63-88 threads,
+  not 144; no bound on readers.
+- **Seen** (read, not measured): with one archive per item, T-F603 tests the archives on several
+  workers at once, and each ZIP over 16 MiB is tested on `Environment.ProcessorCount` readers
+  (T-F609), so up to about P x P long-running threads read at once.
+- **Direction:** measure it on many large items first; if it costs, one bound on readers for the run.
+- **Reported by:** PR #316's opus reviewer, 2026-12-16.

@@ -670,15 +670,6 @@ re-measured with T-F346's script before and after.
   "~5 с" for 14 s and then went blank while 7 s were left, as the speed fell from 390 to 100 MB/s (the
   estimate follows the run's average rate).
 
-### T-F612 - The test before the commit, an archive per item: readers times workers (P3, review, 2026-12-16)
-
-- [ ] **Status:** open.
-- **Seen** (read, not measured): with one archive per item, T-F603 tests the archives on several
-  workers at once, and each ZIP over 16 MiB is tested on `Environment.ProcessorCount` readers
-  (T-F609), so up to about P x P long-running threads read at once.
-- **Direction:** measure it on many large items first; if it costs, one bound on readers for the run.
-- **Reported by:** PR #316's opus reviewer, 2026-12-16.
-
 ### T-F614 - List of a tar.gz reads it twice (P3, from T-F610, 2026-12-16)
 
 - [ ] **Status:** open.
