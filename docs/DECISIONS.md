@@ -14999,7 +14999,10 @@ test). Only the last member's trailer can go unread (cut, or bytes after it: T-F
 could not parse and left the archive to tar.exe or the helper, whose libarchive checks no gzip CRC:
 Test, Extract and List of a tar.gz with a damaged middle member succeeded. `First` now reads a tar.gz
 through `FinalDamage`, so codec damage is final, as damage past the archive's end already was (T-F587's
-"what lies past the end is final"). zstd unchanged: libzstd checks its own checksums, and a window
+"what lies past the end is final"). Its sibling, found in the closing review: a tar.gz .NET declines (a
+foreign entry, a header it cannot parse) went to libarchive with the rest of its gzip stream unchecked;
+.NET now reads that rest first (`ReadCodecToEnd`), one more read only for the archives it declines
+(`AMiddleMembersTrailer_WrongPastADecline_IsAnError`, seen red for Test, Extract and List). zstd unchanged: libzstd checks its own checksums, and a window
 past the bound must still go to another backend.
 
 **Done, in three measured steps** (the same 3.45 GB tar.gz of `photo` and `t599`, D: to D:, the CLI
@@ -15018,9 +15021,13 @@ published from each step, `pakko t`):
 **Decided with step 3:**
 - The bar of a Test through .NET follows the archive's bytes read, not the files' declared total,
   which is known only at the end. Phase and the final 100 are as before.
-- The filter (T-F410) is asked in the archive's order, every name once, as before.
+- The filter (T-F410) is asked in the archive's order. Where .NET declines after reading files, the
+  backend that takes over asks those names again, and a name the catalog refuses is asked before the
+  refusal. Harmless for every filter Pakko passes: the CLI's (`CliFilterCount`) only asks whether any
+  entry passed, and the same names give the same answers.
 - A foreign entry or a header .NET cannot parse still sends the archive to another backend, which tests
-  it from the start: the bar starts over (rare: archives .NET declines). Data damage met before such
+  it from the start: the bar starts over (rare: archives .NET declines). The three-pass Test went: a
+  Test always opens with its `TestPass`, and a reader opened without one refuses `TestAsync`. Data damage met before such
   an entry is now the Test's error at once, where another backend used to be asked; that backend
   would have read the same damaged bytes.
 

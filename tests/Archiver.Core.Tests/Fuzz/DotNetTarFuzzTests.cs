@@ -99,7 +99,8 @@ public sealed class DotNetTarFuzzTests : IDisposable
         try
         {
             DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
-                archive, ArchiveFormatDetector.Detect(archive), workNear, keepCatalog: true, CancellationToken.None);
+                archive, ArchiveFormatDetector.Detect(archive), workNear, keepCatalog: true, CancellationToken.None,
+                test: new DotNetTarReader.TestPass(null, null, null));
             if (opening.Reader is not { } reader)
                 return;
             using (reader)
