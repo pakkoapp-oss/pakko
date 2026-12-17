@@ -192,7 +192,7 @@ internal sealed class HelperReader : ISandboxedArchiveReader
             }
             EnsureOutDirHoldsExactly(entries, files, output);
         }
-        return new IndexedQuarantine(_scope.OutputDirectory!, entries, files, [.. selected.Where(i => entries[i].IsFolder)]);
+        return new IndexedQuarantine(_scope.OutputDirectory!, entries, files, [.. selected.Where(i => entries[i].IsFolder)], namesComposed: true);
     }
 
     private async Task<ArchiveHelperOutput> ExtractPolledAsync(CatalogEntry[] entries, int[] files, ExtractionPoll? poll, CancellationToken cancellationToken)

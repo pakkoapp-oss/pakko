@@ -7,6 +7,19 @@ namespace Archiver.Core.Tests.Services;
 // engines share when two entries meet on one path.
 public sealed class EntryDiskNameTests
 {
+    // T-F620: libarchive composes every name it reads; a name that has a composed form may stand
+    // for another entry's decomposed one.
+    [Theory]
+    [InlineData("a.txt", false)]
+    [InlineData("e\u0301.txt", false)]
+    [InlineData("\u00e9.txt", true)]
+    [InlineData("d/\u0439/x.txt", true)]
+    [InlineData("\u0434\u0456\u043c.txt", false)]
+    [InlineData("\u65e5\u672c.txt", false)]
+    [InlineData("\ud55c.txt", true)]
+    public void MayStandForADecomposedName_WhenAPartHasAComposedForm(string name, bool expected) =>
+        EntryDiskName.MayStandForADecomposedName(name).Should().Be(expected);
+
     // T-F496: the suffix goes after the whole name, so the extension's program never opens it.
     [Theory]
     [InlineData("a.txt", "a.txt.damaged")]

@@ -35,6 +35,13 @@ sent to the Store: its Store update is this one.
 - **T-F617** - the release smoke and `scripts/Measure-Comparison.ps1` run on the Store's own bundle
   (`Invoke-Smoke.ps1 -StoreBundle`), with CPU time and peak memory, the sandboxed helper's included.
 
+### Fixed
+
+- **T-F620** - two files whose names differ only in Unicode form (`e` + U+0301 and `é`) in a 7z,
+  RAR or tar.xz both come out, the second numbered: Windows' archive library reads both names as one,
+  and with Overwrite one file replaced the other without a word. tar.exe, on Windows 10, refuses such
+  an archive instead.
+
 ---
 
 ## v1.14.0 — 2026-12-16
