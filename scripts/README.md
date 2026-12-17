@@ -442,6 +442,22 @@ each run. One CSV line per step, seconds with a dot. No pass/fail: compare runs 
 with real-time protection on, once on a Dev Drive and once on plain NTFS, and compare the tools at
 the same archive size, not the same `-mx` (`docs/DECISIONS.md`, "Pakko against NanaZip and 7-Zip").
 
+T-F617: CPU time and memory, on a user's own data, on any installed build (the Store's included):
+
+```powershell
+.\scripts\Measure-Comparison.ps1 -Root D:\bench -Csv D:\bench\store.csv -Source 'E:\Docs','E:\Photos\2019' `
+    -Formats zip,tar,tar.gz,tar.zst,7z -Tools pakko,7za -CreateOnly
+```
+
+- **What `-Source` does.** It measures those folders, read-only, instead of the data sets.
+- **Which Pakko runs.** By default the `pakko.exe` of the installed package's folder, started directly. Started through the alias or `cmd.exe`, a packaged `pakko.exe` runs outside the measuring Job Object, so nothing of it would be counted.
+- **What the new columns mean.** `cpu_seconds` and `peak_bytes` come from that job (`scripts/MeasuredRun.cs`), which holds every process the tool starts. Pakko's archive helper and `tar.exe` do not stay in it, so the ones whose parent is the measured `pakko.exe` are followed by handle:
+  - their CPU time is exact;
+  - their memory is sampled every 100 ms.
+  The peak is therefore the job's peak plus the helper's sampled peak, not an exact figure.
+- **How 7za makes a tar.gz.** It is `7za a -ttar -so -an | 7za a -tgzip -si`, as a 7-Zip user makes one. 7za has no tar.zst.
+- **Older CSV files.** A CSV started before T-F617 has the old header; start a new file.
+
 ---
 
 ## Agent hook (T-F370)
@@ -505,6 +521,8 @@ gh run download <run> -n pakko-msix-x64 -D $env:TEMP\new; gh release download <l
 # After it: everything, on the release's own files
 gh release download <tag> -D $env:TEMP\new
 .\scripts\Invoke-Smoke.ps1 -Tier store -PackageLifecycle -Tag <tag> -ReleaseFiles $env:TEMP\new -PreviousRelease $env:TEMP\last
+# The same rows on the Store bundle (T-F617): it replaces the installed package for the run
+.\scripts\Invoke-Smoke.ps1 -Tier store -PackageLifecycle -StoreBundle -Tag <tag> -ReleaseFiles $env:TEMP\new -PreviousRelease $env:TEMP\last
 ```
 
 - Install the build first with `Deploy.ps1`; the script tests what is installed. `-PakkoExe <path>`
@@ -544,6 +562,11 @@ gh release download <tag> -D $env:TEMP\new
   They need `gh` (signed in) and the network; `REL-007` installs the CLI with winget and removes
   it, and is skipped when the CLI is already installed that way. `STO-001` and `STO-002` read
   the Store bundle of a dispatch run on the tag and never start one.
+- `-StoreBundle` (T-F617, with `-Tag` and `-PackageLifecycle`) runs the rows on that Store bundle.
+  - **Before the first row** it records the installed package, removes it and installs the Store bundle. The Store's certificate must be trusted here (`Setup-StoreCert.ps1`), as STO-001 says when its signature is not `Valid`.
+  - **At the end** the recorded package is put back.
+  - **Rows that change:** `PKG-006..009` are skipped, since they check the GitHub bundles. `CLI-001` leaves out the two tests that expect a `-dev` version, as `CLI-017` does, because a release build prints `pakko X.Y.Z`.
+  - **Speed on that build:** run `Measure-Comparison.ps1` while it is installed.
 - Shell and App windows speak the user's language, so steps match numbers, names and hashes in
   their text, never words.
 - Adding a check: add the row to `docs/SMOKE.md` (the next free ID of its surface), then its step.
