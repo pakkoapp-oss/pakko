@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>A criação demora mais, porque o arquivo inteiro é lido de novo depois de escrito. Um arquivo que falhe o teste não é mantido, e o arquivo que substituiria fica como estava.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Utilizar mais memória</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>O Pakko limita um arquivo a 1 GB de memória. Com esta opção, pode utilizar até metade da memória deste computador, no máximo 4 GB: os níveis mais altos comprimem em mais núcleos, mas outros programas podem ficar mais lentos.</value>
+  </data>
 </root>

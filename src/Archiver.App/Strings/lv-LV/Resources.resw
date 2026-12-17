@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Izveide aizņem ilgāku laiku, jo pēc ierakstīšanas viss arhīvs tiek nolasīts vēlreiz. Arhīvs, kas neiztur testu, netiek saglabāts, un arhīvs, ko tas aizstātu, paliek nemainīgs.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Izmantot vairāk atmiņas</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko ierobežo vienu arhīvu līdz 1 GB atmiņas. Ar šo tas var izmantot līdz pusei šī datora atmiņas, ne vairāk kā 4 GB: augstākie līmeņi saspiež vairākos kodolos, bet citas programmas var palēnināties.</value>
+  </data>
 </root>

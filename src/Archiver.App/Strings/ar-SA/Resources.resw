@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>يستغرق الإنشاء وقتًا أطول، إذ يُقرأ الأرشيف كله مرة أخرى بعد كتابته. لا يُحتفظ بالأرشيف الذي يفشل في الاختبار، ويبقى الأرشيف الذي كان سيحل محله كما هو.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>استخدام ذاكرة أكبر</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>يحدّ Pakko الأرشيف الواحد بـ 1 غيغابايت من الذاكرة. مع هذا الخيار يمكنه استخدام ما يصل إلى نصف ذاكرة هذا الكمبيوتر، 4 غيغابايت على الأكثر: تضغط المستويات الأعلى على أنوية أكثر، لكن قد تتباطأ برامج أخرى.</value>
+  </data>
 </root>

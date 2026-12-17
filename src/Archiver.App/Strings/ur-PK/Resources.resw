@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>بنانے میں زیادہ وقت لگتا ہے، کیونکہ لکھے جانے کے بعد پورا آرکائیو دوبارہ پڑھا جاتا ہے۔ جانچ میں ناکام آرکائیو رکھا نہیں جاتا، اور جس آرکائیو کی جگہ وہ لیتا، وہ ویسا ہی رہتا ہے۔</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>زیادہ میموری استعمال کریں</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko ایک آرکائیو کو 1 GB میموری تک محدود رکھتا ہے۔ اس کے ساتھ یہ اس کمپیوٹر کی آدھی میموری تک، زیادہ سے زیادہ 4 GB، لے سکتا ہے: سب سے اونچے درجے زیادہ کورز پر کمپریس کرتے ہیں، لیکن دوسرے پروگرام سست ہو سکتے ہیں۔</value>
+  </data>
 </root>

@@ -666,6 +666,8 @@ static async Task<int> ArchiveResolvedSourcesAsync(
     {
         EntryFilter = excludes is null ? null : excludes.Includes,
     };
+    if (MemoryUseWarning(options) is { } memoryWarning)
+        await Console.Error.WriteLineAsync(memoryWarning.AsMemory(), cancellationToken).ConfigureAwait(false);
     await using Stream? stdout = await OpenDirectStdoutAsync(command, router, options, cancellationToken).ConfigureAwait(false);
     using CliStagingFolder? stdoutFolder = StdoutStaging(command, stdout);
     if (stdoutFolder is not null)
@@ -848,11 +850,28 @@ static ArchiveOptions BuildArchiveOptions(
         ResolvePasswordAsync = BuildNewPasswordResolver(command, prompt),
         RecoveryPercent = command.RecoveryPercent,
         MaxThreads = command.MaxThreads,
+        MemoryLimitBytes = MemoryUseBytes(command),
         SetArchiveTimeFromNewestEntry = command.SetArchiveTime,
         ReadFilesOpenForWriting = command.ReadFilesOpenForWriting,
         StopOnUnreadableSource = command.StopOnUnreadableSource,
         TestArchive = command.TestArchive,
     };
+}
+
+// T-F618: -mmemuse's size, its percent read against this machine's memory; 0 is Core's default.
+static long MemoryUseBytes(ParsedCliCommand command) =>
+    command.MemoryUsePercent > 0 ? Math.Max(1, MemoryBudget.PercentOfMemory(command.MemoryUsePercent)) : command.MemoryUseBytes;
+
+// T-F618: a bound above the default is the user's choice, said once before the work starts; Core
+// holds it to the machine's budget, and the line names what it holds it to.
+static string? MemoryUseWarning(ArchiveOptions options)
+{
+    if (options.MemoryLimitBytes <= 0)
+        return null;
+    long held = MemoryBudget.CreationLimit(options.MemoryLimitBytes);
+    return held > MemoryBudget.DefaultCreation
+        ? $"pakko: warning: -mmemuse lets this archive take up to {held >> 20} MB of memory (Pakko's default is {MemoryBudget.DefaultCreation >> 20} MB); other programs may slow down"
+        : null;
 }
 
 // The interactive prompt records its own outcome in `prompt`: that, never Core's English message,

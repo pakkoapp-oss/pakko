@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Oluşturma daha uzun sürer, çünkü arşivin tamamı yazıldıktan sonra yeniden okunur. Testi geçemeyen bir arşiv saklanmaz ve yerine geçeceği arşiv olduğu gibi kalır.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Daha fazla bellek kullan</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko bir arşivi 1 GB bellekle sınırlar. Bununla bu bilgisayarın belleğinin yarısına kadar, en fazla 4 GB kullanabilir: en yüksek düzeyler daha çok çekirdekte sıkıştırır, ancak diğer programlar yavaşlayabilir.</value>
+  </data>
 </root>

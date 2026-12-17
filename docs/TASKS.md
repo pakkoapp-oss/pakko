@@ -91,12 +91,19 @@ measured before and after with `scripts/Measure-Comparison.ps1` on the same data
   The user, 2026-12-17: the wizard (advanced creation) and `pakko` (7-Zip's `-mmemuse`, syntax
   checked against 7-Zip's own documentation) lift the bound to the machine's budget, with a warning;
   the Job Object limit stays as the guard.
+  - [x] the measured model (base + cost per thread, `CompressionThreads.Cost`), `MemoryBudget.Creation`
+  and `Writer`, the helper's job limit per creation; tests seen red by mutation (DECISIONS "T-F618")
+  - [x] `-mmemuse` (7-Zip's syntax from `HandlerOut.cpp`), the warning on stderr; "Use more memory" in
+  the App, 37 locales; CLI-097, CLI-098, APP-046
+  - [ ] measured on the Store build: every peak at most 1 GiB (CLI-098); Pakko's own tar.gz and ZIP memory
 
 ### T-F619 - why tar.zst `-mx=9` takes 1.9 GB (2026-12-17)
 
 - [ ] Peak against threads (1 to 12), the helper's
   own share, .NET's Zstandard at 19, and what level 19 gains over 15 and 17 on the user's data;
   a change of what `-mx=9` means only with the user's yes.
+  - [x] measured (DECISIONS "T-F619"): a base plus about 150 MiB a thread at 19, no leak; 1.9 GB was
+  twelve threads. `-mx=9` unchanged; T-F618's bound keeps it at three threads by default.
 
 ## Wave after v1.12.0 - progress that follows the work, and creation through `archiveint.dll` (planned 2026-12-04)
 

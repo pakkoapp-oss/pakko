@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>A létrehozás tovább tart, mert az egész archívum a megírása után újra beolvasásra kerül. A teszten elbukó archívum nem marad meg, és az archívum, amelyet felváltana, változatlan marad.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Több memória használata</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>A Pakko egy archívumot 1 GB memóriára korlátoz. Ezzel a számítógép memóriájának legfeljebb a felét, legfeljebb 4 GB-ot használhat: a legmagasabb szintek több magon tömörítenek, de más programok lelassulhatnak.</value>
+  </data>
 </root>

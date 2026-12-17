@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Kuunda kunachukua muda mrefu zaidi, kwa sababu kumbukumbu nzima husomwa tena baada ya kuandikwa. Kumbukumbu isiyopita jaribio haihifadhiwi, na kumbukumbu ambayo ingeibadilisha inabaki kama ilivyokuwa.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Tumia RAM zaidi</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko huwekea kumbukumbu moja kikomo cha GB 1 cha RAM. Ukichagua hili, inaweza kutumia hadi nusu ya RAM ya kompyuta hii, GB 4 kwa juu kabisa: viwango vya juu kabisa hubana kwenye kori nyingi zaidi, lakini programu nyingine zinaweza kwenda polepole.</value>
+  </data>
 </root>

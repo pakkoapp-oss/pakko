@@ -81,14 +81,14 @@ public sealed partial class TarSandboxedService
             var feed = new HelperWriter.Feed(items, reading.Pause, reading.Share, reading.OnBytes, reading.OnUnopened);
             // T-F342: the 7z writer's spool stays in the destination's work root, never %TEMP%.
             string? spool = options.Format == ArchiveContainerFormat.SevenZip ? work.Folder("7z") : null;
-            return HelperWriter.CreateAsync(writer.HelperPath, HelperWriter.Arguments(options), tempPath, spool, feed.WriteAsync, cancellationToken);
+            return HelperWriter.CreateAsync(writer.HelperPath, HelperWriter.Arguments(options), tempPath, spool, MemoryBudget.Writer(options), feed.WriteAsync, cancellationToken);
         };
 
     private static FeedWriter WithDotNet(ArchiveOptions options) =>
         async (tempPath, _, items, reading, cancellationToken) =>
         {
             int window = ChunkChoice(options.Format, options.CompressionLevel) is { } choice
-                ? CompressionThreads.ForChunks(choice.Codec, choice.Level, CompressionThreads.Limit.ForThisMachine(options.MaxThreads))
+                ? CompressionThreads.ForChunks(choice.Codec, choice.Level, CompressionThreads.Limit.ForCreation(options.MaxThreads, MemoryBudget.Creation(options)))
                 : 1;
             await DotNetTarWriter.WriteAsync(tempPath, options, window, items, reading, cancellationToken).ConfigureAwait(false);
             return null;
@@ -211,7 +211,7 @@ public sealed partial class TarSandboxedService
         else if (PrepareFeed(options, names, new ArchiveResultLists(errors, skippedFiles), [], progress) is var (sources, totalBytes, reading, fed))
         {
             int window = ChunkChoice(options.Format, options.CompressionLevel) is { } choice
-                ? CompressionThreads.ForChunks(choice.Codec, choice.Level, CompressionThreads.Limit.ForThisMachine(options.MaxThreads))
+                ? CompressionThreads.ForChunks(choice.Codec, choice.Level, CompressionThreads.Limit.ForCreation(options.MaxThreads, MemoryBudget.Creation(options)))
                 : 1;
             // T-F411: -sse - in a file the archive is then not committed; here it must not be finished.
             DotNetTarWriter.SourceReading stopping = !options.StopOnUnreadableSource ? reading : reading with

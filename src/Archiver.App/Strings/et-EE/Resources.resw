@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Loomine võtab kauem aega, sest kogu arhiiv loetakse pärast kirjutamist uuesti läbi. Testi mitte läbinud arhiivi ei säilitata ja arhiiv, mille see asendaks, jääb samaks.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Kasuta rohkem mälu</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko piirab ühe arhiivi 1 GB mäluga. Selle valikuga võib see kasutada kuni poole selle arvuti mälust, kõige rohkem 4 GB: kõrgeimad tasemed tihendavad rohkematel tuumadel, kuid teised programmid võivad aeglustuda.</value>
+  </data>
 </root>

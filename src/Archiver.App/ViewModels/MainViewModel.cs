@@ -711,6 +711,10 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool IsTestArchiveEnabled => IsNotBusy && TestArchiveOption.CanChange(_policy);
 
+    // T-F618: one creation may take more memory than Pakko's default; off on every start.
+    [ObservableProperty]
+    public partial bool UseMoreMemory { get; set; }
+
     private static string RecoveryPercentText(int percent) =>
         RecoveryDataOption.PercentText(percent, System.Globalization.CultureInfo.CurrentCulture);
 
@@ -1124,6 +1128,7 @@ public sealed partial class MainViewModel : ObservableObject
                 SevenZipMethod = SelectedSevenZipMethod,
                 RecoveryPercent = RecoveryPercent,
                 TestArchive = TestArchiveOption.Requested(_policy, TestArchiveAfterCreation),
+                MemoryLimitBytes = MoreMemoryOption.LimitBytes(UseMoreMemory),
                 ResolveConflictAsync = conflict => _dialogService.ShowConflictDialogAsync(conflict, Cancel),
                 Pause = StartPause().Gate,
             };

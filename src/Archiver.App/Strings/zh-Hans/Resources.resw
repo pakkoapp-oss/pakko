@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>压缩包写入后会被完整地再读一遍，因此创建所需时间更长。未通过测试的压缩包不会保留，它本应替换的压缩包保持原样。</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>使用更多内存</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko 将单个压缩包的内存限制为 1 GB。勾选后，最多可使用这台计算机一半的内存（不超过 4 GB）：最高级别会在更多核心上压缩，但其他程序可能会变慢。</value>
+  </data>
 </root>

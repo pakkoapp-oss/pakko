@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>書き込み後にアーカイブ全体をもう一度読み取るため、作成に時間がかかります。テストに失敗したアーカイブは保持されず、置き換えるはずだったアーカイブはそのまま残ります。</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>より多くのメモリを使用する</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko は 1 つのアーカイブのメモリを 1 GB までに制限します。これをオンにすると、このコンピューターのメモリの半分まで (最大 4 GB) 使用できます。最高レベルではより多くのコアで圧縮しますが、他のプログラムが遅くなることがあります。</value>
+  </data>
 </root>

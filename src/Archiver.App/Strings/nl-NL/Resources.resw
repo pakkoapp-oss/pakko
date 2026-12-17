@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Het maken duurt langer, omdat het hele archief na het schrijven opnieuw wordt gelezen. Een archief dat de test niet doorstaat, wordt niet bewaard, en een archief dat het zou vervangen, blijft zoals het was.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Meer geheugen gebruiken</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko beperkt één archief tot 1 GB geheugen. Hiermee mag het tot de helft van het geheugen van deze computer gebruiken, hoogstens 4 GB: de hoogste niveaus comprimeren op meer kernen, maar andere programma’s kunnen trager worden.</value>
+  </data>
 </root>

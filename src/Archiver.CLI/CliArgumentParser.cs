@@ -54,6 +54,8 @@ public sealed record ParsedCliCommand
     public CliArchiveNameMode ArchiveNameMode { get; init; }          // -sas/-sae/-saa, a only (T-F411)
     public string? WorkingFolder { get; init; }                       // -w[dir], a only (T-F411); "" = bare -w, null = not given
     public int MaxThreads { get; init; }                              // -mmt[N|on|off], a only (T-F411); 0 = the core count
+    public long MemoryUseBytes { get; init; }                         // -mmemuse=N[b|k|m|g|t], a only (T-F618); 0 = not given
+    public int MemoryUsePercent { get; init; }                        // -mmemuse=pN or N%, a only (T-F618); 0 = not given
     public bool SetArchiveTime { get; init; }                         // -stl, a only (T-F411)
     public bool ReadFilesOpenForWriting { get; init; }                // -ssw, a only (T-F411)
     public bool StopOnUnreadableSource { get; init; }                 // -sse, a only (T-F411)
@@ -617,6 +619,8 @@ public static class CliArgumentParser
         public CliArchiveNameMode ArchiveNameMode { get; set; }
         public string? WorkingFolder { get; set; }
         public int MaxThreads { get; set; }
+        public long MemoryUseBytes { get; set; }
+        public int MemoryUsePercent { get; set; }
         public bool SetArchiveTime { get; set; }
         public bool ReadFilesOpenForWriting { get; set; }
         public bool StopOnUnreadableSource { get; set; }
@@ -657,6 +661,8 @@ public static class CliArgumentParser
             ArchiveNameMode = state.ArchiveNameMode,
             WorkingFolder = state.WorkingFolder,
             MaxThreads = state.MaxThreads,
+            MemoryUseBytes = state.MemoryUseBytes,
+            MemoryUsePercent = state.MemoryUsePercent,
             SetArchiveTime = state.SetArchiveTime,
             ReadFilesOpenForWriting = state.ReadFilesOpenForWriting,
             StopOnUnreadableSource = state.StopOnUnreadableSource,
@@ -762,6 +768,12 @@ public static class CliArgumentParser
             return error;
         }
 
+        if (token.StartsWith("-mmemuse", StringComparison.Ordinal))
+        {
+            (state.MemoryUseBytes, state.MemoryUsePercent, string? error) = ParseMemoryUse(token);
+            return error;
+        }
+
         if (token.StartsWith("-mem", StringComparison.Ordinal))
             return EncryptionMethodError(token);
 
@@ -774,7 +786,7 @@ public static class CliArgumentParser
         if (token.Length > 2 && char.IsAsciiDigit(token[2]))
             return $"not supported by Pakko: {token[..3]} — a 7z archive is written with one method, named by -m0=<method>";
 
-        return "not supported by Pakko: of 7z's -m{params}, only -mx=<0-9>, -mmt=<N>, -mem=AES256 and -m0=<method> (with -t7z) are implemented";
+        return "not supported by Pakko: of 7z's -m{params}, only -mx=<0-9>, -mmt=<N>, -mmemuse=<size>, -mem=AES256 and -m0=<method> (with -t7z) are implemented";
     }
 
     // The switches of 'a' that only switch something on.
@@ -815,6 +827,45 @@ public static class CliArgumentParser
         if (value.All(char.IsAsciiDigit) && uint.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out uint threads))
             return ((int)Math.Min(threads, (uint)int.MaxValue), null);
         return (0, $"-mmt takes a thread count (-mmt, -mmt4, -mmt=4, -mmt=on or -mmt=off), got '{token[4..]}'");
+    }
+
+    // T-F618: 7-Zip's memuse (HandlerOut.cpp, SetCommonProperty and ParseSizeString, 26.06): after the
+    // name, an optional "=", then a byte count with one optional letter b, k, m, g or t, or a percent of
+    // the RAM as pN or N%; the letter and the p without case. 7-Zip takes 0; Pakko refuses it, as a
+    // creation held to no memory can write nothing.
+    private static (long Bytes, int Percent, string? Error) ParseMemoryUse(string token)
+    {
+        string value = token["-mmemuse".Length..];
+        if (value.StartsWith('='))
+            value = value[1..];
+        bool percent = value.Length > 0 && (value[0] is 'p' or 'P');
+        if (percent)
+            value = value[1..];
+        int digits = 0;
+        while (digits < value.Length && char.IsAsciiDigit(value[digits]))
+            digits++;
+        string suffix = value[digits..];
+        if (!percent && suffix == "%")
+            percent = true;
+        else if (percent && suffix.Length > 0)
+            digits = 0;
+        int shift = percent ? 0 : CliSwitchNames.ToLowerAscii(suffix) switch
+        {
+            "" or "b" => 0,
+            "k" => 10,
+            "m" => 20,
+            "g" => 30,
+            "t" => 40,
+            _ => -1,
+        };
+        ulong number = 0;
+        if (digits == 0 || shift < 0
+            || !ulong.TryParse(value.AsSpan(0, digits), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out number)
+            || number == 0 || number > (ulong)(long.MaxValue >> shift))
+        {
+            return (0, 0, $"-mmemuse takes a size (-mmemuse=2g, 1536m, a byte count) or a percent of the RAM (-mmemuse=p80 or 80%), more than 0, got '{token["-mmemuse".Length..]}'");
+        }
+        return percent ? (0, (int)Math.Min(number, int.MaxValue), null) : ((long)number << shift, 0, null);
     }
 
     // T-F411: 7-Zip reads a property's name without case (-MX=9, -mEM=AES256); its value as typed.

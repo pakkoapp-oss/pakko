@@ -55,6 +55,13 @@ public sealed record ArchiveOptions
     public int MaxThreads { get; init; }
 
     /// <summary>
+    /// T-F618: the most memory this creation takes, Pakko and its writer together; 0 or less is the
+    /// default, 1 GiB (the user's choice, 2026-12-17). A larger value is the user lifting it (the
+    /// wizard, or 7-Zip's -mmemuse), never above the machine's budget; the writer's job limit follows it.
+    /// </summary>
+    public long MemoryLimitBytes { get; init; }
+
+    /// <summary>
     /// T-F411: the archive takes the newest modification time among the files and folders it
     /// holds, as read from disk (7-Zip's -stl), instead of the time it was written. A time that
     /// cannot be set leaves the written one. Ignored by <see cref="ArchiveMode.SeparateArchives"/>.

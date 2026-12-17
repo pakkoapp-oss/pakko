@@ -14983,6 +14983,84 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F619 - why tar.zst `-mx=9` takes 1.9 GB (2026-12-17)
+
+The user, measuring the 1.14.0 Store build: "tar.zst eats so much memory at high compression - this is
+not normal." Measured with the archive helper alone (`--format raw`, frames from a file, the process's
+peak commit from `GetProcessMemoryInfo`), on 625 MB of the user's files from E: (documents, photos,
+code); MiB of peak commit by threads:
+
+| codec, level | 1 | 2 | 4 | 8 | 12 |
+|---|---|---|---|---|---|
+| zstd 1 | | 21 | 30 | 46 | |
+| zstd 3 | 51 | 76 | 111 | 180 | 250 |
+| zstd 9 | 108 | 183 | 268 | 439 | 610 |
+| zstd 15 | 162 | 291 | 485 | 872 | 1259 |
+| zstd 17 | 243 | 388 | 614 | 1066 | 1550 |
+| zstd 19 | 275 | 453 | 777 | 1360 | 1942 |
+| xz 1 | 10 | 37 | 72 | 140 | 204 |
+| xz 6 (128 MB sample) | | 332 | 591 | | |
+| xz 9 (64 MB sample) | 676 | | | | |
+
+The answer: no leak and no fixed overhead. The cost is a small base plus a constant per thread (zstd 19:
+about 125 MiB and 150 MiB a thread; the wall time 285 s on one thread, 56.5 s on twelve). 1.9 GB is
+twelve threads of zstd 19 (each with its window, chain and hash tables and the optimal parser's
+buffers), which T-F565's old cost of 256 MiB a thread against a 4 GiB budget allowed. Sizes on the
+sample: zstd 15 561,037,993 bytes, 17 553,687,469, 19 552,120,225; on one thread 17 took 188 s and
+19 took 285 s for 0.3 % less. What `-mx=9` means is not changed (that needs the user's yes): the bound
+of T-F618 is what keeps it in memory.
+
+## T-F618 - one creation takes at most 1 GiB (2026-12-17)
+
+**The user's choice** (2026-12-17, of 1 GiB, 2 GiB or the machine's budget): one archive creation
+takes at most 1 GiB, Pakko's process and its writer together. Asked whether that is a cut-off or an
+optimization: neither is cut mid-run; the threads and chunks are planned before the start from the
+measured cost, and the writer's Job Object holds the same bound as a guard against a wrong estimate.
+
+**The model** (`CompressionThreads.Cost`, from T-F619's table, rounded up): a base and a cost per
+thread; the count is the largest whose base + cost x threads, plus a margin of 128 MiB, fits the
+budget. xz <= 1: 16 + 24 MiB a thread; xz 2-6: 80 + 136 (xz 4, Optimal of tar.xz, unmeasured, costs
+what 6 does); xz 7-9: 1 GiB a thread, as before (one thread measured, 676 MiB). zstd 1: 16 + 8; zstd
+0-3: 40 + 24; 4-9: 64 + 48; 10-15: 64 + 104; 16-17: 128 + 128; 18-19: 128 + 160. The old model
+divided three quarters of the job by a flat cost; the estimate now is the whole process's peak, so
+the job's limit is the budget and the margin replaces the quarter.
+
+**The bound** (`MemoryBudget`): `Creation` is `ArchiveOptions.MemoryLimitBytes`, 0 meaning 1 GiB, held
+to at least 512 MiB and at most the machine's budget (half its memory, 1 to 4 GiB); `Writer` leaves
+Pakko's own process 256 MiB of it, the rest is the helper's job limit and the budget its threads (or
+tar.exe's) are counted in. .NET's chunks (`ForChunks`) are counted in the whole creation. Reading is
+unchanged: its job keeps the machine's budget. At the default: the helper's job 768 MiB; tar.zst
+`-mx=9` on 3 threads (was 12), xz 6 on 4, xz 9 on 1, zstd 3 and xz 1 on every core. The 7z `-mx=9`
+of T-F616 stays on one thread, as xz 9 costs a GiB a thread.
+
+Tests changed because the model changed what they assert: `CompressionThreadsTests`' xz 9 at 2 and
+4 GiB (2 and 4 threads, now 1 and 3: the margin), zstd 19 at 4 GiB (16, now 24), zstd 0 and the
+levels between measured ones (now compared to the level they cost as), `InSandbox` (the whole job,
+no quarter); `SingleFileStreamCreationTests`' xz 9 at 4 GiB (4, now 3). The 32-bit tar.exe's counts
+(xz 9 on one, zstd 19 on four) hold. Each new rule was seen red by mutation.
+
+**Lifting it** (the user, 2026-12-17: "the wizard and pakko lift the memory bound, with a warning").
+7-Zip's switch, read in its source (`CPP/7zip/Archive/Common/HandlerOut.cpp`, ip7z/7zip main, 26.06),
+not its help pages (the method page at 7-zip.opensource.jp has no `memuse`):
+
+```
+  if (name.IsPrefixedBy_Ascii_NoCase("memuse"))
+  {
+    UInt64 v = 0;
+    if (!ParseSizeString(name.Ptr(6), value, _memAvail, v))
+      hres = E_INVALIDARG;
+    _memUsage_Decompress = v;
+    _memUsage_Compress = v;
+```
+
+`ParseSizeString` takes a number with one optional letter (`b`, `k`, `m`, `g`, `t`), a leading `p`
+or a trailing `%` for a percent of `_memAvail` (the RAM size), and refuses anything after the letter;
+`HandlerOut.h` sets the default to 80 % of the RAM (`Calc_From_Val_Percents_Less100(memAvail, 80)`).
+Pakko's `-mmemuse` takes the same spellings; 0 is refused (a creation held to nothing writes nothing),
+the value is held to 512 MiB .. the machine's budget, and above 1 GiB a warning goes to stderr before
+the work. The App's "New archive" card has "Use more memory", off on every start, its note the
+warning; ticked, the creation takes the machine's budget. A Group Policy for it is left for later.
+
 ## T-F616 - 7z LZMA2 on every core: Pakko writes the container, the helper the LZMA2 (2026-12-17)
 
 **Question:** the Store bundle of 1.14.0 against 7za 26.02, on 1.46 GB of the user's own files

@@ -25,7 +25,7 @@ internal static class SevenZipStreamWriter
     /// <summary>The xz threads for <paramref name="options"/>, as the helper's Job Object allows them.</summary>
     internal static int Threads(ArchiveOptions options) =>
         CompressionThreads.For("xz", TarSandboxedService.SevenZipLevel(options.CompressionLevel),
-            CompressionThreads.Limit.InSandbox(options.MaxThreads, Environment.ProcessorCount, MemoryBudget.ThisMachine));
+            CompressionThreads.Limit.InSandbox(options.MaxThreads, Environment.ProcessorCount, MemoryBudget.Writer(options)));
 
     /// <summary>The helper's create switches: raw xz at the 7z's level, on <see cref="Threads"/> threads.</summary>
     internal static List<string> Arguments(ArchiveOptions options) =>
@@ -48,7 +48,7 @@ internal static class SevenZipStreamWriter
         {
             using var entries = new SevenZipEntrySpool(Path.Combine(spoolFolder, "entries.bin"));
             HelperWriter.Feed fed = feed(entries);
-            if (await HelperWriter.CreateAsync(helperPath, Arguments(options), xzPath, null, fed.WriteAsync, cancellationToken)
+            if (await HelperWriter.CreateAsync(helperPath, Arguments(options), xzPath, null, MemoryBudget.Writer(options), fed.WriteAsync, cancellationToken)
                     .ConfigureAwait(false) is { } failure)
                 return failure;
 

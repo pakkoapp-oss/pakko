@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>बनाने में अधिक समय लगता है, क्योंकि लिखे जाने के बाद पूरा संग्रह फिर से पढ़ा जाता है। परीक्षण में विफल संग्रह रखा नहीं जाता, और जिस संग्रह को वह बदलता, वह जैसा था वैसा ही रहता है।</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>अधिक मेमोरी का उपयोग करें</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko एक संग्रह को 1 GB मेमोरी तक सीमित रखता है। इसके साथ यह इस कंप्यूटर की आधी मेमोरी तक, अधिकतम 4 GB, ले सकता है: सबसे ऊँचे स्तर अधिक कोर पर संपीड़ित करते हैं, लेकिन दूसरे प्रोग्राम धीमे हो सकते हैं।</value>
+  </data>
 </root>

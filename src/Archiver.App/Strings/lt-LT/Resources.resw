@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Kūrimas trunka ilgiau, nes įrašytas archyvas visas perskaitomas dar kartą. Testo neišlaikęs archyvas neišsaugomas, o archyvas, kurį jis pakeistų, lieka nepakitęs.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Naudoti daugiau atminties</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko riboja vieną archyvą iki 1 GB atminties. Pažymėjus jis gali naudoti iki pusės šio kompiuterio atminties, ne daugiau kaip 4 GB: aukščiausi lygiai suspaudžia naudodami daugiau branduolių, bet kitos programos gali sulėtėti.</value>
+  </data>
 </root>

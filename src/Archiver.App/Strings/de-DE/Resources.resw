@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Das Erstellen dauert länger, da das ganze Archiv nach dem Schreiben noch einmal gelesen wird. Ein Archiv, das den Test nicht besteht, wird nicht behalten, und ein Archiv, das es ersetzen würde, bleibt unverändert.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Mehr Arbeitsspeicher verwenden</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko begrenzt ein Archiv auf 1 GB Arbeitsspeicher. Damit darf es bis zur Hälfte des Arbeitsspeichers dieses Computers nutzen, höchstens 4 GB: Die höchsten Stufen komprimieren auf mehr Kernen, aber andere Programme können langsamer werden.</value>
+  </data>
 </root>
