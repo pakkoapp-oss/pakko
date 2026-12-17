@@ -131,8 +131,11 @@ measured before and after with `scripts/Measure-Comparison.ps1` on the same data
   twins (`ReaderCatalog.ComposedTwins`), tar.exe from its stored header names (`TarNames.FormTwins`);
   a filter over such a name is no longer refused, a selection still is; a name the system's page cannot
   hold refuses the archive whole, as any name stored twice (`TarNfdNamesTests`, `TarNamesTests`).
-  - [ ] C: tar.xz, tar.bz2, tar.lzma, tar.lz and tar.Z decompressed in the sandbox into a pipe and
-  read by .NET's `TarReader` (the user's yes; SECURITY.md); integrity per codec first.
+  - [x] C: tar.xz, tar.bz2, tar.lzma, tar.lz and tar.Z decompressed in the sandbox into a pipe (the
+  helper's `decompress` mode) and read by .NET's `TarReader` through `Sandbox/HelperDecompression` (the
+  user's yes; SECURITY.md); a cut lzma or .Z stream fails at the tar's missing end marker; `t` twice as
+  fast, `x` as before (`SandboxDecompressedTarTests`, `ArchiveHelperProtocolTests.Decompress_*`,
+  `ArchiveHelperOutputTests.Decompress_*`, smoke CLI-100). PakkoW10 still to run.
 
 ### T-F621 - tar.xz at Optimal is half as fast as a single .xz (2026-12-17)
 

@@ -1057,6 +1057,7 @@ struct args {
     int extract;
     int test;
     int head;
+    int decompress;
     int raw;
     int wanted[SUPPORT_COUNT];
 };
@@ -1141,15 +1142,19 @@ static int reader_args_ok(struct args *a)
     a->extract = lstrcmpA(a->mode, "extract") == 0;
     a->test = lstrcmpA(a->mode, "test") == 0;
     a->head = lstrcmpA(a->mode, "head") == 0;
+    a->decompress = lstrcmpA(a->mode, "decompress") == 0;
     const int extract = a->extract;
     const int test = a->test;
-    if (lstrcmpA(a->mode, "list") != 0 && !extract && !test && !a->head)
+    if (lstrcmpA(a->mode, "list") != 0 && !extract && !test && !a->head && !a->decompress)
         return 0;
     if (a->formats == NULL || !parse_supports(a->formats, KIND_FORMAT, a->wanted))
         return 0;
     if (a->filters != NULL && !parse_supports(a->filters, KIND_FILTER, a->wanted))
         return 0;
     a->raw = wanted_named(a, "raw");
+    /* T-F622: decompress writes raw's one stream; no container is read there. */
+    if (a->decompress && !a->raw)
+        return 0;
     /* raw is bounded in every mode but head, which stops at HEAD_BYTES itself. */
     const int bounded = extract || (a->raw && !a->head);
     if ((extract || test) != (a->selectPath != NULL) || bounded != (a->maxTotal != NULL))
@@ -1295,7 +1300,51 @@ static int run_head(void *ar)
     return EXIT_DONE;
 }
 
-/* list, extract, test or head; *ar is the reader and *selected the selection, both freed by main. */
+/* T-F622: raw's one stream written whole, in order, into the pipe Pakko gives as stderr, where .NET's tar
+   reader reads the tar inside it: the codec runs here, in the sandbox, and only its output leaves. The
+   bytes are bounded by maxTotal, and "K" says how many were written, which Pakko compares with what it
+   read; Pakko trusts the stream only after "D" and exit 0. */
+static int run_decompress(void *ar, unsigned __int64 maxTotal)
+{
+    void *e = NULL;
+    unsigned __int64 written = 0;
+    int r = open_archive(ar, 1);
+    if (r != EXIT_DONE)
+        return r;
+    r = la.next_header(ar, &e);
+    if (r != ARCHIVE_OK && r != ARCHIVE_WARN)
+        return report_failure(ar, r);
+    report_warning(ar, r, 0);
+    put_entry(0, e);
+    for (;;) {
+        const void *block = NULL;
+        size_t length = 0;
+        la_int64_t offset = 0;
+        r = la.data_block(ar, &block, &length, &offset);
+        if (r == ARCHIVE_EOF)
+            break;
+        /* A warning on the data is damage, as in copy_entry. */
+        if (r != ARCHIVE_OK)
+            return report_failure(ar, r);
+        if (offset < 0 || (unsigned __int64)offset != written)
+            return report_own_failure(FAIL_OFFSET);
+        /* written never passes maxTotal, so the room left cannot wrap. */
+        if (length > maxTotal - written)
+            return report_own_failure(FAIL_TOTAL);
+        if (length > 0 && on_write(NULL, NULL, block, length) < 0)
+            return EXIT_WRITE;
+        written += length;
+    }
+    r = la.next_header(ar, &e);
+    if (r != ARCHIVE_EOF)
+        return r == ARCHIVE_OK || r == ARCHIVE_WARN ? report_own_failure(FAIL_OVERRUN) : report_failure(ar, r);
+    put_str("K 0 ");
+    put_u64(written);
+    put_str("\n");
+    return EXIT_DONE;
+}
+
+/* list, extract, test, head or decompress; *ar is the reader and *selected the selection, both freed by main. */
 static int run_read(const struct args *a, unsigned __int64 maxTotal, void **ar, unsigned __int64 **selected, DWORD *selectedCount)
 {
     int result;
@@ -1310,7 +1359,12 @@ static int run_read(const struct args *a, unsigned __int64 maxTotal, void **ar, 
     result = prepare_reader(*ar, a);
     if (result != EXIT_DONE)
         return result;
-    result = a->head ? run_head(*ar) : run(*ar, a->extract, a->test, a->raw, *selected, *selectedCount, maxTotal);
+    if (a->head)
+        result = run_head(*ar);
+    else if (a->decompress)
+        result = run_decompress(*ar, maxTotal);
+    else
+        result = run(*ar, a->extract, a->test, a->raw, *selected, *selectedCount, maxTotal);
     if (result == EXIT_DONE)
         put_str("D\n");
     return result;
@@ -1321,6 +1375,13 @@ static int take_archive_handle(void)
 {
     g_archive = GetStdHandle(STD_ERROR_HANDLE);
     return g_archive != NULL && g_archive != INVALID_HANDLE_VALUE && GetFileType(g_archive) == FILE_TYPE_DISK;
+}
+
+/* T-F622: decompress's output, a pipe Pakko reads as its stderr; a file or a console is no place for it. */
+static int take_data_pipe(void)
+{
+    g_archive = GetStdHandle(STD_ERROR_HANDLE);
+    return g_archive != NULL && g_archive != INVALID_HANDLE_VALUE && GetFileType(g_archive) == FILE_TYPE_PIPE;
 }
 
 int __cdecl main(int argc, char **argv)
@@ -1337,6 +1398,8 @@ int __cdecl main(int argc, char **argv)
     if (!parse_args(argc, argv, &a) || (a.maxTotal != NULL && !parse_u64(a.maxTotal, &maxTotal)))
         return EXIT_USAGE;
     if (a.create && !take_archive_handle())
+        return EXIT_USAGE;
+    if (a.decompress && !take_data_pipe())
         return EXIT_USAGE;
 
     result = load();

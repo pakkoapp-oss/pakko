@@ -573,6 +573,104 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
         run.Lines.Should().NotContain("D");
     }
 
+    // --- T-F622: decompress ---
+
+    [Fact]
+    public async Task Decompress_WritesTheWholeStreamIntoThePipe_AndCountsIt()
+    {
+        byte[] content = Pattern(300_000);
+        string xz = Raw(content, "-J");
+        Decompression run = await DecompressAsync(xz, ["--format", "raw", "--filter", "xz", "--max-total", "1000000"]);
+
+        run.Run.ExitCode.Should().Be(0);
+        run.Run.Lines.Should().Contain(["K 0 300000", "D"]);
+        run.Bytes.Should().Equal(content);
+    }
+
+    [Fact]
+    public async Task Decompress_PastMaxTotal_StopsWithoutDone()
+    {
+        string xz = Raw(Pattern(300_000), "-J");
+        Decompression run = await DecompressAsync(xz, ["--format", "raw", "--filter", "xz", "--max-total", "1000"]);
+
+        run.Run.ExitCode.Should().Be(1);
+        run.Run.Lines.Should().NotContain("D");
+        run.Bytes.Length.Should().BeLessThanOrEqualTo(1000);
+    }
+
+    [Theory]
+    [InlineData("-J", "xz")]
+    [InlineData("-j", "bzip2")]
+    [InlineData("--lzip", "lzip")]
+    public async Task Decompress_ACutStream_EndsWithoutDone(string flag, string filter)
+    {
+        string whole = Raw(Pattern(300_000), flag);
+        byte[] bytes = System.IO.File.ReadAllBytes(whole);
+        System.IO.File.WriteAllBytes(whole, bytes[..(bytes.Length * 6 / 10)]);
+        Decompression run = await DecompressAsync(whole, ["--format", "raw", "--filter", filter, "--max-total", "1000000"]);
+
+        run.Run.ExitCode.Should().NotBe(0);
+        run.Run.Lines.Should().NotContain("D");
+    }
+
+    [Fact]
+    public async Task Decompress_IntoAFile_IsAUsageError()
+    {
+        string xz = Raw(Pattern(1000), "-J");
+        string file = Path.Combine(_temp.Path, "not-a-pipe.bin");
+        using (FileStream sink = new(file, FileMode.CreateNew, FileAccess.Write))
+        {
+            Run run = await RunAsync(xz, ["decompress", "--format", "raw", "--filter", "xz", "--max-total", "1000000"], stdErr: sink.SafeFileHandle);
+
+            run.ExitCode.Should().Be(2);
+        }
+        new FileInfo(file).Length.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("--format", "tar", "--max-total", "1000")]
+    [InlineData("--format", "raw", "--filter", "xz")]
+    public async Task Decompress_WithoutRawOrItsBound_IsAUsageError(params string[] arguments)
+    {
+        string xz = Raw(Pattern(1000), "-J");
+        Decompression run = await DecompressAsync(xz, arguments);
+
+        run.Run.ExitCode.Should().Be(2);
+        run.Bytes.Should().BeEmpty();
+    }
+
+    private sealed record Decompression(Run Run, byte[] Bytes);
+
+    // The helper's stderr is the write end of a pipe this side reads on its own thread (T-F425) until the
+    // helper's copy closes; the test's copy closes right after the launch.
+    private async Task<Decompression> DecompressAsync(string archive, string[] arguments)
+    {
+        SandboxedProcessLauncher.CreatePipe(out Microsoft.Win32.SafeHandles.SafeFileHandle readEnd, out Microsoft.Win32.SafeHandles.SafeFileHandle writeEnd);
+        using (readEnd)
+        {
+            using var data = new FileStream(readEnd, FileAccess.Read, 1, isAsync: false);
+            var collected = new MemoryStream();
+            var reader = new Thread(() => data.CopyTo(collected)) { IsBackground = true };
+            reader.Start();
+            Run run;
+            using (writeEnd)
+                run = await RunAsync(archive, ["decompress", .. arguments], stdErr: writeEnd);
+            reader.Join(TimeSpan.FromMinutes(1)).Should().BeTrue("the pipe ends once the helper exits");
+            return new Decompression(run, collected.ToArray());
+        }
+    }
+
+    // One file compressed on its own by tar.exe's raw writer (T-F413), as tar.exe writes the codec.
+    private string Raw(byte[] content, string flag)
+    {
+        string folder = Path.Combine(_temp.Path, "raw-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(folder);
+        System.IO.File.WriteAllBytes(Path.Combine(folder, "in.bin"), content);
+        return ExternalTarFixtureBuilder.CompressRaw(Path.Combine(folder, "in.bin"), flag);
+    }
+
+    private static byte[] Pattern(int length) => [.. Enumerable.Range(0, length).Select(i => (byte)(i * 7 % 251))];
+
     // --- Harness ---
 
     private static byte[] Bytes(int length)
@@ -633,7 +731,8 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
     }
 
     private async Task<Run> RunAsync(string? archive, string[] arguments, string? selection = null,
-        Microsoft.Win32.SafeHandles.SafeFileHandle? stdinPipe = null, StdOutLineHandler? onLine = null, Action? onStarted = null)
+        Microsoft.Win32.SafeHandles.SafeFileHandle? stdinPipe = null, StdOutLineHandler? onLine = null, Action? onStarted = null,
+        Microsoft.Win32.SafeHandles.SafeFileHandle? stdErr = null)
     {
         _profile.EnsureExists();
         using SafeSidHandle sid = _profile.GetSid();
@@ -664,7 +763,7 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
         byte[] stdout = [];
         (int exitCode, _, _) = await SandboxedProcessLauncher.RunAsync(helper, arguments,
             new ProcessLaunchOptions(AppContainerSid: sid, Job: job.Handle, StdIn: stdin?.SafeFileHandle, WorkingDirectory: root,
-                OutputEncoding: Encoding.Latin1, OnStdOutBytes: b => stdout = b),
+                OutputEncoding: Encoding.Latin1, OnStdOutBytes: b => stdout = b, StdErrFile: stdErr),
             CancellationToken.None);
         stdout.All(b => b == (byte)'\n' || (b >= 0x20 && b < 0x7F)).Should().BeTrue("the helper's output is ASCII only");
         return new Run(exitCode, Encoding.ASCII.GetString(stdout).Split('\n', StringSplitOptions.RemoveEmptyEntries), root);

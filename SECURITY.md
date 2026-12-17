@@ -611,6 +611,35 @@ choice at equal size); .NET writes it only where neither does. The rule that off
 gate `tar.exe` passes before it starts are now two: a `tar.exe` without libzstd is still never given
 `--zstd`, which would start an outside program (T-F403, above).
 
+### The tar inside tar.xz, tar.bz2, tar.lzma, tar.lz and tar.Z through .NET (T-F622)
+
+`archiveint.dll` composes every name it reads (NFC), so the helper could not give a name stored in its
+decomposed form as it is stored. The user's decision (2026-12-17): the codec stays in the sandbox and
+only the tar is parsed in Pakko. The helper's `decompress` mode runs in the same AppContainer and Job
+Object as every helper run and writes the one stream it decompressed into a pipe; `DotNetTarReader` reads
+that pipe (`Sandbox/HelperDecompression`) exactly as it reads a .tar from the user's disk.
+
+**What now runs on archive data outside the sandbox:** `TarReader` alone, the managed parser that
+already reads every plain .tar (T-F579, above). No decoder of xz, bzip2, LZMA, lzip or .Z runs in
+Pakko; `archiveint.dll` still never loads into a Pakko process.
+
+**Why the risk is not new:** a compromised helper controls only the bytes in the pipe, and those are
+bytes a user's .tar may hold anyway: every check of the section above applies to them unchanged (the
+first pass, the names, `ArchiveLimits`, the declared lengths, the bomb gate, MOTW, the scan).
+
+**What keeps the stream honest:**
+- it ends only when the helper exited 0 with its `D` line and its count of the bytes written equals the
+  bytes Pakko read; a damaged or cut stream, a sandbox limit or a protocol breach is an error, never the
+  tar's end, and .NET's reader refuses a tar that stops before its end marker;
+- the first pass is bounded as the helper's own reading is, by the job's processor time and the entry
+  limits; every later pass may decompress at most what the first read, counted by the helper and by Pakko;
+- the archive is held against writes for the reader's life, and each pass must list what the first did;
+- Pakko's copy of the pipe's write end closes once the helper holds its own, so a helper that stops
+  cannot leave Pakko waiting; disposing or cancelling the stream ends the helper first.
+
+7z and RAR are not read this way: their containers would be parsed in Pakko, which this project does not
+do (`CLAUDE.md`). Their names stay as libarchive composes them.
+
 ### The Quarantine After Each Run (T-F474, v1.11)
 
 A compromised reader of the archive is the attacker considered here: a later run of the same

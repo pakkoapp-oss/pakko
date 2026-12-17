@@ -365,6 +365,60 @@ public sealed class ArchiveHelperOutputTests
         swapped.ListingDigest.ToArray().Should().NotEqual(kept.ListingDigest.ToArray());
     }
 
+    // --- T-F622: decompress ---
+
+    private const string Data = "E 0 32768 - - 0 0 0 0064006100740061 -";
+
+    [Fact]
+    public void Decompress_TheWholeStream_IsWhole()
+    {
+        ArchiveHelperOutput run = Parse(ArchiveHelperMode.Decompress, V, Data, "K 0 300000", "D");
+
+        ArchiveHelperExit exit = run.Finish(0);
+
+        HelperDecompression.Verdict((exit, string.Empty), run, 300000).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(299999)]
+    [InlineData(300001)]
+    public void Decompress_ACountThatIsNotTheBytesRead_IsNotWhole(long read)
+    {
+        ArchiveHelperOutput run = Parse(ArchiveHelperMode.Decompress, V, Data, "K 0 300000", "D");
+
+        ArchiveHelperExit exit = run.Finish(0);
+
+        HelperDecompression.Verdict((exit, string.Empty), run, read).Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Decompress_AFailedExit_IsNotWhole_WhateverItCounted()
+    {
+        ArchiveHelperOutput run = Parse(ArchiveHelperMode.Decompress, V, Data, "K 0 5", "F -3 .");
+
+        ArchiveHelperExit exit = run.Finish(1);
+
+        HelperDecompression.Verdict((exit, string.Empty), run, 5)!.English.Should().Contain("exit 1", "an own failure has no words of its own");
+    }
+
+    [Fact]
+    public void Decompress_ALimitHit_IsTheReason()
+    {
+        ArchiveHelperOutput run = Parse(ArchiveHelperMode.Decompress, V, Data);
+
+        HelperDecompression.Verdict((ArchiveHelperExit.Archive, "the sandbox's memory limit"), run, 0)!.English.Should().Contain("memory limit");
+    }
+
+    [Fact]
+    public void Decompress_NoEntry_IsNotWhole() =>
+        HelperDecompression.Verdict((ArchiveHelperExit.Done, string.Empty), Parse(ArchiveHelperMode.Decompress, V), 0).Should().NotBeNull();
+
+    [Fact]
+    public void Decompress_ACountForNoEntry_Breaks() => Breaks(ArchiveHelperMode.Decompress, V, "K 0 5");
+
+    [Fact]
+    public void Decompress_AHead_Breaks() => Breaks(ArchiveHelperMode.Decompress, V, "H 00 1");
+
     private static ArchiveHelperOutput Parse(ArchiveHelperMode mode, params string[] lines)
     {
         var run = new ArchiveHelperOutput(mode);

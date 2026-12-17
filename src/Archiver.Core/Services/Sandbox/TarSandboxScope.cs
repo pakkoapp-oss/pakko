@@ -843,6 +843,59 @@ internal sealed partial class TarSandboxScope : IDisposable
     }
 
     /// <summary>
+    /// T-F622: one archive helper "decompress" run, as <see cref="RunHelperAsync"/> runs the others: this
+    /// scope's AppContainer, a fresh Job Object with the same memory and processor-time limits, the archive
+    /// as stdin (<paramref name="handles"/>' Archive, from <see cref="ReopenArchiveForHelper"/>, whose file
+    /// pointer the helper's reads move). Raw's one stream, at most <paramref name="maxTotal"/> bytes, goes into
+    /// the handles' DataPipe, the helper's stderr (<see cref="HelperDecompression"/> reads it).
+    /// <paramref name="onStarted"/> runs once the helper holds its own copy of the pipe.
+    /// </summary>
+    public async Task<(ArchiveHelperExit Exit, string LimitHit)> RunDecompressorAsync(
+        IReadOnlyList<string> rawArguments, (SafeFileHandle Archive, SafeFileHandle DataPipe) handles, long maxTotal, Action onStarted,
+        ArchiveHelperOutput output, CancellationToken cancellationToken)
+    {
+        (SafeFileHandle stdIn, SafeFileHandle dataPipe) = handles;
+        string helper = EnsureHelperCopy();
+        await using FileStream heldCopy = await HoldHelperCopyAsync(helper, cancellationToken).ConfigureAwait(false);
+
+        SandboxJobObject job;
+        try
+        {
+            job = SandboxJobObject.Create(RamLimitBytes, CpuTimeLimitFor(Archive.Length));
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new SandboxSetupException(CoreMessages.Text(MessageCode.SandboxSetupFailed, CoreMessages.Detail(ex)), ex);
+        }
+        using (job)
+        {
+            async Task<int> LaunchAsync()
+            {
+                (int exitCode, _, _) = await SandboxedProcessLauncher.RunAsync(
+                    helper,
+                    [ArchiveHelperMode.Decompress.ToString().ToLowerInvariant(), .. rawArguments,
+                        "--max-total", maxTotal.ToString(CultureInfo.InvariantCulture)],
+                    new ProcessLaunchOptions(AppContainerSid: _sid, Job: job.Handle, StdIn: stdIn, WorkingDirectory: QuarantineRoot,
+                        StdOutLines: HelperLines(output.Feed), StdErrFile: dataPipe, OnProcessStarted: _ => onStarted()),
+                    cancellationToken)
+                    .ConfigureAwait(false);
+                return exitCode;
+            }
+            return await SettleHelperRunAsync(LaunchAsync(), output, job.ReadLimitHit, CpuTimeLimitFor(Archive.Length), RamLimitBytes)
+                .ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>T-F622: a handle of its own on the archive, for a helper's stdin its caller keeps.</summary>
+    internal SafeFileHandle ReopenArchiveForHelper() => ReopenArchive();
+
+    /// <summary>T-F622: where <paramref name="handle"/>'s file pointer stands, or null when Windows cannot say.</summary>
+    internal static long? PositionOf(SafeFileHandle handle) =>
+        NativeMethods.SetFilePointerEx(handle, 0, out long position, FileCurrent) ? position : null;
+
+    private const uint FileCurrent = 1;
+
+    /// <summary>
     /// T-F576: one archive helper "create" run in this scope's AppContainer, under a fresh Job Object
     /// with the memory limit and no processor-time limit: compressing takes the time the user's data
     /// takes, and a pause may hold the run for hours. <paramref name="archive"/> is the file the
@@ -1039,6 +1092,10 @@ internal sealed partial class TarSandboxScope : IDisposable
         [LibraryImport("kernel32.dll", SetLastError = true)]
         public static partial SafeFileHandle ReOpenFile(
             SafeFileHandle hOriginalFile, uint dwDesiredAccess, uint dwShareMode, uint dwFlagsAndAttributes);
+
+        [LibraryImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static partial bool SetFilePointerEx(SafeFileHandle hFile, long liDistanceToMove, out long lpNewFilePointer, uint dwMoveMethod);
     }
 }
 

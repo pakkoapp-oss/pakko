@@ -557,6 +557,30 @@ internal static partial class SandboxedProcessLauncher
         }
     }
 
+    // A buffer of a decompressor's block or so: the helper keeps writing while .NET parses.
+    private const uint DataPipeBytes = 1 << 20;
+
+    /// <summary>
+    /// T-F622: a pipe neither end of which a child inherits; a launch hands an end over through
+    /// <see cref="ProcessLaunchOptions.StdErrFile"/>, which gives the child its own duplicate.
+    /// </summary>
+    internal static void CreatePipe(out SafeFileHandle readEnd, out SafeFileHandle writeEnd)
+    {
+        var pipeSecurity = new SECURITY_ATTRIBUTES
+        {
+            nLength = Marshal.SizeOf<SECURITY_ATTRIBUTES>(),
+            lpSecurityDescriptor = IntPtr.Zero,
+            bInheritHandle = 0,
+        };
+        if (!NativeMethods.CreatePipe(out readEnd, out writeEnd, ref pipeSecurity, DataPipeBytes))
+        {
+            int error = Marshal.GetLastWin32Error();
+            readEnd.Dispose();
+            writeEnd.Dispose();
+            throw new IOException($"CreatePipe (decompressed stream) failed (Win32 error {error}).");
+        }
+    }
+
     private static SafeFileHandle DuplicateInheritable(SafeFileHandle handle)
     {
         if (!NativeMethods.DuplicateHandle(CurrentProcess, handle, CurrentProcess, out SafeFileHandle duplicate, 0,

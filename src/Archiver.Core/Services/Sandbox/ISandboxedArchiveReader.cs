@@ -15,10 +15,12 @@ internal interface ISandboxedArchiveReader : IDisposable
 {
     /// <summary>
     /// Opens the backend this process reads with, on the archive. T-F579: with <see cref="ReaderChoice.InProcess"/>,
-    /// .NET first, for tar, tar.gz and tar.zst (<see cref="DotNetTarReader"/>); an archive it leaves goes
-    /// to the archive helper when <see cref="ReaderChoice.Helper"/> is given, or <see cref="ReaderChoice.Gate"/>
+    /// .NET first, for tar, tar.gz and tar.zst (<see cref="DotNetTarReader"/>); T-F622: and for tar.xz, tar.bz2,
+    /// tar.lzma, tar.lz and tar.Z where the archive helper decompresses them in its sandbox. An archive .NET
+    /// leaves goes to the archive helper when <see cref="ReaderChoice.Helper"/> is given, or <see cref="ReaderChoice.Gate"/>
     /// chose it, and it reads the archive's format; tar.exe otherwise. The one place the gate's decision is
-    /// asked for, and only once .NET left the archive. <see cref="ReaderChoice.InProcess"/> gives what those
+    /// asked for, once: before .NET for the codecs the helper decompresses, otherwise only once .NET left the
+    /// archive (tar, tar.gz and tar.zst never start the helper while .NET reads them). <see cref="ReaderChoice.InProcess"/> gives what those
     /// backends read: one that cannot read the codec .NET left (a tar.zst on Windows 10) is never
     /// started, and the archive is refused with the reason the format policy gave before T-F579.
     /// T-F524: an extraction passes its <paramref name="destination"/>, and its quarantine goes next to
@@ -34,11 +36,19 @@ internal interface ISandboxedArchiveReader : IDisposable
     {
         DotNetTarReader.FirstPassKeeps keeps = FirstPassKeepsFor(needsOutputDir, test, listing);
         CoreText? damage = null;
+        HelperSetup? helper = readWith.Helper;
+        bool helperDecided = helper is not null || readWith.Gate is null;
         if (readWith.InProcess is { } inProcess)
         {
             ArchiveFormat format = ArchiveFormatDetector.Detect(archivePath);
+            // T-F622: the codecs .NET lacks are decompressed by the helper, so the gate decides first for them.
+            if (!helperDecided && DotNetTarReader.DecompressedInSandbox(format))
+            {
+                helper = await readWith.Gate!.HelperAsync(cancellationToken).ConfigureAwait(false);
+                helperDecided = true;
+            }
             DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
-                    archivePath, format, destination ?? Path.GetTempPath(), keeps, cancellationToken, test: test)
+                    archivePath, format, destination ?? Path.GetTempPath(), keeps, cancellationToken, test: test, helper: helper)
                 .ConfigureAwait(false);
             if (opening.Reader is { } reader)
                 return reader;
@@ -47,9 +57,8 @@ internal interface ISandboxedArchiveReader : IDisposable
             if (ArchiveFormatPolicy.RefusalWithoutDotNet(format, others) is { } refusal)
                 throw new CoreTextIOException(refusal);
         }
-        HelperSetup? helper = readWith.Helper;
-        if (helper is null && readWith.Gate is { } gate)
-            helper = await gate.HelperAsync(cancellationToken).ConfigureAwait(false);
+        if (!helperDecided)
+            helper = await readWith.Gate!.HelperAsync(cancellationToken).ConfigureAwait(false);
         string? nearFolder = destination is null || !OperatingSystem.IsWindows() || QuarantineLocation.VolumesKeptInTemp is not { } keptInTemp
             ? null
             : QuarantineLocation.NearDestination(destination, byHelper: helper is not null, new Win32RegistryReader(), keptInTemp);
