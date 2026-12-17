@@ -173,9 +173,7 @@ this file or in one of these (grep `.claude/rules/`).
   number **across the entire repo**, not just `TASKS.md`/`TASKS_DONE.md`/`CLAUDE.md`/
   `DECISIONS.md` — don't guess a number. Some `T-Fxx` tags exist only as code comments with no
   `TASKS.md` entry (e.g. `T-F66` in `ZipArchiveService.cs`, `T-F67` in `Program.cs`); a
-  markdown-only grep misses them and risks a collision. `T-F62`/`T-F63` are claimed by
-  *different* tasks (`TASKS_DONE.md`); reusing them for an unrelated fix creates a lasting
-  mismatch between code comments and the task log.
+  markdown-only grep misses them and risks a collision.
 - **Non-ASCII glyphs in string literals and tool parameters** (C++, PowerShell, C#, Markdown): never
   type a literal glyph or a `\uXXXX` escape through Edit/Write; use a `py -3` script. Full rule:
   `.claude/rules/text-encoding.md`.
@@ -272,8 +270,9 @@ Agent tool notes (the rest are in `.claude/rules/scripts.md` and `device-verific
 - Do not use legacy `IContextMenu` shell extension — use `IExplorerCommand`
 - Do not read RAR, 7z or a format .NET 11 lacks in-process — only in a sandboxed subprocess: `tar.exe`
   or `Archiver.ArchiveHelper.exe` (T-F470); tar, tar.gz and tar.zst only through .NET's `TarReader`
-  (T-F579); `archiveint.dll` never loads into a Pakko .NET process. Only exception: the helper's
-  own xz output, which `XzLzma2Reader` parses to write a 7z (T-F616, user's yes, `SECURITY.md`)
+  (T-F579); `archiveint.dll` never loads into a Pakko .NET process. Exceptions (user's yes, `SECURITY.md`):
+  the helper's own xz output, which `XzLzma2Reader` parses to write a 7z (T-F616); the tar the helper
+  decompressed from a tar.xz, tar.bz2, tar.lzma, tar.lz or tar.Z, read by `TarReader` (T-F622)
 
 **Public-repo hygiene (this repo is public — audited 2026-07-24, clean, keep it that way):**
 - Do not commit real secret/credential/token/private-key *values* into any file. GitHub Actions

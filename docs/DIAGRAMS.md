@@ -654,7 +654,7 @@ installed MSIX package — invisible until on-device testing. This is exactly th
 Source read for this diagram: `ExtractSingleArchiveAsync`, `IsDangerousEntryName`,
 `TryMoveSingleEntryAsync` in `src/Archiver.Core/Services/TarSandboxedService.cs`, `ScanForUnsafeEntriesAsync`
 and the select/extract steps in `src/Archiver.Core/Services/Sandbox/TarExeReader.cs` (T-F470: every
-step that knows tar.exe's names runs behind `ISandboxedArchiveReader`; the steps and their order are unchanged. T-F470 3b-ii: `OpenAsync` asks the process's `ArchiveintGate` first; when it chose the archive helper and the format is one the helper reads, `HelperReader` reads by entry index instead - not drawn here, its checks are in `docs/ARCHITECTURE.md`; this diagram is the tar.exe path), the walk `QuarantineFiles.EnumerateFiles` (T-F463) in
+step that knows tar.exe's names runs behind `ISandboxedArchiveReader`; the steps and their order are unchanged. T-F470 3b-ii: `OpenAsync` asks the process's `ArchiveintGate` first; when it chose the archive helper and the format is one the helper reads, `HelperReader` reads by entry index instead - not drawn here, its checks are in `docs/ARCHITECTURE.md`; before both, `DotNetTarReader` reads tar, tar.gz and tar.zst in process (T-F579), and the tar inside tar.xz, tar.bz2, tar.lzma, tar.lz and tar.Z from the stream the helper decompressed in its sandbox (T-F622) - not drawn either; this diagram is the tar.exe path), the walk `QuarantineFiles.EnumerateFiles` (T-F463) in
 `src/Archiver.Core/Services/Sandbox/QuarantineFiles.cs`, `TarSandboxScope.CreateAsync`/`ListAsync`/
 `ExtractAsync` in `src/Archiver.Core/Services/Sandbox/TarSandboxScope.cs`, and
 `ExtractionStaging.CommitInto` in `src/Archiver.Core/Services/ExtractionStaging.cs` (re-read for

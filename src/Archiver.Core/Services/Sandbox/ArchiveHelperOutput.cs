@@ -15,6 +15,8 @@ internal enum ArchiveHelperMode
     Create,
     /// <summary>T-F576 stage C: the start of a stream raw reads, as one "H" line.</summary>
     Head,
+    /// <summary>T-F622: raw's one stream written into a pipe; its entry ("E") and the bytes written ("K").</summary>
+    Decompress,
 }
 
 /// <summary>The helper's exit codes (docs/ARCHITECTURE.md, "Archive helper").</summary>
@@ -121,7 +123,8 @@ internal sealed class ArchiveHelperOutput
         int entryLimit = ArchiveLimits.MaxEntries, int nameCharLimit = ArchiveLimits.MaxCatalogNameChars,
         Action<ArchiveHelperEntry>? onEntry = null, bool readsLengths = false)
     {
-        _readsData = mode is ArchiveHelperMode.Test or ArchiveHelperMode.Extract || (mode == ArchiveHelperMode.List && readsLengths);
+        _readsData = mode is ArchiveHelperMode.Test or ArchiveHelperMode.Extract or ArchiveHelperMode.Decompress
+            || (mode == ArchiveHelperMode.List && readsLengths);
         _onEntry = onEntry;
         _entryLimit = entryLimit;
         _nameCharLimit = nameCharLimit;

@@ -28,6 +28,45 @@ internal static class ExternalTarFixtureBuilder
         IEnumerable<(string Name, string Content)> entries)
         => Create(destArchivePath, compressionFlag, entries, archiveDotRoot: true);
 
+    /// <summary>
+    /// T-F622: <paramref name="file"/> compressed on its own by tar.exe's raw writer, next to it under its
+    /// name and the codec's extension: <paramref name="flag"/> is -J, -j, --lzma, --lzip or -Z.
+    /// </summary>
+    public static string CompressRaw(string file, string flag)
+    {
+        string output = file + flag switch
+        {
+            "-J" => ".xz",
+            "-j" => ".bz2",
+            "--lzma" => ".lzma",
+            "--lzip" => ".lz",
+            "-Z" => ".Z",
+            _ => throw new ArgumentOutOfRangeException(nameof(flag), flag, "-J, -j, --lzma, --lzip or -Z"),
+        };
+        Run(Path.GetDirectoryName(file)!, ["-cf", output, "--format", "raw", flag, Path.GetFileName(file)]);
+        return output;
+    }
+
+    private static void Run(string workingDirectory, IEnumerable<string> args)
+    {
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = TarExecutablePath,
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardError = true,
+        };
+        foreach (string arg in args)
+            startInfo.ArgumentList.Add(arg);
+        using Process process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException("Failed to start tar.exe");
+        string stderr = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException($"tar.exe exited {process.ExitCode}: {stderr}");
+    }
+
     private static void Create(
         string destArchivePath,
         string compressionFlag,

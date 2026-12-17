@@ -15,6 +15,7 @@ public sealed partial class SandboxedReaderOwnerTests
     private const string HelperReader = "Archiver.Core/Services/Sandbox/HelperReader.cs";
     private const string Gate = "Archiver.Core/Services/Sandbox/ArchiveintGate.cs";
     private const string HelperWriter = "Archiver.Core/Services/Sandbox/HelperWriter.cs";
+    private const string Decompression = "Archiver.Core/Services/Sandbox/HelperDecompression.cs";
 
     private static readonly string[] Owners =
     [
@@ -32,7 +33,7 @@ public sealed partial class SandboxedReaderOwnerTests
             .SelectMany(file => TarExeCall().Matches(Code(file))
                 // The helper's reader and the gate's probe open their own sandbox, and know nothing
                 // else of tar.exe's.
-                .Where(m => (file != HelperReader && file != Gate) || m.Value != ScopeOpen)
+                .Where(m => (file != HelperReader && file != Gate && file != Decompression) || m.Value != ScopeOpen)
                 .Select(m => $"{file}: {m.Value}"))];
 
         string.Join(Environment.NewLine, offenders).Should().BeEmpty(
@@ -59,6 +60,7 @@ public sealed partial class SandboxedReaderOwnerTests
     [
         HelperReader,
         HelperWriter,
+        Decompression,
         "Archiver.Core/Services/Sandbox/TarSandboxScope.cs",
         "Archiver.Core/Services/Sandbox/ArchiveHelperOutput.cs",
     ];
@@ -79,6 +81,10 @@ public sealed partial class SandboxedReaderOwnerTests
         TarExeCall().Matches(Code(HelperWriter)).Should().BeEmpty();
         TarExeCall().Matches(Code(HelperReader)).Select(m => m.Value).Should().Equal([ScopeOpen], "the helper's reader names nothing as tar.exe does");
         TarExeCall().Matches(Code(Gate)).Select(m => m.Value).Should().Equal([ScopeOpen], "the gate only probes");
+        // T-F622: the stream .NET reads from the sandbox comes from one place, which only decompresses.
+        HelperCall().Matches(Code(Decompression)).Select(m => m.Value).Distinct().Should().BeEquivalentTo(["ArchiveHelperOutput", "RunDecompressorAsync("]);
+        HelperMode().Matches(Code(Decompression)).Select(m => m.Value).Distinct().Should().Equal(["ArchiveHelperMode.Decompress"]);
+        TarExeCall().Matches(Code(Decompression)).Select(m => m.Value).Should().Equal([ScopeOpen], "it names nothing as tar.exe does");
     }
 
     // The gate runs the helper only to probe it: never a listing, a test or an extraction.
@@ -105,7 +111,7 @@ public sealed partial class SandboxedReaderOwnerTests
     [GeneratedRegex(@"\.HelperAsync\(")]
     private static partial Regex GateHelperCall();
 
-    [GeneratedRegex(@"\bArchiveHelperOutput\b|\bRunHelperAsync\(|\bRunWriterAsync\(")]
+    [GeneratedRegex(@"\bArchiveHelperOutput\b|\bRunHelperAsync\(|\bRunWriterAsync\(|\bRunDecompressorAsync\(")]
     private static partial Regex HelperCall();
 
     private static IEnumerable<string> SourceFiles() =>

@@ -43,6 +43,10 @@ sent to the Store: its Store update is this one.
   too (T-F622) where the system's code page holds the name, and refuses the archive where it does not.
 - **T-F622** - a name given to `-i!` or `-x!` finds the same name in the other Unicode form (`e` +
   U+0301 written on macOS, `é` on Windows).
+- **T-F622** - tar.xz, tar.bz2, tar.lzma, tar.lz and tar.Z keep a name in the form the archive stores
+  it (a decomposed `e` + U+0301 from macOS stays decomposed): Windows' archive library now only
+  decompresses them, in its sandbox, and .NET reads the tar inside, as it reads a .tar. 7z and RAR names
+  are still read through that library, which composes them.
 
 ---
 

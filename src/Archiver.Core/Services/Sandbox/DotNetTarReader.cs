@@ -32,6 +32,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
 
     private readonly FileStream _archive;
     private readonly ArchiveFormat _codec;
+    private readonly SandboxDecompressor? _sandbox;
     private readonly string _workNear;
     private readonly byte[] _digest;
     private readonly long _count;
@@ -43,10 +44,11 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     private int[]? _selected;
     private WorkRoot? _work;
 
-    private DotNetTarReader(FileStream archive, ArchiveFormat codec, string workNear, FirstPass pass, CatalogScanChecks? firstChecks)
+    private DotNetTarReader(
+        FileStream archive, (ArchiveFormat Codec, SandboxDecompressor? Sandbox) decoding, string workNear, FirstPass pass, CatalogScanChecks? firstChecks)
     {
         _archive = archive;
-        _codec = codec;
+        (_codec, _sandbox) = decoding;
         _workNear = workNear;
         _digest = pass.Digest;
         _count = pass.Count;
@@ -69,6 +71,14 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
 
     /// <summary>Whether <paramref name="format"/>, read from the bytes, is one .NET may read.</summary>
     internal static bool Reads(ArchiveFormat format) => format is ArchiveFormat.Tar or ArchiveFormat.GZip or ArchiveFormat.Zstd;
+
+    /// <summary>
+    /// T-F622: whether .NET reads the tar inside <paramref name="format"/> only once the archive helper
+    /// decompressed it in its sandbox (<see cref="HelperDecompression"/>): xz, bzip2, LZMA, lzip and .Z,
+    /// whose codecs .NET lacks and Pakko never runs in-process.
+    /// </summary>
+    internal static bool DecompressedInSandbox(ArchiveFormat format) =>
+        format is ArchiveFormat.Xz or ArchiveFormat.Bz2 or ArchiveFormat.Lzma or ArchiveFormat.Lzip or ArchiveFormat.Compress;
 
     /// <summary>What the open's first pass keeps for the operation that follows it.</summary>
     internal enum FirstPassKeeps
@@ -102,31 +112,42 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     /// <paramref name="workNear"/> is where the work folder of an extraction goes (its destination).
     /// T-F610: with <paramref name="test"/> the same pass reads every file's data as a Test does, so a
     /// Test reads the archive once; the catalog is kept, and <see cref="TestAsync"/> answers from the pass.
+    /// T-F622: <paramref name="helper"/>, when given, decompresses the formats <see cref="DecompressedInSandbox"/>
+    /// names, in its sandbox; without it .NET leaves them.
     /// </summary>
     internal static async Task<Opening> TryOpenAsync(
         string archivePath, ArchiveFormat format, string workNear, FirstPassKeeps keeps, CancellationToken cancellationToken,
-        TestPass? test = null, OpenLimits? limits = null)
+        TestPass? test = null, OpenLimits? limits = null, HelperSetup? helper = null)
     {
         OpenLimits bounds = limits ?? OpenLimits.Default;
-        if (!Reads(format) || (format is ArchiveFormat.GZip or ArchiveFormat.Zstd && !BareGzip.HoldsTarOrCpio(archivePath)))
+        if (format is ArchiveFormat.GZip or ArchiveFormat.Zstd && !BareGzip.HoldsTarOrCpio(archivePath))
             return new Opening(null, null);
-        var archive = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.SequentialScan);
+        SandboxDecompressor? sandbox = null;
+        if (!Reads(format)
+            && (helper is null || (sandbox = await SandboxDecompressor.TryCreateAsync(archivePath, format, helper, cancellationToken).ConfigureAwait(false)) is null))
+            return new Opening(null, null);
+        FileStream? archive = null;
         try
         {
+            archive = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.SequentialScan);
+            FileStream opened = archive;
             CatalogScanChecks? checks = keeps == FirstPassKeeps.Catalog || test is not null ? new CatalogScanChecks(refuseEncrypted: true) : null;
             ListedRows? rows = keeps == FirstPassKeeps.ListRows && test is null ? new ListedRows(bounds.ListedRows, bounds.ListedNameChars) : null;
-            FirstPass pass = await Task.Run(() => First(archive, format, (checks, test, rows), bounds, cancellationToken), cancellationToken)
+            FirstPass pass = await Task.Run(() => First(opened, (format, sandbox), (checks, test, rows), bounds, cancellationToken), cancellationToken)
                 .ConfigureAwait(false);
             if (!pass.Parsed)
             {
                 await archive.DisposeAsync().ConfigureAwait(false);
+                sandbox?.Dispose();
                 return new Opening(null, pass.Damage);
             }
-            return new Opening(new DotNetTarReader(archive, format, workNear, pass, checks), null);
+            return new Opening(new DotNetTarReader(archive, (format, sandbox), workNear, pass, checks), null);
         }
         catch
         {
-            await archive.DisposeAsync().ConfigureAwait(false);
+            if (archive is not null)
+                await archive.DisposeAsync().ConfigureAwait(false);
+            sandbox?.Dispose();
             throw;
         }
     }
@@ -134,6 +155,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     public void Dispose()
     {
         _archive.Dispose();
+        _sandbox?.Dispose();
         _work?.Dispose();
     }
 
@@ -147,17 +169,21 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         List<ArchiveEntryInfo>? Rows = null);
 
     private static FirstPass First(
-        FileStream archive, ArchiveFormat codec, (CatalogScanChecks? Checks, TestPass? Test, ListedRows? Rows) keep, OpenLimits bounds,
-        CancellationToken cancellationToken)
+        FileStream archive, (ArchiveFormat Codec, SandboxDecompressor? Sandbox) decoding, (CatalogScanChecks? Checks, TestPass? Test, ListedRows? Rows) keep,
+        OpenLimits bounds, CancellationToken cancellationToken)
     {
+        (ArchiveFormat codec, SandboxDecompressor? sandbox) = decoding;
         (CatalogScanChecks? checks, TestPass? test, ListedRows? rows) = keep;
         (int entryLimit, long nameCharLimit) = (bounds.Entries, bounds.NameChars);
         long nameChars = 0;
         long index = 0;
         using var digest = new EntryDigest();
         WholeStreamCrc? whole = test is not null && codec == ArchiveFormat.GZip ? new WholeStreamCrc() : null;
-        FirstPassTest? testing = test is null ? null : new FirstPassTest(test, archive);
-        Stream decompressed = Decompressed(archive, codec);
+        // T-F622: a stream the sandbox decompresses ends only when the helper ends: disposing it ends the
+        // helper, here once the pass is done or .NET declines the archive.
+        using Stream decompressed = sandbox is null ? Decompressed(archive, codec) : sandbox.Open(cancellationToken);
+        Func<long> readSoFar = decompressed is HelperDecompression fromSandbox ? () => fromSandbox.CompressedPosition : () => archive.Position;
+        FirstPassTest? testing = test is null ? null : new FirstPassTest(test, archive.Length, readSoFar);
         Stream observed = whole is null ? decompressed : whole.Over(decompressed);
         // T-F610: zlib checks each member's CRC-32 and size as it ends; such damage is final here too,
         // not a header another backend may read (libarchive checks no gzip CRC and would pass it).
@@ -221,10 +247,10 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     // T-F610: a Test's reading inside the first pass: each file the filter passes read in full and held
     // to its declared size (Copy), every name asked as before (T-F410), the bar moving with the archive's
     // bytes read, since what the files declare in all is known only at the end.
-    private sealed class FirstPassTest(TestPass test, FileStream archive)
+    private sealed class FirstPassTest(TestPass test, long archiveLength, Func<long> readSoFar)
     {
         private readonly byte[] _buffer = new byte[CopyBufferSize];
-        private readonly Action<int> _onBytes = ContentProgress(PausableProgress.For(test.Pause, test.Progress), archive.Length);
+        private readonly Action<int> _onBytes = ContentProgress(PausableProgress.For(test.Pause, test.Progress), archiveLength);
         private long _reported;
         private long _declared;
         private long _files;
@@ -246,7 +272,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
 
         private void Advance()
         {
-            long moved = Math.Max(0, archive.Position - _reported);
+            long moved = Math.Max(0, readSoFar() - _reported);
             _reported += moved;
             _onBytes((int)Math.Min(int.MaxValue, moved));
         }
@@ -334,9 +360,11 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
 
     // --- Passes ---
 
-    private Stream OpenPass()
+    private Stream OpenPass(CancellationToken cancellationToken)
     {
         Passes++;
+        if (_sandbox is { } sandbox)
+            return sandbox.Open(cancellationToken);
         _archive.Position = 0;
         return Decompressed(_archive, _codec);
     }
@@ -363,7 +391,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         Stream data;
         try
         {
-            data = OpenPass();
+            data = OpenPass(cancellationToken);
         }
         catch (Exception ex) when (IsDamage(ex))
         {

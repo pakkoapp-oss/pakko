@@ -15057,6 +15057,43 @@ outside 1252, exit 2 and nothing written; one name stored twice kept T-F171's ru
 `-aos` the first and exit 1). With the helper the pair gave both files, and one name stored twice gave
 both too, the second numbered: the helper has no stored names to tell them apart (T-F620's rule).
 
+**C - tar.xz, tar.bz2, tar.lzma, tar.lz, tar.Z.** libarchive composes every name it reads, so the helper
+can never give these archives' names as stored. The user chose (2026-12-17) to keep the codec in the
+sandbox and parse the tar in Pakko: the helper's new `decompress` mode writes raw's one stream into a pipe
+Pakko gives as its stderr, and `DotNetTarReader` reads it through `Sandbox/HelperDecompression` with the
+checks it gives a plain .tar. A compromised helper can hand Pakko only bytes a user's .tar may hold
+anyway (`SECURITY.md`). 7z and RAR stay with the helper's reader: their containers may not be parsed in
+Pakko, and their names stay composed.
+- *Pipe, not the quarantine.* Decompressing into a file would cost no C, but write the whole tar to disk
+  for every `l` and `t` (10 GB for a 10 GB tar.xz) and need twice the room for `x`. Through the pipe a
+  List and a Test decompress once and write nothing; an extraction decompresses twice, as a tar.gz does.
+- *A stream cut short never reads as a tar's end.* The stream ends only after the helper's `D`, exit 0
+  and a `K` equal to the bytes read (`HelperDecompression.Verdict`); xz, bzip2 and lzip check their own
+  data. lzma and .Z carry no check: a cut there reads short without an error, as `HelperReader.RawArgumentsFor`
+  measured. .NET's TarReader then refuses a tar that stops anywhere before its end marker, an entry's
+  boundary included (measured on a non-seekable stream: every cut throws `EndOfStreamException`, only a
+  cut after the first zero block reads as the end), where libarchive accepted a cut at an entry's
+  boundary (exit 0, every codec). So Pakko reads these two no less strictly than before, and a Test still
+  warns that only their structure was checked.
+- *The bound.* The first pass is bounded as libarchive's own reading of the archive is - the job's
+  processor time, `ArchiveLimits`' entry and name counts - and not by `DecompressedBound`'s ratio to the
+  archive: a legitimate tar.xz of one 16 MiB file of zeros (3 KiB) is past it, and was refused in the
+  first run of the tests. What an extraction writes stays bounded by the declared sizes the bomb gate
+  judges; every later pass may decompress at most what the first one read to its end, counted on both
+  sides of the pipe.
+- *The gate.* It is asked once, before .NET, only for these five codecs: tar, tar.gz and tar.zst never
+  start the helper while .NET reads them (a test counts the probes). Where the probe lacks raw or the
+  codec's filter (Windows 10's archiveint.dll), .NET leaves the archive as before.
+- *The pipe.* Pakko's copy of the write end closes once the helper holds its own and in any case when the
+  run ends, or a reader would wait for good on a helper that never started; a test feeds the helper a
+  stream that fails at once.
+- *Measured* (`Measure-Comparison.ps1`, one 307 MB file as a tar, `-mx=5`, one run each, nothing else
+  running): before (1.14.1.3, the helper's reader) and after (1.14.1.4). tar.xz `x` 14.7 and 14.9 s,
+  `t` 14.3 and 7.9 s; tar.bz2 `x` 40.2 and 41.9 s, `t` 43.1 and 20.8 s. An extraction read the stream twice
+  before too (the helper's scan, then its extraction); a Test now reads it once, where the helper listed
+  and then tested. On the deployed build the encoding check (`enccheck.py`) fails only the decomposed
+  name in a 7z (8 checks, one per code page and command), where tar.xz failed too before.
+
 ## T-F621 - tar.xz at Optimal is not slower than a single .xz (2026-12-17)
 
 The comparison table's run gave tar.xz `-mx=5` 117 s against 59 s for a single .xz of the same data.

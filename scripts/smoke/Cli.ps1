@@ -2387,3 +2387,38 @@ Add-SmokeStep 'CLI-099' {
     }
     $results -join '; '
 }
+
+# T-F622: a tar from macOS keeps its decomposed names inside tar.xz and tar.bz2: the helper only
+# decompresses, .NET reads the tar. The tar is Pakko's own (.NET writes names as given), then
+# compressed as one file, as a tar.xz made elsewhere is.
+Add-SmokeStep 'CLI-100' {
+    $folder = Get-StepFolder 'cli100'
+    $src = Join-Path $folder 'src'
+    $null = [System.IO.Directory]::CreateDirectory($src)
+    $decomposed = 'cafe' + [char]0x0301 + '.txt'
+    [System.IO.File]::WriteAllText((Join-Path $src $decomposed), 'decomposed')
+    [System.IO.File]::WriteAllText((Join-Path $src 'plain.txt'), 'plain')
+    $info = (Invoke-Pakko @('i')).Text
+    if ($info -notmatch '(?m)^tar-family reader: archive helper') { return 'skipped: tar.exe reads here, and composes every name' }
+    $tar = Join-Path $folder 'forms.tar'
+    $made = Invoke-Pakko @('a', '-ttar', $tar, (Join-Path $src '*'))
+    Assert-Smoke ($made.ExitCode -eq 0) "a -ttar: exit $($made.ExitCode) $($made.Text)"
+    $results = foreach ($case in @(@{ Type = 'xz'; Ext = 'tar.xz' }, @{ Type = 'bzip2'; Ext = 'tar.bz2' })) {
+        $archive = Join-Path $folder "forms.$($case.Ext)"
+        $packed = Invoke-Pakko @('a', "-t$($case.Type)", $archive, $tar)
+        if ($packed.ExitCode -ne 0) {
+            "$($case.Ext) not made here ($($packed.ExitCode))"
+            continue
+        }
+        $listed = Invoke-Pakko @('l', '-sccUTF-8', $archive)
+        Assert-Smoke ($listed.ExitCode -eq 0 -and $listed.Output.Contains($decomposed)) "l $($case.Ext) does not show the name as stored: $($listed.Text)"
+        $out = Join-Path $folder "x-$($case.Ext)"
+        $back = Invoke-Pakko @('x', '-y', "-o$out", $archive)
+        Assert-Smoke ($back.ExitCode -eq 0) "x $($case.Ext): exit $($back.ExitCode) $($back.Text)"
+        $names = @(Get-ChildItem -LiteralPath $out -File | ForEach-Object Name | Sort-Object)
+        Assert-Smoke ([string]::CompareOrdinal(($names -join '|'), "$decomposed|plain.txt") -eq 0) "x $($case.Ext) gave $($names -join ', ')"
+        Assert-Smoke ([System.IO.File]::ReadAllText((Join-Path $out $decomposed)) -eq 'decomposed') "x $($case.Ext): wrong content"
+        "$($case.Ext) exact"
+    }
+    $results -join '; '
+}
