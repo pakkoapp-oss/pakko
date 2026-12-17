@@ -39,8 +39,10 @@ sent to the Store: its Store update is this one.
 
 - **T-F620** - two files whose names differ only in Unicode form (`e` + U+0301 and `é`) in a 7z,
   RAR or tar.xz both come out, the second numbered: Windows' archive library reads both names as one,
-  and with Overwrite one file replaced the other without a word. tar.exe, on Windows 10, refuses such
-  an archive instead.
+  and with Overwrite one file replaced the other without a word. tar.exe, on Windows 10, keeps both
+  too (T-F622) where the system's code page holds the name, and refuses the archive where it does not.
+- **T-F622** - a name given to `-i!` or `-x!` finds the same name in the other Unicode form (`e` +
+  U+0301 written on macOS, `é` on Windows).
 
 ---
 

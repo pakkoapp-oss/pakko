@@ -64,11 +64,17 @@ internal sealed class TarExeReader : ISandboxedArchiveReader
         // "./". tar.exe itself resolves that away on disk (out\a.txt, not out\.\a.txt), so the
         // root-shape decision must see the same names. T-F197: folder entries count as roots too;
         // a bare "./" member names the archive's own top level, not a root.
+        // T-F622: libarchive lists two stored forms of a name alike; the headers, read only when the
+        // listing repeats a composed name, tell such a pair from one name stored twice.
+        IReadOnlyList<string> twins = EntryDiskName.ComposedTwins(_catalog.Files().Select(e => e.Name)).Count == 0
+            ? []
+            : TarNames.FormTwins(_allNames, await _scope.ReadHeaderNamesAsync(cancellationToken).ConfigureAwait(false));
         // T-F541: views of the one catalog, not copies of its names.
         return new ReaderCatalog(
             _catalog.TotalDeclaredSize,
             _allNames.Select(EntryDiskName.StripLeadingDotSlash).Where(n => n.Length > 0),
-            _catalog.Files().Select(e => e.Name));
+            _catalog.Files().Select(e => e.Name),
+            twins);
     }
 
     public async Task<SelectionOutcome> SelectForExtractAsync(

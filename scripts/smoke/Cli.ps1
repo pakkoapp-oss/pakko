@@ -2359,6 +2359,10 @@ Add-SmokeStep 'CLI-099' {
     $info = (Invoke-Pakko @('i')).Text
     $byHelper = $info -match '(?m)^tar-family reader: archive helper'
     $lzma2 = $info -match '(?m)^\s*methods for 7z:.*LZMA2'
+    # T-F622: tar.exe takes the first of the two by its name in the system's ANSI page.
+    $acp = [int](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage').ACP
+    $page = [System.Text.Encoding]::GetEncoding($acp, [System.Text.EncoderFallback]::ExceptionFallback, [System.Text.DecoderFallback]::ExceptionFallback)
+    $inPage = try { $null = $page.GetBytes([string][char]0x00E9); $true } catch [System.Text.EncoderFallbackException] { $false }
     $results = foreach ($type in '7z', 'tar.xz') {
         if ($info -notmatch "(?m)^\s*$([regex]::Escape($type))\s+create.*\(supported\)") {
             "$type not made here"
@@ -2371,14 +2375,14 @@ Add-SmokeStep 'CLI-099' {
         $out = Join-Path $folder "x-$type"
         $back = Invoke-Pakko @('x', '-y', "-o$out", $archive)
         $contents = @(if (Test-Path -LiteralPath $out) { Get-ChildItem -LiteralPath $out -Recurse -File | ForEach-Object { [System.IO.File]::ReadAllText($_.FullName) } | Sort-Object })
-        if ($byHelper) {
+        if ($byHelper -or $inPage) {
             Assert-Smoke ($back.ExitCode -eq 0) "x -y of ${type}: exit $($back.ExitCode) $($back.Text)"
             Assert-Smoke (($contents -join ',') -eq 'composed,decomposed') "${type}: came out $($contents -join ', ')"
             "$type both files"
         }
         else {
             Assert-Smoke ($back.ExitCode -ne 0 -and $contents.Count -eq 0) "tar.exe, ${type}: exit $($back.ExitCode), came out $($contents -join ', ')"
-            "$type refused by tar.exe"
+            "$type refused by tar.exe (page $acp has no e-acute)"
         }
     }
     $results -join '; '

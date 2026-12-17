@@ -751,14 +751,12 @@ public sealed partial class TarSandboxedService : ITarService
         ExtractionStaging Staging, string ActualDest, bool StripRootPrefix, ExtractionNameRegistry Names);
 
     // T-F419: the twins are known from the listing before anything moves - where two different
-    // names land on one path only through Windows' trimming, they are kept apart as in ZIP; T-F620:
-    // so are two names libarchive composed into one.
+    // names land on one path only through Windows' trimming, they are kept apart as in ZIP; T-F620,
+    // T-F622: so are two names libarchive composed into one, as the reader names them.
     private static ExtractionNameRegistry NameRegistry(
         ReaderCatalog catalog, string actualDest, bool stripRootPrefix, ExtractionNameRegistry names)
     {
-        IEnumerable<string> twins = EntryDiskName.TrimmedTwins(catalog.FileEntryNames);
-        if (catalog.NamesComposed)
-            twins = twins.Concat(EntryDiskName.ComposedTwins(catalog.FileEntryNames));
+        IEnumerable<string> twins = EntryDiskName.TrimmedTwins(catalog.FileEntryNames).Concat(catalog.ComposedTwins ?? []);
         foreach (string twin in twins)
         {
             string relative = twin;

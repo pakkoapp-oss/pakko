@@ -292,17 +292,22 @@ internal static class TarNames
         if (listed.Where(Decides).Select(EntryDiskName.StripLeadingDotSlash).FirstOrDefault(name => name.Contains('?')) is { } unshowable)
             return new TarListingVerdict(TarNameTrust.Lossy, unshowable);
 
-        return headerNames is not null ? JudgeByHeaders(listed, headerNames, Decides) : JudgeByRepeats(listed, Decides);
+        return headerNames is not null
+            ? JudgeByHeaders(listed, headerNames, Decides, selection: decidingSet is not null)
+            : JudgeByRepeats(listed, Decides);
     }
 
-    private static TarListingVerdict JudgeByHeaders(IReadOnlyList<string> listed, IReadOnlyList<string> headerNames, Func<string, bool> decides)
+    private static TarListingVerdict JudgeByHeaders(
+        IReadOnlyList<string> listed, IReadOnlyList<string> headerNames, Func<string, bool> decides, bool selection)
     {
         if (headerNames.Count != listed.Count)
             return new TarListingVerdict(TarNameTrust.Suspect, listed.Where(decides).Select(EntryDiskName.StripLeadingDotSlash).FirstOrDefault());
         // T-F466: libarchive composes a name it converts from UTF-8 or UTF-16 to NFC (archive_string.c,
         // SCONV_NORMALIZATION_C) and lists a legacy page's name as stored, so a listed name agrees
         // with its header as stored or in NFC (measured on 3.8.9 and 3.5.2). Two different stored
-        // names listed alike are taken together by "-T" (measured): such a name cannot decide.
+        // names listed alike are taken together by "-T" (measured): such a name cannot pick one of them.
+        // T-F622: a filter is asked that one listed name for both, so it decides both alike, and the
+        // two are kept apart on disk (FormTwins); only a selection is refused.
         // Normalize cannot throw: header names come from valid UTF-8 or a code page's decoder,
         // neither of which yields a lone surrogate.
         var storedFor = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -319,9 +324,40 @@ internal static class TarNames
             if (!storedFor.TryAdd(name, stored) && !string.Equals(storedFor[name], stored, StringComparison.Ordinal))
                 ambiguous.Add(name);
         }
-        if (listed.FirstOrDefault(entry => decides(entry) && ambiguous.Contains(entry.TrimEnd('/'))) is { } shared)
+        if (selection && listed.FirstOrDefault(entry => decides(entry) && ambiguous.Contains(entry.TrimEnd('/'))) is { } shared)
             return new TarListingVerdict(TarNameTrust.Lossy, EntryDiskName.StripLeadingDotSlash(shared));
         return TarListingVerdict.Faithful;
+    }
+
+    /// <summary>
+    /// T-F622: the file names, as Pakko writes them, that two of <paramref name="listed"/>'s entries
+    /// share because libarchive composed two stored forms into one (T-F620). <paramref name="headerNames"/>
+    /// tell a pair from one name stored twice (T-F171, which keeps its rule: the last copy meets the
+    /// conflict rule); without them, or when they do not line up, every composed name the listing
+    /// repeats is taken for a pair, as for the helper.
+    /// </summary>
+    public static IReadOnlyList<string> FormTwins(IReadOnlyList<string> listed, IReadOnlyList<string>? headerNames)
+    {
+        IReadOnlyList<string> candidates = EntryDiskName.ComposedTwins(listed.Where(name => !name.EndsWith('/')));
+        if (candidates.Count == 0 || headerNames is null || headerNames.Count != listed.Count)
+            return candidates;
+        var candidateSet = new HashSet<string>(candidates, StringComparer.OrdinalIgnoreCase);
+        var firstStored = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var twins = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < listed.Count; i++)
+        {
+            if (listed[i].EndsWith('/'))
+                continue;
+            string key = EntryDiskName.AsPakkoWrites(EntryDiskName.Composed(listed[i]));
+            if (!candidateSet.Contains(key))
+                continue;
+            string stored = headerNames[i];
+            if (!firstStored.TryAdd(key, stored)
+                && !string.Equals(firstStored[key], stored, StringComparison.Ordinal)
+                && string.Equals(EntryDiskName.Composed(firstStored[key]), EntryDiskName.Composed(stored), StringComparison.Ordinal))
+                twins.Add(key);
+        }
+        return [.. candidates.Where(twins.Contains)];
     }
 
     // Without the headers, two entries listed under one name may be two names tar.exe could not
