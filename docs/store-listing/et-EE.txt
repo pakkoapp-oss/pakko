@@ -36,6 +36,7 @@ avatud lähtekood
 
 [What's new in this version]
 • Suured ZIP-arhiivid luuakse mitu korda kiiremini: suured failid tihendatakse kõigil protsessorituumadel.
+• 7-Zipi arhiivid luuakse kõigil protsessorituumadel mitu korda kiiremini; üks arhiiv kasutab kõige rohkem 1 GB mälu, kui te ei vali „Kasuta rohkem mälu“.
 • Uus valik „Testi arhiivi enne selle säilitamist“: arhiivi, mis testi ei läbi, ei säilitata.
 • ZIP-, TAR-, TAR.GZ- ja TAR.ZST-arhiivide testimine on mitu korda kiirem ning suur TAR.GZ avaneb kaks korda kiiremini.
 • TAR.ZST-arhiivid luuakse umbes kaks korda kiiremini.

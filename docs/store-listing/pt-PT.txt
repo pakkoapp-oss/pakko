@@ -36,6 +36,7 @@ código aberto
 
 [What's new in this version]
 • Os arquivos ZIP grandes são criados várias vezes mais depressa: os ficheiros grandes são comprimidos em todos os núcleos do processador.
+• Os arquivos 7-Zip são criados várias vezes mais depressa em todos os núcleos do processador; um arquivo usa no máximo 1 GB de memória, salvo se escolher «Utilizar mais memória».
 • Nova opção «Testar o arquivo antes de o manter»: um arquivo que falhe o teste não é mantido.
 • Testar arquivos ZIP, TAR, TAR.GZ e TAR.ZST é várias vezes mais rápido, e um TAR.GZ grande abre-se duas vezes mais depressa.
 • Os arquivos TAR.ZST são criados cerca de duas vezes mais depressa.

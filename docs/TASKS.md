@@ -68,13 +68,15 @@ measured before and after with `scripts/Measure-Comparison.ps1` on the same data
   A spike on the real helper's output passed `7za t` and `tar.exe -x` at levels 1, 6 and 9, in 93,
   123 and 248 s against 788, 1002 and 1462 s, with archives 0.4 % larger. The research is quoted in
   DECISIONS before the code.
-  - [ ] the helper's stream frame `S` (raw only), with its refusals tested
-  - [ ] `XzLzma2Reader` (bounds-checked parse of the sandbox's output) and the 7z header writer,
+  - [x] the helper's stream frame `S` (raw only), with its refusals tested
+  - [x] `XzLzma2Reader` (bounds-checked parse of the sandbox's output) and the 7z header writer,
   entries spooled, never held in memory
-  - [ ] the new path where LZMA2, a level above Copy, two threads or more and `w-raw`/`w-xz`; the
+  - [x] the new path where LZMA2, a level above Copy, two threads or more and `w-raw`/`w-xz`; the
   old writer otherwise, byte for byte
-  - [ ] tests in the four categories, 7za and tar.exe as oracles, test-before-keeping
-  - [ ] measured before and after; docs (DECISIONS, ARCHITECTURE, CLI.md, SMOKE)
+  - [x] tests in the four categories, 7za and tar.exe as oracles, test-before-keeping
+  - [x] measured before and after; docs (DECISIONS, ARCHITECTURE, CLI.md, SMOKE); CLI-096 on the deployed
+  build: header 0x01, read by pakko, tar.exe and 7za; `-mx=5` 1002 s to 273 s (bound), 136 s (lifted)
+  - [ ] PakkoW10 (3.5.2, no `w-xz`): the old writer
 
 ### T-F617 - smoke and measurement on the Store build (2026-12-17)
 
@@ -95,7 +97,8 @@ measured before and after with `scripts/Measure-Comparison.ps1` on the same data
   and `Writer`, the helper's job limit per creation; tests seen red by mutation (DECISIONS "T-F618")
   - [x] `-mmemuse` (7-Zip's syntax from `HandlerOut.cpp`), the warning on stderr; "Use more memory" in
   the App, 37 locales; CLI-097, CLI-098, APP-046
-  - [ ] measured on the Store build: every peak at most 1 GiB (CLI-098); Pakko's own tar.gz and ZIP memory
+  - [x] measured on the deployed build: every peak under 1 GiB (DECISIONS "T-F618"); the Store build's
+  CLI-098 with the release. Pakko's own tar.gz (577 MB) and ZIP (245 MB) fit the bound: not reduced
 
 ### T-F619 - why tar.zst `-mx=9` takes 1.9 GB (2026-12-17)
 

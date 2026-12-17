@@ -30,6 +30,9 @@
 .PARAMETER Tools
     The tools to measure; 7za has no tar.zst (7-Zip-zstd has), and its tar.gz is `7za a -ttar -so |
     7za a -tgzip -si`, one thread, as a 7-Zip user would make one.
+.PARAMETER PakkoSwitches
+    T-F618: switches added to each pakko creation, as -PakkoSwitches '-mmemuse=p80' to measure the
+    memory bound lifted. The other tools get none.
 .PARAMETER CreateOnly
     Measure creation only, not extraction and test.
 
@@ -50,6 +53,7 @@ param(
     [ValidateRange(0, 9)][int[]]$Levels = @(1, 5, 9),
     [ValidateSet('pakko', 'nanazip', '7za')][string[]]$Tools = @('pakko', 'nanazip', '7za'),
     [switch]$CreateOnly,
+    [string[]]$PakkoSwitches = @(),
     [string]$Pakko,
     [string]$NanaZip = (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\NanaZipC.exe'),
     [string]$SevenZip = (Join-Path $PSScriptRoot '..\tests\Archiver.Core.PerformanceTests\Tools\7-Zip\x64\7za.exe')
@@ -61,6 +65,7 @@ if (-not $Pakko) {
     if (-not $package) { throw 'Pakko is not installed: pass -Pakko' }
     $Pakko = Join-Path $package.InstallLocation 'pakko.exe'
 }
+$pakkoExtra = @($PakkoSwitches)
 $all = [ordered]@{ pakko = $Pakko; nanazip = $NanaZip; '7za' = $SevenZip }
 $toolPaths = [ordered]@{}
 foreach ($name in $all.Keys) {
@@ -120,7 +125,7 @@ function Get-CreateLine([string]$Name, [string]$Format, [int]$Level, [string]$Ar
     $levelSwitch = $Format -eq 'tar' ? @() : @("-mx=$Level")
     if ($Name -eq 'pakko') {
         $type = @{ zip = '-tzip'; tar = '-ttar'; 'tar.gz' = '-ttgz'; 'tar.zst' = '-ttzst'; '7z' = '-t7z' }[$Format]
-        return @{ Line = ConvertTo-CommandLine (@($exe, 'a', $type) + $levelSwitch + @('-y', $Archive) + $From) }
+        return @{ Line = ConvertTo-CommandLine (@($exe, 'a', $type) + $levelSwitch + $pakkoExtra + @('-y', $Archive) + $From) }
     }
     if ($Format -eq 'tar.zst') { return $null }
     if ($Format -eq 'tar.gz') {
