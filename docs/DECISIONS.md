@@ -15939,6 +15939,43 @@ status line has no room for it. The time taken shows once, at the end.
   counters' extra reads are mostly cache hits (T-F598). What the 4 MiB blocks give on their own is
   the table above, measured against 6293bafc into an uncompressed folder.
 
+## v1.14.0 - the release record (2026-12-16 and 2026-12-17)
+
+- **Device checks before the bump** (host, Windows 11 26300, dev package 1.13.1.13 from the T-F614 branch):
+  - `APP-045`: a 3.45 GB tar.gz of `photo` and `t599` lists in 26 s in the App (`pakko l -ba` 26.4 s);
+    Test, Close and both Extract buttons are off while it lists; `photo` holds 273 rows, the same as
+    `pakko l`; a folder row opens on double-click, a file row does not; Test holds "Testing..." until its
+    result dialog.
+  - `POL-012`, elevated: its first run failed in the smoke helper, which neither set nor restored
+    `TestCreatedArchives` (#322 fixed it and made a test hold the helper's list to what Pakko reads); then
+    `a -ttar` exits 1 with the structure-only warning, the App's box is on and greyed, the Shell's
+    `--archive` shows the test before it ends. The policy key was left as found.
+  - T-F601 in English: en-US put first in the user language list and back; "~6 min remaining" down to
+    "~1 min remaining". The result line was not seen (the window closes on success).
+  - T-F607's 40 GB rerun was not repeated: the folder measured then is not known any more.
+- **Release commit.** `5ebf5cd9` (#323: Identity 1.14.0.0, `CHANGELOG.md`, "What's new" in 37 languages
+  with the option named as each App names it, README, README.uk and SPEC). Its CI failed once in
+  `Archive_KilledWhileWritingTheSet` (a test poll hit the CLI's work folder: #324). The canary on it
+  (run 49908441006) had `canary-failed-day` = success: four T-F603 cases on windows-2022, whose
+  zlib-only libarchive writes no xz or LZMA 7z; Pakko refused them as it should, the test assumed
+  every system creates both (#325). The streak of 2 included the night before.
+- **The tag** `v1.14.0` went on `649744aa` (#325 on top of the bump, tests only) with the user's OK.
+  The canary on it (run 49931701908): every job `result=success`, `canary-failed-day` skipped,
+  `canary-fuzz` success; main's build (run 49931665914) green. The tag's build (run 49936612658) made
+  the release with both bundles, the CLI zips, the SBOMs and `SHA256SUMS`. Both the tag's `CHANGELOG.md`
+  and the notes keep 2026-12-16, the release commit's date: `REL-005` holds the notes to the tag's section
+  (an edit of the notes to 2026-12-17 failed it and was undone).
+- **`-Tier release -PackageLifecycle`** on the release package 1.14.0.0 (build run 49908380496) with
+  v1.13.1's release as the previous one: 141 OK, 1 FAIL, 83 manual, 2,373 s. `PKG-006..009` (1.13.1.0
+  to 1.14.0.0) and `REL-001`/`REL-002` OK. The FAIL, `OPW-004` (no Win32 progress dialog within 20 s
+  of the window being killed), passed 7 of 7 alone, 3 of them with every core busy; it failed again in
+  the store tier, and `-Only OPW-001,OPW-004` failed every time: the smoke row, not the Shell (T-F615).
+- **`-Tier store -PackageLifecycle -Tag v1.14.0`** (the release's files, the Store bundle of dispatch run
+  49941383695): 150 OK, 2 FAIL, 93 manual, 2,651 s. `STO-001` (1.14.0.0, 37 languages, signature Valid),
+  `STO-002` (the version only, against 1.13.1's), `STO-003`, `REL-003..008` and `PKG-006..009` OK. The
+  FAILs: `OPW-004` (T-F615, fixed in the script, the pair then green) and `REL-005`, from the notes' date
+  edited above; once undone, `REL-005` passed.
+
 ## v1.13.1 - the release record (2026-12-12)
 
 - **Release commit.** 5164b682 on main (Identity 1.13.1.0, `CHANGELOG.md` dated 2026-12-12, the
