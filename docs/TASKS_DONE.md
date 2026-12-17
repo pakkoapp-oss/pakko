@@ -18511,3 +18511,15 @@ for the same reason (also PATH-shim-based, no admin rights needed) but lower pri
   en left. Seen there, older than this task: on a run of photos then one text file the estimate read
   "~5 с" for 14 s and then went blank while 7 s were left, as the speed fell from 390 to 100 MB/s (the
   estimate follows the run's average rate).
+
+### T-F615 - OPW-004 found no Win32 progress dialog after the window was killed (P3, agent, 2026-12-17)
+
+- [x] **Status:** done 2026-12-17, a smoke-script fix; the product was not at fault. `OPW-004` failed in
+  both the v1.14.0 release tier and its store tier ("the Win32 progress dialog with a percentage did not
+  happen in 20 s"), each time right after `OPW-001`, and passed alone. Cause: the row archived one 200 MB
+  file, which deflates on every core in about 2 s since T-F597; with the fixtures cached by `OPW-001` the
+  run ended before the Shell put up its own dialog. Red: `-Only OPW-001,OPW-004` failed 2 of 2. The row now
+  archives eight hard links to that file, as `OPW-001` has done since T-F597; the pair then passed 2 of 2
+  and the row alone 1 of 1.
+- Siblings: a smoke row that needs a long run does not rest on one deflatable file's time;
+  `Get-Fixture BigDeflatable` users: 2 hits = fixed 1 (`OPW-004`) + holds 1 (`OPW-001`).

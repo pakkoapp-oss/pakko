@@ -120,14 +120,19 @@ Add-SmokeStep 'SHL-011' {
 }
 
 Add-SmokeStep 'OPW-004' {
+    # As OPW-001: one 200 MB file deflates in about 2 s since T-F597, so once the fixtures are cached the
+    # run ended before the Shell's own dialog came up (T-F615); eight hard links to it keep it running.
     $many = Get-Fixture Many
     $big = Get-Fixture BigDeflatable
+    $links = Join-Path (Get-StepFolder 'opw004') 'big'
+    New-Item -ItemType Directory -Path $links -Force | Out-Null
+    foreach ($i in 1..8) { New-Item -ItemType HardLink -Path (Join-Path $links "big-$i.txt") -Target $big | Out-Null }
     $zip = Join-Path (Split-Path -Parent $many) ((Split-Path -Leaf (Split-Path -Parent $many)) + '.zip')
     Remove-Item -LiteralPath $zip -ErrorAction SilentlyContinue
     $percent = '\d+\s?%'
 
     Stop-ShellProcess
-    $process = Start-ShellProcess -Arguments @('--archive', $many, $big)
+    $process = Start-ShellProcess -Arguments @('--archive', $many, $links)
     try {
         Wait-Smoke { (Get-ShellWindowText).Text -match $percent } 'a percentage in the operation window'
         Get-Process -Name 'Archiver.OperationUi' | Stop-Process -Force
@@ -138,7 +143,7 @@ Add-SmokeStep 'OPW-004' {
         Assert-Smoke ($process.ExitCode -eq 0) "Archiver.Shell after its window was killed: exit $($process.ExitCode)"
 
         $listed = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('l', $zip)
-        Assert-Smoke ($listed.Output -match '(?m)\s6001 files') "7za does not count 6001 files: $(($listed.Output -split '\r?\n')[-2])"
+        Assert-Smoke ($listed.Output -match '(?m)\s6008 files') "7za does not count 6008 files: $(($listed.Output -split '\r?\n')[-2])"
     }
     finally {
         Stop-ShellProcess
