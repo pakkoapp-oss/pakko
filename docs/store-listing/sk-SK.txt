@@ -36,7 +36,7 @@ otvorený zdrojový kód
 
 [What's new in this version]
 • Veľké archívy ZIP sa vytvárajú niekoľkonásobne rýchlejšie: veľké súbory sa komprimujú na všetkých jadrách procesora.
-• Archívy 7-Zip sa vytvárajú niekoľkonásobne rýchlejšie na všetkých jadrách procesora; jeden archív využije najviac 1 GB pamäte, ak nezvolíte „Použiť viac pamäte“.
+• Archívy 7-Zip sa vytvárajú niekoľkonásobne rýchlejšie na viacerých jadrách procesora; jeden archív využije najviac 1 GB pamäte a najvyššie úrovne využijú viac jadier len s voľbou „Použiť viac pamäte“.
 • Nová možnosť „Otestovať archív pred jeho ponechaním“: archív, ktorý neprejde testom, sa neponechá.
 • Testovanie archívov ZIP, TAR, TAR.GZ a TAR.ZST je niekoľkonásobne rýchlejšie a veľký TAR.GZ sa otvorí dvakrát rýchlejšie.
 • Archívy TAR.ZST sa vytvárajú približne dvakrát rýchlejšie.

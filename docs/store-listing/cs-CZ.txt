@@ -36,7 +36,7 @@ ZIP kompresní nástroj
 
 [What's new in this version]
 • Velké archivy ZIP se vytvářejí několikanásobně rychleji: velké soubory se komprimují na všech jádrech procesoru.
-• Archivy 7-Zip se vytvářejí několikrát rychleji na všech jádrech procesoru; jeden archiv využije nejvýše 1 GB paměti, pokud nezvolíte „Použít více paměti“.
+• Archivy 7-Zip se vytvářejí několikrát rychleji na více jádrech procesoru; jeden archiv využije nejvýše 1 GB paměti a nejvyšší úrovně využijí více jader jen s volbou „Použít více paměti“.
 • Nová možnost „Otestovat archiv před jeho ponecháním“: archiv, který neprojde testem, se neponechá.
 • Testování archivů ZIP, TAR, TAR.GZ a TAR.ZST je několikanásobně rychlejší a velký TAR.GZ se otevře dvakrát rychleji.
 • Archivy TAR.ZST se vytvářejí zhruba dvakrát rychleji.

@@ -36,7 +36,7 @@ sumber terbuka
 
 [What's new in this version]
 • Arsip ZIP besar dibuat beberapa kali lebih cepat: file besar dikompres di semua inti prosesor.
-• Arsip 7-Zip dibuat beberapa kali lebih cepat di semua inti prosesor; satu arsip memakai paling banyak 1 GB memori kecuali Anda memilih "Gunakan lebih banyak memori".
+• Arsip 7-Zip dibuat beberapa kali lebih cepat di beberapa inti prosesor; satu arsip memakai paling banyak 1 GB memori, dan tingkat tertinggi hanya memakai lebih banyak inti dengan "Gunakan lebih banyak memori".
 • Opsi baru "Uji arsip sebelum menyimpannya": arsip yang gagal dalam uji tidak disimpan.
 • Uji arsip ZIP, TAR, TAR.GZ, dan TAR.ZST beberapa kali lebih cepat, dan TAR.GZ besar terbuka dua kali lebih cepat.
 • Arsip TAR.ZST dibuat sekitar dua kali lebih cepat.

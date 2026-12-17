@@ -36,7 +36,7 @@ open source
 
 [What's new in this version]
 • Arhivele ZIP mari sunt create de câteva ori mai repede: fișierele mari sunt comprimate pe toate nucleele procesorului.
-• Arhivele 7-Zip sunt create de câteva ori mai repede pe toate nucleele procesorului; o arhivă folosește cel mult 1 GB de memorie, dacă nu alegeți „Folosește mai multă memorie”.
+• Arhivele 7-Zip sunt create de câteva ori mai repede pe mai multe nuclee ale procesorului; o arhivă folosește cel mult 1 GB de memorie, iar nivelurile cele mai înalte folosesc mai multe nuclee doar cu „Folosește mai multă memorie”.
 • Opțiune nouă „Testează arhiva înainte de a o păstra”: o arhivă care nu trece testul nu este păstrată.
 • Testarea arhivelor ZIP, TAR, TAR.GZ și TAR.ZST este de câteva ori mai rapidă, iar o arhivă TAR.GZ mare se deschide de două ori mai repede.
 • Arhivele TAR.ZST sunt create de aproximativ două ori mai repede.

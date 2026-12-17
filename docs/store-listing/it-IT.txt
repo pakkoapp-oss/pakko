@@ -36,7 +36,7 @@ open source
 
 [What's new in this version]
 • I grandi archivi ZIP vengono creati molte volte più velocemente: i file grandi sono compressi su tutti i core del processore.
-• Gli archivi 7-Zip vengono creati molte volte più velocemente su tutti i core del processore; un archivio usa al massimo 1 GB di memoria, a meno che non si scelga «Usa più memoria».
+• Gli archivi 7-Zip vengono creati molte volte più velocemente su più core del processore; un archivio usa al massimo 1 GB di memoria, e i livelli più alti usano più core solo con «Usa più memoria».
 • Nuova opzione «Testa l’archivio prima di conservarlo»: un archivio che non supera il test non viene conservato.
 • Il test degli archivi ZIP, TAR, TAR.GZ e TAR.ZST è molte volte più veloce e un TAR.GZ grande si apre due volte più in fretta.
 • Gli archivi TAR.ZST vengono creati circa due volte più velocemente.

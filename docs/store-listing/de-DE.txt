@@ -36,7 +36,7 @@ Open Source
 
 [What's new in this version]
 • Große ZIP-Archive werden um ein Mehrfaches schneller erstellt: große Dateien werden auf allen Prozessorkernen komprimiert.
-• 7-Zip-Archive werden auf allen Prozessorkernen um ein Vielfaches schneller erstellt; ein Archiv nutzt höchstens 1 GB Arbeitsspeicher, außer Sie wählen „Mehr Arbeitsspeicher verwenden“.
+• 7-Zip-Archive werden auf mehreren Prozessorkernen um ein Vielfaches schneller erstellt; ein Archiv nutzt höchstens 1 GB Arbeitsspeicher, die höchsten Stufen nutzen mehr Kerne nur mit „Mehr Arbeitsspeicher verwenden“.
 • Neue Option „Archiv testen, bevor es behalten wird“: Ein Archiv, das den Test nicht besteht, wird nicht behalten.
 • Das Testen von ZIP-, TAR-, TAR.GZ- und TAR.ZST-Archiven ist um ein Mehrfaches schneller, und ein großes TAR.GZ öffnet sich doppelt so schnell.
 • TAR.ZST-Archive werden etwa doppelt so schnell erstellt.

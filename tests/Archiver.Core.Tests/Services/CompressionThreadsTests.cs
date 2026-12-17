@@ -20,13 +20,12 @@ public sealed partial class CompressionThreadsTests
     [Theory]
     [InlineData("xz", 0)]
     [InlineData("xz", 1)]
-    [InlineData("xz", 4)]
     [InlineData("zstd", 1)]
     [InlineData("zstd", 9)]
     public void For_CheapLevels_TakeEveryCore(string codec, int level) =>
         CompressionThreads.For(codec, level, Machine(cores: 12, budget: 2 * GiB)).Should().Be(12);
 
-    // T-F618: a thread of xz 9 costs a GiB, beside the margin the count keeps for the estimate's error.
+    // T-F618: xz 9 costs a base and about a GiB a thread, beside the margin the count keeps for the estimate's error.
     [Theory]
     [InlineData(1L, 1)]
     [InlineData(2L, 1)]
@@ -171,12 +170,32 @@ public sealed partial class CompressionThreadsTests
         MemoryBudget.Writer(MemoryBudget.CreationFor(1, 4 * GiB)).Should().BeGreaterThanOrEqualTo(256L << 20, "the least bound still leaves the writer a job");
     }
 
+    // Every peak commit measured of the helper with that many threads (docs/DECISIONS.md, "T-F618"):
+    // zstd and xz 1 on 512-625 MB, xz 6 and 9 on 1.3 GB, enough blocks for every thread's buffers.
+    // An estimate under one is a writer the job limit ends (7z -mx=9 -mmemuse=2432m, exit 2).
+    [Theory]
+    [InlineData("zstd", 1, 8, 46)]
+    [InlineData("zstd", 3, 12, 250)]
+    [InlineData("zstd", 9, 12, 610)]
+    [InlineData("zstd", 15, 12, 1259)]
+    [InlineData("zstd", 17, 12, 1550)]
+    [InlineData("zstd", 19, 1, 275)]
+    [InlineData("zstd", 19, 12, 1942)]
+    [InlineData("xz", 1, 12, 204)]
+    [InlineData("xz", 6, 8, 1325)]
+    [InlineData("xz", 6, 12, 1939)]
+    [InlineData("xz", 9, 1, 676)]
+    [InlineData("xz", 9, 2, 2504)]
+    [InlineData("xz", 9, 3, 3564)]
+    public void Estimate_IsAtLeastTheMeasuredPeak(string codec, int level, int threads, long measuredMiB) =>
+        CompressionThreads.Estimate(codec, level, threads).Should().BeGreaterThanOrEqualTo(measuredMiB << 20);
+
     // Measured on the user's 625 MB (docs/DECISIONS.md, "T-F618"): at the default bound the helper's
     // job is 768 MiB; the count is the largest whose estimate fits beside the margin.
     [Theory]
     [InlineData("zstd", 19, 3)]
     [InlineData("zstd", 3, 12)]
-    [InlineData("xz", 6, 4)]
+    [InlineData("xz", 6, 3)]
     [InlineData("xz", 9, 1)]
     [InlineData("xz", 1, 12)]
     public void For_AtTheDefaultBound_TheMeasuredCounts(string codec, int level, int expected)
