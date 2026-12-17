@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Pravljenje traje duže jer se cela arhiva nakon upisivanja ponovo čita. Arhiva koja ne prođe test ne zadržava se, a arhiva koju bi zamenila ostaje nepromenjena.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Koristi više memorije</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko ograničava jednu arhivu na 1 GB memorije. Uz ovo može da zauzme do polovine memorije ovog računara, najviše 4 GB: najviši nivoi kompresuju na više jezgara, ali drugi programi mogu da uspore.</value>
+  </data>
 </root>

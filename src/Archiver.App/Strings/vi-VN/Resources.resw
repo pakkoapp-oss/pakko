@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Việc tạo sẽ lâu hơn, vì toàn bộ tệp nén được đọc lại sau khi ghi xong. Tệp nén không vượt qua kiểm tra sẽ không được giữ lại, và tệp nén mà nó thay thế vẫn giữ nguyên.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Dùng nhiều bộ nhớ hơn</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko giới hạn một tệp nén ở 1 GB bộ nhớ. Khi bật, nó có thể dùng tới một nửa bộ nhớ của máy tính này, tối đa 4 GB: các mức cao nhất nén trên nhiều lõi hơn, nhưng các chương trình khác có thể chậm lại.</value>
+  </data>
 </root>

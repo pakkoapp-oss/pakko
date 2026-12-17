@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Ustvarjanje traja dlje, ker se celoten arhiv po zapisu znova prebere. Arhiv, ki ne prestane preizkusa, se ne ohrani, arhiv, ki bi ga nadomestil, pa ostane nespremenjen.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Uporabi več pomnilnika</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko omeji en arhiv na 1 GB pomnilnika. S tem lahko porabi do polovice pomnilnika tega računalnika, največ 4 GB: najvišje ravni stiskajo na več jedrih, vendar se lahko drugi programi upočasnijo.</value>
+  </data>
 </root>

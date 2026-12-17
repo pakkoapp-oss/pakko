@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Luominen kestää kauemmin, koska koko arkisto luetaan uudelleen sen kirjoittamisen jälkeen. Testissä epäonnistuvaa arkistoa ei säilytetä, ja arkisto, jonka se korvaisi, säilyy ennallaan.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Käytä enemmän muistia</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko rajoittaa yhden arkiston 1 Gt:uun muistia. Tällä se voi käyttää enintään puolet tämän tietokoneen muistista, enintään 4 Gt: korkeimmat tasot pakkaavat useammalla ytimellä, mutta muut ohjelmat voivat hidastua.</value>
+  </data>
 </root>

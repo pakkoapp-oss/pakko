@@ -681,4 +681,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Створення триває довше, бо після запису весь архів читається ще раз. Архів, що не пройшов тест, не зберігається, а архів, який він мав замінити, лишається таким, як був.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Використовувати більше пам’яті</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko обмежує один архів 1 ГБ пам’яті. З цим він може взяти до половини пам’яті цього комп’ютера, щонайбільше 4 ГБ: найвищі рівні стискають на більшій кількості ядер, але інші програми можуть сповільнитися.</value>
+  </data>
 </root>

@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Oprettelsen tager længere tid, fordi hele arkivet læses igen, når det er skrevet. Et arkiv, der ikke består testen, beholdes ikke, og et arkiv, det ville erstatte, forbliver uændret.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Brug mere hukommelse</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko begrænser ét arkiv til 1 GB hukommelse. Med dette kan det bruge op til halvdelen af computerens hukommelse, højst 4 GB: de højeste niveauer komprimerer på flere kerner, men andre programmer kan blive langsommere.</value>
+  </data>
 </root>

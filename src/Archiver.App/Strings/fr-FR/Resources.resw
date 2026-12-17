@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>La création prend plus de temps, car l’archive entière est relue une fois écrite. Une archive qui échoue au test n’est pas conservée, et l’archive qu’elle remplacerait reste telle quelle.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Utiliser plus de mémoire</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko limite une archive à 1 Go de mémoire. Avec cette option, elle peut utiliser jusqu’à la moitié de la mémoire de cet ordinateur, 4 Go au plus : les niveaux les plus élevés compressent sur plus de cœurs, mais d’autres programmes peuvent ralentir.</value>
+  </data>
 </root>

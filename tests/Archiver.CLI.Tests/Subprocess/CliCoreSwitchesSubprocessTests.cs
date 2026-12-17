@@ -50,6 +50,48 @@ public sealed class CliCoreSwitchesSubprocessTests
         archive.Entries.Should().ContainSingle();
     }
 
+    // --- -mmemuse (T-F618): a bound above Pakko's default is said on stderr before the work, the archive
+    // written as ever; one within it says nothing ---
+
+    [Fact]
+    public void Archive_MemoryUseAboveTheDefault_WarnsAndWrites()
+    {
+        string scratchDir = CliFixtureFiles.CreateScratchDir();
+
+        (int exitCode, _, string stdErr) = CliProcessRunner.RunIn(scratchDir, "a", "-mmemuse=64g", "out.zip", CliFixtureFiles.SourceFileA);
+
+        exitCode.Should().Be(0, stdErr);
+        File.Exists(Path.Combine(scratchDir, "out.zip")).Should().BeTrue();
+        // A machine of 2 GiB or less has no budget above the default to lift to.
+        if (GC.GetGCMemoryInfo().TotalAvailableMemoryBytes > (2L << 30))
+            stdErr.Should().Contain("warning: -mmemuse").And.Contain("MB of memory");
+    }
+
+    [Theory]
+    [InlineData("-mmemuse=512m")]
+    [InlineData("-mmemuse=1g")]
+    public void Archive_MemoryUseWithinTheDefault_SaysNothing(string token)
+    {
+        string scratchDir = CliFixtureFiles.CreateScratchDir();
+
+        (int exitCode, _, string stdErr) = CliProcessRunner.RunIn(scratchDir, "a", token, "out.zip", CliFixtureFiles.SourceFileA);
+
+        exitCode.Should().Be(0, stdErr);
+        stdErr.Should().NotContain("-mmemuse");
+    }
+
+    [Fact]
+    public void Archive_MemoryUseNotASize_IsExitSeven()
+    {
+        string scratchDir = CliFixtureFiles.CreateScratchDir();
+
+        (int exitCode, _, string stdErr) = CliProcessRunner.RunIn(scratchDir, "a", "-mmemuse=lots", "out.zip", CliFixtureFiles.SourceFileA);
+
+        exitCode.Should().Be(7);
+        stdErr.Should().Contain("-mmemuse");
+        Directory.EnumerateFileSystemEntries(scratchDir).Should().BeEmpty();
+    }
+
     // --- -stl ---
 
     [Fact]

@@ -146,6 +146,37 @@ public sealed class TarHelperCreationTests : IDisposable
         bytes.ToArray().Should().Equal(Content(OutsideNames[0]));
     }
 
+    // T-F618: the helper's job holds the creation's own bound. xz 9 needs about 676 MiB on one thread
+    // (measured): a creation held to the least bound (the writer's job 256 MiB) fails, naming that
+    // limit, and leaves nothing; the default bound (768 MiB for the writer) writes it.
+    [HelperWriterTheory("xz")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CompressAsync_XzSmallest_TheWritersJobHoldsTheCreationsBound(bool leastBound)
+    {
+        string file = Path.Combine(_temp.Path, "data.bin");
+        File.WriteAllBytes(file, Content("data.bin"));
+        string destination = Path.Combine(_temp.Path, "out");
+
+        ArchiveResult created = await HelperService().CompressAsync(new ArchiveOptions
+        {
+            SourcePaths = [file], DestinationFolder = destination, Format = ArchiveContainerFormat.TarXz,
+            CompressionLevel = System.IO.Compression.CompressionLevel.SmallestSize,
+            MemoryLimitBytes = leastBound ? MemoryBudget.MinimumCreation : 0,
+        });
+
+        if (leastBound)
+        {
+            created.Success.Should().BeFalse();
+            string.Join("; ", created.Errors.Select(e => e.Message)).Should().Contain("memory").And.Contain($"({MemoryBudget.Writer(MemoryBudget.MinimumCreation) >> 20} MB)");
+            Directory.GetFileSystemEntries(destination).Should().BeEmpty();
+        }
+        else
+        {
+            created.Success.Should().BeTrue(string.Join("; ", created.Errors.Select(e => e.Message)));
+        }
+    }
+
     // The tar.exe that reads archives where the gate does not trust the helper reads the helper's too.
     [HelperWriterFact]
     public async Task CompressAsync_NamesInTheCodePage_TarExeReadsTheHelpersArchive_AtTarExesSize()

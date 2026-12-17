@@ -1681,7 +1681,7 @@ public sealed partial class TarSandboxedService : ITarService
         if (options.Format == ArchiveContainerFormat.SevenZip)
             AppendSevenZipArgs(tarArgs, options.SevenZipMethod, options.CompressionLevel);
         else
-            AppendCompressionFilterArgs(tarArgs, options.Format, options.CompressionLevel, CompressionThreads.Limit.ForThisMachine(options.MaxThreads));
+            AppendCompressionFilterArgs(tarArgs, options.Format, options.CompressionLevel, CompressionThreads.Limit.ForCreation(options.MaxThreads, MemoryBudget.Writer(options)));
         // T-F316: tar.exe walks a source folder itself, and when the destination lies inside
         // one it would pack this run's own files. They are all in the work root (T-F528), whose
         // name is Pakko's own (ASCII, no pattern characters); tar.exe matches it at any depth.

@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Opprettingen tar lengre tid, fordi hele arkivet leses på nytt etter at det er skrevet. Et arkiv som ikke består testen, beholdes ikke, og et arkiv det ville erstatte, forblir som det var.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Bruk mer minne</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko begrenser ett arkiv til 1 GB minne. Med dette kan det bruke opptil halvparten av datamaskinens minne, høyst 4 GB: de høyeste nivåene komprimerer på flere kjerner, men andre programmer kan gå tregere.</value>
+  </data>
 </root>

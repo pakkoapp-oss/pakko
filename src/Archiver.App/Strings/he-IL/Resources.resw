@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>היצירה נמשכת זמן רב יותר, כי הארכיון כולו נקרא שוב לאחר שנכתב. ארכיון שנכשל בבדיקה אינו נשמר, וארכיון שהוא היה מחליף נשאר כפי שהיה.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>שימוש ביותר זיכרון</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko מגביל ארכיון אחד ל-1 GB זיכרון. עם אפשרות זו הוא יכול להשתמש בעד מחצית מזיכרון המחשב, לכל היותר 4 GB: הרמות הגבוהות ביותר דוחסות על יותר ליבות, אך תוכניות אחרות עלולות להאט.</value>
+  </data>
 </root>

@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Det tar längre tid att skapa, eftersom hela arkivet läses igen när det har skrivits. Ett arkiv som inte klarar testet behålls inte, och ett arkiv som det skulle ersätta förblir som det var.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Använd mer minne</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko begränsar ett arkiv till 1 GB minne. Med detta kan det använda upp till hälften av datorns minne, högst 4 GB: de högsta nivåerna komprimerar på fler kärnor, men andra program kan bli långsammare.</value>
+  </data>
 </root>

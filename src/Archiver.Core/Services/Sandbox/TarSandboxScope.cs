@@ -736,7 +736,7 @@ internal sealed partial class TarSandboxScope : IDisposable
             // T-F239: say which sandbox limit stopped tar.exe — its own words ("Cannot allocate
             // memory", or nothing at all for a CPU-time kill) blame the machine, not the sandbox.
             if (exitCode != 0)
-                stdErr = DescribeLimitHit(job.ReadLimitHit(), CpuTimeLimitFor(Archive.Length)) + stdErr;
+                stdErr = DescribeLimitHit(job.ReadLimitHit(), RamLimitBytes, CpuTimeLimitFor(Archive.Length)) + stdErr;
             return (exitCode, stdOut, stdErr);
         }
     }
@@ -815,7 +815,7 @@ internal sealed partial class TarSandboxScope : IDisposable
                     .ConfigureAwait(false);
                 return exitCode;
             }
-            (ArchiveHelperExit Exit, string LimitHit) settled = await SettleHelperRunAsync(LaunchAsync(), output, job.ReadLimitHit, CpuTimeLimitFor(Archive.Length)).ConfigureAwait(false);
+            (ArchiveHelperExit Exit, string LimitHit) settled = await SettleHelperRunAsync(LaunchAsync(), output, job.ReadLimitHit, CpuTimeLimitFor(Archive.Length), RamLimitBytes).ConfigureAwait(false);
             if (mode == ArchiveHelperMode.Extract)
                 Seal(OutputDirectory!);
             return settled;
@@ -852,7 +852,7 @@ internal sealed partial class TarSandboxScope : IDisposable
     /// </summary>
     public async Task<(ArchiveHelperExit Exit, string LimitHit)> RunWriterAsync(
         IReadOnlyList<string> arguments, SafeFileHandle archive, Func<Stream, CancellationToken, Task> feed, ArchiveHelperOutput output,
-        CancellationToken cancellationToken)
+        long memoryLimitBytes, CancellationToken cancellationToken)
     {
         string helper = EnsureHelperCopy();
         await using FileStream heldCopy = await HoldHelperCopyAsync(helper, cancellationToken).ConfigureAwait(false);
@@ -860,7 +860,7 @@ internal sealed partial class TarSandboxScope : IDisposable
         SandboxJobObject job;
         try
         {
-            job = SandboxJobObject.Create(RamLimitBytes, cpuTimeLimit: null);
+            job = SandboxJobObject.Create(memoryLimitBytes, cpuTimeLimit: null);
         }
         catch (InvalidOperationException ex)
         {
@@ -879,7 +879,7 @@ internal sealed partial class TarSandboxScope : IDisposable
                     .ConfigureAwait(false);
                 return exitCode;
             }
-            return await SettleHelperRunAsync(LaunchAsync(), output, job.ReadLimitHit, CpuTimeLimitFor(0)).ConfigureAwait(false);
+            return await SettleHelperRunAsync(LaunchAsync(), output, job.ReadLimitHit, CpuTimeLimitFor(0), memoryLimitBytes).ConfigureAwait(false);
         }
     }
 
@@ -897,7 +897,7 @@ internal sealed partial class TarSandboxScope : IDisposable
     /// asked once (reading its record consumes it), and only after a failed run.
     /// </summary>
     internal static async Task<(ArchiveHelperExit Exit, string LimitHit)> SettleHelperRunAsync(
-        Task<int> run, ArchiveHelperOutput output, Func<SandboxJobObject.LimitHit> readLimitHit, TimeSpan cpuTimeLimit)
+        Task<int> run, ArchiveHelperOutput output, Func<SandboxJobObject.LimitHit> readLimitHit, TimeSpan cpuTimeLimit, long ramLimitBytes)
     {
         int exitCode;
         try
@@ -906,14 +906,14 @@ internal sealed partial class TarSandboxScope : IDisposable
         }
         catch (IOException)
         {
-            string killed = DescribeLimitHit(readLimitHit(), cpuTimeLimit, HelperProgram);
+            string killed = DescribeLimitHit(readLimitHit(), ramLimitBytes, cpuTimeLimit, HelperProgram);
             if (killed.Length == 0)
                 throw;
             return (ArchiveHelperExit.Archive, killed);
         }
         if (exitCode == 0)
             return (output.Finish(exitCode), string.Empty);
-        string limitHit = DescribeLimitHit(readLimitHit(), cpuTimeLimit, HelperProgram);
+        string limitHit = DescribeLimitHit(readLimitHit(), ramLimitBytes, cpuTimeLimit, HelperProgram);
         return limitHit.Length > 0 ? (ArchiveHelperExit.Archive, limitHit) : (output.Finish(exitCode), string.Empty);
     }
 
@@ -959,10 +959,10 @@ internal sealed partial class TarSandboxScope : IDisposable
         return System.Text.Encoding.ASCII.GetBytes(text.ToString());
     }
 
-    internal static string DescribeLimitHit(SandboxJobObject.LimitHit hit, TimeSpan? cpuTimeLimit = null, string program = "tar.exe") => hit switch
+    internal static string DescribeLimitHit(SandboxJobObject.LimitHit hit, long ramLimitBytes, TimeSpan? cpuTimeLimit = null, string program = "tar.exe") => hit switch
     {
         SandboxJobObject.LimitHit.Memory =>
-            $"The archive needs more memory than Pakko's sandbox allows {program} ({RamLimitBytes / (1024 * 1024)} MB). ",
+            $"The archive needs more memory than Pakko's sandbox allows {program} ({ramLimitBytes / (1024 * 1024)} MB). ",
         SandboxJobObject.LimitHit.CpuTime =>
             $"{program} used more processor time than Pakko's sandbox allows ({(cpuTimeLimit ?? CpuTimeLimitFor(0)).TotalMinutes:0} minutes). ",
         _ => string.Empty,

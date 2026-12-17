@@ -2321,3 +2321,28 @@ Add-SmokeStep 'CLI-096' {
         "$($case.Name): header 0x{0:X2}, read by {1}" -f $kind, ($readers.Keys -join ', ')
     }
 }
+
+# T-F618: -mmemuse, 7-Zip's memory limit. Above Pakko's 1 GB it is said on stderr before the work; within
+# it nothing is said; what is not a size is exit 7 and writes nothing. The archive is whole either way.
+Add-SmokeStep 'CLI-097' {
+    $folder = Get-StepFolder 'cli097'
+    $src = Join-Path $folder 'src'
+    $null = [System.IO.Directory]::CreateDirectory($src)
+    [System.IO.File]::WriteAllText((Join-Path $src 'a.txt'), ('memory ' * 10000))
+    $lifted = Invoke-Pakko @('a', '-ttar.zst', '-mx=9', '-mmemuse=p80', (Join-Path $folder 'lifted.tar.zst'), $src)
+    Assert-Smoke ($lifted.ExitCode -eq 0) "-mmemuse=p80: exit $($lifted.ExitCode) $($lifted.Text)"
+    $machineMiB = [long]((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1MB)
+    if ($machineMiB -gt 2048) {
+        Assert-Smoke ($lifted.Error -match 'warning: -mmemuse lets this archive take up to (\d+) MB') "-mmemuse=p80 said no warning: $($lifted.Error)"
+        Assert-Smoke ([long]$Matches[1] -le 4096) "-mmemuse=p80 lifted it past the machine's budget: $($Matches[1]) MB"
+    }
+    $within = Invoke-Pakko @('a', '-ttar.zst', '-mmemuse=512m', (Join-Path $folder 'within.tar.zst'), $src)
+    Assert-Smoke ($within.ExitCode -eq 0 -and $within.Error -notmatch 'mmemuse') "-mmemuse=512m: exit $($within.ExitCode) $($within.Error)"
+    $bad = Invoke-Pakko @('a', '-mmemuse=lots', (Join-Path $folder 'bad.zip'), $src)
+    Assert-Smoke ($bad.ExitCode -eq 7 -and -not (Test-Path -LiteralPath (Join-Path $folder 'bad.zip'))) "-mmemuse=lots: exit $($bad.ExitCode)"
+    foreach ($name in 'lifted.tar.zst', 'within.tar.zst') {
+        $tested = Invoke-Pakko @('t', (Join-Path $folder $name))
+        Assert-Smoke ($tested.ExitCode -eq 0) "t ${name}: exit $($tested.ExitCode) $($tested.Text)"
+    }
+    "warned above the default, silent within it, exit 7 on 'lots'"
+}

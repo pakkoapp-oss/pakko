@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Pembuatan memakan waktu lebih lama, karena seluruh arsip dibaca lagi setelah ditulis. Arsip yang gagal diuji tidak disimpan, dan arsip yang akan digantikannya tetap seperti semula.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Gunakan lebih banyak memori</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko membatasi satu arsip hingga 1 GB memori. Dengan ini, arsip dapat memakai hingga separuh memori komputer ini, paling banyak 4 GB: tingkat tertinggi memampatkan di lebih banyak inti, tetapi program lain dapat melambat.</value>
+  </data>
 </root>

@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Tworzenie trwa dłużej, ponieważ po zapisaniu całe archiwum jest odczytywane ponownie. Archiwum, które nie przejdzie testu, nie zostaje zachowane, a archiwum, które by zastąpiło, pozostaje bez zmian.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Używaj więcej pamięci</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko ogranicza jedno archiwum do 1 GB pamięci. Po zaznaczeniu może ono zająć do połowy pamięci tego komputera, najwyżej 4 GB: najwyższe poziomy kompresują na większej liczbie rdzeni, ale inne programy mogą zwolnić.</value>
+  </data>
 </root>

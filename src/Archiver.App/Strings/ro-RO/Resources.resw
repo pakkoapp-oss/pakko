@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Crearea durează mai mult, deoarece întreaga arhivă este citită din nou după ce este scrisă. O arhivă care nu trece testul nu este păstrată, iar arhiva pe care ar înlocui-o rămâne neschimbată.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Folosește mai multă memorie</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko limitează o arhivă la 1 GB de memorie. Cu această opțiune poate folosi până la jumătate din memoria acestui computer, cel mult 4 GB: nivelurile cele mai înalte comprimă pe mai multe nuclee, dar alte programe pot încetini.</value>
+  </data>
 </root>

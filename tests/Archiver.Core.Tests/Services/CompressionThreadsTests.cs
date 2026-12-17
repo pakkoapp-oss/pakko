@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
+using Archiver.Core.Models;
 using Archiver.Core.Services;
+using Archiver.Core.Services.Sandbox;
 using FluentAssertions;
 
 namespace Archiver.Core.Tests.Services;
@@ -24,15 +26,16 @@ public sealed partial class CompressionThreadsTests
     public void For_CheapLevels_TakeEveryCore(string codec, int level) =>
         CompressionThreads.For(codec, level, Machine(cores: 12, budget: 2 * GiB)).Should().Be(12);
 
+    // T-F618: a thread of xz 9 costs a GiB, beside the margin the count keeps for the estimate's error.
     [Theory]
     [InlineData(1L, 1)]
-    [InlineData(2L, 2)]
-    [InlineData(4L, 4)]
-    public void For_Xz9_ABudgetGiBEachThread(long budgetGiB, int expected) =>
+    [InlineData(2L, 1)]
+    [InlineData(4L, 3)]
+    public void For_Xz9_AGiBEachThread_BesideTheMargin(long budgetGiB, int expected) =>
         CompressionThreads.For("xz", 9, Machine(cores: 12, budget: budgetGiB * GiB)).Should().Be(expected);
 
-    // T-F576: the archive helper compresses inside a job whose memory limit is the whole budget, so its
-    // threads take three quarters of it: xz 9 on four threads of 1 GiB hit a 4 GiB job at once (measured).
+    // T-F576: the archive helper compresses inside a job whose memory limit is the whole budget: xz 9 on
+    // four threads of 1 GiB hit a 4 GiB job at once (measured). T-F618: the margin keeps it at three.
     [Theory]
     [InlineData(1L, 1)]
     [InlineData(2L, 1)]
@@ -42,12 +45,13 @@ public sealed partial class CompressionThreadsTests
 
     [Fact]
     public void InSandbox_KeepsTheCoresAndMaxThreads() =>
-        CompressionThreads.Limit.InSandbox(2, 8, 4 * GiB).Should().Be(new CompressionThreads.Limit(2, 8, 3 * GiB));
+        CompressionThreads.Limit.InSandbox(2, 8, 4 * GiB).Should().Be(new CompressionThreads.Limit(2, 8, 4 * GiB));
 
+    // T-F618, measured: zstd 19 takes 275 MiB on one thread and about 150 more on each other.
     [Theory]
     [InlineData(1L, 4)]
-    [InlineData(4L, 16)]
-    public void For_Zstd19_AQuarterGiBEachThread(long budgetGiB, int expected) =>
+    [InlineData(4L, 24)]
+    public void For_Zstd19_ABaseAndAboutAHundredAndSixtyMiBEachThread(long budgetGiB, int expected) =>
         CompressionThreads.For("zstd", 19, Machine(cores: 32, budget: budgetGiB * GiB)).Should().Be(expected);
 
     [Fact]
@@ -77,17 +81,19 @@ public sealed partial class CompressionThreadsTests
         CompressionThreads.For("xz", 9, Machine(cores, budget)).Should().Be(1);
 
     // NoCompression asks zstd for level 0, which libzstd takes as its default, level 3: it costs what
-    // the next measured level (9) does, not level 1.
+    // level 3 does (T-F618, measured), not level 1.
     [Fact]
     public void For_ZstdLevelZero_CostsLikeLibzstdsDefaultLevel() =>
-        CompressionThreads.For("zstd", 0, Machine(cores: 32, budget: GiB)).Should().Be(10);
+        CompressionThreads.For("zstd", 0, Machine(cores: 64, budget: GiB)).Should().Be(
+            CompressionThreads.For("zstd", 3, Machine(cores: 64, budget: GiB))).And.BeLessThan(
+            CompressionThreads.For("zstd", 1, Machine(cores: 64, budget: GiB)));
 
     [Fact]
     public void For_LevelsBetweenTheMeasuredOnes_CostTheNextMeasuredLevel()
     {
-        // xz 5-8 is never asked by Pakko; a level between measured ones costs what the next does.
-        CompressionThreads.For("xz", 6, Machine(cores: 12, budget: 2 * GiB)).Should().Be(2);
-        CompressionThreads.For("zstd", 12, Machine(cores: 32, budget: GiB)).Should().Be(4);
+        // A level between measured ones costs what the next measured one does (T-F618: xz 4 as xz 6).
+        CompressionThreads.For("xz", 4, Machine(cores: 32, budget: GiB)).Should().Be(CompressionThreads.For("xz", 6, Machine(cores: 32, budget: GiB)));
+        CompressionThreads.For("zstd", 12, Machine(cores: 32, budget: GiB)).Should().Be(CompressionThreads.For("zstd", 15, Machine(cores: 32, budget: GiB)));
     }
 
     [Theory]
@@ -132,6 +138,92 @@ public sealed partial class CompressionThreadsTests
     [InlineData(64L, 4L)]
     public void MemoryBudget_HalfOfPhysicalMemoryBetweenOneAndFourGiB(long physicalGiB, long expectedGiB) =>
         MemoryBudget.For(physicalGiB * GiB).Should().Be(expectedGiB * GiB);
+
+    // --- T-F618: one creation within its bound, planned before the start ---
+
+    // The user's choice, 2026-12-17: one creation takes at most 1 GiB, unless the user lifts it.
+    [Theory]
+    [InlineData(0L, 1L, 1024L)]
+    [InlineData(0L, 4L, 1024L)]
+    [InlineData(-5L, 4L, 1024L)]
+    [InlineData(2048L, 4L, 2048L)]
+    [InlineData(65536L, 4L, 4096L)]
+    [InlineData(1L, 4L, 512L)]
+    public void Creation_TheDefaultGiB_OrWhatTheUserAsked_WithinTheMachine(long requestedMiB, long machineGiB, long expectedMiB) =>
+        MemoryBudget.CreationFor(requestedMiB * MiB, machineGiB * GiB).Should().Be(expectedMiB * MiB);
+
+    // The machine's budget is read from its memory, never from a field not yet set (static order).
+    [Fact]
+    public void ThisMachine_IsHalfTheMachinesMemory() =>
+        MemoryBudget.ThisMachine.Should().Be(MemoryBudget.For(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(50)]
+    [InlineData(100)]
+    public void PercentOfMemory_IsThatShareOfTheMachinesMemory(int percent) =>
+        MemoryBudget.PercentOfMemory(percent).Should().BeCloseTo(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 100 * percent, 100);
+
+    [Fact]
+    public void Writer_LeavesPakkosOwnShare()
+    {
+        MemoryBudget.Writer(GiB).Should().Be(GiB - MemoryBudget.PakkoShare);
+        MemoryBudget.Writer(MemoryBudget.CreationFor(1, 4 * GiB)).Should().BeGreaterThanOrEqualTo(256L << 20, "the least bound still leaves the writer a job");
+    }
+
+    // Measured on the user's 625 MB (docs/DECISIONS.md, "T-F618"): at the default bound the helper's
+    // job is 768 MiB; the count is the largest whose estimate fits beside the margin.
+    [Theory]
+    [InlineData("zstd", 19, 3)]
+    [InlineData("zstd", 3, 12)]
+    [InlineData("xz", 6, 4)]
+    [InlineData("xz", 9, 1)]
+    [InlineData("xz", 1, 12)]
+    public void For_AtTheDefaultBound_TheMeasuredCounts(string codec, int level, int expected)
+    {
+        long job = MemoryBudget.Writer(MemoryBudget.CreationFor(0, 4 * GiB));
+        var limit = CompressionThreads.Limit.InSandbox(0, 12, job);
+
+        int threads = CompressionThreads.For(codec, level, limit);
+
+        threads.Should().Be(expected);
+        if (threads > 1)
+            (CompressionThreads.Estimate(codec, level, threads) + CompressionThreads.Margin).Should().BeLessThanOrEqualTo(job);
+        if (threads < 12)
+            (CompressionThreads.Estimate(codec, level, threads + 1) + CompressionThreads.Margin).Should().BeGreaterThan(job);
+    }
+
+    // What the helper is really asked: tar.zst at -mx=9 took 1.9 GB on twelve threads (T-F619); by
+    // default it fits 1 GiB, and the user lifting the bound gives it more where the machine has more.
+    [Fact]
+    public void HelperArguments_Zstd19_ByDefaultWithinTheBound_AndMoreWhenLifted()
+    {
+        var asked = new ArchiveOptions { Format = ArchiveContainerFormat.TarZst, CompressionLevel = System.IO.Compression.CompressionLevel.SmallestSize };
+
+        int byDefault = ThreadsIn(HelperWriter.Arguments(asked));
+        int lifted = ThreadsIn(HelperWriter.Arguments(asked with { MemoryLimitBytes = 64 * GiB }));
+
+        byDefault.Should().Be(Math.Min(Environment.ProcessorCount, 3));
+        (CompressionThreads.Estimate("zstd", 19, byDefault) + MemoryBudget.PakkoShare).Should().BeLessThanOrEqualTo(MemoryBudget.DefaultCreation);
+        lifted.Should().BeGreaterThanOrEqualTo(byDefault);
+        if (MemoryBudget.ThisMachine >= 2 * GiB && Environment.ProcessorCount > 3)
+            lifted.Should().BeGreaterThan(byDefault);
+    }
+
+    private static int ThreadsIn(List<string> arguments) =>
+        arguments.Select(a => Regex.Match(a, @"zstd:threads=(\d+)")).FirstOrDefault(m => m.Success) is { } m ? int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 1;
+
+    // The bound is the deciding place: only MemoryBudget reads the machine's budget for a creation, and
+    // the sandbox's read jobs keep theirs (TarSandboxScope).
+    [Fact]
+    public void ThisMachinesBudget_IsReadOnlyForReadsAndByItsOwner()
+    {
+        string[] offenders = [.. SourceFiles()
+            .Where(file => file != BudgetOwner && file != "Archiver.Core/Services/Sandbox/TarSandboxScope.cs")
+            .Where(file => Code(file).Contains("MemoryBudget.ThisMachine", StringComparison.Ordinal))];
+
+        offenders.Should().BeEmpty("a creation's threads and job follow MemoryBudget.Creation (T-F618)");
+    }
 
     // --- One owner ---
 

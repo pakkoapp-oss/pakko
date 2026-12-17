@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>La creación tarda más, porque el archivo comprimido entero se vuelve a leer después de escribirlo. Un archivo comprimido que no supera la prueba no se conserva, y el archivo comprimido que reemplazaría queda como estaba.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Usar más memoria</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko limita un archivo comprimido a 1 GB de memoria. Con esta opción puede usar hasta la mitad de la memoria de este equipo, 4 GB como máximo: los niveles más altos comprimen en más núcleos, pero otros programas pueden ir más lentos.</value>
+  </data>
 </root>

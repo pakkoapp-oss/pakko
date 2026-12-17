@@ -611,6 +611,21 @@
                                     Opacity="0.7"
                                     Style="{StaticResource CaptionTextBlockStyle}"/>
                             </StackPanel>
+
+                            <!-- T-F618: one archive may take more than Pakko's 1 GB of memory; the note is the warning. -->
+                            <StackPanel Spacing="4">
+                                <CheckBox
+                                    x:Uid="MoreMemoryCheck"
+                                    IsChecked="{x:Bind ViewModel.UseMoreMemory, Mode=TwoWay}"
+                                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"/>
+                                <TextBlock
+                                    x:Uid="MoreMemoryNote"
+                                    TextWrapping="Wrap"
+                                    MaxWidth="420"
+                                    HorizontalAlignment="Left"
+                                    Opacity="0.7"
+                                    Style="{StaticResource CaptionTextBlockStyle}"/>
+                            </StackPanel>
                         </StackPanel>
 
                         <!-- T-F198 item 5: a tar format says why there is no password. -->

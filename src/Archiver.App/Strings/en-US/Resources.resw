@@ -734,4 +734,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Creating takes longer, since the whole archive is read again after it is written. An archive that fails its test is not kept, and an archive it would replace stays as it was.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Use more memory</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko holds one archive to 1 GB of memory. With this, it may take up to half of this computer's memory, at most 4 GB: the highest levels compress on more cores, but other programs may slow down.</value>
+  </data>
 </root>

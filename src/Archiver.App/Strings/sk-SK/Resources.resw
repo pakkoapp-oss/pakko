@@ -680,4 +680,10 @@
   <data name="TestArchiveNote.Text" xml:space="preserve">
     <value>Vytvorenie trvá dlhšie, pretože sa celý archív po zapísaní znova prečíta. Archív, ktorý neprejde testom, sa neponechá, a archív, ktorý by nahradil, zostane bez zmeny.</value>
   </data>
+  <data name="MoreMemoryCheck.Content" xml:space="preserve">
+    <value>Použiť viac pamäte</value>
+  </data>
+  <data name="MoreMemoryNote.Text" xml:space="preserve">
+    <value>Pakko obmedzuje jeden archív na 1 GB pamäte. Takto môže využiť až polovicu pamäte tohto počítača, najviac 4 GB: najvyššie úrovne komprimujú na viacerých jadrách, ale iné programy sa môžu spomaliť.</value>
+  </data>
 </root>

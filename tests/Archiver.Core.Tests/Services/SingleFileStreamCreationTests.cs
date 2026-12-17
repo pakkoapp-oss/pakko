@@ -58,7 +58,7 @@ public sealed class SingleFileStreamCreationTests : IDisposable
     private static readonly CompressionThreads.Limit TwelveCoresFourGiB = new(0, 12, 4L * 1024 * 1024 * 1024);
 
     [Theory]
-    [InlineData(ArchiveContainerFormat.TarXz, CompressionLevel.SmallestSize, "-J", "xz:compression-level=9,xz:threads=4")]
+    [InlineData(ArchiveContainerFormat.TarXz, CompressionLevel.SmallestSize, "-J", "xz:compression-level=9,xz:threads=3")]
     [InlineData(ArchiveContainerFormat.TarXz, CompressionLevel.Optimal, "-J", "xz:compression-level=4,xz:threads=12")]
     [InlineData(ArchiveContainerFormat.TarXz, CompressionLevel.NoCompression, "-J", "xz:compression-level=0,xz:threads=12")]
     [InlineData(ArchiveContainerFormat.TarZst, CompressionLevel.SmallestSize, "--zstd", "zstd:compression-level=19,zstd:threads=12")]
@@ -71,7 +71,7 @@ public sealed class SingleFileStreamCreationTests : IDisposable
     [Fact]
     public void AppendCompressionFilterArgs_XzOnItsOwn_ThreadsAndTheRawFormat() =>
         Args(ArchiveContainerFormat.Xz, CompressionLevel.SmallestSize, TwelveCoresFourGiB)
-            .Should().Equal("-J", "--options", "xz:compression-level=9,xz:threads=4", "--format", "raw");
+            .Should().Equal("-J", "--options", "xz:compression-level=9,xz:threads=3", "--format", "raw");
 
     [Theory]
     [InlineData(ArchiveContainerFormat.TarGz, "-z", "gzip:compression-level=9")]

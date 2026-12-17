@@ -103,6 +103,67 @@ public sealed class CliCoreSwitchesTests
         CliArgumentParser.Parse(["a", "out.zip", "f.txt"]).MaxThreads.Should().Be(0);
     }
 
+    // --- T-F618: -mmemuse, 7-Zip's memory limit (HandlerOut.cpp, ParseSizeString): a byte count with an
+    // optional b/k/m/g/t, or a percent of the RAM as pN or N%; the name without case, the value as typed ---
+
+    [Theory]
+    [InlineData("-mmemuse=2g", 2L << 30, 0)]
+    [InlineData("-mmemuse=1536m", 1536L << 20, 0)]
+    [InlineData("-mmemuse=1536M", 1536L << 20, 0)]
+    [InlineData("-mmemuse=3000000000", 3000000000L, 0)]
+    [InlineData("-mmemuse=4096k", 4096L << 10, 0)]
+    [InlineData("-mmemuse=1t", 1L << 40, 0)]
+    [InlineData("-mmemuse=p80", 0L, 80)]
+    [InlineData("-mmemuse=P50", 0L, 50)]
+    [InlineData("-mmemuse=25%", 0L, 25)]
+    [InlineData("-mmemusep80", 0L, 80)]
+    [InlineData("-mmemuse2g", 2L << 30, 0)]
+    [InlineData("-MMEMUSE=2g", 2L << 30, 0)]
+    public void Archive_MemoryUse_IsTaken(string token, long bytes, int percent)
+    {
+        ParsedCliCommand result = CliArgumentParser.Parse(["a", token, "out.7z", "f.txt"]);
+
+        result.Type.Should().Be(CliCommandType.Archive, result.ErrorMessage);
+        result.MemoryUseBytes.Should().Be(bytes);
+        result.MemoryUsePercent.Should().Be(percent);
+    }
+
+    [Theory]
+    [InlineData("-mmemuse")]
+    [InlineData("-mmemuse=")]
+    [InlineData("-mmemuse=0")]
+    [InlineData("-mmemuse=p0")]
+    [InlineData("-mmemuse=2gb")]
+    [InlineData("-mmemuse=2x")]
+    [InlineData("-mmemuse=-1g")]
+    [InlineData("-mmemuse=p80%")]
+    [InlineData("-mmemuse=99999999999999999999")]
+    [InlineData("-mmemuse=99999999t")]
+    public void Archive_MemoryUseThatIsNotASize_IsRefused(string token)
+    {
+        ParsedCliCommand result = CliArgumentParser.Parse(["a", token, "out.7z", "f.txt"]);
+
+        result.Type.Should().Be(CliCommandType.Invalid);
+        result.ErrorMessage.Should().Contain("-mmemuse");
+    }
+
+    [Fact]
+    public void Archive_NoMemoryUse_IsTheDefault()
+    {
+        ParsedCliCommand result = CliArgumentParser.Parse(["a", "out.7z", "f.txt"]);
+
+        result.MemoryUseBytes.Should().Be(0);
+        result.MemoryUsePercent.Should().Be(0);
+    }
+
+    [Fact]
+    public void Extract_MemoryUse_IsRefusedAsEveryMethodSwitch()
+    {
+        ParsedCliCommand result = CliArgumentParser.Parse(["x", "-mmemuse=2g", "a.7z"]);
+
+        result.Type.Should().Be(CliCommandType.Invalid);
+    }
+
     // --- -stl: the archive takes its newest entry's time (7-Zip's SWFRM_SIMPLE: no postfix) ---
 
     [Fact]
