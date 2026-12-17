@@ -131,6 +131,28 @@ public sealed class SevenZipStreamCreationTests : IDisposable
         Directory.GetDirectories(Path.Combine(_temp.Path, "out")).Should().BeEmpty("the spool and the work root are gone");
     }
 
+    // T-F620: the archive keeps both names as written; libarchive reads both as one, and neither
+    // file may replace the other, even under Overwrite.
+    [HelperWriterFact("raw", "xz", "7zip")]
+    public async Task NamesThatDifferOnlyInUnicodeForm_BothComeBack()
+    {
+        string source = Path.Combine(_temp.Path, "src", "forms");
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "e\u0301.txt"), "decomposed");
+        File.WriteAllText(Path.Combine(source, "\u00e9.txt"), "composed");
+
+        string archive = await CreateAsync(Options(source));
+
+        HeaderKind(archive).Should().Be(PakkosHeader, "Pakko wrote the container");
+        string extracted = Path.Combine(_temp.Path, "x");
+        ArchiveResult back = await Service().ExtractAsync(new ExtractOptions
+        {
+            ArchivePaths = [archive], DestinationFolder = extracted, Mode = ExtractMode.SingleFolder, OnConflict = ConflictBehavior.Overwrite,
+        });
+        back.Errors.Should().BeEmpty();
+        Directory.GetFiles(Path.Combine(extracted, "forms")).Select(File.ReadAllText).Should().BeEquivalentTo("decomposed", "composed");
+    }
+
     [HelperWriterFact("raw", "xz", "7zip")]
     public async Task SevenZip_TestsAndExtractsIt_ByteForByte()
     {

@@ -14983,6 +14983,44 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F620 - two names libarchive reads as one never replace each other (2026-12-17)
+
+**Found** by the encoding check after T-F618: `pakko` keeps every name it writes, but a name in
+decomposed form (`e` + U+0301) comes back composed (`é`) from a 7z or tar.xz, while 7-Zip shows the
+archive holds the original bytes. **Cause** (libarchive 3.8.9, `archive_string.c`, quoted):
+`if ((flag & SCONV_FROM_CHARSET) && (flag & (SCONV_FROM_UTF16 | SCONV_FROM_UTF8))) { ... flag |=
+SCONV_NORMALIZATION_C; }` on every platform but macOS; the only options are
+`SCONV_SET_OPT_NORMALIZATION_C` and `_D`, none to turn it off, and the 7z reader converts every name
+through `archive_string_conversion_from_charset("UTF-16LE")`. T-F466 already met it in tar.exe's
+listing. So no switch in the helper keeps the form.
+
+**The defect that mattered:** two entries that differ only in form (`e` + U+0301 and `é`) became one
+path. Extracted with `-y` or `-aoa`, one file replaced the other with exit code 0; without, the second was
+skipped as "already exists". .NET's tar reader (tar, tar.gz, tar.zst) and ZIP keep both names.
+
+**Fix, in the owner:** a name the helper read that has a composed form
+(`EntryDiskName.MayStandForADecomposedName`, NFD differs) is marked renamed in its `IndexedQuarantine`,
+so `ExtractionNameRegistry` keeps such twins apart as it does names Windows trims (T-F419): both
+files land, the second numbered. Only twins written in the same run: a file already on disk is still
+replaced or kept by the conflict rule. **Cost:** two copies of one such name in an archive (or in two
+archives of one extraction) are numbered, where an ASCII name follows Overwrite. **Not seen:** a
+singleton that composes to a letter with no decomposition of its own (U+2126 to U+03A9, U+212A to K).
+**tar.exe** (the last resort, Windows 10) writes both entries to one file; its count check (T-F462)
+refuses the archive whole rather than lose one - a test pins it, the gap stays in T-F620.
+
+**Name form itself** (a decomposed name extracted composed) stays: for 7z there is no way short of
+reading 7z in Pakko, which is forbidden; for tar.xz/tar.bz2/tar.lzma only by decompressing in the
+sandbox and reading the tar with .NET's reader in Pakko, a security decision. The user, 2026-12-17:
+not in v1.14.1; the form stays as Windows' library gives it, documented here and open in T-F620.
+Siblings: names libarchive reads, placed on disk: 2 hits = fixed 1 (helper) + open 1 (tar.exe).
+
+## T-F621 - tar.xz at Optimal is not slower than a single .xz (2026-12-17)
+
+The comparison table's run gave tar.xz `-mx=5` 117 s against 59 s for a single .xz of the same data.
+Measured again on a quiet machine (282 MB, 1.14.1.1): tar.xz 60.2 and 59.8 s, 165-167 CPU s; .xz of the
+same tar 57.6 and 59.8 s; both 25 xz blocks of 12 MiB on three threads; with `-mmt=1` 172 s and 170 s;
+many files against one tar the same. The 117 s was the run's fault, not the writer's: nothing changed.
+
 ## T-F619 - why tar.zst `-mx=9` takes 1.9 GB (2026-12-17)
 
 The user, measuring the 1.14.0 Store build: "tar.zst eats so much memory at high compression - this is
@@ -15097,7 +15135,8 @@ seconds / MB of peak memory / MB of archive): zip 5 3.5 / 223 / 260.9 (7za 11.4 
 bzip2 has no threads); tar.zst 9 59.6 / 611 / 251.1; tar.lzma 9 245 / 688 / 242.1; 7z 1 19.4 / 228 /
 256.8 (7za 12.7 / 66 / 256.6); 7z 5 64.5 / 488 / 252.5 (7za 30.4 / 1756 / 241.7); 7z 9 246 / 689 / 241.0
 (7za 56.1 / 5662 / 241.4); a single .zst 9 24.7 / 895 / 251.9. Every Pakko peak is under 1 GiB; 7za
-takes up to 5.5 GB for `-mx=9`. tar.xz 5 (117 s) against a single .xz 5 (59 s) is T-F621.
+takes up to 5.5 GB for `-mx=9`. tar.xz 5 60.2 / 276 / 253.3 (7za 38.4 / 1836 / 241.7), measured again
+(T-F621): the table's first run gave 117 s.
 
 ## T-F616 - 7z LZMA2 on every core: Pakko writes the container, the helper the LZMA2 (2026-12-17)
 

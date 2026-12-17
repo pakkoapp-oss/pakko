@@ -113,15 +113,20 @@ measured before and after with `scripts/Measure-Comparison.ps1` on the same data
 - [ ] Found by the encoding check after T-F618: a name in decomposed form (`e` + U+0301) comes back
   precomposed (`é`) from every archive Pakko reads through the helper (7z, tar.xz; the archive holds
   the original bytes, 7-Zip keeps them). libarchive's `archive_string.c` normalizes names it reads
-  from UTF-8 or UTF-16 to NFC on every platform but macOS. Research first: whether the helper can
-  take the raw name (`archive_entry_pathname_utf8` before conversion, a format option) or must
-  undo nothing; then tests (listing, extraction, filters) at the four levels. tar.exe does the same.
+  from UTF-8 or UTF-16 to NFC on every platform but macOS.
+  - [x] researched (DECISIONS "T-F620"): no option turns it off; two names that differ only in form
+  became one file, one replacing the other. The helper's reader now keeps them apart (both land, the
+  second numbered): `HelperReaderTests`, `SevenZipStreamCreationTests`, `EntryDiskNameTests`.
+  - [ ] tar.exe refuses such an archive whole (pinned by a test) instead of keeping both.
+  - [ ] the name's own form: for tar.xz/tar.bz2/tar.lzma only through .NET's tar reader on the
+  sandbox's decompressed stream; for 7z none. The user, 2026-12-17: not in v1.14.1, documented.
 
 ### T-F621 - tar.xz at Optimal is half as fast as a single .xz (2026-12-17)
 
-- [ ] Measured on 282 MB (DECISIONS "T-F618"): `-ttxz -mx=5` 117 s, 210 CPU s; `-txz -mx=5` of the
+- [x] Measured on 282 MB (DECISIONS "T-F618"): `-ttxz -mx=5` 117 s, 210 CPU s; `-txz -mx=5` of the
   same data as one tar 59 s, 165 CPU s, both on three xz threads. Find where tar.xz waits (the
   helper's frames, its reads) before changing anything.
+  - [x] not reproduced (DECISIONS "T-F621"): measured again, tar.xz 60 s against 58-60 s; nothing changed.
 
 ## Wave after v1.12.0 - progress that follows the work, and creation through `archiveint.dll` (planned 2026-12-04)
 

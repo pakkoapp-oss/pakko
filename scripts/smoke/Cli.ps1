@@ -2346,3 +2346,24 @@ Add-SmokeStep 'CLI-097' {
     }
     "warned above the default, silent within it, exit 7 on 'lots'"
 }
+
+# T-F620: Windows' archive library reads both names as the composed one; with -y neither file may
+# replace the other. The names are built from code points: no glyph in this file.
+Add-SmokeStep 'CLI-099' {
+    $folder = Get-StepFolder 'cli099'
+    $src = Join-Path $folder 'src'
+    $null = [System.IO.Directory]::CreateDirectory($src)
+    [System.IO.File]::WriteAllText((Join-Path $src ('e' + [char]0x0301 + '.txt')), 'decomposed')
+    [System.IO.File]::WriteAllText((Join-Path $src ([string][char]0x00E9 + '.txt')), 'composed')
+    foreach ($type in '7z', 'txz') {
+        $archive = Join-Path $folder "forms.$type"
+        $made = Invoke-Pakko @('a', "-t$type", $archive, $src)
+        Assert-Smoke ($made.ExitCode -eq 0) "a -t${type}: exit $($made.ExitCode) $($made.Text)"
+        $out = Join-Path $folder "x-$type"
+        $back = Invoke-Pakko @('x', '-y', "-o$out", $archive)
+        Assert-Smoke ($back.ExitCode -eq 0) "x -y of ${type}: exit $($back.ExitCode) $($back.Text)"
+        $contents = @(Get-ChildItem -LiteralPath $out -Recurse -File | ForEach-Object { [System.IO.File]::ReadAllText($_.FullName) } | Sort-Object)
+        Assert-Smoke (($contents -join ',') -eq 'composed,decomposed') "${type}: came out $($contents -join ', ')"
+    }
+    'both files out of 7z and tar.xz'
+}

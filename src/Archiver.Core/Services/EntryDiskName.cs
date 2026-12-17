@@ -136,6 +136,13 @@ public static class EntryDiskName
             .Where(g => g.Any(Renames) && g.Select(n => string.Join('/', Steps(n))).Distinct(StringComparer.OrdinalIgnoreCase).Skip(1).Any())
             .Select(g => g.Key)];
 
+    /// <summary>T-F620: whether a name libarchive read may stand for a decomposed one ("\u00e9" for "e"
+    /// + U+0301): it composes every name it reads from UTF-8 or UTF-16 to NFC (T-F466), so two entries
+    /// that differ only in their Unicode form meet on one path. A singleton composing to a letter with
+    /// no decomposition of its own (U+2126 to U+03A9) is not seen. The name must hold no lone surrogate
+    /// (the reader's scan refuses one first), or <see cref="string.IsNormalized(System.Text.NormalizationForm)"/> throws.</summary>
+    public static bool MayStandForADecomposedName(string name) => !name.IsNormalized(System.Text.NormalizationForm.FormD);
+
     /// <summary>The name without its leading "./" steps, as tar writes them.</summary>
     public static string StripLeadingDotSlash(string name)
     {
