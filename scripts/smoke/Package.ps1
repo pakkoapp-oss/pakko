@@ -78,6 +78,14 @@ function Initialize-SmokeLifecycle {
     $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
     if ($signature.Status -ne 'Valid') { Skip-Smoke "$($file.Name) has no valid signature ($($signature.Status)), so it could not be put back" }
     $Smoke.Lifecycle.Original = $file.FullName
+    # T-F617: kept apart from $Smoke.Package, which -StoreBundle points at the Store package.
+    $Smoke.Lifecycle.OriginalFullName = $Smoke.Package.PackageFullName
+}
+
+# T-F617: PKG-006..009 update between, remove and put back the GitHub bundles and the package the
+# run began with; on a run of the Store bundle (-StoreBundle) they would test neither.
+function Skip-OnStoreBundle {
+    if ($Smoke.Lifecycle.StoreBundle) { Skip-Smoke 'the run is on the Store bundle (-StoreBundle); PKG-006..009 check the GitHub bundles: run them without it' }
 }
 
 # The bundle of this machine's architecture in a folder of release files, with its version.
@@ -127,7 +135,7 @@ function Restore-SmokePackage {
     param()
     if (-not $Smoke.Lifecycle.Original) { return }
     $installed = Get-InstalledPakko
-    if ($installed -and $installed.PackageFullName -eq $Smoke.Package.PackageFullName) { return }
+    if ($installed -and $installed.PackageFullName -eq $Smoke.Lifecycle.OriginalFullName) { return }
     Stop-PakkoProcess
     if ($installed) { Remove-AppxPackage -Package $installed.PackageFullName -ErrorAction Stop }
     Add-AppxPackage -Path $Smoke.Lifecycle.Original -ErrorAction Stop
@@ -159,6 +167,7 @@ function Assert-NoPakkoCrash {
 }
 
 Add-SmokeStep 'PKG-006' -AtEnd {
+    Skip-OnStoreBundle
     Initialize-SmokeLifecycle
     $previous = Get-ReleaseBundle PreviousRelease
     $new = Get-ReleaseBundle ReleaseFiles
@@ -196,6 +205,7 @@ Add-SmokeStep 'PKG-006' -AtEnd {
 }
 
 Add-SmokeStep 'PKG-007' -AtEnd {
+    Skip-OnStoreBundle
     Initialize-SmokeLifecycle
     $previous = Get-ReleaseBundle PreviousRelease
     $new = Get-ReleaseBundle ReleaseFiles
@@ -220,6 +230,7 @@ Add-SmokeStep 'PKG-007' -AtEnd {
 }
 
 Add-SmokeStep 'PKG-008' -AtEnd {
+    Skip-OnStoreBundle
     Initialize-SmokeLifecycle
     $previous = Get-ReleaseBundle PreviousRelease
     $new = Get-ReleaseBundle ReleaseFiles
@@ -241,6 +252,7 @@ Add-SmokeStep 'PKG-008' -AtEnd {
 }
 
 Add-SmokeStep 'PKG-009' -AtEnd {
+    Skip-OnStoreBundle
     Initialize-SmokeLifecycle
     $installed = Get-InstalledPakko
     Assert-Smoke $installed 'no Pakko package is installed'

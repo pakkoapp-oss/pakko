@@ -126,7 +126,7 @@ Add-SmokeStep 'CLI-017' {
     $env:PAKKO_CLI_EXE = $exe
     try {
         $run = Invoke-Tool -Exe (Get-ToolPath dotnet) -Arguments @('test', (Join-Path $Smoke.Repo 'tests\Archiver.CLI.Tests'), '--nologo', '--filter',
-            'FullyQualifiedName~Subprocess&FullyQualifiedName!~DashV_ExitsZeroAndPrintsPakkoPrefixedVersion&FullyQualifiedName!~DashDashVersion_ExitsZeroAndPrintsPakkoPrefixedVersion') -WorkingDirectory $Smoke.Repo
+            (Get-SubprocessFilter $true)) -WorkingDirectory $Smoke.Repo
     }
     finally { $env:PAKKO_CLI_EXE = $before }
     $summary = [regex]::Match($run.Text, 'Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+(\d+)')

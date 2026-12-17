@@ -21,7 +21,23 @@
 .PARAMETER Prepare
     Build src\ under -Root from the newest installed .NET SDK before measuring.
 .PARAMETER Pakko
-    pakko.exe to measure; the installed package's alias by default.
+    pakko.exe to measure; by default the one in the installed package's folder, started directly
+    (T-F617: a packaged pakko.exe started through cmd.exe or the alias runs outside the measuring Job
+    Object, so its CPU time and memory would not be counted).
+.PARAMETER Source
+    T-F617: folders or files to measure instead of the data sets, as the data set "custom": a user's
+    own mix (documents, photos, code) is closer to a real archive than -Prepare's data. Read only.
+.PARAMETER Tools
+    The tools to measure; 7za has no tar.zst (7-Zip-zstd has), and its tar.gz is `7za a -ttar -so |
+    7za a -tgzip -si`, one thread, as a 7-Zip user would make one.
+.PARAMETER CreateOnly
+    Measure creation only, not extraction and test.
+
+    T-F617: every step's CPU time (user and kernel) and peak committed memory come from a Job Object
+    the tool starts in, with every process it starts. Pakko's sandboxed archive helper and tar.exe do
+    not stay in it (an AppContainer child of a packaged process), so a helper or tar.exe whose parent
+    is the measured process is followed by handle: its CPU time is exact, its memory is sampled every
+    100 ms, so the peak column is the job's peak plus the helper's sampled peak, not an exact peak.
 #>
 param(
     [Parameter(Mandatory)][string]$Root,
@@ -29,23 +45,40 @@ param(
     [switch]$Prepare,
     [int]$Runs = 3,
     [ValidateSet('many', 'one', 'media')][string[]]$Datasets = @('many', 'one', 'media'),
-    [ValidateSet('zip', 'tar', '7z')][string[]]$Formats = @('zip', 'tar', '7z'),
+    [string[]]$Source = @(),
+    [ValidateSet('zip', 'tar', 'tar.gz', 'tar.zst', '7z')][string[]]$Formats = @('zip', 'tar', '7z'),
     [ValidateRange(0, 9)][int[]]$Levels = @(1, 5, 9),
-    [string]$Pakko = (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\pakko.exe'),
+    [ValidateSet('pakko', 'nanazip', '7za')][string[]]$Tools = @('pakko', 'nanazip', '7za'),
+    [switch]$CreateOnly,
+    [string]$Pakko,
     [string]$NanaZip = (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\NanaZipC.exe'),
     [string]$SevenZip = (Join-Path $PSScriptRoot '..\tests\Archiver.Core.PerformanceTests\Tools\7-Zip\x64\7za.exe')
 )
 $ErrorActionPreference = 'Stop'
 $invariant = [Globalization.CultureInfo]::InvariantCulture
-$tools = [ordered]@{ pakko = $Pakko; nanazip = $NanaZip; '7za' = $SevenZip }
-foreach ($name in $tools.Keys) {
-    if (-not (Test-Path -LiteralPath $tools[$name])) { throw "$name not found: $($tools[$name])" }
+if (-not $Pakko) {
+    $package = Get-AppxPackage -Name 'PavloRybchenko.Pakko' | Select-Object -First 1
+    if (-not $package) { throw 'Pakko is not installed: pass -Pakko' }
+    $Pakko = Join-Path $package.InstallLocation 'pakko.exe'
+}
+$all = [ordered]@{ pakko = $Pakko; nanazip = $NanaZip; '7za' = $SevenZip }
+$toolPaths = [ordered]@{}
+foreach ($name in $all.Keys) {
+    if ($name -notin $Tools) { continue }
+    if (-not (Test-Path -LiteralPath $all[$name])) { throw "$name not found: $($all[$name])" }
+    $toolPaths[$name] = (Resolve-Path -LiteralPath $all[$name]).Path
 }
 $sources = @{
-    many  = Join-Path $Root 'src\many'
-    one   = Join-Path $Root 'src\one.tar'
-    media = Join-Path $Root 'src\media'
+    many  = @(Join-Path $Root 'src\many')
+    one   = @(Join-Path $Root 'src\one.tar')
+    media = @(Join-Path $Root 'src\media')
 }
+if ($Source) {
+    foreach ($s in $Source) { if (-not (Test-Path -LiteralPath $s)) { throw "No source: $s" } }
+    $sources = @{ custom = $Source }
+}
+$sets = $Source ? @('custom') : $Datasets
+Add-Type -Path (Join-Path $PSScriptRoot 'MeasuredRun.cs')
 $work = Join-Path $Root 'work'
 
 function Build-DataSet {
@@ -69,13 +102,34 @@ function Build-DataSet {
     "data from $($sdk.FullName)"
 }
 
+function ConvertTo-CommandLine([string[]]$Parts) {
+    ($Parts | ForEach-Object { $_ -match '[\s"]' ? '"' + ($_ -replace '"', '\"') + '"' : $_ }) -join ' '
+}
+
 # Exit 1 is a warning in both pakko and 7-Zip (a tar test says only the structure was checked).
-function Invoke-Timed([string]$Exe, [string[]]$Arguments) {
-    $watch = [Diagnostics.Stopwatch]::StartNew()
-    $output = & $Exe @Arguments 2>&1 | Out-String
-    $watch.Stop()
-    if ($LASTEXITCODE -gt 1) { throw "$Exe $($Arguments -join ' '): exit $LASTEXITCODE`n$output" }
-    $watch.Elapsed.TotalSeconds
+# -Producer: its stdout is the command's stdin, for 7-Zip's `a -ttar -so | a -tgzip -si`.
+function Invoke-Measured([string]$CommandLine, [string]$Producer) {
+    $r = [MeasuredRun]::Run($CommandLine, $Producer)
+    if ($r.ExitCode -gt 1) { throw "$CommandLine`: exit $($r.ExitCode)" }
+    $r
+}
+
+# The create command of one tool, or $null where the tool does not write the format.
+function Get-CreateLine([string]$Name, [string]$Format, [int]$Level, [string]$Archive, [string[]]$From) {
+    $exe = $toolPaths[$Name]
+    $levelSwitch = $Format -eq 'tar' ? @() : @("-mx=$Level")
+    if ($Name -eq 'pakko') {
+        $type = @{ zip = '-tzip'; tar = '-ttar'; 'tar.gz' = '-ttgz'; 'tar.zst' = '-ttzst'; '7z' = '-t7z' }[$Format]
+        return @{ Line = ConvertTo-CommandLine (@($exe, 'a', $type) + $levelSwitch + @('-y', $Archive) + $From) }
+    }
+    if ($Format -eq 'tar.zst') { return $null }
+    if ($Format -eq 'tar.gz') {
+        # -an: without it 7-Zip takes the first source as the archive's name, even with -so.
+        $tar = ConvertTo-CommandLine (@($exe, 'a', '-ttar', '-so', '-an', '-bso0', '-bsp0') + $From)
+        $gz = ConvertTo-CommandLine (@($exe, 'a', '-tgzip', '-si') + $levelSwitch + @('-bso0', '-bsp0', '-y', $Archive))
+        return @{ Line = $gz; Producer = $tar }
+    }
+    @{ Line = ConvertTo-CommandLine (@($exe, 'a', "-t$Format") + $levelSwitch + @('-bso0', '-bsp0', '-y', $Archive) + $From) }
 }
 
 function Clear-WorkFolder {
@@ -83,32 +137,38 @@ function Clear-WorkFolder {
     New-Item -ItemType Directory -Path $work | Out-Null
 }
 
-if ($Prepare) { Build-DataSet }
-foreach ($ds in $Datasets) {
-    if (-not (Test-Path -LiteralPath $sources[$ds])) { throw "No data set $ds under $Root\src: run with -Prepare" }
+if ($Prepare -and -not $Source) { Build-DataSet }
+foreach ($ds in $sets) {
+    foreach ($s in $sources[$ds]) { if (-not (Test-Path -LiteralPath $s)) { throw "No data set $ds under $Root\src: run with -Prepare" } }
 }
-if (-not (Test-Path -LiteralPath $Csv)) { 'dataset,format,level,op,tool,run,seconds,bytes' | Set-Content -LiteralPath $Csv }
+if (-not (Test-Path -LiteralPath $Csv)) { 'dataset,format,level,op,tool,run,seconds,cpu_seconds,peak_bytes,bytes' | Set-Content -LiteralPath $Csv }
 
-foreach ($ds in $Datasets) {
+foreach ($ds in $sets) {
     foreach ($format in $Formats) {
         $formatLevels = if ($format -eq 'tar') { @(0) } else { $Levels }
         foreach ($level in $formatLevels) {
             for ($run = 1; $run -le $Runs; $run++) {
-                foreach ($name in $tools.Keys) {
+                foreach ($name in $toolPaths.Keys) {
                     Clear-WorkFolder
                     $archive = Join-Path $work "a.$format"
-                    $quiet = if ($name -eq 'pakko') { @() } else { @('-bso0', '-bsp0') }
-                    $levelSwitch = if ($format -eq 'tar') { @() } else { @("-mx=$level") }
-                    $create = Invoke-Timed $tools[$name] (@('a', "-t$format") + $levelSwitch + $quiet + @($archive, $sources[$ds]))
+                    $create = Get-CreateLine -Name $name -Format $format -Level $level -Archive $archive -From $sources[$ds]
+                    if (-not $create) { continue }
+                    $quiet = $name -eq 'pakko' ? @() : @('-bso0', '-bsp0')
+                    $steps = [ordered]@{ a = Invoke-Measured -CommandLine $create.Line -Producer $create.Producer }
                     $size = (Get-Item -LiteralPath $archive).Length
-                    $extract = Invoke-Timed $tools[$name] (@('x', '-y') + $quiet + @("-o$(Join-Path $work 'x')", $archive))
-                    $test = Invoke-Timed $tools[$name] (@('t') + $quiet + @($archive))
-                    foreach ($step in @(@('a', $create), @('x', $extract), @('t', $test))) {
-                        [string]::Format($invariant, '{0},{1},{2},{3},{4},{5},{6:0.000},{7}', $ds, $format, $level, $step[0], $name, $run, $step[1], $size) |
-                            Add-Content -LiteralPath $Csv
+                    if (-not $CreateOnly) {
+                        $steps.x = Invoke-Measured (ConvertTo-CommandLine (@($toolPaths[$name], 'x', '-y') + $quiet + @("-o$(Join-Path $work 'x')", $archive)))
+                        $steps.t = Invoke-Measured (ConvertTo-CommandLine (@($toolPaths[$name], 't') + $quiet + @($archive)))
                     }
-                    [string]::Format($invariant, '{0} {1} mx{2} run{3} {4}: a {5:0.0} s, x {6:0.0} s, t {7:0.0} s, {8:0.0} MB',
-                        $ds, $format, $level, $run, $name, $create, $extract, $test, $size / 1MB)
+                    foreach ($op in $steps.Keys) {
+                        $s = $steps[$op]
+                        [string]::Format($invariant, '{0},{1},{2},{3},{4},{5},{6:0.000},{7:0.000},{8},{9}',
+                            $ds, $format, $level, $op, $name, $run, $s.Seconds, $s.CpuSeconds, $s.PeakBytes, $size) | Add-Content -LiteralPath $Csv
+                    }
+                    $a = $steps.a
+                    [string]::Format($invariant, '{0} {1} mx{2} run{3} {4}: a {5:0.0} s, cpu {6:0.0} s, peak {7:0} MB, {8:0.0} MB{9}',
+                        $ds, $format, $level, $run, $name, $a.Seconds, $a.CpuSeconds, $a.PeakBytes / 1MB, $size / 1MB,
+                        ($CreateOnly ? '' : [string]::Format($invariant, '; x {0:0.0} s, t {1:0.0} s', $steps.x.Seconds, $steps.t.Seconds)))
                 }
             }
         }

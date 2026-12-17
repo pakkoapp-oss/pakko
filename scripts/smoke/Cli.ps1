@@ -1,19 +1,32 @@
 #Requires -Version 7.0
 # Steps of docs/SMOKE.md's CLI rows. Dot-sourced by scripts/Invoke-Smoke.ps1.
 
+# The Subprocess layer's filter. T-F617: a release or Store build prints `pakko X.Y.Z`, not the
+# `-dev` text two tests expect, so they are left out there (CLI-001 on a Store install, CLI-017).
+function Get-SubprocessFilter([bool]$ReleaseBuild) {
+    $filter = 'FullyQualifiedName~Subprocess'
+    if ($ReleaseBuild) {
+        $filter += '&FullyQualifiedName!~DashV_ExitsZeroAndPrintsPakkoPrefixedVersion&FullyQualifiedName!~DashDashVersion_ExitsZeroAndPrintsPakkoPrefixedVersion'
+    }
+    $filter
+}
+
 Add-SmokeStep 'CLI-001' {
     $project = Join-Path $Smoke.Repo 'tests\Archiver.CLI.Tests'
+    $version = Invoke-Pakko @('-v')
+    Assert-Smoke ($version.ExitCode -eq 0) "-v exit $($version.ExitCode)"
+    $releaseBuild = $version.Output -notmatch '^pakko \d+\.\d+\.\d+-dev'
     $before = $env:PAKKO_CLI_EXE
     $env:PAKKO_CLI_EXE = $Smoke.Pakko
     try {
-        $run = Invoke-Tool -Exe 'dotnet' -Arguments @('test', $project, '--filter', 'FullyQualifiedName~Subprocess', '--nologo') -WorkingDirectory $Smoke.Repo
+        $run = Invoke-Tool -Exe 'dotnet' -Arguments @('test', $project, '--filter', (Get-SubprocessFilter $releaseBuild), '--nologo') -WorkingDirectory $Smoke.Repo
     }
     finally { $env:PAKKO_CLI_EXE = $before }
 
     $summary = [regex]::Match($run.Text, 'Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+(\d+)')
     Assert-Smoke $summary.Success "dotnet test printed no summary: $($run.Text[-400..-1] -join '')"
     Assert-Smoke ($run.ExitCode -eq 0 -and $summary.Groups[1].Value -eq '0') "subprocess tests failed: $($summary.Value)"
-    "passed $($summary.Groups[2].Value), skipped $($summary.Groups[3].Value)"
+    "passed $($summary.Groups[2].Value), skipped $($summary.Groups[3].Value)$($releaseBuild ? '; a release build: the two -dev version tests left out' : '')"
 }
 
 Add-SmokeStep 'CLI-002' {

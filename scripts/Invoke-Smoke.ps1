@@ -45,6 +45,11 @@
 .PARAMETER PreviousRelease
     A folder with the files of the release before it (gh release download <tag> -D <folder>):
     PKG-006..008 update from it and try to go back to it.
+.PARAMETER StoreBundle
+    T-F617: run the rows on the Store bundle of -Tag (the newest successful dispatch of build.yml on
+    the tag's commit, as STO-001 reads it): it replaces the installed package before the first row,
+    and the package the run began with is put back at the end. Needs -Tag and -PackageLifecycle;
+    PKG-006..009 are skipped (they check the GitHub bundles).
 .EXAMPLE
     .\Invoke-Smoke.ps1
 .EXAMPLE
@@ -75,7 +80,9 @@ param(
 
     [string]$ReleaseFiles,
 
-    [string]$PreviousRelease
+    [string]$PreviousRelease,
+
+    [switch]$StoreBundle
 )
 
 $ErrorActionPreference = 'Stop'
@@ -107,6 +114,9 @@ if (-not $selected) { throw "No row of docs/SMOKE.md matches -Tier $Tier -Only $
 # A whole store run without these would report its rows as skipped, and look finished.
 if ($Tier -eq 'store' -and -not $Only -and -not ($Tag -and $ReleaseFiles -and $PreviousRelease -and $PackageLifecycle)) {
     throw 'A run of the store tier needs -Tag, -ReleaseFiles, -PreviousRelease and -PackageLifecycle (see scripts/README.md).'
+}
+if ($StoreBundle -and -not ($Tag -and $PackageLifecycle)) {
+    throw '-StoreBundle needs -Tag (whose Store bundle to install) and -PackageLifecycle (it replaces the installed package).'
 }
 
 # --- what is under test ----------------------------------------------------------------------
@@ -140,7 +150,7 @@ $Smoke = @{
     Passwords = [System.Collections.Generic.HashSet[string]]::new()
     Elevated = @{}
     Hold     = [bool]$Hold
-    Lifecycle = @{ Asked = [bool]$PackageLifecycle; Tag = $Tag; ReleaseFiles = $ReleaseFiles; PreviousRelease = $PreviousRelease }
+    Lifecycle = @{ Asked = [bool]$PackageLifecycle; Tag = $Tag; ReleaseFiles = $ReleaseFiles; PreviousRelease = $PreviousRelease; StoreBundle = [bool]$StoreBundle }
 }
 
 $steps = @{}
@@ -155,6 +165,24 @@ function Add-SmokeStep {
 
 foreach ($file in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'smoke') -Filter '*.ps1' | Sort-Object Name) {
     . $file.FullName
+}
+
+# --- T-F617: the Store bundle under test --------------------------------------------------------
+if ($StoreBundle) {
+    try {
+        Initialize-SmokeLifecycle
+        $store = Get-StoreBundle $Tag
+    }
+    catch [System.OperationCanceledException] { throw "-StoreBundle: $($_.Exception.Message)" }
+    Assert-Smoke ((Split-Path -Leaf $store.Path) -match '_(\d+\.\d+\.\d+\.\d+)') "the Store bundle's name carries no version: $($store.Path)"
+    Install-ReleaseBundle ([pscustomobject]@{ Path = $store.Path; Version = [version]$Matches[1] }) -Clean
+    $package = Get-InstalledPakko
+    Assert-Smoke ($package.SignatureKind -ne 'Developer' -or $package.Publisher -ne $Smoke.Package.Publisher) "the Store bundle did not replace $($Smoke.Package.PackageFullName)"
+    $Smoke.Package = $package
+    $Smoke.Install = $package.InstallLocation
+    if (-not $PakkoExe) { $Smoke.Pakko = Join-Path $package.InstallLocation 'pakko.exe' }
+    $Smoke.Shell = Join-Path $package.InstallLocation 'Archiver.Shell.exe'
+    Write-Host "Store bundle of $Tag (run $($store.Run)) installed: $($package.PackageFullName)"
 }
 
 # --- the run ---------------------------------------------------------------------------------
@@ -200,7 +228,7 @@ catch { Write-Warning "The package this run began with could not be put back ($(
 $failed = @($results | Where-Object Result -eq 'FAIL')
 $total = (Get-Date) - $Smoke.Started
 $report = [System.Collections.Generic.List[string]]::new()
-$report.Add("Smoke run: tier ``$Tier``, package $($package.Version), $(Get-Date -Format 'yyyy-MM-dd HH:mm'), $([int]$total.TotalSeconds) s.")
+$report.Add("Smoke run: tier ``$Tier``, package $($package.Version)$($StoreBundle ? " (the Store bundle of $Tag)" : ''), $(Get-Date -Format 'yyyy-MM-dd HH:mm'), $([int]$total.TotalSeconds) s.")
 $report.Add('')
 $report.Add('| ID | Result | s | Note |')
 $report.Add('|---|---|---|---|')
