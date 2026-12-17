@@ -1,3 +1,5 @@
+using Archiver.Core.Services;
+
 namespace Archiver.CLI;
 
 /// <summary>T-F410: how a name given to -i, -x or after the archive recurses (7-Zip's -r, -r-, -r0).</summary>
@@ -58,7 +60,8 @@ public sealed class CliNameFilter
     {
         if (isFolder ? _excludeFolders : _excludeFiles)
             return false;
-        string[] parts = SplitPath(entryPath.TrimEnd('/', '\\'));
+        // T-F622: both sides in one Unicode form, so a name typed on Windows finds one written on macOS.
+        string[] parts = SplitPath(EntryDiskName.Composed(entryPath).TrimEnd('/', '\\'));
         bool isFile = !isFolder;
 
         // CCensorNode::CheckPathVect, unrolled: the excludes of each node on the way down first,
@@ -85,9 +88,11 @@ public sealed class CliNameFilter
     }
 
     // CCensor::AddItem (k_AbsPath) and CCensorNode::AddItem.
+    // The tree holds the mask composed (T-F622); the mask's own path, which CliArchiveSources opens on
+    // disk, stays as typed.
     private void Add(CliNameMask mask)
     {
-        string[] parts = SplitPath(mask.Path);
+        string[] parts = SplitPath(EntryDiskName.Composed(mask.Path));
         bool forFile = true;
         bool forDir = true;
         if (parts.Length > 1 && parts[^1].Length == 0)

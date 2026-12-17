@@ -88,6 +88,30 @@ public sealed class CliNameFilterTests
             .Should().BeEmpty();
     }
 
+    // T-F622: a name typed in one Unicode form finds an entry stored in the other ("e" + U+0301 and
+    // U+00E9 look the same); 7-Zip compares code units and finds nothing.
+    [Theory]
+    [InlineData("e\u0301.txt", "\u00e9.txt")]
+    [InlineData("\u00e9.txt", "e\u0301.txt")]
+    [InlineData("?.txt", "e\u0301.txt")]
+    [InlineData("\u0438\u0306*", "\u0439/x.txt")]
+    [InlineData("d/\u00e9*", "d/e\u0301x.txt")]
+    public void Includes_ANameInEitherUnicodeForm_TakesTheOther(string mask, string entry)
+    {
+        CliNameFilter.Create([new CliNameMask(mask, true, CliRecursion.None)]).Includes(entry, isFolder: false).Should().BeTrue();
+        CliNameFilter.Create([new CliNameMask(mask, true, CliRecursion.None)], caseSensitive: true).Includes(entry, isFolder: false).Should().BeTrue();
+        CliNameFilter.Create([new CliNameMask(mask, false, CliRecursion.None)], startFromAll: true).Includes(entry, isFolder: false).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Includes_HalfASurrogatePair_IsComparedAsItIs()
+    {
+        var filter = CliNameFilter.Create([new CliNameMask("*", true, CliRecursion.None)]);
+
+        filter.Includes("a\ud800.txt", isFolder: false).Should().BeTrue();
+        CliNameFilter.Create([new CliNameMask("a\ud800.txt", true, CliRecursion.None)]).Includes("a\ud800.txt", isFolder: false).Should().BeTrue();
+    }
+
     [Theory]
     [InlineData("*", "", true)]
     [InlineData("?", "", false)]

@@ -20,6 +20,22 @@ public sealed class EntryDiskNameTests
     public void MayStandForADecomposedName_WhenAPartHasAComposedForm(string name, bool expected) =>
         EntryDiskName.MayStandForADecomposedName(name).Should().Be(expected);
 
+    // T-F622: the one place a name's Unicode form is made one; half a surrogate pair stays as it is.
+    [Theory]
+    [InlineData("e\u0301.txt", "\u00e9.txt")]
+    [InlineData("\u00e9.txt", "\u00e9.txt")]
+    [InlineData("\u0438\u0306/x", "\u0439/x")]
+    public void Composed_IsNfc(string name, string expected) =>
+        EntryDiskName.Composed(name).Should().Be(expected);
+
+    // Not theory data: xUnit's serialization does not carry half a surrogate pair through.
+    [Fact]
+    public void Composed_HalfASurrogatePair_StaysAsItIs()
+    {
+        EntryDiskName.Composed("a\ud800.txt").Should().Be("a\ud800.txt");
+        EntryDiskName.Composed("e\u0301\udc00").Should().Be("e\u0301\udc00");
+    }
+
     // T-F620: only a composed name that repeats in one listing is a pair to keep apart.
     [Fact]
     public void ComposedTwins_AreRepeatedComposedNames_Only()
