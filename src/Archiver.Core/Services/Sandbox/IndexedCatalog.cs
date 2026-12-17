@@ -188,10 +188,8 @@ internal sealed class IndexedProgress(IProgress<ProgressReport> inner, CatalogEn
         IndexedCatalog.Find(files.Length, at => entries[files[at]].Index, indexName) is int at and >= 0 ? entries[files[at]].Name : null;
 }
 
-/// <summary>What an extraction left in out\: the files by index, placed under their entries' names.
-/// <paramref name="namesComposed"/>: libarchive read the names, so one may stand for another entry's
-/// decomposed name (T-F620) and must not replace it.</summary>
-internal sealed class IndexedQuarantine(string outDir, CatalogEntry[] entries, int[] files, int[] folders, bool namesComposed) : IQuarantinedEntries
+/// <summary>What an extraction left in out\: the files by index, placed under their entries' names.</summary>
+internal sealed class IndexedQuarantine(string outDir, CatalogEntry[] entries, int[] files, int[] folders) : IQuarantinedEntries
 {
     public int ExpectedMoves => files.Length;
 
@@ -199,7 +197,7 @@ internal sealed class IndexedQuarantine(string outDir, CatalogEntry[] entries, i
         files.Select(i => entries[i]).Select(e => new QuarantinedFile(
             Path.Combine(outDir, IndexedCatalog.IndexName(e.Index)),
             EntryDiskName.AsPakkoWrites(e.Name).Replace('/', Path.DirectorySeparatorChar),
-            EntryDiskName.Renames(e.Name) || (namesComposed && EntryDiskName.MayStandForADecomposedName(e.Name)),
+            EntryDiskName.Renames(e.Name),
             EntryDiskName.Trims(e.Name)));
 
     // The reader names each entry exactly, so the listing's root is the root on disk.

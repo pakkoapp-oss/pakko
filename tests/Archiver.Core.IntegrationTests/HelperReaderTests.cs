@@ -353,6 +353,30 @@ public sealed class HelperReaderTests : IDisposable
         Tree(dest).Should().BeEquivalentTo(expected.Select(e => e.Split('=')).ToDictionary(p => p[0], p => p[1]));
     }
 
+    // T-F620 (closing review): only a name that repeats in one archive is kept apart. The same
+    // composed name in two archives of one extraction follows Overwrite, as an ASCII name does.
+    [Theory]
+    [InlineData(Helper)]
+    [InlineData(DotNet)]
+    public async Task Extract_AComposedNameInTwoArchives_FollowsOverwrite(string backend)
+    {
+        string first = Tar(("\u041a\u0438\u0457\u0432/\u0439.txt", "first"));
+        string second = Tar(("\u041a\u0438\u0457\u0432/\u0439.txt", "second"));
+        await ShouldBeReadByAsync(backend, first);
+        string dest = Path.Combine(_temp.Path, "dest-two");
+
+        ArchiveResult result = await Service(backend).ExtractAsync(new ExtractOptions
+        {
+            ArchivePaths = [first, second],
+            DestinationFolder = dest,
+            Mode = ExtractMode.SingleFolder,
+            OnConflict = ConflictBehavior.Overwrite,
+        });
+
+        result.Errors.Should().BeEmpty();
+        Tree(dest).Should().BeEquivalentTo(new Dictionary<string, string> { ["\u041a\u0438\u0457\u0432/\u0439.txt"] = "second" });
+    }
+
     // T-F620: tar.exe writes both entries to one file; its count check refuses the archive whole
     // rather than lose one without a word (an open gap: it could keep both, as the helper does).
     [Fact]

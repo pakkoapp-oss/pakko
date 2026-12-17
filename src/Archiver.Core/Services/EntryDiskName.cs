@@ -143,6 +143,15 @@ public static class EntryDiskName
     /// (the reader's scan refuses one first), or <see cref="string.IsNormalized(System.Text.NormalizationForm)"/> throws.</summary>
     public static bool MayStandForADecomposedName(string name) => !name.IsNormalized(System.Text.NormalizationForm.FormD);
 
+    /// <summary>T-F620: the names, as Pakko writes them, that two entries of one archive share after
+    /// libarchive composed them: a repeated name that <see cref="MayStandForADecomposedName"/>. Its
+    /// entries are kept apart, as <see cref="TrimmedTwins"/>'; a composed name that appears once
+    /// follows the conflict rule as any other.</summary>
+    public static IReadOnlyList<string> ComposedTwins(IEnumerable<string> names) =>
+        [.. names.Where(MayStandForADecomposedName).GroupBy(AsPakkoWrites, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Skip(1).Any())
+            .Select(g => g.Key)];
+
     /// <summary>The name without its leading "./" steps, as tar writes them.</summary>
     public static string StripLeadingDotSlash(string name)
     {

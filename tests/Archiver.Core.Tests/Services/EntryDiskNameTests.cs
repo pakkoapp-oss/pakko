@@ -20,6 +20,15 @@ public sealed class EntryDiskNameTests
     public void MayStandForADecomposedName_WhenAPartHasAComposedForm(string name, bool expected) =>
         EntryDiskName.MayStandForADecomposedName(name).Should().Be(expected);
 
+    // T-F620: only a composed name that repeats in one listing is a pair to keep apart.
+    [Fact]
+    public void ComposedTwins_AreRepeatedComposedNames_Only()
+    {
+        string[] names = ["\u00e9.txt", "\u00e9.txt", "\u0439.txt", "a.txt", "a.txt", "d/\u00c9.txt", "D/\u00e9.txt", "\u0434\u0456\u043c.txt", "\u0434\u0456\u043c.txt"];
+
+        EntryDiskName.ComposedTwins(names).Should().BeEquivalentTo("\u00e9.txt", "d/\u00c9.txt");
+    }
+
     // T-F496: the suffix goes after the whole name, so the extension's program never opens it.
     [Theory]
     [InlineData("a.txt", "a.txt.damaged")]

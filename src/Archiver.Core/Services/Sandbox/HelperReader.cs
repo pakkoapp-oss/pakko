@@ -150,7 +150,8 @@ internal sealed class HelperReader : ISandboxedArchiveReader
         return new ReaderCatalog(
             entries.Where(e => !e.IsFolder).Sum(e => e.Size),
             entries.Select(e => e.Name),
-            entries.Where(e => !e.IsFolder).Select(e => e.Name));
+            entries.Where(e => !e.IsFolder).Select(e => e.Name),
+            NamesComposed: true);
     }
 
     public Task<SelectionOutcome> SelectForExtractAsync(
@@ -192,7 +193,7 @@ internal sealed class HelperReader : ISandboxedArchiveReader
             }
             EnsureOutDirHoldsExactly(entries, files, output);
         }
-        return new IndexedQuarantine(_scope.OutputDirectory!, entries, files, [.. selected.Where(i => entries[i].IsFolder)], namesComposed: true);
+        return new IndexedQuarantine(_scope.OutputDirectory!, entries, files, [.. selected.Where(i => entries[i].IsFolder)]);
     }
 
     private async Task<ArchiveHelperOutput> ExtractPolledAsync(CatalogEntry[] entries, int[] files, ExtractionPoll? poll, CancellationToken cancellationToken)
