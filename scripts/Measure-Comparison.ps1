@@ -30,6 +30,8 @@
 .PARAMETER Tools
     The tools to measure; 7za has no tar.zst (7-Zip-zstd has) and is not measured on tar.xz, and its tar.gz is `7za a -ttar -so |
     7za a -tgzip -si`, one thread, as a 7-Zip user would make one.
+.PARAMETER SingleFile
+    The one file the single-file formats (gz, bz2, xz, zst) compress, as a tar of -Source. Read only.
 .PARAMETER PakkoSwitches
     T-F618: switches added to each pakko creation, as -PakkoSwitches '-mmemuse=p80' to measure the
     memory bound lifted. The other tools get none.
@@ -49,11 +51,12 @@ param(
     [int]$Runs = 3,
     [ValidateSet('many', 'one', 'media')][string[]]$Datasets = @('many', 'one', 'media'),
     [string[]]$Source = @(),
-    [ValidateSet('zip', 'tar', 'tar.gz', 'tar.zst', 'tar.xz', '7z')][string[]]$Formats = @('zip', 'tar', '7z'),
+    [ValidateSet('zip', 'tar', 'tar.gz', 'tar.bz2', 'tar.xz', 'tar.zst', 'tar.lzma', '7z', 'gz', 'bz2', 'xz', 'zst')][string[]]$Formats = @('zip', 'tar', '7z'),
     [ValidateRange(0, 9)][int[]]$Levels = @(1, 5, 9),
     [ValidateSet('pakko', 'nanazip', '7za')][string[]]$Tools = @('pakko', 'nanazip', '7za'),
     [switch]$CreateOnly,
     [string[]]$PakkoSwitches = @(),
+    [string]$SingleFile,
     [string]$Pakko,
     [string]$NanaZip = (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\NanaZipC.exe'),
     [string]$SevenZip = (Join-Path $PSScriptRoot '..\tests\Archiver.Core.PerformanceTests\Tools\7-Zip\x64\7za.exe')
@@ -66,6 +69,15 @@ if (-not $Pakko) {
     $Pakko = Join-Path $package.InstallLocation 'pakko.exe'
 }
 $pakkoExtra = @($PakkoSwitches)
+$pakkoTypes = @{
+    zip = '-tzip'; tar = '-ttar'; 'tar.gz' = '-ttgz'; 'tar.bz2' = '-ttbz2'; 'tar.xz' = '-ttxz'; 'tar.zst' = '-ttzst'
+    'tar.lzma' = '-ttar.lzma'; '7z' = '-t7z'; gz = '-tgzip'; bz2 = '-tbzip2'; xz = '-txz'; zst = '-tzstd'
+}
+$sevenZipStreams = @{ gz = 'gzip'; bz2 = 'bzip2'; xz = 'xz' }
+$singleFormats = @('gz', 'bz2', 'xz', 'zst')
+if (@($Formats | Where-Object { $_ -in $singleFormats }) -and -not ($SingleFile -and (Test-Path -LiteralPath $SingleFile -PathType Leaf))) {
+    throw 'gz, bz2, xz and zst need -SingleFile, an existing file.'
+}
 $all = [ordered]@{ pakko = $Pakko; nanazip = $NanaZip; '7za' = $SevenZip }
 $toolPaths = [ordered]@{}
 foreach ($name in $all.Keys) {
@@ -124,15 +136,19 @@ function Get-CreateLine([string]$Name, [string]$Format, [int]$Level, [string]$Ar
     $exe = $toolPaths[$Name]
     $levelSwitch = $Format -eq 'tar' ? @() : @("-mx=$Level")
     if ($Name -eq 'pakko') {
-        $type = @{ zip = '-tzip'; tar = '-ttar'; 'tar.gz' = '-ttgz'; 'tar.zst' = '-ttzst'; 'tar.xz' = '-ttxz'; '7z' = '-t7z' }[$Format]
+        $type = $pakkoTypes[$Format]
         return @{ Line = ConvertTo-CommandLine (@($exe, 'a', $type) + $levelSwitch + $pakkoExtra + @('-y', $Archive) + $From) }
     }
-    if ($Format -in 'tar.zst', 'tar.xz') { return $null }
-    if ($Format -eq 'tar.gz') {
+    if ($Format -in 'tar.zst', 'tar.lzma', 'zst') { return $null }
+    if ($Format -in 'gz', 'bz2', 'xz') {
+        return @{ Line = ConvertTo-CommandLine (@($exe, 'a', "-t$($sevenZipStreams[$Format])") + $levelSwitch + @('-bso0', '-bsp0', '-y', $Archive) + $From) }
+    }
+    if ($Format -in 'tar.gz', 'tar.bz2', 'tar.xz') {
         # -an: without it 7-Zip takes the first source as the archive's name, even with -so.
         $tar = ConvertTo-CommandLine (@($exe, 'a', '-ttar', '-so', '-an', '-bso0', '-bsp0') + $From)
-        $gz = ConvertTo-CommandLine (@($exe, 'a', '-tgzip', '-si') + $levelSwitch + @('-bso0', '-bsp0', '-y', $Archive))
-        return @{ Line = $gz; Producer = $tar }
+        $stream = $sevenZipStreams[$Format.Substring(4)]
+        $compressed = ConvertTo-CommandLine (@($exe, 'a', "-t$stream", '-si') + $levelSwitch + @('-bso0', '-bsp0', '-y', $Archive))
+        return @{ Line = $compressed; Producer = $tar }
     }
     @{ Line = ConvertTo-CommandLine (@($exe, 'a', "-t$Format") + $levelSwitch + @('-bso0', '-bsp0', '-y', $Archive) + $From) }
 }
@@ -156,7 +172,8 @@ foreach ($ds in $sets) {
                 foreach ($name in $toolPaths.Keys) {
                     Clear-WorkFolder
                     $archive = Join-Path $work "a.$format"
-                    $create = Get-CreateLine -Name $name -Format $format -Level $level -Archive $archive -From $sources[$ds]
+                    $from = $format -in $singleFormats ? @($SingleFile) : $sources[$ds]
+                    $create = Get-CreateLine -Name $name -Format $format -Level $level -Archive $archive -From $from
                     if (-not $create) { continue }
                     $quiet = $name -eq 'pakko' ? @() : @('-bso0', '-bsp0')
                     $steps = [ordered]@{ a = Invoke-Measured -CommandLine $create.Line -Producer $create.Producer }

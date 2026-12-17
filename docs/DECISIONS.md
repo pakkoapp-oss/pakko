@@ -15089,6 +15089,16 @@ warning; ticked, the creation takes the machine's budget. A Group Policy for it 
 Every peak is under the bound. The bound halves the speed of the highest levels (7z at `-mx=5` gets four
 xz 6 threads, not twelve): the price of the user's 1 GiB, which the option and `-mmemuse` lift.
 
+These rows are from before the xz re-measure below (7z `-mx=5` then had four threads; with three, 334 s,
+511 MB). **Against 7za on
+the build of the tag's code** (1.14.1.1, 282 MB of the same folders, every format Pakko writes, one run,
+seconds / MB of peak memory / MB of archive): zip 5 3.5 / 223 / 260.9 (7za 11.4 / 811 / 262.5); tar.gz 5
+3.6 / 373 / 259.6 (7za 27.2 / 10 / 258.6); tar.bz2 5 74.3 / 16 / 256.5 (7za 13.0 / 147 / 255.2: Windows'
+bzip2 has no threads); tar.zst 9 59.6 / 611 / 251.1; tar.lzma 9 245 / 688 / 242.1; 7z 1 19.4 / 228 /
+256.8 (7za 12.7 / 66 / 256.6); 7z 5 64.5 / 488 / 252.5 (7za 30.4 / 1756 / 241.7); 7z 9 246 / 689 / 241.0
+(7za 56.1 / 5662 / 241.4); a single .zst 9 24.7 / 895 / 251.9. Every Pakko peak is under 1 GiB; 7za
+takes up to 5.5 GB for `-mx=9`. tar.xz 5 (117 s) against a single .xz 5 (59 s) is T-F621.
+
 ## T-F616 - 7z LZMA2 on every core: Pakko writes the container, the helper the LZMA2 (2026-12-17)
 
 **Question:** the Store bundle of 1.14.0 against 7za 26.02, on 1.46 GB of the user's own files
