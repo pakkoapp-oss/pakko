@@ -15036,6 +15036,27 @@ decomposed folder typed exactly). So `?` takes "e" + U+0301 as one character. 7-
 units: a deliberate difference, `docs/CLI.md`. No other frontend matches a typed name against entries
 (the App and Shell select from a listing).
 
+**A - tar.exe.** Traced on the red test: tar.exe lists both forms under the composed name, so
+`FindDuplicateGroups` already made them a group, and T-F171's first-copy pass ("-q" with the name in
+the command line's page) took the first entry (measured on 3.8.9 under page 1251: "-q -- \u0439.txt"
+wrote the decomposed one's bytes, a plain run the composed one's). With `-aoa` the last then replaced
+the first: one file lost without a word, as in the helper before T-F620. A letter the page cannot hold
+(e-acute under 1251) cannot be named, and the archive was refused whole - T-F620's test pinned only
+that case. Now each reader names its twins in `ReaderCatalog.ComposedTwins` (replacing T-F620's
+`NamesComposed` flag): the helper every composed name it repeats; tar.exe only pairs its header names
+show stored in two forms (`TarNames.FormTwins`), so one name stored twice keeps T-F171's rule (the last
+copy meets the conflict rule; a test pins it) - a flag would have numbered it. The headers are read
+only when the listing repeats a composed name. `TarNames.Judge` refused a filter over such a pair; a
+filter is asked one listed name for both and decides them alike, so only a selection, which "-T" cannot
+narrow to one of them, is still refused. A name outside the page still refuses the whole archive, as for
+any name stored twice: no file is lost. Case twins (`É`/`é`) are not form twins and keep their rule;
+the helper, with no stored names, still counts them in (T-F620, unchanged).
+On PakkoW10 (bsdtar 3.5.2, page 1252), with a global header .NET declines so tar.exe reads: the
+e-acute pair gave both files (the first under its name) under `-aoa` and `-aos`; the short-i pair,
+outside 1252, exit 2 and nothing written; one name stored twice kept T-F171's rule (`-aoa` the last,
+`-aos` the first and exit 1). With the helper the pair gave both files, and one name stored twice gave
+both too, the second numbered: the helper has no stored names to tell them apart (T-F620's rule).
+
 ## T-F621 - tar.xz at Optimal is not slower than a single .xz (2026-12-17)
 
 The comparison table's run gave tar.xz `-mx=5` 117 s against 59 s for a single .xz of the same data.

@@ -128,9 +128,10 @@ internal sealed record ReaderChoice(
 /// <param name="TotalDeclaredSize">Every file entry's declared size (T-F94).</param>
 /// <param name="RootNames">Entry names as they land, folders included, for the root-shape decision.</param>
 /// <param name="FileEntryNames">Every file entry's name, repeats included, for the trimmed twins (T-F419).</param>
-/// <param name="NamesComposed">libarchive read the names, composing each to NFC (T-F620): a composed
-/// name that repeats may stand for two different entries.</param>
-internal sealed record ReaderCatalog(long TotalDeclaredSize, IEnumerable<string> RootNames, IEnumerable<string> FileEntryNames, bool NamesComposed = false);
+/// <param name="ComposedTwins">File names, as Pakko writes them, two entries share only because the
+/// reader composed two stored forms into one (T-F620, T-F622): each reader names its own, null for none.</param>
+internal sealed record ReaderCatalog(
+    long TotalDeclaredSize, IEnumerable<string> RootNames, IEnumerable<string> FileEntryNames, IReadOnlyList<string>? ComposedTwins = null);
 
 internal enum SelectionKind
 {

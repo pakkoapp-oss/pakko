@@ -151,7 +151,8 @@ internal sealed class HelperReader : ISandboxedArchiveReader
             entries.Where(e => !e.IsFolder).Sum(e => e.Size),
             entries.Select(e => e.Name),
             entries.Where(e => !e.IsFolder).Select(e => e.Name),
-            NamesComposed: true);
+            // T-F620: the helper sees only composed names, so every composed name it repeats may be a pair.
+            ComposedTwins: EntryDiskName.ComposedTwins(entries.Where(e => !e.IsFolder).Select(e => e.Name)));
     }
 
     public Task<SelectionOutcome> SelectForExtractAsync(

@@ -117,11 +117,8 @@ measured before and after with `scripts/Measure-Comparison.ps1` on the same data
   - [x] researched (DECISIONS "T-F620"): no option turns it off; two names that differ only in form
   became one file, one replacing the other. The helper's reader now keeps them apart (both land, the
   second numbered): `HelperReaderTests`, `SevenZipStreamCreationTests`, `EntryDiskNameTests`.
-  - [ ] tar.exe refuses such an archive whole (pinned by a test) instead of keeping both.
-  - [ ] a `-i!`/`-x!` pattern typed in decomposed form misses the composed name: whether
-  `CliNameFilter` matches across Unicode forms, for every format (7-Zip does not) - the user's call.
-  - [ ] the name's own form: for tar.xz/tar.bz2/tar.lzma only through .NET's tar reader on the
-  sandbox's decompressed stream; for 7z none. The user, 2026-12-17: not in v1.14.1, documented.
+  - [x] tar.exe, `-i!`/`-x!` and the name's own form: moved to T-F622 (the user, 2026-12-17, after
+  first leaving the form documented).
 
 ### T-F622 - names in either Unicode form: tar.exe, `-i!`/`-x!`, exact names for tar.xz and the rest (2026-12-17)
 
@@ -130,8 +127,10 @@ measured before and after with `scripts/Measure-Comparison.ps1` on the same data
   - [x] B: one owner of a name's form, `EntryDiskName.Composed` (NFC, half a surrogate pair as it
   is); `CliNameFilter` compares in it, the mask's own path stays as typed for the disk
   (`CliNameFilterTests`, `UnicodeFormFilterTests`, `EntryDiskNameTests`).
-  - [ ] A: tar.exe keeps both files of a pair that differs only in form, each reader naming its own
-  twins (`ReaderCatalog`), tar.exe from its stored header names.
+  - [x] A: tar.exe keeps both files of a pair that differs only in form, each reader naming its own
+  twins (`ReaderCatalog.ComposedTwins`), tar.exe from its stored header names (`TarNames.FormTwins`);
+  a filter over such a name is no longer refused, a selection still is; a name the system's page cannot
+  hold refuses the archive whole, as any name stored twice (`TarNfdNamesTests`, `TarNamesTests`).
   - [ ] C: tar.xz, tar.bz2, tar.lzma, tar.lz and tar.Z decompressed in the sandbox into a pipe and
   read by .NET's `TarReader` (the user's yes; SECURITY.md); integrity per codec first.
 

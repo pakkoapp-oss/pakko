@@ -437,6 +437,38 @@ public sealed class AntivirusScanServiceTarTests : IDisposable
     // An archive whose accented name this machine's tar.exe lists by best fit, or null (then the
     // test has nothing to show here: the name fits the code page). A non-ASCII name goes in a pax
     // header, as TarSandboxedServiceBestFitNameTests writes it; the listing must hold no accent.
+    // T-F622: two stored forms of one name list alike, and tar.exe writes them to one file; the first
+    // reaches the scan only through the first-copy pass. Never Clean, whichever holds the threat; a
+    // letter the system's page cannot hold may refuse the scan, never pass it.
+    [Integration]
+    public async Task ScanAsync_ANameStoredInBothForms_FindsTheThreatInEither()
+    {
+        foreach (string nfd in new[] { "cafe" + (char)0x301 + ".txt", "ka" + (char)0x438 + (char)0x306 + ".txt" })
+        {
+            string nfc = nfd.Normalize(NormalizationForm.FormC);
+            foreach (bool evilFirst in new[] { true, false })
+            {
+                string path = Path.Combine(_temp.Path, $"forms-{nfd.Length}-{evilFirst}.tar");
+                TarBuilder.WriteTar(path,
+                [
+                    TarBuilder.PaxPath(nfc),
+                    new TarBuilder.Entry { Name = "x", Content = Encoding.ASCII.GetBytes(evilFirst ? "EVIL" : "fine") },
+                    TarBuilder.PaxPath(nfd),
+                    new TarBuilder.Entry { Name = "x", Content = Encoding.ASCII.GetBytes(evilFirst ? "fine" : "EVIL") },
+                ]);
+                var scanner = new FakeAmsiScanner { DetectedText = "EVIL" };
+
+                // tar.exe's own handling: .NET reads a plain tar first in production, with both names exact.
+                AntivirusScanService service = new(new TarCapabilities(), groupPolicyOptions: new GroupPolicyOptions(), () => scanner,
+                    providerState: () => AmsiProviderState.Usable) { InProcessReading = false };
+
+                ThreatScanResult result = await service.ScanAsync(new AntivirusScanOptions { ArchivePaths = [path] });
+
+                result.OverallVerdict.Should().NotBe(ThreatVerdict.Clean, $"{nfc}, threat in the {(evilFirst ? "first" : "second")} copy");
+            }
+        }
+    }
+
     private async Task<string?> CollapsingArchiveAsync(string tag, Func<string, string, (string Name, string Text)[]> entries)
     {
         foreach ((char accent, char plain) in new[] { ((char)0xE9, 'e'), ((char)0x101, 'a') })

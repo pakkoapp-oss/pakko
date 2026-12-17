@@ -23,16 +23,35 @@ public sealed class TarNamesTests
     }
 
     // Both forms list as one name, and tar.exe's "-T" takes both entries (measured): the name
-    // cannot pick either.
+    // cannot pick either. T-F622: a filter sees that one name for both, so it decides both alike.
     [Fact]
-    public void Judge_NfcAndNfdOfOneName_Lossy()
+    public void Judge_NfcAndNfdOfOneName_LossyOnlyForASelection()
     {
         TarNames.Judge([Accented, Accented, "plain.txt"], [Accented, AccentedNfd, "plain.txt"])
-            .Should().Be(new TarListingVerdict(TarNameTrust.Lossy, Accented));
+            .Should().Be(TarListingVerdict.Faithful);
         TarNames.Judge([Accented, Accented, "plain.txt"], [Accented, AccentedNfd, "plain.txt"], [Accented]).Trust
             .Should().Be(TarNameTrust.Lossy);
         TarNames.Judge([Accented, Accented, "plain.txt"], [Accented, AccentedNfd, "plain.txt"], ["plain.txt"])
             .Should().Be(TarListingVerdict.Faithful);
+    }
+
+    // T-F622: the names two stored forms share, as Pakko writes them; one form stored twice is no pair.
+    [Fact]
+    public void FormTwins_AreNamesStoredInTwoForms()
+    {
+        TarNames.FormTwins([Accented, Accented, "plain.txt"], [Accented, AccentedNfd, "plain.txt"]).Should().Equal(Accented);
+        TarNames.FormTwins(["d/", "d/" + Accented, "d/" + Accented], ["d/", "d/" + AccentedNfd, "d/" + Accented]).Should().Equal("d/" + Accented);
+        TarNames.FormTwins([Accented, Accented], [Accented, Accented]).Should().BeEmpty();
+        TarNames.FormTwins([Accented, Accented.ToUpperInvariant()], [Accented, Accented.ToUpperInvariant()]).Should().BeEmpty();
+        TarNames.FormTwins([Accented, "plain.txt"], [AccentedNfd, "plain.txt"]).Should().BeEmpty();
+    }
+
+    // Without the headers only the listing speaks: every composed name it repeats may be a pair.
+    [Fact]
+    public void FormTwins_WithoutHeaders_EveryRepeatedComposedName()
+    {
+        TarNames.FormTwins([Accented, Accented, "plain.txt", "plain.txt"], null).Should().Equal(Accented);
+        TarNames.FormTwins([Accented, Accented], [Accented]).Should().Equal(Accented);
     }
 
     [Fact]

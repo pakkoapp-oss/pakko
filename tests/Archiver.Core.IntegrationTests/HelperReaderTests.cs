@@ -377,20 +377,6 @@ public sealed class HelperReaderTests : IDisposable
         Tree(dest).Should().BeEquivalentTo(new Dictionary<string, string> { ["\u041a\u0438\u0457\u0432/\u0439.txt"] = "second" });
     }
 
-    // T-F620: tar.exe writes both entries to one file; its count check refuses the archive whole
-    // rather than lose one without a word (an open gap: it could keep both, as the helper does).
-    [Fact]
-    public async Task TarExe_NamesThatDifferOnlyInUnicodeForm_RefuseTheArchive_NotLoseAFile()
-    {
-        string archive = Tar(("e\u0301.txt", "decomposed"), ("\u00e9.txt", "composed"));
-
-        await ShouldBeReadByAsync(TarExe, archive);
-        (ArchiveResult result, string dest) = await ExtractAsync(TarExe, archive, onConflict: ConflictBehavior.Overwrite);
-
-        result.Errors.Should().ContainSingle().Which.Message.Should().Contain("Not every file came out");
-        Directory.Exists(dest).Should().BeFalse();
-    }
-
     [Theory]
     [MemberData(nameof(IndexReaders))]
     public async Task Helper_ATrailingDot_IsTrimmed_AndDoesNotReplaceTheFileItLandsOn(string backend)
