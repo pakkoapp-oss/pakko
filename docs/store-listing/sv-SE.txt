@@ -36,7 +36,7 @@ gratis zip-program
 
 [What's new in this version]
 • Stora ZIP-arkiv skapas flera gånger snabbare: stora filer komprimeras på alla processorkärnor.
-• 7-Zip-arkiv skapas flera gånger snabbare på alla processorkärnor; ett arkiv använder högst 1 GB minne om du inte väljer ”Använd mer minne”.
+• 7-Zip-arkiv skapas flera gånger snabbare på flera processorkärnor; ett arkiv använder högst 1 GB minne, och de högsta nivåerna använder fler kärnor bara med ”Använd mer minne”.
 • Nytt alternativ ”Testa arkivet innan det behålls”: ett arkiv som inte klarar testet behålls inte.
 • Test av ZIP-, TAR-, TAR.GZ- och TAR.ZST-arkiv går flera gånger snabbare, och en stor TAR.GZ öppnas dubbelt så snabbt.
 • TAR.ZST-arkiv skapas ungefär dubbelt så snabbt.

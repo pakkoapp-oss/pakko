@@ -36,7 +36,7 @@ zip su slaptažodžiu
 
 [What's new in this version]
 • Dideli ZIP archyvai kuriami kelis kartus greičiau: dideli failai suspaudžiami visuose procesoriaus branduoliuose.
-• 7-Zip archyvai kuriami kelis kartus greičiau visuose procesoriaus branduoliuose; vienas archyvas naudoja ne daugiau kaip 1 GB atminties, nebent pasirinksite „Naudoti daugiau atminties“.
+• 7-Zip archyvai kuriami kelis kartus greičiau keliuose procesoriaus branduoliuose; vienas archyvas naudoja ne daugiau kaip 1 GB atminties, o aukščiausi lygiai naudoja daugiau branduolių tik su „Naudoti daugiau atminties“.
 • Nauja parinktis „Testuoti archyvą prieš jį išsaugant“: testo neišlaikęs archyvas neišsaugomas.
 • ZIP, TAR, TAR.GZ ir TAR.ZST archyvų testavimas kelis kartus greitesnis, o didelis TAR.GZ atsidaro dvigubai greičiau.
 • TAR.ZST archyvai kuriami maždaug dvigubai greičiau.

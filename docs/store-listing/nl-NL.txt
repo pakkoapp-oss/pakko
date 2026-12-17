@@ -36,7 +36,7 @@ zip met wachtwoord
 
 [What's new in this version]
 • Grote ZIP-archieven worden meerdere keren sneller gemaakt: grote bestanden worden op alle processorkernen gecomprimeerd.
-• 7-Zip-archieven worden op alle processorkernen meerdere keren sneller gemaakt; één archief gebruikt hoogstens 1 GB geheugen, tenzij u "Meer geheugen gebruiken" kiest.
+• 7-Zip-archieven worden op meerdere processorkernen meerdere keren sneller gemaakt; één archief gebruikt hoogstens 1 GB geheugen, en de hoogste niveaus gebruiken alleen meer kernen met "Meer geheugen gebruiken".
 • Nieuwe optie "Archief testen voordat het wordt bewaard": een archief dat de test niet doorstaat, wordt niet bewaard.
 • Het testen van ZIP-, TAR-, TAR.GZ- en TAR.ZST-archieven is meerdere keren sneller, en een groot TAR.GZ-bestand opent twee keer zo snel.
 • TAR.ZST-archieven worden ongeveer twee keer zo snel gemaakt.

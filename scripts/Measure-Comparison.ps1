@@ -28,7 +28,7 @@
     T-F617: folders or files to measure instead of the data sets, as the data set "custom": a user's
     own mix (documents, photos, code) is closer to a real archive than -Prepare's data. Read only.
 .PARAMETER Tools
-    The tools to measure; 7za has no tar.zst (7-Zip-zstd has), and its tar.gz is `7za a -ttar -so |
+    The tools to measure; 7za has no tar.zst (7-Zip-zstd has) and is not measured on tar.xz, and its tar.gz is `7za a -ttar -so |
     7za a -tgzip -si`, one thread, as a 7-Zip user would make one.
 .PARAMETER PakkoSwitches
     T-F618: switches added to each pakko creation, as -PakkoSwitches '-mmemuse=p80' to measure the
@@ -49,7 +49,7 @@ param(
     [int]$Runs = 3,
     [ValidateSet('many', 'one', 'media')][string[]]$Datasets = @('many', 'one', 'media'),
     [string[]]$Source = @(),
-    [ValidateSet('zip', 'tar', 'tar.gz', 'tar.zst', '7z')][string[]]$Formats = @('zip', 'tar', '7z'),
+    [ValidateSet('zip', 'tar', 'tar.gz', 'tar.zst', 'tar.xz', '7z')][string[]]$Formats = @('zip', 'tar', '7z'),
     [ValidateRange(0, 9)][int[]]$Levels = @(1, 5, 9),
     [ValidateSet('pakko', 'nanazip', '7za')][string[]]$Tools = @('pakko', 'nanazip', '7za'),
     [switch]$CreateOnly,
@@ -124,10 +124,10 @@ function Get-CreateLine([string]$Name, [string]$Format, [int]$Level, [string]$Ar
     $exe = $toolPaths[$Name]
     $levelSwitch = $Format -eq 'tar' ? @() : @("-mx=$Level")
     if ($Name -eq 'pakko') {
-        $type = @{ zip = '-tzip'; tar = '-ttar'; 'tar.gz' = '-ttgz'; 'tar.zst' = '-ttzst'; '7z' = '-t7z' }[$Format]
+        $type = @{ zip = '-tzip'; tar = '-ttar'; 'tar.gz' = '-ttgz'; 'tar.zst' = '-ttzst'; 'tar.xz' = '-ttxz'; '7z' = '-t7z' }[$Format]
         return @{ Line = ConvertTo-CommandLine (@($exe, 'a', $type) + $levelSwitch + $pakkoExtra + @('-y', $Archive) + $From) }
     }
-    if ($Format -eq 'tar.zst') { return $null }
+    if ($Format -in 'tar.zst', 'tar.xz') { return $null }
     if ($Format -eq 'tar.gz') {
         # -an: without it 7-Zip takes the first source as the archive's name, even with -so.
         $tar = ConvertTo-CommandLine (@($exe, 'a', '-ttar', '-so', '-an', '-bso0', '-bsp0') + $From)

@@ -36,7 +36,7 @@ mã nguồn mở
 
 [What's new in this version]
 • Tệp nén ZIP lớn được tạo nhanh hơn nhiều lần: tệp lớn được nén trên mọi lõi của bộ xử lý.
-• Tệp nén 7-Zip được tạo nhanh hơn nhiều lần trên mọi lõi bộ xử lý; một tệp nén dùng tối đa 1 GB bộ nhớ, trừ khi bạn chọn "Dùng nhiều bộ nhớ hơn".
+• Tệp nén 7-Zip được tạo nhanh hơn nhiều lần trên nhiều lõi bộ xử lý; một tệp nén dùng tối đa 1 GB bộ nhớ, và các mức cao nhất chỉ dùng thêm lõi khi bật "Dùng nhiều bộ nhớ hơn".
 • Tùy chọn mới "Kiểm tra tệp nén trước khi giữ lại": tệp nén không vượt qua kiểm tra sẽ không được giữ lại.
 • Kiểm tra tệp nén ZIP, TAR, TAR.GZ và TAR.ZST nhanh hơn nhiều lần, và một tệp TAR.GZ lớn mở nhanh gấp đôi.
 • Tệp nén TAR.ZST được tạo nhanh hơn khoảng gấp đôi.

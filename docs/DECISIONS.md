@@ -15019,24 +15019,37 @@ measured cost, and the writer's Job Object holds the same bound as a guard again
 
 **The model** (`CompressionThreads.Cost`, from T-F619's table, rounded up): a base and a cost per
 thread; the count is the largest whose base + cost x threads, plus a margin of 128 MiB, fits the
-budget. xz <= 1: 16 + 24 MiB a thread; xz 2-6: 80 + 136 (xz 4, Optimal of tar.xz, unmeasured, costs
-what 6 does); xz 7-9: 1 GiB a thread, as before (one thread measured, 676 MiB). zstd 1: 16 + 8; zstd
+budget. xz <= 1: 16 + 24 MiB a thread; xz 2-6: 112 + 160 (xz 4, Optimal of tar.xz, unmeasured, costs
+what 6 does); xz 7-9: 448 + 1088. zstd 1: 16 + 8; zstd
 0-3: 40 + 24; 4-9: 64 + 48; 10-15: 64 + 104; 16-17: 128 + 128; 18-19: 128 + 160. The old model
 divided three quarters of the job by a flat cost; the estimate now is the whole process's peak, so
 the job's limit is the budget and the margin replaces the quarter.
+
+**xz re-measured before the tag** (the closing review's repro): `pakko a -t7z -mx=9 -mmemuse=2432m`
+on 654 MB was ended by its job (exit 2): two threads of xz 9 under a writer limit of 2176 MiB, whose
+estimate was 2048. xz 6 had been measured on 128 MB and xz 9 on one thread only; liblzma's threaded
+encoder holds, beside each thread's coder, its input block (three dictionaries) and output buffers,
+which a sample of one or two blocks a thread never fills. On 1.3 GB (`threadmem.py`, peak commit):
+xz 6 on 8 threads 1325 MiB, on 12 1939 MiB (about 97 + 154 a thread); xz 9 on 2 threads 2504, on 3
+3564 (about 384 + 1060). The table took 112 + 160 and 448 + 1088; `Estimate_IsAtLeastTheMeasuredPeak`
+holds every measured point, red on the four new ones before the change. One thread of xz 9 is
+liblzma's plain encoder (676 MiB), so the default bound still runs it, on one thread.
 
 **The bound** (`MemoryBudget`): `Creation` is `ArchiveOptions.MemoryLimitBytes`, 0 meaning 1 GiB, held
 to at least 512 MiB and at most the machine's budget (half its memory, 1 to 4 GiB); `Writer` leaves
 Pakko's own process 256 MiB of it, the rest is the helper's job limit and the budget its threads (or
 tar.exe's) are counted in. .NET's chunks (`ForChunks`) are counted in the whole creation. Reading is
 unchanged: its job keeps the machine's budget. At the default: the helper's job 768 MiB; tar.zst
-`-mx=9` on 3 threads (was 12), xz 6 on 4, xz 9 on 1, zstd 3 and xz 1 on every core. The 7z `-mx=9`
-of T-F616 stays on one thread, as xz 9 costs a GiB a thread.
+`-mx=9` on 3 threads (was 12), xz 6 on 3, xz 9 on 1, zstd 3 and xz 1 on every core. The 7z `-mx=9`
+of T-F616 stays on one thread, as xz 9 costs a GiB a thread; measured at the default on 654 MB:
+7z `-mx=9`, 7z `-m0=lzma -mx=9` and tar.xz `-mx=9` all pass, about 710 s, peak 690 MiB (the helper 678
+of its 768).
 
 Tests changed because the model changed what they assert: `CompressionThreadsTests`' xz 9 at 2 and
 4 GiB (2 and 4 threads, now 1 and 3: the margin), zstd 19 at 4 GiB (16, now 24), zstd 0 and the
 levels between measured ones (now compared to the level they cost as), `InSandbox` (the whole job,
-no quarter); `SingleFileStreamCreationTests`' xz 9 at 4 GiB (4, now 3). The 32-bit tar.exe's counts
+no quarter), xz 4 no longer among the levels that take every core at 2 GiB, and xz 6 at the default
+(4, then 3 after the re-measure); `SingleFileStreamCreationTests`' xz 9 at 4 GiB (4, now 3). The 32-bit tar.exe's counts
 (xz 9 on one, zstd 19 on four) hold. Each new rule was seen red by mutation.
 
 **Lifting it** (the user, 2026-12-17: "the wizard and pakko lift the memory bound, with a warning").

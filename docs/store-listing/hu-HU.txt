@@ -36,7 +36,7 @@ jelszavas zip
 
 [What's new in this version]
 • A nagy ZIP-archívumok többszörösen gyorsabban készülnek: a nagy fájlok tömörítése a processzor összes magján fut.
-• A 7-Zip archívumok többszörösen gyorsabban készülnek a processzor összes magján; egy archívum legfeljebb 1 GB memóriát használ, hacsak nem választja ezt: „Több memória használata”.
+• A 7-Zip archívumok többszörösen gyorsabban készülnek a processzor több magján; egy archívum legfeljebb 1 GB memóriát használ, a legmagasabb szintek pedig csak ezzel használnak több magot: „Több memória használata”.
 • Új beállítás: „Archívum tesztelése a megtartása előtt”: a tesztet nem teljesítő archívum nem marad meg.
 • A ZIP-, TAR-, TAR.GZ- és TAR.ZST-archívumok tesztelése többszörösen gyorsabb, egy nagy TAR.GZ pedig kétszer gyorsabban nyílik meg.
 • A TAR.ZST-archívumok nagyjából kétszer gyorsabban készülnek.

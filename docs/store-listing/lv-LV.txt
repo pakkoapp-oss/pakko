@@ -36,7 +36,7 @@ atvērtais pirmkods
 
 [What's new in this version]
 • Lieli ZIP arhīvi tiek izveidoti vairākas reizes ātrāk: lieli faili tiek saspiesti visos procesora kodolos.
-• 7-Zip arhīvi tiek izveidoti vairākas reizes ātrāk visos procesora kodolos; viens arhīvs izmanto ne vairāk kā 1 GB atmiņas, ja vien neizvēlaties “Izmantot vairāk atmiņas”.
+• 7-Zip arhīvi tiek izveidoti vairākas reizes ātrāk vairākos procesora kodolos; viens arhīvs izmanto ne vairāk kā 1 GB atmiņas, un augstākie līmeņi izmanto vairāk kodolu tikai ar “Izmantot vairāk atmiņas”.
 • Jauna opcija “Testēt arhīvu pirms tā saglabāšanas”: arhīvs, kas neiztur testu, netiek saglabāts.
 • ZIP, TAR, TAR.GZ un TAR.ZST arhīvu testēšana ir vairākas reizes ātrāka, un liels TAR.GZ atveras divreiz ātrāk.
 • TAR.ZST arhīvi tiek izveidoti aptuveni divreiz ātrāk.

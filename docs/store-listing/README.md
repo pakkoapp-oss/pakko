@@ -29,7 +29,7 @@ and ISO instead of TAR (T-F579). For v1.14.0 (2026-12-16): "What's new" is repla
 (large ZIPs on every core, the test before an archive is kept named as the App names it, Test and opening of
 tar-family archives, tar.zst at Optimal, the time left in hours and minutes, the browser's commands while it lists);
 Partner Center's sv-SE column still held the v1.12.0 text at the v1.14.0 export. v1.14.0 never went to the Store; for
-v1.14.1 (2026-12-17) a seventh line goes second: 7z on every core and the 1 GB bound, the option named as the App
+v1.14.1 (2026-12-17) a seventh line goes second: 7z on several cores, the 1 GB bound, the highest levels lifted, the option named as the App
 names "Use more memory" (T-F616, T-F618). What is live in the Store can be read
 without signing in:
 `https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=9P5MW010D8PR&market=CZ&languages=cs-CZ`

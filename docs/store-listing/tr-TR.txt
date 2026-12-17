@@ -36,7 +36,7 @@ açık kaynak
 
 [What's new in this version]
 • Büyük ZIP arşivleri birkaç kat daha hızlı oluşturulur: büyük dosyalar işlemcinin tüm çekirdeklerinde sıkıştırılır.
-• 7-Zip arşivleri tüm işlemci çekirdeklerinde birkaç kat daha hızlı oluşturulur; "Daha fazla bellek kullan" seçilmedikçe bir arşiv en fazla 1 GB bellek kullanır.
+• 7-Zip arşivleri birkaç işlemci çekirdeğinde birkaç kat daha hızlı oluşturulur; bir arşiv en fazla 1 GB bellek kullanır, en yüksek düzeyler ise yalnızca "Daha fazla bellek kullan" ile daha çok çekirdek kullanır.
 • Yeni seçenek "Arşivi saklamadan önce test et": testten geçemeyen bir arşiv saklanmaz.
 • ZIP, TAR, TAR.GZ ve TAR.ZST arşivlerini test etmek birkaç kat daha hızlıdır ve büyük bir TAR.GZ iki kat daha hızlı açılır.
 • TAR.ZST arşivleri yaklaşık iki kat daha hızlı oluşturulur.
