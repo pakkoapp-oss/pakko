@@ -15021,6 +15021,21 @@ agrees (holds); a pattern the user types (`CliNameFilter`, the one owner of `-i!
 form misses the composed name (open: a form-blind match there would change filters for every format,
 ZIP included, unlike 7-Zip - a decision for later).
 
+## T-F622 - names in either Unicode form (2026-12-17)
+
+The user, after T-F620's fix of the lost file: every open item into v1.14.1, "as a task, a process
+and no patching". Three parts, one owner of a name's form.
+
+**B - masks.** `EntryDiskName.Composed` is the one form two names are compared in (NFC); a name
+holding half a surrogate pair (`InputPaths.HoldsHalfCharacter`) stays as it is, as `Normalize` throws on
+it. `CliNameFilter` - the one owner of `-i!`/`-x!` and of the names after the archive, for `x`, `l`,
+`t` and `a` alike (`Program.cs` builds every `EntryFilter` from it) - composes the entry's path on entry
+to `Includes` and builds its node tree from the composed mask; the mask's own path, which
+`CliArchiveSources` opens on disk where NTFS keeps both forms apart, stays as typed (a test archives a
+decomposed folder typed exactly). So `?` takes "e" + U+0301 as one character. 7-Zip compares code
+units: a deliberate difference, `docs/CLI.md`. No other frontend matches a typed name against entries
+(the App and Shell select from a listing).
+
 ## T-F621 - tar.xz at Optimal is not slower than a single .xz (2026-12-17)
 
 The comparison table's run gave tar.xz `-mx=5` 117 s against 59 s for a single .xz of the same data.

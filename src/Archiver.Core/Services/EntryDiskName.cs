@@ -143,12 +143,18 @@ public static class EntryDiskName
     /// (the reader's scan refuses one first), or <see cref="string.IsNormalized(System.Text.NormalizationForm)"/> throws.</summary>
     public static bool MayStandForADecomposedName(string name) => !name.IsNormalized(System.Text.NormalizationForm.FormD);
 
+    /// <summary>T-F622: the one form two names are compared in (NFC), wherever a name typed or read in
+    /// one Unicode form must meet the same name in the other ("e" + U+0301 and U+00E9). A name holding
+    /// half a surrogate pair stays as it is: no form is defined for it, and Normalize would throw.</summary>
+    public static string Composed(string name) =>
+        InputPaths.HoldsHalfCharacter(name) ? name : name.Normalize(System.Text.NormalizationForm.FormC);
+
     /// <summary>T-F620: the names, as Pakko writes them, that two entries of one archive share after
     /// libarchive composed them: a repeated name that <see cref="MayStandForADecomposedName"/>. Its
     /// entries are kept apart, as <see cref="TrimmedTwins"/>'; a composed name that appears once
     /// follows the conflict rule as any other.</summary>
     public static IReadOnlyList<string> ComposedTwins(IEnumerable<string> names) =>
-        [.. names.Where(MayStandForADecomposedName).GroupBy(AsPakkoWrites, StringComparer.OrdinalIgnoreCase)
+        [.. names.Select(Composed).Where(MayStandForADecomposedName).GroupBy(AsPakkoWrites, StringComparer.OrdinalIgnoreCase)
             .Where(g => g.Skip(1).Any())
             .Select(g => g.Key)];
 

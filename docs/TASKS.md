@@ -123,6 +123,18 @@ measured before and after with `scripts/Measure-Comparison.ps1` on the same data
   - [ ] the name's own form: for tar.xz/tar.bz2/tar.lzma only through .NET's tar reader on the
   sandbox's decompressed stream; for 7z none. The user, 2026-12-17: not in v1.14.1, documented.
 
+### T-F622 - names in either Unicode form: tar.exe, `-i!`/`-x!`, exact names for tar.xz and the rest (2026-12-17)
+
+- [ ] The user, 2026-12-17, after T-F620: every open item in this release, as a task, no patching
+  (plan approved; DECISIONS "T-F622").
+  - [x] B: one owner of a name's form, `EntryDiskName.Composed` (NFC, half a surrogate pair as it
+  is); `CliNameFilter` compares in it, the mask's own path stays as typed for the disk
+  (`CliNameFilterTests`, `UnicodeFormFilterTests`, `EntryDiskNameTests`).
+  - [ ] A: tar.exe keeps both files of a pair that differs only in form, each reader naming its own
+  twins (`ReaderCatalog`), tar.exe from its stored header names.
+  - [ ] C: tar.xz, tar.bz2, tar.lzma, tar.lz and tar.Z decompressed in the sandbox into a pipe and
+  read by .NET's `TarReader` (the user's yes; SECURITY.md); integrity per codec first.
+
 ### T-F621 - tar.xz at Optimal is half as fast as a single .xz (2026-12-17)
 
 - [x] Measured on 282 MB (DECISIONS "T-F618"): `-ttxz -mx=5` 117 s, 210 CPU s; `-txz -mx=5` of the
