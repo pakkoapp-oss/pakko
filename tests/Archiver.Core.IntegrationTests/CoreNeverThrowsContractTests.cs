@@ -551,6 +551,7 @@ public sealed class CoreNeverThrowsContractTests : IDisposable
         ["EntryDiskName.ShortNameAliasOfAnother"] = "names inside an archive, never opened",
         ["EntryDiskName.StripLeadingDotSlash"] = "a name inside an archive, never opened",
         ["EntryDiskName.MayStandForADecomposedName"] = "a name a reader gave, never opened; no lone surrogate (the scan refuses one)",
+        ["EntryDiskName.ComposedTwins"] = "names a reader gave, never opened; no lone surrogate (the scan refuses one)",
     };
 
     [Fact]

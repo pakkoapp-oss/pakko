@@ -14998,12 +14998,15 @@ listing. So no switch in the helper keeps the form.
 path. Extracted with `-y` or `-aoa`, one file replaced the other with exit code 0; without, the second was
 skipped as "already exists". .NET's tar reader (tar, tar.gz, tar.zst) and ZIP keep both names.
 
-**Fix, in the owner:** a name the helper read that has a composed form
-(`EntryDiskName.MayStandForADecomposedName`, NFD differs) is marked renamed in its `IndexedQuarantine`,
-so `ExtractionNameRegistry` keeps such twins apart as it does names Windows trims (T-F419): both
-files land, the second numbered. Only twins written in the same run: a file already on disk is still
-replaced or kept by the conflict rule. **Cost:** two copies of one such name in an archive (or in two
-archives of one extraction) are numbered, where an ASCII name follows Overwrite. **Not seen:** a
+**Fix, in the owner:** `EntryDiskName.ComposedTwins` names a composed name
+(`MayStandForADecomposedName`, NFD differs) that repeats in one archive's listing; the helper's
+catalog says its names are composed (`ReaderCatalog.NamesComposed`), and `TarSandboxedService.NameRegistry`
+keeps such twins apart beside T-F419's trimmed ones, through `ExtractionNameRegistry.KeepApart`: both
+files land, the second numbered. A file already on disk, or the same name in two archives of one
+extraction, still follows the conflict rule. The closing review caught a first version that marked
+every composed name (every path with "й" or "ї"), which numbered `Київ/й.txt` from a second
+archive under `-aoa`; a test pins the narrow rule. **Cost:** two copies of one composed name in one
+archive are numbered, where an ASCII name follows Overwrite. **Not seen:** a
 singleton that composes to a letter with no decomposition of its own (U+2126 to U+03A9, U+212A to K).
 **tar.exe** (the last resort, Windows 10) writes both entries to one file; its count check (T-F462)
 refuses the archive whole rather than lose one - a test pins it, the gap stays in T-F620.
@@ -15012,7 +15015,11 @@ refuses the archive whole rather than lose one - a test pins it, the gap stays i
 reading 7z in Pakko, which is forbidden; for tar.xz/tar.bz2/tar.lzma only by decompressing in the
 sandbox and reading the tar with .NET's reader in Pakko, a security decision. The user, 2026-12-17:
 not in v1.14.1; the form stays as Windows' library gives it, documented here and open in T-F620.
-Siblings: names libarchive reads, placed on disk: 2 hits = fixed 1 (helper) + open 1 (tar.exe).
+Siblings: names libarchive reads, compared or placed: placement 2 hits = fixed 1 (helper) + open 1
+(tar.exe); a selection (`SelectedEntryPaths`) comes from the same reader's listing, so its form always
+agrees (holds); a pattern the user types (`CliNameFilter`, the one owner of `-i!`/`-x!`) in decomposed
+form misses the composed name (open: a form-blind match there would change filters for every format,
+ZIP included, unlike 7-Zip - a decision for later).
 
 ## T-F621 - tar.xz at Optimal is not slower than a single .xz (2026-12-17)
 

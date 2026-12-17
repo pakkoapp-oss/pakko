@@ -118,6 +118,8 @@ measured before and after with `scripts/Measure-Comparison.ps1` on the same data
   became one file, one replacing the other. The helper's reader now keeps them apart (both land, the
   second numbered): `HelperReaderTests`, `SevenZipStreamCreationTests`, `EntryDiskNameTests`.
   - [ ] tar.exe refuses such an archive whole (pinned by a test) instead of keeping both.
+  - [ ] a `-i!`/`-x!` pattern typed in decomposed form misses the composed name: whether
+  `CliNameFilter` matches across Unicode forms, for every format (7-Zip does not) - the user's call.
   - [ ] the name's own form: for tar.xz/tar.bz2/tar.lzma only through .NET's tar reader on the
   sandbox's decompressed stream; for 7z none. The user, 2026-12-17: not in v1.14.1, documented.
 

@@ -545,7 +545,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
             IProgress<ProgressReport>? progress = poll is { } p ? new IndexedProgress(PausableProgress.For(pause, p.Progress)!, entries, files) : null;
             await Task.Run(() => WriteFiles(entries, files, outDir, (progress, poll, pause), cancellationToken), cancellationToken).ConfigureAwait(false);
         }
-        return new IndexedQuarantine(outDir, entries, files, [.. selected.Where(i => entries[i].IsFolder)], namesComposed: false);
+        return new IndexedQuarantine(outDir, entries, files, [.. selected.Where(i => entries[i].IsFolder)]);
     }
 
     public async Task<ScanQuarantine> ExtractForScanAsync(IReadOnlyList<string>? selectedEntryPaths, CancellationToken cancellationToken)

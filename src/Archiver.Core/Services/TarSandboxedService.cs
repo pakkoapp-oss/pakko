@@ -633,7 +633,7 @@ public sealed partial class TarSandboxedService : ITarService
         // archive is committed, so a cancel or failure partway through leaves no partial files.
         using var staging = ExtractionStaging.Create(unisolatedDestDir);
         var plan = new TarCommitPlan(staging, actualDest, stripRootPrefix,
-            NameRegistry(catalog.FileEntryNames, actualDest, stripRootPrefix, context.Names ?? new ExtractionNameRegistry()));
+            NameRegistry(catalog, actualDest, stripRootPrefix, context.Names ?? new ExtractionNameRegistry()));
         var placement = new FolderPlacement(staging, actualDest, stripRootPrefix);
         quarantine.RecordFolderTimesInto(placement);
         // T-F575: as ZIP, every folder entry is claimed before a file is placed, so a numbered name
@@ -751,11 +751,15 @@ public sealed partial class TarSandboxedService : ITarService
         ExtractionStaging Staging, string ActualDest, bool StripRootPrefix, ExtractionNameRegistry Names);
 
     // T-F419: the twins are known from the listing before anything moves - where two different
-    // names land on one path only through Windows' trimming, they are kept apart as in ZIP.
+    // names land on one path only through Windows' trimming, they are kept apart as in ZIP; T-F620:
+    // so are two names libarchive composed into one.
     private static ExtractionNameRegistry NameRegistry(
-        IEnumerable<string> fileEntryNames, string actualDest, bool stripRootPrefix, ExtractionNameRegistry names)
+        ReaderCatalog catalog, string actualDest, bool stripRootPrefix, ExtractionNameRegistry names)
     {
-        foreach (string twin in EntryDiskName.TrimmedTwins(fileEntryNames))
+        IEnumerable<string> twins = EntryDiskName.TrimmedTwins(catalog.FileEntryNames);
+        if (catalog.NamesComposed)
+            twins = twins.Concat(EntryDiskName.ComposedTwins(catalog.FileEntryNames));
+        foreach (string twin in twins)
         {
             string relative = twin;
             int sep = relative.IndexOf('/');
