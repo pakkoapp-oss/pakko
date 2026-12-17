@@ -71,6 +71,13 @@ public sealed partial class TarSandboxedService
     private static FeedWriter WithHelper(ArchiveOptions options, HelperSetup writer) =>
         (tempPath, work, items, reading, cancellationToken) =>
         {
+            // T-F616: LZMA2 on several threads: the helper's raw xz, the 7z around it Pakko's.
+            if (SevenZipStreamWriter.Applies(options, writer.Capabilities))
+            {
+                return SevenZipStreamWriter.CreateAsync(writer.HelperPath, options, tempPath, work.Folder("7z"),
+                    entries => new HelperWriter.Feed(items, reading.Pause, reading.Share, reading.OnBytes, reading.OnUnopened, entries),
+                    cancellationToken);
+            }
             var feed = new HelperWriter.Feed(items, reading.Pause, reading.Share, reading.OnBytes, reading.OnUnopened);
             // T-F342: the 7z writer's spool stays in the destination's work root, never %TEMP%.
             string? spool = options.Format == ArchiveContainerFormat.SevenZip ? work.Folder("7z") : null;

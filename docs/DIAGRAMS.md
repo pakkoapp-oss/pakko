@@ -1273,6 +1273,8 @@ Updated 2026-12-05 for T-F576 from `TarSandboxedService.cs` (`CompressAsync`, `C
 
 Updated 2026-12-06 for T-F579 from `TarSandboxedService.HelperCreation.cs` (`WriterForAsync`, `CompressFromFeedAsync`, `WithDotNet`, `WithHelper`), `TarSandboxedService.cs` (`CreationRefusalAsync`, `TarExeRefusalAsync`, `ChunkChoice`), `DotNetTarWriter.cs`, `ArchiveFormatPolicy.cs` (`TarExeCreationRefusal`) and `CompressionThreads.ForChunks`: the writer in Pakko's own process.
 
+Updated 2026-12-17 for T-F616 from `Sandbox/SevenZipStreamWriter.cs` (`Applies`, `CreateAsync`), `Sandbox/XzLzma2Reader.cs` (`CopyAsync`), `IO/SevenZipHeaderWriter.cs` and `Sandbox/HelperWriter.cs` (`Feed`, the S frame): a 7z on several threads.
+
 ```mermaid
 flowchart TD
     F1["App: Format combobox, SelectedArchiveMode,<br/>inline password when Encrypt applies (ZIP only),<br/>recovery data 5/10/20 % unless DisableRecoveryData"] --> R
@@ -1360,7 +1362,7 @@ flowchart TD
     H2 -- no --> HW{"the writer"}
     HW -- ".NET" --> HD["DotNetTarWriter.WriteAsync: TarWriter pax, one entry per item, mode 0644 or 0755, uid and gid 0,<br/>PaxHeaderNameStream takes the process id out of each pax header name.<br/>Each file opened before its header, not opened → one error, the rest goes on (T-F21),<br/>read through FixedLengthSource: a length that changed fails the run.<br/>gzip or zstd: ChunkedCompressionStream, 4 MiB members or 16 MiB frames<br/>on min(cores, -mmt, the memory budget over a chunk's cost) threads (ForChunks), the same bytes on any count.<br/>The pause gate and progress per 1 MiB. A hard-link pair is two files"]
     HD --> H4
-    HW -- "the helper" --> H3["HelperWriter.CreateAsync: helper create in its own AppContainer, Job Object with the memory limit<br/>and no CPU limit, the archive as its stderr handle, frames on stdin. Each file opened before its header:<br/>not opened → one error, the rest goes on (T-F21). A length that changed fails the run.<br/>The pause gate between chunks, progress as the bytes sent. xz and zstd threads in three quarters of the job's memory.<br/>The old archive inside a source folder is deleted first, as in S2.<br/>7z: SpoolIn - the profile's AC Temp a junction to the work root's 7z folder, removed before the profile"]
+    HW -- "the helper" --> H3["HelperWriter.CreateAsync: helper create in its own AppContainer, Job Object with the memory limit<br/>and no CPU limit, the archive as its stderr handle, frames on stdin. Each file opened before its header:<br/>not opened → one error, the rest goes on (T-F21). A length that changed fails the run.<br/>The pause gate between chunks, progress as the bytes sent. xz and zstd threads in three quarters of the job's memory.<br/>The old archive inside a source folder is deleted first, as in S2.<br/>7z: SpoolIn - the profile's AC Temp a junction to the work root's 7z folder, removed before the profile.<br/>7z in LZMA2 on two threads or more (T-F616, SevenZipStreamWriter.Applies): the helper writes raw xz on threads from one S frame<br/>into the 7z folder, the entries spooled (SevenZipEntrySpool), XzLzma2Reader checks the xz and copies its LZMA2 blocks,<br/>SevenZipHeaderWriter writes the header and the start header, the xz deleted"]
     H3 --> H4{"the writer failed, no item was opened, or -sse and a source not read? (T-F411)"}
     H4 -- yes --> H4E["delete .tmp, Errors += CannotCreateArchive with the writer's reason (none when nothing opened),<br/>the old archive kept"]
     H4 -- no --> T10

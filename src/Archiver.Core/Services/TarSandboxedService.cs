@@ -2206,15 +2206,16 @@ public sealed partial class TarSandboxedService : ITarService
             SevenZipMethod.Copy => null,
             _ => throw new ArgumentOutOfRangeException(nameof(method), method, null),
         };
-        int numericLevel = level switch
-        {
-            System.IO.Compression.CompressionLevel.Fastest => 1,
-            System.IO.Compression.CompressionLevel.SmallestSize => 9,
-            _ => 6,
-        };
-
-        return compression is null ? "7zip:compression=copy" : $"7zip:compression={compression},compression-level={numericLevel}";
+        return compression is null ? "7zip:compression=copy" : $"7zip:compression={compression},compression-level={SevenZipLevel(level)}";
     }
+
+    /// <summary>A 7z's numeric level, for libarchive's 7z writer and T-F616's raw xz alike.</summary>
+    internal static int SevenZipLevel(System.IO.Compression.CompressionLevel level) => level switch
+    {
+        System.IO.Compression.CompressionLevel.Fastest => 1,
+        System.IO.Compression.CompressionLevel.SmallestSize => 9,
+        _ => 6,
+    };
 
     internal static void AppendCompressionFilterArgs(
         List<string> tarArgs, ArchiveContainerFormat format, System.IO.Compression.CompressionLevel level, CompressionThreads.Limit threadLimit)

@@ -60,7 +60,9 @@ files (documents, photos, code): Pakko's 7z took 7 to 15 times 7za's time; tar.z
 One branch, one PR per wave; Sonar's rules checked before the push; every speed or memory change
 measured before and after with `scripts/Measure-Comparison.ps1` on the same data.
 
-- [ ] **T-F616 - 7z LZMA2 on every core.** libarchive's 7z writer runs liblzma's raw encoder, one
+### T-F616 - 7z LZMA2 on every core (2026-12-17)
+
+- [ ] libarchive's 7z writer runs liblzma's raw encoder, one
   thread (`7zip:threads` is for zstd only, docs/DECISIONS.md "v1.12.0 batch 3, step 0"). The helper
   writes a multithreaded raw xz (`xz:threads`), and Pakko writes the 7z around its LZMA2 blocks.
   A spike on the real helper's output passed `7za t` and `tar.exe -x` at levels 1, 6 and 9, in 93,
@@ -68,19 +70,31 @@ measured before and after with `scripts/Measure-Comparison.ps1` on the same data
   DECISIONS before the code.
   - [ ] the helper's stream frame `S` (raw only), with its refusals tested
   - [ ] `XzLzma2Reader` (bounds-checked parse of the sandbox's output) and the 7z header writer,
-    entries spooled, never held in memory
+  entries spooled, never held in memory
   - [ ] the new path where LZMA2, a level above Copy, two threads or more and `w-raw`/`w-xz`; the
-    old writer otherwise, byte for byte
+  old writer otherwise, byte for byte
   - [ ] tests in the four categories, 7za and tar.exe as oracles, test-before-keeping
   - [ ] measured before and after; docs (DECISIONS, ARCHITECTURE, CLI.md, SMOKE)
-- [ ] **T-F617 - smoke and measurement on the Store build.** CLI-001 left out the version tests a
+
+### T-F617 - smoke and measurement on the Store build (2026-12-17)
+
+- [ ] CLI-001 left out the version tests a
   release build cannot pass; `Invoke-Smoke.ps1 -StoreBundle` installs the tag's Store bundle for
   the run; `Measure-Comparison.ps1` takes `-Source`, tar.gz and tar.zst, and counts CPU time and
   peak memory, the helper's included.
-- [ ] **T-F618 - one creation takes at most 1 GiB** (the user's choice): the threads and chunks are
+
+### T-F618 - one creation takes at most 1 GiB (2026-12-17)
+
+- [ ] The user's choice: the threads and chunks are
   planned to fit before the start, from a measured cost per thread, and the writer's job limit is
   the same bound; Pakko's own buffers on tar.gz (520 MB) and ZIP (237 MB) looked at.
-- [ ] **T-F619 - why tar.zst `-mx=9` takes 1.9 GB.** Peak against threads (1 to 12), the helper's
+  The user, 2026-12-17: the wizard (advanced creation) and `pakko` (7-Zip's `-mmemuse`, syntax
+  checked against 7-Zip's own documentation) lift the bound to the machine's budget, with a warning;
+  the Job Object limit stays as the guard.
+
+### T-F619 - why tar.zst `-mx=9` takes 1.9 GB (2026-12-17)
+
+- [ ] Peak against threads (1 to 12), the helper's
   own share, .NET's Zstandard at 19, and what level 19 gains over 15 and 17 on the user's data;
   a change of what `-mx=9` means only with the user's yes.
 

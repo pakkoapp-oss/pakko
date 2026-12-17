@@ -18,6 +18,10 @@ internal static class HelperWriter
     private const byte FileFrame = (byte)'F';
     private const byte DirectoryFrame = (byte)'D';
     private const byte EndFrame = (byte)'Z';
+    private const byte StreamFrame = (byte)'S';
+
+    /// <summary>T-F616: the largest chunk of an S frame, the helper's input buffer (g_inBuf).</summary>
+    internal const int MaxStreamChunkBytes = 1 << 16;
 
     /// <summary>libarchive's name of the tar writer every tar format uses: pax, its extended headers
     /// only where ustar cannot hold an entry.</summary>
@@ -71,7 +75,7 @@ internal static class HelperWriter
             _ => throw new ArgumentOutOfRangeException(nameof(method), method, null),
         };
 
-    private static bool WriterOk(IReadOnlyDictionary<string, int?> capabilities, string name) =>
+    internal static bool WriterOk(IReadOnlyDictionary<string, int?> capabilities, string name) =>
         capabilities.TryGetValue("w-" + name, out int? rc) && rc == 0;
 
     /// <summary>The helper's create switches for <paramref name="options"/>: the format, and the filter and
@@ -117,6 +121,14 @@ internal static class HelperWriter
         return header;
     }
 
+    /// <summary>T-F616: an S frame's head: raw's one entry, its chunks to follow (an F frame's head without the size).</summary>
+    internal static byte[] StreamHeader(string name, DateTime modifiedUtc)
+    {
+        byte[] header = Header(name, modifiedUtc, null);
+        header[0] = StreamFrame;
+        return header;
+    }
+
     /// <summary>The frame that ends the entries.</summary>
     internal static ReadOnlyMemory<byte> End { get; } = new[] { EndFrame };
 
@@ -156,11 +168,21 @@ internal static class HelperWriter
     /// ZIP writer does (T-F357). The copy stops at its next chunk while <paramref name="pause"/> is paused.
     /// When the helper stops reading (it failed, and says why on stdout), the feed ends quietly.
     /// </summary>
+    /// <remarks>
+    /// T-F616: with <paramref name="streamInto"/>, every file's bytes go as chunks of one S frame instead,
+    /// and each entry (name, size, time, the CRC32 of what was sent, folder or file) goes to that spool,
+    /// for the 7z Pakko writes around the helper's output.
+    /// </remarks>
     internal sealed class Feed(IEnumerable<FeedItem> items, PauseGate? pause, FileShare sourceShare, Action<long, string> onBytes,
-        Action<FeedItem, Exception> onUnopened)
+        Action<FeedItem, Exception> onUnopened, IO.SevenZipEntrySpool? streamInto = null)
     {
+        private readonly byte[] _chunkLength = new byte[4];
+
         /// <summary>The helper closed its stdin before the feed ended.</summary>
         public bool HelperStoppedReading { get; private set; }
+
+        /// <summary>T-F616: the bytes of every file sent, in stream mode the S frame's length.</summary>
+        public long BytesSent { get; private set; }
 
         public async Task WriteAsync(Stream pipe, CancellationToken cancellationToken)
         {
@@ -168,12 +190,16 @@ internal static class HelperWriter
             // the helper may have closed. The end is flushed below, where a refusal is expected.
             var output = new BufferedStream(pipe, PipeBufferBytes); // NOSONAR: S2930 - see above
             byte[] buffer = new byte[CopyBufferBytes];
+            if (streamInto is not null && !await SendAsync(output, StreamHeader("data", DateTime.UnixEpoch), cancellationToken).ConfigureAwait(false))
+                return;
             foreach (FeedItem item in items)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (item.FilePath is null)
                 {
-                    if (!await SendAsync(output, Header(item.EntryName, item.ModifiedUtc, null), cancellationToken).ConfigureAwait(false))
+                    if (streamInto is not null)
+                        streamInto.Add(item.EntryName, 0, item.ModifiedUtc, 0, isDirectory: true);
+                    else if (!await SendAsync(output, Header(item.EntryName, item.ModifiedUtc, null), cancellationToken).ConfigureAwait(false))
                         return;
                     continue;
                 }
@@ -193,6 +219,8 @@ internal static class HelperWriter
                         return;
                 }
             }
+            if (streamInto is not null && !await SendChunkAsync(output, ReadOnlyMemory<byte>.Empty, cancellationToken).ConfigureAwait(false))
+                return;
             if (await SendAsync(output, End, cancellationToken).ConfigureAwait(false))
                 await FlushAsync(output, cancellationToken).ConfigureAwait(false);
         }
@@ -200,16 +228,27 @@ internal static class HelperWriter
         private async Task<bool> SendFileAsync(Stream output, FeedItem item, FileStream source, byte[] buffer, CancellationToken cancellationToken)
         {
             long size = source.Length;
-            if (!await SendAsync(output, Header(item.EntryName, item.ModifiedUtc, size), cancellationToken).ConfigureAwait(false))
+            if (streamInto is null && !await SendAsync(output, Header(item.EntryName, item.ModifiedUtc, size), cancellationToken).ConfigureAwait(false))
                 return false;
+            var crc = new IO.Crc32.Accumulator();
             long left = size;
             while (left > 0)
             {
                 int read = await source.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), cancellationToken).ConfigureAwait(false);
                 if (read == 0)
                     throw Changed(item);
-                if (!await SendAsync(output, buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false))
+                if (streamInto is not null)
+                {
+                    crc.Update(buffer.AsSpan(0, read));
+                    for (int at = 0; at < read; at += MaxStreamChunkBytes)
+                    {
+                        if (!await SendChunkAsync(output, buffer.AsMemory(at, Math.Min(MaxStreamChunkBytes, read - at)), cancellationToken).ConfigureAwait(false))
+                            return false;
+                    }
+                }
+                else if (!await SendAsync(output, buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false))
                     return false;
+                BytesSent += read;
                 left -= read;
                 onBytes(read, item.EntryName);
                 if (pause is not null)
@@ -217,7 +256,16 @@ internal static class HelperWriter
             }
             if (source.ReadByte() != -1)
                 throw Changed(item);
+            streamInto?.Add(item.EntryName, size, item.ModifiedUtc, crc.Finish(), isDirectory: false);
             return true;
+        }
+
+        // T-F616: one chunk of the S frame, its u32 length first; an empty one ends the frame.
+        private async Task<bool> SendChunkAsync(Stream output, ReadOnlyMemory<byte> chunk, CancellationToken cancellationToken)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(_chunkLength, (uint)chunk.Length);
+            return await SendAsync(output, _chunkLength, cancellationToken).ConfigureAwait(false)
+                && (chunk.IsEmpty || await SendAsync(output, chunk, cancellationToken).ConfigureAwait(false));
         }
 
         private static IOException Changed(FeedItem item) => new($"'{item.FilePath}' changed while it was being archived.");

@@ -14983,6 +14983,94 @@ A haiku sweep of 14 owners found seven more bypasses and no owner for error clas
 - **The `Hostile` "a trimmed name" kind** checks every public operation against a twin. A new
   operation inherits the check.
 
+## T-F616 - 7z LZMA2 on every core: Pakko writes the container, the helper the LZMA2 (2026-12-17)
+
+**Question:** the Store bundle of 1.14.0 against 7za 26.02, on 1.46 GB of the user's own files
+(documents, photos, code; 12 cores): Pakko's 7z took 788 / 1002 / 1462 s at `-mx=1/5/9`, 7za's
+106 / 97 s at `-mx=1/5`. Pakko's CPU time equals its wall time: one core works. Why, and can the
+Windows code do better?
+
+**Why one core.** libarchive's 7z writer compresses LZMA2 with liblzma's raw encoder
+(`lzma_raw_encoder`), which has no threads; `7zip:threads` reaches only its zstd coder ("v1.12.0
+batch 3, step 0" above). liblzma's multithreaded encoder, `lzma_stream_encoder_mt`, exists in the
+same `archiveint.dll`, behind the xz filter (`xz:threads`), and writes an `.xz` file, not a 7z.
+
+**The idea (the user's question, "could the DLL do it for 7z?").** An xz file made by the
+multithreaded encoder is a series of independent blocks, each one LZMA2 stream that starts by
+resetting the dictionary and ends with LZMA2's end marker (a 0x00 control byte). LZMA2 data that
+resets its dictionary may follow other LZMA2 data in one stream, so the blocks' data joined, each
+without its end marker, one marker after the last, is one valid LZMA2 stream: the 7z's one folder.
+Pakko writes the 7z around it; the compression stays the Windows code.
+
+### The sources, as shipped
+
+- **7-Zip's `DOC/7zFormat.txt`** (fetched to the session): the signature header is
+  `'7' 'z' BC AF 27 1C`, version `00 04`, the start header's CRC, then `NextHeaderOffset`,
+  `NextHeaderSize` (UINT64) and `NextHeaderCRC`. A Header is `kHeader`, `kMainStreamsInfo`
+  (`kPackInfo`, `kUnPackInfo` with its `Folder`s, `kSubStreamsInfo`), `kFilesInfo`, `kEnd`. A
+  NUMBER's first byte says by its leading 1 bits how many bytes follow. A Folder's coder is a flag
+  byte (`CodecIdSize` in the low four bits, `0x20` "there are attributes"), the id, the property
+  size and the properties. LZMA2's id is `21`, its one property byte the dictionary size.
+- **libarchive 3.8's `archive_write_set_format_7zip.c`**, the writer Pakko uses today, so the new
+  writer stores what it stores:
+  - `make_header`: `kMainStreamsInfo` "if there are empty files only, do not write";
+    `kEmptyStream` when any entry has no data, a bit per entry; `kEmptyFile` "if
+    (total_number_empty_entry > total_number_dir_entry)", a bit per empty entry, set where it is not
+    a folder; `kName` of `total_bytes_entry_name+1` bytes, a 0 "dmy byte" (External) first, each
+    name in UTF-16LE with its terminator; `make_time` writes `kMTime` with "All are defined" and
+    External 0 when every entry has the time (the helper sets only the mtime, so no `kCTime` or
+    `kATime`); `kAttributes`, all defined, a dummy 0, then per entry `FILE_ATTRIBUTE_DIRECTORY`
+    (0x10) or `FILE_ATTRIBUTE_ARCHIVE` (0x20), `FILE_ATTRIBUTE_READONLY` "if ((file->mode & 0222)
+    == 0)", `FILE_ATTRIBUTE_UNIX_EXTENSION` (0x8000) and the Unix mode in the high 16 bits.
+  - The order of entries: files with data in the order written, then the empty ones, then folders
+    (an rbtree by name, duplicates dropped).
+  - The header itself is LZMA-compressed (`kEncodedHeader`, 0x17). Pakko's writer keeps it plain
+    (`kHeader`, 0x01), which every reader accepts and which needs no second coder; so an archive's
+    first header byte tells which writer made it, and the tests use that.
+- **The xz format (`xz-file-format.txt` 1.2.1)**: the stream header (`FD 37 7A 58 5A 00`, two flag
+  bytes, CRC32), blocks, the index (indicator 0x00, record count, unpadded and uncompressed size per
+  record, padding, CRC32), the footer (CRC32, backward size, the same flags, `YZ`). A block header
+  is `(size byte + 1) * 4` bytes ending in a CRC32; its flags carry the filter count and whether the
+  compressed and uncompressed sizes are present; the data is padded to four bytes, then the check.
+
+### The spike (real helper, Windows 11's archiveint.dll 3.8.9, the same 1.46 GB, 12 threads)
+
+`--format raw --filter xz --options xz:compression-level=N,xz:threads=12`, its output parsed and
+repacked into a 7z by a throwaway script:
+
+| Level | Helper, s | Archive, bytes | 1.14.0's 7z, s | Size against 1.14.0 | Blocks |
+|---|---|---|---|---|---|
+| 1 | 93 | 1,441,607,132 | 788 | +0.4 % | 486 of 3 MiB |
+| 6 | 123 | 1,425,147,576 | 1002 | +0.4 % | 61 of 24 MiB |
+| 9 | 248 | 1,382,404,678 | 1462 | +0.4 % | 8 of 192 MiB |
+
+- `7za t` passed at every level; `tar.exe -x` extracted the 2792 files, the same bytes.
+- Every block header carried both sizes (flags 0x40 and 0x80), one filter, LZMA2 (0x21) with one
+  property byte; the check was CRC64.
+- The property byte can differ in a short last block (22 against 24 at level 6, the encoder sizing
+  the dictionary to the data). The folder takes the largest, which every block fits.
+- The size cost is the blocks' independence: each starts with an empty dictionary.
+
+### The design
+
+- **The helper's S frame** (`main.c`): raw's one entry as chunks of `u32 length, bytes`, a 0 length
+  ending it, so Pakko need not know the total before every file is open (a file that does not open
+  is left out, T-F21). Only with `--format raw`, only as the first frame, and only the end frame
+  after it; a chunk longer than the helper's 64 KiB buffer is refused (`HelperStreamFrameTests`).
+- **Pakko's process parses the xz**: this is a new in-process parser, of the output of Pakko's own
+  sandbox from the user's own files, not of an archive from outside. The user agreed on
+  2026-12-17, against the alternative of a parse inside the helper that only reports block bounds;
+  `SECURITY.md` says so. It is bounds-checked (every size against what is left of the file,
+  checked arithmetic), checks every block header's CRC32, one LZMA2 filter, both sizes, a data
+  start that resets the dictionary, the end marker, the index against the blocks and its CRC32, the
+  footer, and the uncompressed total against the bytes fed. Anything else fails the archive.
+- **The 7z** is written by Pakko: the signature header, the LZMA2 data copied from the spool, the
+  plain header. The entries (name, size, time, CRC32, kind) go to a spool file as they are fed and
+  are read back for the header, so memory does not grow with the number of files.
+- **When:** LZMA2, a level above Copy, at least two threads for xz at that level, and the probe's
+  `w-raw` and `w-xz`. Otherwise libarchive's 7z writer as before, the same bytes: `-mmt=off`, LZMA,
+  BZip2, Deflate, Copy, and Windows 10's 3.5.2, which writes no xz.
+
 ## T-F614 - a List of a tar-family archive reads it once, up to a budget of rows (2026-12-16)
 
 **Question:** after T-F610 a Test reads a tar.gz once, but `pakko l` still read it twice: the open's first

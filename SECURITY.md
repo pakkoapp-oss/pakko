@@ -116,6 +116,12 @@ in older ones, so Pakko runs it once on an empty input to find out (a probe, not
 and offers 7z only where it answered. tar, tar.gz and tar.zst are the exception since T-F579: .NET's
 own `System.Formats.Tar` reads and writes them in process (see "tar, tar.gz and tar.zst through .NET"
 below). The other tar-family formats use the archive helper or `tar.exe`.
+**A 7z in LZMA2 on several threads (T-F616, v1.14.1)** is compressed by the archive helper, in its
+sandbox, as a multithreaded xz stream; Pakko's process then parses that xz (block headers, index,
+footer: every size checked against what is left of the file, every CRC32 checked, one LZMA2 filter
+only) and writes the 7z container around its LZMA2 data. That parser reads only what Pakko's own
+sandbox wrote from the user's own files, never an archive from outside; anything it does not expect
+fails the archive (docs/DECISIONS.md, "T-F616"). 7z is still read only through the helper or `tar.exe`.
 Two bounded metadata reads run in-process, neither extracting anything: the RAR5 encryption check
 (see "Encrypted-Archive Diagnostics" below) and, for an uncompressed tar only, a walk of its
 512-byte header blocks (T-F305) that decides whether the names are UTF-8 or the OEM code page when

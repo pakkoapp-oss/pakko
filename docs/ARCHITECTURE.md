@@ -110,7 +110,7 @@ bypasses" is code that does an owner's job itself; it is listed in T-F511 and go
 | Write gzip or Zstandard in process (T-F579) | `IO/ChunkedCompressionStream` (`Create`, `ChunkBytes`, `CompleteAsync`; `CompressionThreads.ForChunks` sizes its window) | `GZipStream` with `ZLibCompressionOptions`, `ZstandardStream` with `ZstandardCompressionOptions`. Adds independent gzip members (4 MiB) and Zstandard frames (16 MiB, checksummed) cut at fixed offsets and compressed on the thread pool, written in order, at most a window in flight; the bytes never depend on the thread count, the write sizes or a flush | `ChunkedCompressionOwnerTests` (no other file names a compressing codec), `ChunkedCompressionStreamTests` | none |
 | Read a source at the length it had when opened (T-F357, T-F579) | `IO/FixedLengthSource` | `FileStream`. Adds the length fixed at the open, an `IOException` naming the file when it ends sooner or has a byte past that length, the pause gate and progress per 1 MiB chunk, and seekability only so that `TarWriter` takes the length from it instead of buffering the entry; its async read reads the synchronous handle synchronously and checks the cancellation before each read (T-F602) | `ChunkedCompressionOwnerTests` (no other file raises its error) | `Sandbox/HelperWriter` (the frame carries the size before the data) and `Zip/ZipEntryWriter` (a local header and its descriptor): both predate it |
 | Creating tar, tar.gz and a bare .gz, and tar.zst where neither the helper nor tar.exe writes zstd (T-F579) | `Services/DotNetTarWriter` (`WriteAsync`, `SourceReading`); `TarSandboxedService.WriterForAsync` chooses it, `ChunkChoice` gives the codec and level | `TarWriter` (pax) over `ChunkedCompressionStream`. Adds Pakko's own feed (the helper's `FeedItems`), mode 0644/0755 and uid/gid 0 with no names, and `PaxHeaderNameStream`, which takes the process id out of each pax header's name | `DotNetTarCreationTests`, `PaxHeaderNameStreamTests`, `CliSubprocessTests.Archive_TheSameFilesTwice_AreTheSameBytes` | - |
-| Creating tar.exe's formats through the archive helper (T-F576) | `Sandbox/HelperWriter` (`Choice`, `Writes`, `Arguments`, `CreateAsync`, the frame `Feed`) over `TarSandboxScope.CreateForWriter`/`RunWriterAsync`/`SpoolIn`; `TarSandboxedService.WriterForAsync` decides the route, `ArchiveintGate.WriterAsync` trusts the writer once per process (`HelperWriterProbe`'s round trip); `Sandbox/HelperCapabilities.From` turns the probe into `TarCapabilities` where the helper reads (batch 4b) | `SandboxedProcessLauncher` (AppContainer, Job Object without a CPU limit, stdin streamed by `StdInWriter`, the archive as `StdErrFile`). Adds Pakko's own walk fed as frames (a drive root through `DriveRootEntries`, shared with tar.exe's path), each file opened before its header (T-F21) and failed when its length changed, the 7z spool redirected beside the destination | `SandboxedReaderOwnerTests` (only `HelperWriter` runs `RunWriterAsync`), `QuarantineFilesOwnerTests`, `TarHelperCreationTests` | - |
+| Creating tar.exe's formats through the archive helper (T-F576) | `Sandbox/HelperWriter` (`Choice`, `Writes`, `Arguments`, `CreateAsync`, the frame `Feed`, its S-frame mode for `Sandbox/SevenZipStreamWriter`, T-F616) over `TarSandboxScope.CreateForWriter`/`RunWriterAsync`/`SpoolIn`; `TarSandboxedService.WriterForAsync` decides the route, `ArchiveintGate.WriterAsync` trusts the writer once per process (`HelperWriterProbe`'s round trip); `Sandbox/HelperCapabilities.From` turns the probe into `TarCapabilities` where the helper reads (batch 4b) | `SandboxedProcessLauncher` (AppContainer, Job Object without a CPU limit, stdin streamed by `StdInWriter`, the archive as `StdErrFile`). Adds Pakko's own walk fed as frames (a drive root through `DriveRootEntries`, shared with tar.exe's path), each file opened before its header (T-F21) and failed when its length changed, the 7z spool redirected beside the destination | `SandboxedReaderOwnerTests` (only `HelperWriter` runs `RunWriterAsync`), `QuarantineFilesOwnerTests`, `TarHelperCreationTests` | - |
 | Handing a listing to its caller (T-F540) | `Services/ListingCallback` (`RunAsync`, `CollectAsync`) | - | `CoreNeverThrowsContractTests` (the streamed rows), `CatalogMemoryBudgetTests` | - |
 | Names tar.exe wrote in the quarantine, and the move out (T-F474: one handle checks and moves each file) | `Sandbox/QuarantineFiles` | literal `\\?\` paths | `QuarantineFilesOwnerTests` | - |
 | How many entries an archive may have (T-F513), and how many characters its names together (T-F529) | `ArchiveLimits`; a ZIP is read only through `Zip/ZipCatalog` (T-F529), which counts each name it decodes | `ZipArchive` builds every entry it expects; adds a refusal before that, by the declared count and the records there, and the same limits on tar.exe's listing (`StdOutLimit`: lines, then bytes) and the helper's | `ZipReadOwnerTests`, `ArchiveLimitsTests`, `EntryLimitTests` | - |
@@ -199,6 +199,7 @@ src/
 │   │   │   ├── HelperReader.cs / ArchiveHelperOutput.cs ← T-F470: the archive helper's backend, its output parser
 │   │   │   ├── ArchiveintGate.cs / ArchiveintDecision.cs ← T-F470: the helper or tar.exe, decided once per process
 │   │   │   ├── HelperWriter.cs / HelperWriterProbe.cs / HelperCapabilities.cs ← T-F576: creation by the helper, the gate's write round trip, capabilities from its probe
+│   │   │   ├── SevenZipStreamWriter.cs / XzLzma2Reader.cs ← T-F616: a 7z around the helper's multithreaded xz, its LZMA2 blocks checked and copied
 │   │   │   └── TarSandboxScope.cs / TarSignatureVerifier.cs
 │   │   └── Zip/                        ← T-F35: parallel SingleArchive compression pipeline
 │   │       ├── WorkItemEnumerator.cs / FileWorkItem.cs / WorkResult.cs
@@ -230,6 +231,7 @@ src/
 │   ├── IO/
 │   │   ├── ChunkedCompressionStream.cs ← T-F579: gzip members and zstd frames on several threads, same bytes on any count
 │   │   ├── FixedLengthSource.cs        ← T-F579: a source read at the length it had when opened
+│   │   ├── SevenZipHeaderWriter.cs / SevenZipEntrySpool.cs ← T-F616: a 7z's headers as libarchive stores them, its entries in a file
 │   │   ├── TempOwner.cs                ← T-F263/T-F312: public; the one owner of temp names —
 │   │   │                                  tag m<machine>-<pid>-<start ticks>, the sweep of entries
 │   │   │                                  dead runs left (by process here, by age next to a
@@ -2406,6 +2408,16 @@ are stored as tar.exe stores a Windows file (0666 or 0777, owner 0) and the last
 to 10240 bytes. A short stream or a bad frame is an `F` with the helper's own code. A 7z spools in
 the profile's temporary folder, which `TarSandboxScope.SpoolIn` makes a junction to the work root's
 `7z` folder (`docs/DECISIONS.md`, T-F576 batch 4).
+
+**The S frame (T-F616).** With `--format raw` only, the first and only frame may be `S`: an `F` frame's
+head without the size, then chunks of a u32 length (1-65536, the helper's buffer) and that many bytes,
+a 0 length ending it; only `Z` may follow. Pakko sends it for a 7z in LZMA2 on several threads
+(`Sandbox/SevenZipStreamWriter`): every file's bytes in one raw xz (`xz:threads`), each entry's name,
+size, time, CRC32 and kind into `IO/SevenZipEntrySpool` (a file in the work root's `7z` folder, not
+memory); then `Sandbox/XzLzma2Reader` copies the xz's LZMA2 blocks into the 7z's one folder, checking
+every bound, and `IO/SevenZipHeaderWriter` writes the signature header and a plain `kHeader` with what
+libarchive's writer stores (`docs/DECISIONS.md`, "T-F616"). Elsewhere (one thread, another method,
+Copy, no `w-raw`/`w-xz`) libarchive's 7z writer runs as before.
 
 **Output** — ASCII only, one record per line, numbers in decimal, text as hex (`-` = NULL,
 `.` = empty):

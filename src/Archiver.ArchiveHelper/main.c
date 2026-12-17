@@ -58,6 +58,9 @@ typedef int(__cdecl *support_fn)(void *);
 #define FRAME_FILE 'F'
 #define FRAME_DIR 'D'
 #define FRAME_END 'Z'
+/* T-F616: raw's one entry as chunks of unknown total ("u32 length, bytes", a 0 length ends it), so
+   Pakko need not know the sum before it has opened every file; Pakko writes the 7z around it. */
+#define FRAME_STREAM 'S'
 
 /* T-F479: in test, how far an entry's read must grow before Pakko hears of it again ("P"). */
 #define PROGRESS_STEP (1u << 20)
@@ -808,6 +811,51 @@ static int copy_entry_data(void *ar, unsigned __int64 size)
     return EXIT_DONE;
 }
 
+/* T-F616: the chunks of an S frame, up to its 0 length; a chunk longer than the buffer is no frame Pakko sends. */
+static int copy_stream_chunks(void *ar)
+{
+    for (;;) {
+        unsigned int length = 0;
+        la_ssize_t n;
+        if (!read_exact(&length, sizeof length))
+            return report_own_failure(FAIL_SHORT_INPUT);
+        if (length == 0)
+            return EXIT_DONE;
+        if (length > sizeof g_inBuf)
+            return report_own_failure(FAIL_FRAME);
+        if (!read_exact(g_inBuf, length))
+            return report_own_failure(FAIL_SHORT_INPUT);
+        n = w.write_data(ar, g_inBuf, length);
+        if (n < 0)
+            return report_failure(ar, n);
+        if ((unsigned __int64)n != length)
+            return report_own_failure(FAIL_SHORT_WRITE);
+    }
+}
+
+static int write_stream_frame(void *ar, void *e)
+{
+    __int64 seconds = 0;
+    unsigned int nanoseconds = 0;
+    int r = read_frame_head(FRAME_STREAM, &seconds, &nanoseconds, NULL);
+    if (r != EXIT_DONE)
+        return r;
+
+    w.entry_clear(e);
+    w.copy_pathname_w(e, g_name);
+    w.set_mtime(e, seconds, (long)nanoseconds);
+    w.set_filetype(e, AE_IFREG);
+    w.set_perm(e, (unsigned short)0666);
+    r = w.write_header(ar, e);
+    if (r != ARCHIVE_OK)
+        return report_failure(ar, r);
+    r = copy_stream_chunks(ar);
+    if (r != EXIT_DONE)
+        return r;
+    r = w.finish_entry(ar);
+    return r == ARCHIVE_OK ? EXIT_DONE : report_failure(ar, r);
+}
+
 static int write_frame(void *ar, void *e, unsigned char kind)
 {
     __int64 seconds = 0;
@@ -855,10 +903,13 @@ static void use_utf8_names(void)
     (void)set_names_locale(".UTF8"); /* checked by the round trip, not here: see above */
 }
 
-/* Writes every frame up to the end frame; EXIT_DONE only when nothing follows it. */
-static int write_entries(void *ar, void *e)
+/* Writes every frame up to the end frame; EXIT_DONE only when nothing follows it. An S frame
+   (T-F616) is raw's only frame: first, alone, and the end frame right after it. */
+static int write_entries(void *ar, void *e, int raw)
 {
-    for (;;) {
+    int frames = 0;
+    int streamed = 0;
+    for (;; frames++) {
         unsigned char kind = 0;
         int r;
         if (!read_exact(&kind, 1))
@@ -866,9 +917,18 @@ static int write_entries(void *ar, void *e)
         if (kind == FRAME_END)
             /* Nothing may follow the end: a feed Pakko cut short is never taken as whole. */
             return read_exact(&kind, 1) ? report_own_failure(FAIL_FRAME) : EXIT_DONE;
-        if (kind != FRAME_FILE && kind != FRAME_DIR)
+        if (streamed)
             return report_own_failure(FAIL_FRAME);
-        r = write_frame(ar, e, kind);
+        if (kind == FRAME_STREAM) {
+            if (!raw || frames > 0)
+                return report_own_failure(FAIL_FRAME);
+            streamed = 1;
+            r = write_stream_frame(ar, e);
+        } else if (kind == FRAME_FILE || kind == FRAME_DIR) {
+            r = write_frame(ar, e, kind);
+        } else {
+            return report_own_failure(FAIL_FRAME);
+        }
         if (r != EXIT_DONE)
             return r;
     }
@@ -894,7 +954,7 @@ static int create(void *ar, int format, int filter, const char *options)
     e = w.entry_new();
     if (e == NULL)
         return report_own_failure(FAIL_NO_WRITER);
-    r = write_entries(ar, e);
+    r = write_entries(ar, e, lstrcmpA(g_writers[format].name, "raw") == 0);
     w.entry_free(e);
     if (r != EXIT_DONE)
         return r;
