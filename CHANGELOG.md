@@ -10,6 +10,32 @@ the technical account of any task named here.
 
 ---
 
+## v1.14.1 — 2026-12-17
+
+7-Zip archives are created on every core, one archive's creation takes at most 1 GB of memory
+unless the user lifts it, and the release smoke runs on the Store's own bundle. v1.14.0 was never
+sent to the Store: its Store update is this one.
+
+### Changed
+
+- **T-F616** - a 7z in LZMA2 (every level from Fastest up, `-mmt` not off) is compressed on every
+  core: Windows' archive library writes a multithreaded xz in the sandbox and Pakko writes the 7z
+  around its LZMA2 blocks, checking the xz as it copies it. 1.46 GB of documents, photos and code
+  at `-mx=5`: 1002 s to 273 s within the memory bound, 136 s with it lifted; archives 0.4 % larger
+  than one thread's. Single-threaded, other methods and Windows 10's tar.exe write as before.
+- **T-F618** - one archive's creation takes at most 1 GB of memory, Pakko and its writer together:
+  threads and chunks are counted before the start from each level's measured cost, and the
+  writer's limit is the same bound. "Use more memory" in advanced creation and `pakko a
+  -mmemuse=<size>` (7-Zip's syntax: `2g`, `1536m`, `p80`) lift it up to half the computer's memory,
+  at most 4 GB, with a warning. tar.zst at `-mx=9`: 1.9 GB on twelve threads before, now 641 MB on
+  three (290 s); lifted, 2.0 GB and 138 s.
+- **T-F619** - why tar.zst at `-mx=9` took 1.9 GB: zstd 19 costs about 150 MB a thread, and every
+  core ran one; no leak.
+- **T-F617** - the release smoke and `scripts/Measure-Comparison.ps1` run on the Store's own bundle
+  (`Invoke-Smoke.ps1 -StoreBundle`), with CPU time and peak memory, the sandboxed helper's included.
+
+---
+
 ## v1.14.0 — 2026-12-16
 
 Large archives are created and tested several times faster, a new archive can be tested before it

@@ -457,6 +457,7 @@ T-F617: CPU time and memory, on a user's own data, on any installed build (the S
   The peak is therefore the job's peak plus the helper's sampled peak, not an exact figure.
 - **How 7za makes a tar.gz.** It is `7za a -ttar -so -an | 7za a -tgzip -si`, as a 7-Zip user makes one. 7za has no tar.zst.
 - **Older CSV files.** A CSV started before T-F617 has the old header; start a new file.
+- **The memory bound (T-F618).** One creation takes at most 1 GiB, so every `peak_bytes` of a pakko line stays under it; `-PakkoSwitches '-mmemuse=p80'` adds the switch to each pakko creation (none to the other tools) to measure the bound lifted.
 
 ---
 

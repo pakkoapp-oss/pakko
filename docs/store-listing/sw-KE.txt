@@ -36,6 +36,7 @@ chanzo huria
 
 [What's new in this version]
 • Kumbukumbu kubwa za ZIP zinaundwa haraka mara kadhaa: faili kubwa zinabanwa kwenye viini vyote vya kichakataji.
+• Kumbukumbu za 7-Zip huundwa haraka mara kadhaa kwenye kori zote za kichakataji; kumbukumbu moja hutumia RAM isiyozidi GB 1, isipokuwa uchague "Tumia RAM zaidi".
 • Chaguo jipya "Jaribu kumbukumbu kabla ya kuihifadhi": kumbukumbu isiyofaulu jaribio haihifadhiwi.
 • Kujaribu kumbukumbu za ZIP, TAR, TAR.GZ na TAR.ZST ni haraka mara kadhaa, na TAR.GZ kubwa inafunguka haraka mara mbili.
 • Kumbukumbu za TAR.ZST zinaundwa takriban haraka mara mbili.

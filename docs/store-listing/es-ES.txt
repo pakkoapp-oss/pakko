@@ -36,6 +36,7 @@ código abierto
 
 [What's new in this version]
 • Los archivos comprimidos ZIP grandes se crean varias veces más rápido: los archivos grandes se comprimen en todos los núcleos del procesador.
+• Los archivos 7-Zip se crean varias veces más rápido en todos los núcleos del procesador; un archivo usa como máximo 1 GB de memoria, salvo que elija «Usar más memoria».
 • Nueva opción «Probar el archivo comprimido antes de conservarlo»: un archivo comprimido que no supera la prueba no se conserva.
 • Probar archivos comprimidos ZIP, TAR, TAR.GZ y TAR.ZST es varias veces más rápido, y un TAR.GZ grande se abre el doble de rápido.
 • Los archivos comprimidos TAR.ZST se crean aproximadamente el doble de rápido.

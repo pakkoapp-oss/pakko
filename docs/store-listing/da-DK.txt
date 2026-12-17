@@ -36,6 +36,7 @@ open source
 
 [What's new in this version]
 • Store ZIP-arkiver oprettes flere gange hurtigere: store filer komprimeres på alle processorkerner.
+• 7-Zip-arkiver oprettes flere gange hurtigere på alle processorkerner; ét arkiv bruger højst 1 GB hukommelse, medmindre du vælger "Brug mere hukommelse".
 • Ny indstilling "Test arkivet, før det beholdes": et arkiv, der ikke består testen, beholdes ikke.
 • Test af ZIP-, TAR-, TAR.GZ- og TAR.ZST-arkiver er flere gange hurtigere, og en stor TAR.GZ åbnes dobbelt så hurtigt.
 • TAR.ZST-arkiver oprettes omkring dobbelt så hurtigt.

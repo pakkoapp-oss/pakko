@@ -36,6 +36,7 @@ otvoreni kod
 
 [What's new in this version]
 • Velike ZIP arhive se prave nekoliko puta brže: velike datoteke se kompresuju na svim jezgrima procesora.
+• Arhive 7-Zip prave se nekoliko puta brže na svim jezgrima procesora; jedna arhiva zauzima najviše 1 GB memorije, osim ako izaberete „Koristi više memorije”.
 • Nova opcija „Testiraj arhivu pre nego što se zadrži”: arhiva koja ne prođe test ne zadržava se.
 • Testiranje ZIP, TAR, TAR.GZ i TAR.ZST arhiva je nekoliko puta brže, a velika TAR.GZ arhiva se otvara dvostruko brže.
 • TAR.ZST arhive se prave otprilike dvostruko brže.

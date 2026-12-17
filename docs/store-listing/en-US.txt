@@ -36,6 +36,7 @@ open source
 
 [What's new in this version]
 • Large ZIP archives are created several times faster: big files are compressed on all processor cores.
+• 7-Zip archives are created several times faster on all processor cores; one archive takes at most 1 GB of memory unless you choose "Use more memory".
 • New option "Test the archive before keeping it": an archive that fails its test is not kept.
 • Testing ZIP, TAR, TAR.GZ and TAR.ZST archives is several times faster, and a large TAR.GZ opens twice as fast.
 • TAR.ZST archives are created about twice as fast.

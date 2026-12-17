@@ -36,6 +36,7 @@ zip med passord
 
 [What's new in this version]
 • Store ZIP-arkiver opprettes flere ganger raskere: store filer komprimeres på alle prosessorkjerner.
+• 7-Zip-arkiver opprettes flere ganger raskere på alle prosessorkjerner; ett arkiv bruker høyst 1 GB minne med mindre du velger «Bruk mer minne».
 • Nytt alternativ «Test arkivet før det beholdes»: et arkiv som ikke består testen, beholdes ikke.
 • Testing av ZIP-, TAR-, TAR.GZ- og TAR.ZST-arkiver går flere ganger raskere, og en stor TAR.GZ åpnes dobbelt så raskt.
 • TAR.ZST-arkiver opprettes omtrent dobbelt så raskt.

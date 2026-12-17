@@ -15061,6 +15061,21 @@ the value is held to 512 MiB .. the machine's budget, and above 1 GiB a warning 
 the work. The App's "New archive" card has "Use more memory", off on every start, its note the
 warning; ticked, the creation takes the machine's budget. A Group Policy for it is left for later.
 
+**Measured on the deployed build** (dev 1.14.0.1 of this branch, the 1.46 GB of T-F616, one run each,
+`Measure-Comparison.ps1 -CreateOnly`; seconds, CPU seconds, peak MB of Pakko and its writer):
+
+| format, level | bound 1 GiB | lifted (`-mmemuse=p80`, budget 4 GiB) |
+|---|---|---|
+| zip 5 | 11.9 s, 57 s, 245 MB | |
+| tar.gz 5 | 8.3 s, 44 s, 577 MB | |
+| tar.zst 5 | 8.2 s, 27 s, 267 MB | 9.1 s, 27 s, 266 MB |
+| tar.zst 9 | 290 s, 847 s, 641 MB | 138 s, 1298 s, 2015 MB |
+| 7z 5 | 273 s, 1064 s, 709 MB | 136 s, 1289 s, 2071 MB |
+| 7z 9 | one thread, libarchive's own writer (1462 s in v1.14.0) | 577 s, 1478 s, 3751 MB (three threads) |
+
+Every peak is under the bound. The bound halves the speed of the highest levels (7z at `-mx=5` gets four
+xz 6 threads, not twelve): the price of the user's 1 GiB, which the option and `-mmemuse` lift.
+
 ## T-F616 - 7z LZMA2 on every core: Pakko writes the container, the helper the LZMA2 (2026-12-17)
 
 **Question:** the Store bundle of 1.14.0 against 7za 26.02, on 1.46 GB of the user's own files
@@ -16106,6 +16121,10 @@ status line has no room for it. The time taken shows once, at the end.
   the table above, measured against 6293bafc into an uncompressed folder.
 
 ## v1.14.0 - the release record (2026-12-16 and 2026-12-17)
+
+> **Superseded before submission (2026-12-17).** The user: "open the task and put it in this release ... we
+> tag 1.14.1.0 and send it to the Store". The 1.14.0 Store bundle and its listing CSV were never submitted; v1.14.1
+> (T-F616..T-F619) is the Store update, its "What's new" the six lines below plus one.
 
 - **Device checks before the bump** (host, Windows 11 26300, dev package 1.13.1.13 from the T-F614 branch):
   - `APP-045`: a 3.45 GB tar.gz of `photo` and `t599` lists in 26 s in the App (`pakko l -ba` 26.4 s);
