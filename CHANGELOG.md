@@ -22,7 +22,7 @@ sent to the Store: its Store update is this one.
   (T-F618: `-mx=1` to `-mx=6`; `-mx=7` to `-mx=9` only with the bound lifted): Windows' archive
   library writes a multithreaded xz in the sandbox and Pakko writes the 7z around its LZMA2 blocks,
   checking the xz as it copies it. 1.46 GB of documents, photos and code at `-mx=5`: 1002 s to
-  273 s within the memory bound, 136 s with it lifted; archives 0.4 % larger than one thread's.
+  334 s within the memory bound (three threads), 136 s with it lifted; archives 0.4 % larger than one thread's.
   Single-threaded, other methods and Windows 10's tar.exe write as before.
 - **T-F618** - one archive's creation takes at most 1 GB of memory, Pakko and its writer together:
   threads and chunks are counted before the start from each level's measured cost, and the

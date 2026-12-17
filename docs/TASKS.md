@@ -75,7 +75,7 @@ measured before and after with `scripts/Measure-Comparison.ps1` on the same data
   old writer otherwise, byte for byte
   - [x] tests in the four categories, 7za and tar.exe as oracles, test-before-keeping
   - [x] measured before and after; docs (DECISIONS, ARCHITECTURE, CLI.md, SMOKE); CLI-096 on the deployed
-  build: header 0x01, read by pakko, tar.exe and 7za; `-mx=5` 1002 s to 273 s (bound), 136 s (lifted)
+  build: header 0x01, read by pakko, tar.exe and 7za; `-mx=5` 1002 s to 334 s (bound, three threads), 136 s (lifted)
   - [ ] PakkoW10 (3.5.2, no `w-xz`): the old writer
 
 ### T-F617 - smoke and measurement on the Store build (2026-12-17)
@@ -107,6 +107,21 @@ measured before and after with `scripts/Measure-Comparison.ps1` on the same data
   a change of what `-mx=9` means only with the user's yes.
   - [x] measured (DECISIONS "T-F619"): a base plus about 150 MiB a thread at 19, no leak; 1.9 GB was
   twelve threads. `-mx=9` unchanged; T-F618's bound keeps it at three threads by default.
+
+### T-F620 - a name read through libarchive keeps its Unicode form (2026-12-17)
+
+- [ ] Found by the encoding check after T-F618: a name in decomposed form (`e` + U+0301) comes back
+  precomposed (`é`) from every archive Pakko reads through the helper (7z, tar.xz; the archive holds
+  the original bytes, 7-Zip keeps them). libarchive's `archive_string.c` normalizes names it reads
+  from UTF-8 or UTF-16 to NFC on every platform but macOS. Research first: whether the helper can
+  take the raw name (`archive_entry_pathname_utf8` before conversion, a format option) or must
+  undo nothing; then tests (listing, extraction, filters) at the four levels. tar.exe does the same.
+
+### T-F621 - tar.xz at Optimal is half as fast as a single .xz (2026-12-17)
+
+- [ ] Measured on 282 MB (DECISIONS "T-F618"): `-ttxz -mx=5` 117 s, 210 CPU s; `-txz -mx=5` of the
+  same data as one tar 59 s, 165 CPU s, both on three xz threads. Find where tar.xz waits (the
+  helper's frames, its reads) before changing anything.
 
 ## Wave after v1.12.0 - progress that follows the work, and creation through `archiveint.dll` (planned 2026-12-04)
 
