@@ -194,10 +194,7 @@ live under `docs/` (T-F126); `.claude/rules/` holds the area rules.
 
 ```bash
 # Run tests (always works from CLI)
-dotnet test --filter "Category!=Slow&Category!=VeryLarge"  # the actual default — plain
-                                            # "Category!=Slow" alone does NOT exclude VeryLarge
-                                            # tests, since they aren't tagged Slow (see the
-                                            # hard-constraint note above)
+dotnet test --filter "Category!=Slow&Category!=VeryLarge"  # the default (hard constraint above)
 dotnet test --filter "Category=Slow"    # Zip64 + T-F114 perf tests — real multi-second cost
 dotnet test -c Release --filter "Category=VeryLarge"  # >4 GiB Zip64 test + T-F114's one-large-file
                                             # scenarios — on demand only, Release only (T-F272)
@@ -275,7 +272,8 @@ Agent tool notes (the rest are in `.claude/rules/scripts.md` and `device-verific
 - Do not use legacy `IContextMenu` shell extension — use `IExplorerCommand`
 - Do not read RAR, 7z or a format .NET 11 lacks in-process — only in a sandboxed subprocess: `tar.exe`
   or `Archiver.ArchiveHelper.exe` (T-F470); tar, tar.gz and tar.zst only through .NET's `TarReader`
-  (T-F579); `archiveint.dll` never loads into a Pakko .NET process
+  (T-F579); `archiveint.dll` never loads into a Pakko .NET process. Only exception: the helper's
+  own xz output, which `XzLzma2Reader` parses to write a 7z (T-F616, user's yes, `SECURITY.md`)
 
 **Public-repo hygiene (this repo is public — audited 2026-07-24, clean, keep it that way):**
 - Do not commit real secret/credential/token/private-key *values* into any file. GitHub Actions

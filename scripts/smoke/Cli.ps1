@@ -2262,3 +2262,62 @@ Add-SmokeStep 'CLI-095' {
     }
     'within and past the budget of rows: pakko l lists what tar.exe lists, ../evil.txt included'
 }
+
+# T-F616: the first byte of a 7z's header: 0x01 is Pakko's plain kHeader, 0x17 libarchive's encoded one.
+function Get-SevenZipHeaderKind([string]$Archive) {
+    $stream = [System.IO.File]::OpenRead($Archive)
+    try {
+        $start = [byte[]]::new(32)
+        $stream.ReadExactly($start)
+        $stream.Position = 32 + [System.BitConverter]::ToInt64($start, 12)
+        $stream.ReadByte()
+    }
+    finally { $stream.Dispose() }
+}
+
+Add-SmokeStep 'CLI-096' {
+    $folder = Get-StepFolder 'cli096'
+    $src = Join-Path $folder 'src'
+    $inner = Join-Path $src ([string][char]0x0414 + [char]0x0430 + [char]0x043D + [char]0x0456)
+    $null = [System.IO.Directory]::CreateDirectory((Join-Path $inner 'empty-folder'))
+    $bytes = [byte[]]::new(12MB)
+    [System.Random]::new(96).NextBytes($bytes)
+    for ($i = 0; $i -lt $bytes.Length; $i += 4) { $bytes[$i] = 0x41 }
+    [System.IO.File]::WriteAllBytes((Join-Path $inner 'big.bin'), $bytes)
+    [System.IO.File]::WriteAllBytes((Join-Path $inner 'empty.txt'), [byte[]]::new(0))
+    $expected = Get-TreeHash $src
+    $tarExe = Join-Path $env:SystemRoot 'System32\tar.exe'
+
+    foreach ($case in @(@{ Name = 'mt.7z'; Args = @(); Kind = 0x01 }, @{ Name = 'one.7z'; Args = @('-mmt=off'); Kind = 0x17 })) {
+        $archive = Join-Path $folder $case.Name
+        $made = Invoke-Pakko (@('a', '-t7z', '-mx=1') + $case.Args + @($archive, $src))
+        Assert-Smoke ($made.ExitCode -eq 0) "a $($case.Name): exit $($made.ExitCode) $($made.Text)"
+        $kind = Get-SevenZipHeaderKind $archive
+        Assert-Smoke ($kind -eq $case.Kind) ("{0}: header byte 0x{1:X2}, expected 0x{2:X2}" -f $case.Name, $kind, $case.Kind)
+
+        $readers = [ordered]@{}
+        $out = Join-Path $folder "pakko-$($case.Name)"
+        $extracted = Invoke-Pakko @('x', $archive, "-o$out")
+        Assert-Smoke ($extracted.ExitCode -eq 0) "x $($case.Name): exit $($extracted.ExitCode) $($extracted.Text)"
+        $readers['pakko'] = $out
+        $tarOut = Join-Path $folder "tar-$($case.Name)"
+        $null = [System.IO.Directory]::CreateDirectory($tarOut)
+        $tar = Invoke-Tool -Exe $tarExe -Arguments @('-xf', $archive, '-C', $tarOut)
+        Assert-Smoke ($tar.ExitCode -eq 0) "tar.exe -xf $($case.Name): exit $($tar.ExitCode) $($tar.Text)"
+        $readers['tar.exe'] = $tarOut
+        if (Test-Path -LiteralPath $Smoke.SevenZip) {
+            $tested = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('t', $archive)
+            Assert-Smoke ($tested.ExitCode -eq 0) "7za t $($case.Name): exit $($tested.ExitCode)"
+            $zaOut = Join-Path $folder "7za-$($case.Name)"
+            $za = Invoke-Tool -Exe $Smoke.SevenZip -Arguments @('x', $archive, "-o$zaOut")
+            Assert-Smoke ($za.ExitCode -eq 0) "7za x $($case.Name): exit $($za.ExitCode)"
+            $readers['7za'] = $zaOut
+        }
+        foreach ($reader in $readers.Keys) {
+            $root = Join-Path $readers[$reader] 'src'
+            Assert-Smoke ((Get-TreeHash $root) -eq $expected) "$reader of $($case.Name): the files or their names differ"
+            Assert-Smoke (Test-Path -LiteralPath (Join-Path $root "$(Split-Path -Leaf $inner)\empty-folder") -PathType Container) "$reader of $($case.Name): no empty folder"
+        }
+        "$($case.Name): header 0x{0:X2}, read by {1}" -f $kind, ($readers.Keys -join ', ')
+    }
+}

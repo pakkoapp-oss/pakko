@@ -310,8 +310,9 @@ public sealed class TarHelperCreationTests : IDisposable
             await cancellation.CancelAsync();
         });
 
+        // One thread: libarchive's 7z writer and its spool; on more, Pakko writes the 7z (T-F616).
         Func<Task> act = () => HelperService().CompressAsync(
-            new ArchiveOptions { SourcePaths = [big], DestinationFolder = destination, ArchiveName = "out", Format = ArchiveContainerFormat.SevenZip },
+            new ArchiveOptions { SourcePaths = [big], DestinationFolder = destination, ArchiveName = "out", Format = ArchiveContainerFormat.SevenZip, MaxThreads = 1 },
             progress: null, cancellation.Token);
 
         await act.Should().ThrowAsync<OperationCanceledException>();
