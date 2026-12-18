@@ -47,7 +47,8 @@ sent to the Store: its Store update is this one.
   writes bzip2: .NET writes the tar and each 16 MB piece is one sandboxed run of the archive helper,
   written as one bzip2 stream after another, which `bzip2`, 7-Zip and tar.exe read whole. 374 MB of
   mixed files at `-mx=1` in 18.8 s instead of 81.6 s (7-Zip 9.8 s), at `-mx=9` 18.4 s instead of 85.0 s
-  (7-Zip 120 s), 0.1 % larger, at most 526 MB of memory. Windows 10's tar.exe writes as before.
+  (7-Zip 120 s), 0.1 % larger, at most 526 MB of memory. Where Windows' archive library has no bzip2
+  (Windows 10), a tar.bz2 is refused as before.
 - **T-F629** - a 7z compressed on several cores keeps its list of files compressed, as 7-Zip and Windows'
   own writer do: 300,000 small files made a 36.3 MB archive, now 535 KB in 73 s (7-Zip: 558 KB in 101 s).
 - **T-F628** - with the temporary folder moved to a drive that gives users only Modify (a second drive's

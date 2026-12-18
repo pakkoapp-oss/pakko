@@ -37,12 +37,20 @@ internal static class SevenZipStreamWriter
     // T-F629: the header's xz level, xz's own default and libarchive's for its 7z header: of levels 0 to 9
     // the smallest on a header of 300,000 entries (544 KB of 32.7 MB; 632 KB at 1), 6.7 s on one thread.
     // Two threads: only liblzma's multithreaded encoder writes both sizes in each block header, which
-    // XzLzma2Reader requires; a header under one block (3 x 8 MiB) still compresses on one.
-    private const int HeaderLevel = 6;
+    // XzLzma2Reader requires; a header under one block (3 x 8 MiB) still compresses on one. The run has
+    // the data run's job: where two threads at 6 do not fit it, the header is xz 1 (632 KB), whose two
+    // threads fit wherever the data's did.
     private const int HeaderThreads = 2;
 
-    private static readonly string[] HeaderArguments =
-        ["--format", "raw", "--filter", "xz", "--options", $"xz:compression-level={HeaderLevel}," + CompressionThreads.Option("xz", HeaderThreads)];
+    /// <summary>The header's xz level within <paramref name="limit"/>: 6 where two threads fit, else 1.</summary>
+    internal static int HeaderLevel(CompressionThreads.Limit limit) =>
+        CompressionThreads.For("xz", 6, limit with { MaxThreads = HeaderThreads }) >= HeaderThreads ? 6 : 1;
+
+    private static string[] HeaderArguments(ArchiveOptions options) =>
+    [
+        "--format", "raw", "--filter", "xz", "--options",
+        $"xz:compression-level={HeaderLevel(CompressionThreads.Limit.InSandbox(HeaderThreads, MemoryBudget.Writer(options)))}," + CompressionThreads.Option("xz", HeaderThreads),
+    ];
 
     /// <summary>
     /// Writes <paramref name="archivePath"/> (made new here) from <paramref name="feed"/>'s sources: the
@@ -51,7 +59,7 @@ internal static class SevenZipStreamWriter
     /// </summary>
     internal static async Task<string?> CreateAsync(
         string helperPath, ArchiveOptions options, string archivePath, string spoolFolder,
-        Func<SevenZipEntrySpool, HelperWriter.Feed> feed, CancellationToken cancellationToken)
+        Func<SevenZipEntrySpool, HelperWriter.Feed> feed, CancellationToken cancellationToken, Action<string>? headerRunStarting = null)
     {
         string xzPath = Path.Combine(spoolFolder, "lzma2.xz");
         string headerPath = Path.Combine(spoolFolder, "header.bin");
@@ -83,7 +91,8 @@ internal static class SevenZipStreamWriter
             uint plainCrc;
             await using (var plain = new FileStream(headerPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16))
                 (plainBytes, plainCrc) = SevenZipHeaderWriter.WriteHeader(plain, entries, data.PackedBytes, data.UnpackedBytes, data.DictionaryProperty);
-            if (await HelperWriter.CreateAsync(helperPath, HeaderArguments, headerXzPath, null, MemoryBudget.Writer(options),
+            headerRunStarting?.Invoke(headerPath);
+            if (await HelperWriter.CreateAsync(helperPath, HeaderArguments(options), headerXzPath, null, MemoryBudget.Writer(options),
                     (stdin, token) => FeedHeaderAsync(stdin, headerPath, plainBytes, token), cancellationToken).ConfigureAwait(false) is { } headerFailure)
             {
                 return headerFailure;

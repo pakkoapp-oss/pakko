@@ -332,6 +332,48 @@ public sealed class SevenZipStreamCreationTests : IDisposable
         (Directory.Exists(destination) ? Directory.GetFileSystemEntries(destination) : []).Should().BeEmpty();
     }
 
+    // T-F629: the header's own helper run, cancelled or failed after all the data is compressed, leaves
+    // no archive and no spool, as the data's run does.
+    [HelperWriterFact("raw", "xz", "7zip")]
+    public async Task ACancelInTheHeaderRun_LeavesNoArchive_AndNoSpool()
+    {
+        string source = Tree();
+        using var cancel = new CancellationTokenSource();
+        var service = new TarSandboxedService(new GroupPolicyOptions(), Gate.Value)
+        {
+            InProcessWriting = false,
+            SevenZipStreamWritten = () => Interlocked.Increment(ref _streamWrites),
+            SevenZipHeaderRunStarting = _ => cancel.Cancel(),
+        };
+
+        Func<Task> run = () => service.CompressAsync(Options(source), null, cancel.Token);
+
+        await run.Should().ThrowAsync<OperationCanceledException>();
+        PakkoWroteIt.Should().BeTrue();
+        string destination = Path.Combine(_temp.Path, "out");
+        (Directory.Exists(destination) ? Directory.GetFileSystemEntries(destination) : []).Should().BeEmpty();
+    }
+
+    [HelperWriterFact("raw", "xz", "7zip")]
+    public async Task AFailedHeaderRun_LeavesNoArchive_AndSaysWhy()
+    {
+        string source = Tree();
+        var service = new TarSandboxedService(new GroupPolicyOptions(), Gate.Value)
+        {
+            InProcessWriting = false,
+            SevenZipStreamWritten = () => Interlocked.Increment(ref _streamWrites),
+            SevenZipHeaderRunStarting = header => { using var cut = new FileStream(header, FileMode.Open, FileAccess.Write); cut.SetLength(cut.Length / 2); },
+        };
+
+        ArchiveResult created = await service.CompressAsync(Options(source));
+
+        PakkoWroteIt.Should().BeTrue();
+        created.CreatedFiles.Should().BeEmpty();
+        created.Errors.Should().NotBeEmpty();
+        string destination = Path.Combine(_temp.Path, "out");
+        (Directory.Exists(destination) ? Directory.GetFileSystemEntries(destination) : []).Should().BeEmpty();
+    }
+
     private sealed class SynchronousProgress(Action<ProgressReport> onReport) : IProgress<ProgressReport>
     {
         public void Report(ProgressReport value) => onReport(value);

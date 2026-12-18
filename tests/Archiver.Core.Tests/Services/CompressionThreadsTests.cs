@@ -230,6 +230,24 @@ public sealed partial class CompressionThreadsTests
             lifted.Should().BeGreaterThan(byDefault);
     }
 
+    // T-F629 review: the 7z header's run has the data run's job. Its two threads fit there at xz 6 by
+    // default; at -mmemuse=512m (a 256 MiB job, where xz 6 on two threads is priced at 432 MiB) the header
+    // steps down to xz 1, as the data does, instead of failing after all the data was compressed.
+    [Theory]
+    [InlineData(0, 6)]
+    [InlineData(512 * MiB, 1)]
+    [InlineData(600 * MiB, 1)]
+    [InlineData(816 * MiB, 6)]
+    public void SevenZipHeader_FitsTheJob_OnTwoThreads(long requested, int expectedLevel)
+    {
+        long job = MemoryBudget.Writer(MemoryBudget.CreationFor(requested, 4 * GiB));
+
+        int level = SevenZipStreamWriter.HeaderLevel(Machine(cores: 12, budget: job));
+
+        level.Should().Be(expectedLevel);
+        (CompressionThreads.Estimate("xz", level, 2) + CompressionThreads.Margin).Should().BeLessThanOrEqualTo(job);
+    }
+
     private static int ThreadsIn(List<string> arguments) =>
         arguments.Select(a => Regex.Match(a, @"zstd:threads=(\d+)")).FirstOrDefault(m => m.Success) is { } m ? int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 1;
 

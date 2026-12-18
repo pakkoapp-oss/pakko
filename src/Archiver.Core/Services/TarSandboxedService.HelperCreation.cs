@@ -24,6 +24,10 @@ public sealed partial class TarSandboxedService
     /// archive, which no byte of it tells from libarchive's any longer. A test seam.</summary>
     internal Action? SevenZipStreamWritten { get; init; }
 
+    /// <summary>T-F629: called with the plain header's spool file right before the run that compresses it.
+    /// A test seam, for a cancel or a failure in that second run.</summary>
+    internal Action<string>? SevenZipHeaderRunStarting { get; init; }
+
     private enum CreationBackend
     {
         DotNet,
@@ -44,7 +48,7 @@ public sealed partial class TarSandboxedService
             return new CreationWriter(CreationBackend.DotNet);
         if (await HelperWriterForAsync(options, cancellationToken).ConfigureAwait(false) is { } helper)
         {
-            return InProcessWriting && options.Format is ArchiveContainerFormat.TarBz2 or ArchiveContainerFormat.BZip2
+            return InProcessWriting && HelperBzip2Chunks.Applies(helper.Capabilities, options.Format)
                 ? new CreationWriter(CreationBackend.DotNet, helper)
                 : new CreationWriter(CreationBackend.Helper, helper);
         }
@@ -75,7 +79,7 @@ public sealed partial class TarSandboxedService
     private delegate Task<string?> FeedWriter(
         string tempPath, WorkRoot work, IEnumerable<HelperWriter.FeedItem> items, DotNetTarWriter.SourceReading reading, CancellationToken cancellationToken);
 
-    private static FeedWriter WithHelper(ArchiveOptions options, HelperSetup writer, Action? streamWritten) =>
+    private static FeedWriter WithHelper(ArchiveOptions options, HelperSetup writer, Action? streamWritten, Action<string>? headerRunStarting) =>
         (tempPath, work, items, reading, cancellationToken) =>
         {
             // T-F616: LZMA2 on several threads: the helper's raw xz, the 7z around it Pakko's.
@@ -84,7 +88,7 @@ public sealed partial class TarSandboxedService
                 streamWritten?.Invoke();
                 return SevenZipStreamWriter.CreateAsync(writer.HelperPath, options, tempPath, work.Folder("7z"),
                     entries => new HelperWriter.Feed(items, reading.Pause, reading.Share, reading.OnBytes, reading.OnUnopened, entries),
-                    cancellationToken);
+                    cancellationToken, headerRunStarting);
             }
             var feed = new HelperWriter.Feed(items, reading.Pause, reading.Share, reading.OnBytes, reading.OnUnopened);
             // T-F342: the 7z writer's spool stays in the destination's work root, never %TEMP%.

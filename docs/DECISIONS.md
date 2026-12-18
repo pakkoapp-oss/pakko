@@ -15131,6 +15131,33 @@ by .NET everywhere and its memory bound (T-F625, T-F623: a single .zst at `-mx=9
 | zst | 5 | 1.2 / 289.6 / 667 | 1.2 / 289.4 / 329 | - |
 | zst | 9 | 53.8 / 280.3 / 1134 | 69.6 / 280.2 / 665 | - |
 
+## v1.14.1's second review (2026-12-18)
+
+The opus reviewer (effort max) over `4af3d276..a8d9ceee`; its six findings, each fixed and tested here:
+
+- *7z header run outside its job* (T-F629, plausible): the header's xz was 6 on two threads whatever the
+  job, priced 432 MiB plus the margin; at `-mmemuse=512m` the job is 256 MiB, so 250,000 small files
+  would compress all the data and fail in the header. `SevenZipStreamWriter.HeaderLevel` fits it by
+  `CompressionThreads.For`: 6 where two threads fit, else 1 (632 KB against 544 KB at 300,000 entries),
+  whose two threads fit wherever the data's did (`SevenZipHeader_FitsTheJob_OnTwoThreads`, red at 6).
+- *A cancel reached the bzip2 runs late* (T-F624): the chunk stream's token was cancelled only when it was
+  disposed, after TarWriter's end blocks had waited for the head run and started one more. The first
+  failed or cancelled write or completion now cancels every run there and is kept, and later writes
+  rethrow it at once (`ACancelledWrite_StopsTheChunksInFlight_AndLaterWritesFailAtOnce`, red before).
+  A failing run behind the head is still seen when it is the head: cancelling the others on it would
+  turn the head's own result into a cancel.
+- *Checks keyed on the helper, not its bzip2*: CLI-101's skip, its SMOKE row and the subprocess `i` test
+  now key on the bzip2 clause, as on PakkoW10.
+- *The 7z header run's error path untested*: `ACancelInTheHeaderRun_LeavesNoArchive_AndNoSpool`,
+  `AFailedHeaderRun_LeavesNoArchive_AndSaysWhy` (seam `SevenZipHeaderRunStarting`).
+- *Docs*: DIAGRAMS' helper node (the header run), README (several streams only where the library writes
+  bzip2), CHANGELOG (Windows 10 refuses a tar.bz2, it never wrote one).
+- *bzip2 chunks need a raw writer*: the runs are `--format raw`, the route checked only pax and bzip2;
+  `HelperBzip2Chunks.Applies` is the one rule, for creation and `pakko i` (red with either writer alone).
+
+Left: `SandboxDecompressedTarTests` returns where the helper cannot decompress a codec (Windows 10), a
+pass rather than a skip; xunit 2 cannot skip one row of a theory at run time without a package.
+
 ## T-F629 - Pakko's 7z header is compressed (2026-12-18)
 
 Measuring the opus review's first finding (a 7z at `-mx=9` with many files beside a ~676 MiB encoder in
