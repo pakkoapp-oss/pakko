@@ -15021,6 +15021,39 @@ agrees (holds); a pattern the user types (`CliNameFilter`, the one owner of `-i!
 form misses the composed name (open: a form-blind match there would change filters for every format,
 ZIP included, unlike 7-Zip - a decision for later).
 
+## T-F627 - a level's word means the codec's well-known level (2026-12-18)
+
+Optimal was `max/2` (4) for xz, lzma and bzip2 by accident and 4 for gzip, measured against libarchive
+at equal size (T-F579); ZIP's Deflate was 6. The levels were spelled in five places. The user
+(2026-12-18): the `-mx` level matches its word, and the word means something well known. Chosen: what
+each codec's own tool does without a level (gzip 6, bzip2 9, xz 6, zstd 3), Fast 1, Best the top (zstd
+19). Not 7-Zip's internal parameters: libarchive takes only `compression-level`, and 7-Zip's `-mx5`
+takes 1.75 GB, past the 1 GiB bound. bzip2's level only sets its block size, so Normal and Best are
+both 9. No compression: 0 where the codec has it; bzip2 and zstd have nothing below 1 (libarchive's
+bzip2 filter: "Make '0' be a synonym for '1'", fetched 2026-12-18), so 1. Four steps stay (the user):
+`-mx=7` to 9 are one, as 7-Zip's Maximum and Ultra are close. `Services/CompressionLevels` owns the
+table; `CompressionLevelsTests` checks every writer and that no other file in Core maps a word to a
+number. README's "Compression levels" is the users' copy.
+
+- *Measured* (D, 353 MB of text, 3000 random files and 6 photos, one run, `Measure-Comparison.ps1
+  -CreateOnly`, 1.14.1.4 before, 1.14.1.5 after): tar.gz `-mx=1` 295.1 to 316.7 MB (+7.3 %, zlib 1
+  against 2), `-mx=5` 291.3 to 290.6 MB, 2.4 to 3.0 s; tar.xz `-mx=5` 283.6 to 281.1 MB (-0.9 %), 89 to
+  104 s (three threads both); tar.bz2 `-mx=5` 284.4 to 282.6 MB (-0.6 %), 79 to 86 s; tar.zst and every
+  `-mx=1` but gzip unchanged.
+- *The copy of what does not compress, at Best* (T-F592, T-F600; the user asked whether to drop it
+  there). Each chunk or file over 1 MiB compressed at Best with and without it, sizes and the CPU
+  seconds summed: D gzip 9 290.26 / 290.14 MB, 29.4 / 33.7 s; zstd 19 280.27 / 280.26 MB, 281 / 293 s;
+  ZIP 92.90 / 92.78 MB, 9.5 / 13.8 s. E (302 MB of documents and books) gzip +0.09 %, 21 / 27 s; zstd
+  +0.33 %, 146 / 168 s; ZIP +0.14 %, 12 / 20 s. The six photos: +0.01 to 0.23 %, 0.1-0.3 s against 5-36
+  s. The same photos twice in one tar: zstd 19 found no repeat either way, as each copy lies in another
+  16 MiB chunk (123.77 / 123.76 MB, 0.6 / 73.5 s). Where the copy does lose: files that do not compress,
+  each written twice in a row (1, 2 or 4 MiB, 64 MiB of them), so both copies share a chunk and lie
+  past Deflate's 32 KB window but inside zstd 19's 8 MB one. zstd 19 without the copy finds the
+  repeat: 67.3-68.0 MB against 126.0-134.3 MB with it (about half), at 36-46 s against 0.7-6.8 s.
+  gzip and ZIP cannot see such a repeat at any level (32 KB window), so only Zstandard differs, and at
+  Normal (zstd 3, a 2 MiB window) for repeats closer than that. Kept at every level until the user
+  decides.
+
 ## T-F622 - names in either Unicode form (2026-12-17)
 
 The user, after T-F620's fix of the lost file: every open item into v1.14.1, "as a task, a process

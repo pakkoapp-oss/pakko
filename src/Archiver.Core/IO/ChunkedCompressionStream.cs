@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.IO.Compression;
+using Archiver.Core.Services;
 using Archiver.Core.Services.Zip;
 
 namespace Archiver.Core.IO;
@@ -63,21 +64,22 @@ internal sealed class ChunkedCompressionStream : Stream
 
     /// <summary>
     /// T-F600: a chunk that does not compress, by T-F592's rule on its own bytes (so the choice never
-    /// depends on the window), is written at the codec's cheapest level: gzip's 0 (stored blocks; zlib
-    /// comes to them too, but only after searching every byte for matches), Zstandard's 1 (it has no
-    /// stored level; at 1 such bytes pass as raw blocks, at 19 they cost 200 times the CPU). Zstandard's
-    /// samples are judged at Deflate's Optimal quality.
+    /// depends on the window), is written at the codec's cheapest level, its No compression (T-F627):
+    /// gzip's 0 (stored blocks; zlib comes to them too, but only after searching every byte for
+    /// matches), Zstandard's 1 (it has no stored level; at 1 such bytes pass as raw blocks, at 19 they
+    /// cost 200 times the CPU). Zstandard's samples are judged at Deflate's Optimal quality.
     /// </summary>
-    internal static int LevelFor(ChunkCodec codec, int level, ReadOnlyMemory<byte> input) => codec switch
+    internal static int LevelFor(ChunkCodec codec, int level, ReadOnlyMemory<byte> input)
     {
-        ChunkCodec.Gzip => ZipStorePredictor.ShouldStore(input, level) ? 0 : level,
-        ChunkCodec.Zstandard => level > ZstandardCheapest && ZipStorePredictor.ShouldStore(input, DeflateEncoderPool.QualityOf(CompressionLevel.Optimal))
-            ? ZstandardCheapest
-            : level,
-        _ => throw new ArgumentOutOfRangeException(nameof(codec), codec, null),
-    };
-
-    private const int ZstandardCheapest = 1;
+        int cheapest = codec switch
+        {
+            ChunkCodec.Gzip => CompressionLevels.Level(LevelCodec.Deflate, CompressionLevel.NoCompression),
+            ChunkCodec.Zstandard => CompressionLevels.Level(LevelCodec.Zstandard, CompressionLevel.NoCompression),
+            _ => throw new ArgumentOutOfRangeException(nameof(codec), codec, null),
+        };
+        int sampledAt = codec == ChunkCodec.Gzip ? level : DeflateEncoderPool.QualityOf(CompressionLevel.Optimal);
+        return level > cheapest && ZipStorePredictor.ShouldStore(input, sampledAt) ? cheapest : level;
+    }
 
     // .NET's gzip header has no time and no name (T-F413's rule for a bare .gz).
     private static ArraySegment<byte> Compress(ChunkCodec codec, int level, ReadOnlyMemory<byte> input)

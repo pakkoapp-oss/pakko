@@ -30,6 +30,10 @@ sent to the Store: its Store update is this one.
   -mmemuse=<size>` (7-Zip's syntax: `2g`, `1536m`, `p80`) lift it up to half the computer's memory,
   at most 4 GB, with a warning. tar.zst at `-mx=9`: 1.9 GB on twelve threads before, now 641 MB on
   three (290 s); lifted, 2.0 GB and 138 s.
+- **T-F627** - each compression level means the same for every format: the level that format's own
+  tool is known for (Normal is what `gzip`, `bzip2`, `xz` and `zstd` do given no level, Fast is 1, Best
+  the top; the table is in README's "Compression levels"). Normal was 4 for tar.xz, tar.lzma, tar.bz2
+  and tar.gz; tar.xz at `-mx=5` is now 0.9 % smaller and 16 % slower, tar.gz at `-mx=1` 7 % larger.
 - **T-F619** - why tar.zst at `-mx=9` took 1.9 GB: zstd 19 costs about 150 MB a thread, and every
   core ran one; no leak.
 - **T-F617** - the release smoke and `scripts/Measure-Comparison.ps1` run on the Store's own bundle

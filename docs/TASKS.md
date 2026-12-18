@@ -151,17 +151,21 @@ Optimal was `max/2` = 4 for xz, lzma and bzip2 by accident, 6 for ZIP's Deflate 
 are spelled in five places. The user (2026-12-18): the mx level matches its word, and the word means
 something well known. Chosen: what each codec's own tool does without a level.
 
-- [ ] One owner of levels: Fastest 1; Optimal gzip/ZIP 6, bzip2 9, xz/lzma/7z 6, zstd 3; Smallest the
+- [x] One owner of levels (`CompressionLevels`): Fastest 1; Optimal gzip/ZIP 6, bzip2 9, xz/lzma/7z 6, zstd 3; Smallest the
   codec's top (zstd 19); zstd's NoCompression 1 (it has no stored mode; the user's choice).
-- [ ] Every writer (.NET, the helper, tar.exe) asks the owner; a guard test finds no other level.
-- [ ] Sizes and times measured again where a level moves (gzip 4 to 6, Fastest 2 to 1).
-- [ ] Four steps stay (the user, 2026-12-18, asked about a "High" step between Normal and Best):
+- [x] Every writer (.NET, the helper, tar.exe) asks the owner; a guard test finds no other level.
+- [x] Sizes and times measured again where a level moves (gzip 4 to 6, Fastest 2 to 1; DECISIONS).
+- [x] Four steps stay (the user, 2026-12-18, asked about a "High" step between Normal and Best):
   documented that `-mx=7` to 9 all mean Best, as 7-Zip's Maximum and Ultra fold into one.
 - [ ] Copying what does not compress (T-F592, T-F600) at Best: the user (2026-12-18) asks to keep it
   at Fast and Normal only. ZIP and gzip judge samples with the same Deflate they write, so only the
   sampling can miss; zstd judges with Deflate's 32 KB window but writes at 19 with 8 MB, so a repeat
   farther apart (the same photo twice in a tar) is lost at Best. Measure Best with and without on both
-  data sets and a tar.zst of duplicates, show the user the size and time, then decide.
+  data sets and a tar.zst of duplicates, show the user the size and time, then decide. Measured
+  (DECISIONS, "T-F627"): at most 0.33 % larger with the copy, 13-99 % less CPU; the duplicates sit in
+  other 16 MiB chunks, so zstd 19 found nothing either way; but a file that does not compress written
+  twice in a row (both copies in one chunk) is about half the size at zstd 19 without the copy. Kept
+  as it is until the user decides.
 
 ### T-F623 - one memory model for every writer (2026-12-18)
 

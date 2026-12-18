@@ -21,7 +21,7 @@ public sealed partial class ZipStorePredictorOwnerTests
     [
         ("Archiver.Core/Services/Zip/ParallelSingleArchiveWriter.cs", 1), // T-F597: the chunks, above the threshold (T-F602: the chunk file is gone)
         ("Archiver.Core/Services/ZipArchiveService.cs", 1),
-        ("Archiver.Core/IO/ChunkedCompressionStream.cs", 2), // T-F600: a gzip chunk (tar.gz, .gz) and a Zstandard one
+        ("Archiver.Core/IO/ChunkedCompressionStream.cs", 1), // T-F600: a gzip chunk (tar.gz, .gz) and a Zstandard one, one call (T-F627)
     ];
 
     [Fact]

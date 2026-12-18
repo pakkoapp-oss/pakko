@@ -24,14 +24,14 @@ internal static class SevenZipStreamWriter
 
     /// <summary>The xz threads for <paramref name="options"/>, as the helper's Job Object allows them.</summary>
     internal static int Threads(ArchiveOptions options) =>
-        CompressionThreads.For("xz", TarSandboxedService.SevenZipLevel(options.CompressionLevel),
+        CompressionThreads.For("xz", CompressionLevels.Level(LevelCodec.Lzma, options.CompressionLevel),
             CompressionThreads.Limit.InSandbox(options.MaxThreads, Environment.ProcessorCount, MemoryBudget.Writer(options)));
 
     /// <summary>The helper's create switches: raw xz at the 7z's level, on <see cref="Threads"/> threads.</summary>
     internal static List<string> Arguments(ArchiveOptions options) =>
     [
         "--format", "raw", "--filter", "xz", "--options",
-        $"xz:compression-level={TarSandboxedService.SevenZipLevel(options.CompressionLevel)}," + CompressionThreads.Option("xz", Threads(options)),
+        $"xz:compression-level={CompressionLevels.Level(LevelCodec.Lzma, options.CompressionLevel)}," + CompressionThreads.Option("xz", Threads(options)),
     ];
 
     /// <summary>

@@ -90,8 +90,7 @@ internal static class CompressionThreads
     // rounded up (docs/DECISIONS.md, "T-F618"); a level between two measured ones costs what the higher
     // one does, so xz 2-5 cost what 6 does. xz 6 and 9 were measured on 1.3 GB: liblzma's threaded
     // encoder holds each thread's block and output buffers beside its coder, so a small sample reads
-    // low. One thread of xz 9 is the plain encoder (676 MiB), under this estimate. zstd's level 0
-    // (NoCompression) is libzstd's default, 3. Null: no threads.
+    // low. One thread of xz 9 is the plain encoder (676 MiB), under this estimate. Null: no threads.
     private static (long Base, long PerThread)? Cost(string codec, int level) => codec switch
     {
         "xz" => level switch
