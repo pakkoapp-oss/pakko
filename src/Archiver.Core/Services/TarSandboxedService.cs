@@ -1554,7 +1554,7 @@ public sealed partial class TarSandboxedService : ITarService
         run.Writer switch
         {
             { Backend: CreationBackend.DotNet } => CompressFromFeedAsync(options, names, destination, sink, progress, (WithDotNet(options, run.Writer.Helper), run.Token)),
-            { Backend: CreationBackend.Helper, Helper: { } helper } => CompressFromFeedAsync(options, names, destination, sink, progress, (WithHelper(options, helper), run.Token)),
+            { Backend: CreationBackend.Helper, Helper: { } helper } => CompressFromFeedAsync(options, names, destination, sink, progress, (WithHelper(options, helper, SevenZipStreamWritten), run.Token)),
             _ => CompressWithTarExeAsync(options, names, destination, sink, progress, run.Token),
         };
 

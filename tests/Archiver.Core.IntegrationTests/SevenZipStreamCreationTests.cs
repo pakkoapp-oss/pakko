@@ -8,22 +8,26 @@ namespace Archiver.Core.IntegrationTests;
 
 /// <summary>
 /// T-F616: a 7z in LZMA2 on several threads, its LZMA2 from the helper's raw xz and its container
-/// Pakko's. Which writer made an archive shows in its header's first byte: 0x01 (kHeader) is Pakko's,
-/// 0x17 (kEncodedHeader) libarchive's, so no test here passes on the old path by accident.
+/// Pakko's. T-F629: its header is LZMA2 as libarchive's (0x17, kEncodedHeader), so the two writers'
+/// archives no longer differ in a byte that tells them apart; the service says which one ran
+/// (<see cref="TarSandboxedService.SevenZipStreamWritten"/>), so no test here passes on the old path by accident.
 /// </summary>
 [Collection("TarSandbox")]
 public sealed class SevenZipStreamCreationTests : IDisposable
 {
-    private const byte PakkosHeader = 0x01;
-    private const byte LibarchivesHeader = 0x17;
+    private const byte EncodedHeader = 0x17;
     private static readonly Lazy<Archiver.Core.Services.Sandbox.ArchiveintGate> Gate = new(() => HelperBackend.Gate);
     private static readonly DateTime Time = new(2023, 3, 4, 5, 6, 7, DateTimeKind.Utc);
 
     private readonly TempDirectory _temp = new();
+    private int _streamWrites;
 
     public void Dispose() => _temp.Dispose();
 
-    private static TarSandboxedService Service() => new(new GroupPolicyOptions(), Gate.Value) { InProcessWriting = false };
+    private TarSandboxedService Service() =>
+        new(new GroupPolicyOptions(), Gate.Value) { InProcessWriting = false, SevenZipStreamWritten = () => Interlocked.Increment(ref _streamWrites) };
+
+    private bool PakkoWroteIt => Volatile.Read(ref _streamWrites) > 0;
 
     private static string SevenZa => Path.Combine(ArchiveHelperBuild.RepoRoot, "tests", "Archiver.Core.PerformanceTests", "Tools", "7-Zip", "x64", "7za.exe");
 
@@ -102,7 +106,7 @@ public sealed class SevenZipStreamCreationTests : IDisposable
         return (process.ExitCode, output + error.Result);
     }
 
-    private static async Task<string> CreateAsync(ArchiveOptions options)
+    private async Task<string> CreateAsync(ArchiveOptions options)
     {
         ArchiveResult created = await Service().CompressAsync(options);
         created.Success.Should().BeTrue(string.Join("; ", created.Errors.Select(e => e.Message)));
@@ -120,7 +124,8 @@ public sealed class SevenZipStreamCreationTests : IDisposable
 
         string archive = await CreateAsync(Options(source, level));
 
-        HeaderKind(archive).Should().Be(PakkosHeader, "Pakko wrote the container");
+        PakkoWroteIt.Should().BeTrue("Pakko wrote the container");
+        HeaderKind(archive).Should().Be(EncodedHeader);
         string extracted = Path.Combine(_temp.Path, "x");
         ArchiveResult back = await Service().ExtractAsync(new ExtractOptions { ArchivePaths = [archive], DestinationFolder = extracted, Mode = ExtractMode.SingleFolder });
         back.Success.Should().BeTrue(string.Join("; ", back.Errors.Select(e => e.Message)));
@@ -143,7 +148,7 @@ public sealed class SevenZipStreamCreationTests : IDisposable
 
         string archive = await CreateAsync(Options(source));
 
-        HeaderKind(archive).Should().Be(PakkosHeader, "Pakko wrote the container");
+        PakkoWroteIt.Should().BeTrue("Pakko wrote the container");
         string extracted = Path.Combine(_temp.Path, "x");
         ArchiveResult back = await Service().ExtractAsync(new ExtractOptions
         {
@@ -158,6 +163,7 @@ public sealed class SevenZipStreamCreationTests : IDisposable
     {
         string source = Tree();
         string archive = await CreateAsync(Options(source));
+        PakkoWroteIt.Should().BeTrue();
         Run(SevenZa, "t", archive).ExitCode.Should().Be(0);
         string extracted = Path.Combine(_temp.Path, "7za");
         (int exit, string said) = Run(SevenZa, "x", archive, "-o" + extracted);
@@ -174,7 +180,7 @@ public sealed class SevenZipStreamCreationTests : IDisposable
     {
         string source = Tree(ascii: true);
         string archive = await CreateAsync(Options(source));
-        HeaderKind(archive).Should().Be(PakkosHeader);
+        PakkoWroteIt.Should().BeTrue();
         string extracted = Path.Combine(_temp.Path, "tar");
         Directory.CreateDirectory(extracted);
 
@@ -192,12 +198,12 @@ public sealed class SevenZipStreamCreationTests : IDisposable
     [InlineData(true)]
     public async Task TestBeforeCommit_KeepsAWholeArchive_AndNotADamagedOne(bool damage)
     {
-        var tested = new List<byte>();
+        var tested = new List<bool>();
         ArchiveOptions options = Options(Tree()) with
         {
             TestBeforeCommit = async (tempPath, _, _, cancellationToken) =>
             {
-                tested.Add(HeaderKind(tempPath));
+                tested.Add(PakkoWroteIt);
                 if (damage)
                 {
                     await using var file = new FileStream(tempPath, FileMode.Open, FileAccess.ReadWrite);
@@ -214,7 +220,7 @@ public sealed class SevenZipStreamCreationTests : IDisposable
 
         ArchiveResult created = await Service().CompressAsync(options);
 
-        tested.Should().Equal([PakkosHeader], "the test ran once, on Pakko's archive");
+        tested.Should().Equal([true], "the test ran once, on Pakko's archive");
         created.Success.Should().Be(!damage, string.Join("; ", created.Errors.Select(e => e.Message)));
         created.CreatedFiles.Should().HaveCount(damage ? 0 : 1);
         if (damage)
@@ -240,11 +246,34 @@ public sealed class SevenZipStreamCreationTests : IDisposable
 
         string archive = await CreateAsync(options);
 
-        // libarchive leaves a Copy 7z's header plain, as Pakko's: there the method tells, which Pakko's writer never makes Copy.
-        if (why is "Copy" or "store level")
-            Run(SevenZa, "l", "-slt", archive).Output.Should().Contain("Method = Copy", why);
-        else
-            HeaderKind(archive).Should().Be(LibarchivesHeader, "{0}: libarchive's 7z writer", why);
+        PakkoWroteIt.Should().BeFalse("{0}: libarchive's 7z writer", why);
+        Run(SevenZa, "t", archive).ExitCode.Should().Be(0, why);
+    }
+
+    // T-F629: a header of many entries (names, times, CRCs) is compressed, as libarchive's and 7-Zip's are.
+    // Plain, 3,000 files of a few bytes made a 7z of 300 KB, all of it header; libarchive's was 10 KB.
+    [HelperWriterFact("raw", "xz", "7zip")]
+    public async Task ManySmallFiles_TheHeaderIsCompressed()
+    {
+        string source = Path.Combine(_temp.Path, "src", "many");
+        for (int d = 0; d < 3; d++)
+        {
+            string folder = Path.Combine(source, "folder-" + d);
+            Directory.CreateDirectory(folder);
+            for (int f = 0; f < 1000; f++)
+                Write(Path.Combine(folder, $"a-file-with-a-longer-name-{d}-{f:D4}.txt"), System.Text.Encoding.ASCII.GetBytes(new string('x', f % 64)));
+        }
+
+        string archive = await CreateAsync(Options(source, System.IO.Compression.CompressionLevel.Optimal));
+
+        PakkoWroteIt.Should().BeTrue();
+        HeaderKind(archive).Should().Be(EncodedHeader);
+        new FileInfo(archive).Length.Should().BeLessThan(40_000, "3,000 names in the header compress to a few KB");
+        Run(SevenZa, "t", archive).ExitCode.Should().Be(0);
+        string extracted = Path.Combine(_temp.Path, "x");
+        ArchiveResult back = await Service().ExtractAsync(new ExtractOptions { ArchivePaths = [archive], DestinationFolder = extracted, Mode = ExtractMode.SingleFolder });
+        back.Success.Should().BeTrue(string.Join("; ", back.Errors.Select(e => e.Message)));
+        Files(Path.Combine(extracted, "many")).Should().BeEquivalentTo(Files(source));
     }
 
     // A folder of empty things only: no data, no folder in the 7z, and still Pakko's header.
@@ -257,7 +286,8 @@ public sealed class SevenZipStreamCreationTests : IDisposable
 
         string archive = await CreateAsync(Options(source));
 
-        HeaderKind(archive).Should().Be(PakkosHeader);
+        PakkoWroteIt.Should().BeTrue();
+        HeaderKind(archive).Should().Be(EncodedHeader);
         Run(SevenZa, "t", archive).ExitCode.Should().Be(0);
         string extracted = Path.Combine(_temp.Path, "x");
         ArchiveResult back = await Service().ExtractAsync(new ExtractOptions { ArchivePaths = [archive], DestinationFolder = extracted, Mode = ExtractMode.SingleFolder });
@@ -281,7 +311,7 @@ public sealed class SevenZipStreamCreationTests : IDisposable
 
         created.Errors.Should().ContainSingle().Which.Message.Should().Contain("\u0442\u0435\u043A\u0441\u0442.txt");
         string archive = created.CreatedFiles.Should().ContainSingle().Subject;
-        HeaderKind(archive).Should().Be(PakkosHeader);
+        PakkoWroteIt.Should().BeTrue();
         Run(SevenZa, "t", archive).ExitCode.Should().Be(0);
         Run(SevenZa, "l", archive).Output.Should().NotContain("\u0442\u0435\u043A\u0441\u0442.txt");
     }

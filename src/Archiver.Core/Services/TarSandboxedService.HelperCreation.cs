@@ -20,6 +20,10 @@ public sealed partial class TarSandboxedService
     /// </summary>
     internal bool InProcessWriting { get; init; } = true;
 
+    /// <summary>T-F629: called when Pakko's own 7z writer (<see cref="SevenZipStreamWriter"/>) makes an
+    /// archive, which no byte of it tells from libarchive's any longer. A test seam.</summary>
+    internal Action? SevenZipStreamWritten { get; init; }
+
     private enum CreationBackend
     {
         DotNet,
@@ -71,12 +75,13 @@ public sealed partial class TarSandboxedService
     private delegate Task<string?> FeedWriter(
         string tempPath, WorkRoot work, IEnumerable<HelperWriter.FeedItem> items, DotNetTarWriter.SourceReading reading, CancellationToken cancellationToken);
 
-    private static FeedWriter WithHelper(ArchiveOptions options, HelperSetup writer) =>
+    private static FeedWriter WithHelper(ArchiveOptions options, HelperSetup writer, Action? streamWritten) =>
         (tempPath, work, items, reading, cancellationToken) =>
         {
             // T-F616: LZMA2 on several threads: the helper's raw xz, the 7z around it Pakko's.
             if (SevenZipStreamWriter.Applies(options, writer.Capabilities))
             {
+                streamWritten?.Invoke();
                 return SevenZipStreamWriter.CreateAsync(writer.HelperPath, options, tempPath, work.Folder("7z"),
                     entries => new HelperWriter.Feed(items, reading.Pause, reading.Share, reading.OnBytes, reading.OnUnopened, entries),
                     cancellationToken);

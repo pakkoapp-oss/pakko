@@ -207,6 +207,16 @@ the tar family's other chunked codecs.
   In code 2026-12-18 (`Sandbox/HelperBzip2Chunks`, a job of 24 MiB a run; docs/DECISIONS.md, "T-F624");
   Measured 2026-12-18 on 1.14.1.9 (DECISIONS, "T-F624"); open: the PakkoW10 check in the release run.
 
+### T-F629 - Pakko's 7z header is compressed (2026-12-18)
+
+Found measuring the opus review's first finding: T-F616's writer kept the 7z header plain, so 300,000
+small files made a 36.3 MB 7z where libarchive and 7za made 0.56 MB.
+
+- [x] The header goes through a second helper run as LZMA2 behind a `kEncodedHeader`, as libarchive's
+  (DECISIONS, "T-F629"; `ManySmallFiles_TheHeaderIsCompressed`, red before; the encoded header's bytes
+  against libarchive's).
+- [x] 1.14.1.11: the 300,000 files at `-mx=5` 535 KB in 73 s, peak 319 MB; CLI-078, CLI-096, CLI-099 pass.
+
 ### T-F628 - a quarantine in %TEMP% is private (2026-12-18)
 
 Found by the smoke run with `TEMP` on D: (`D:\` gives Authenticated Users Modify): every 7z the helper
