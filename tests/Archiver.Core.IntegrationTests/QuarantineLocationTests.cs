@@ -125,6 +125,23 @@ public sealed class QuarantineLocationTests : IDisposable
         (await CmdAsync(mine, @"echo x> out\own.txt")).Should().Be(0, "the scope's own sandbox writes its out\\");
     }
 
+    // T-F628: a quarantine in %TEMP% is private as one next to a destination. One that took %TEMP%'s
+    // entries failed every file's take-out where %TEMP% was moved to a drive giving the user only
+    // Modify (no WRITE_OWNER, so the sandbox's label could not be taken off), and let in whoever that
+    // drive lets in.
+    [Fact]
+    public async Task Scope_InTemp_ItsRootTakesNothingFromTemp()
+    {
+        using TarSandboxScope scope = await TarSandboxScope.CreateAsync(Archive(("a.txt", "a")), needsOutputDir: true, CancellationToken.None);
+
+        scope.NearDestination.Should().BeFalse();
+        DirectorySecurity root = new DirectoryInfo(scope.QuarantineRoot).GetAccessControl();
+        root.AreAccessRulesProtected.Should().BeTrue();
+        root.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
+            .Should().OnlyContain(r => !r.IsInherited);
+        (await CmdAsync(scope, @"echo x> out\own.txt")).Should().Be(0, "the scope's own sandbox writes its out\\");
+    }
+
     [Fact]
     public void CreatePrivateFolder_AnExistingName_Throws()
     {

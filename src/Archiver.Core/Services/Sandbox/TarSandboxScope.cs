@@ -339,7 +339,10 @@ internal sealed partial class TarSandboxScope : IDisposable
         // Older quarantines are named by a GUID alone, so only their age can tell.
         TempOwner.SweepStale(SandboxParentDirectory, "", "", TempScope.LocalTemp(TimeSpan.FromDays(1)) with { TakeBack = true });
         string root = Path.Combine(SandboxParentDirectory, TempOwner.NewName(""));
-        Directory.CreateDirectory(root);
+        // T-F628: private as one next to a destination. %TEMP% moved to another drive gives the user only
+        // Modify there: no WRITE_OWNER, so no file could leave with the sandbox's label taken off, and
+        // whoever the drive lets in could write into the quarantine.
+        QuarantineAcl.CreatePrivateFolder(root);
         return root;
     }
 

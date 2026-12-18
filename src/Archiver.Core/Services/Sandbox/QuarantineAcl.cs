@@ -53,7 +53,7 @@ internal static partial class QuarantineAcl
         => Grant(path, sid, FileTraverseListReadAttributes, NoInheritance);
 
     /// <summary>
-    /// T-F524: creates a quarantine root next to a destination: a new folder (an existing name throws
+    /// T-F524: creates a quarantine root next to a destination (T-F628: and in %TEMP%): a new folder (an existing name throws
     /// <see cref="IOException"/>, a folder the user may not write <see cref="UnauthorizedAccessException"/>),
     /// born with a protected DACL of the user, SYSTEM and Administrators only. Nothing comes from the
     /// destination's folder: on a drive root that is Authenticated Users Modify, so other accounts, or
@@ -75,7 +75,9 @@ internal static partial class QuarantineAcl
                 Length = Marshal.SizeOf<SecurityAttributes>(),
                 SecurityDescriptor = securityDescriptor,
             };
-            // A root next to a destination is a plain path under MAX_PATH (QuarantineLocation.RootFits).
+            // A root next to a destination is a plain path under MAX_PATH (QuarantineLocation.RootFits). One in
+            // %TEMP% past MAX_PATH fails here with an IOException; it could not be a run's working folder
+            // anyway (error 267).
             if (!NativeMethods.CreateDirectoryW(path, ref attributes))
             {
                 const int ErrorAccessDenied = 5;
