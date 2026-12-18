@@ -15073,8 +15073,10 @@ Pakko, and their names stay composed.
   measured. .NET's TarReader then refuses a tar that stops anywhere before its end marker, an entry's
   boundary included (measured on a non-seekable stream: every cut throws `EndOfStreamException`, only a
   cut after the first zero block reads as the end), where libarchive accepted a cut at an entry's
-  boundary (exit 0, every codec). So Pakko reads these two no less strictly than before, and a Test still
-  warns that only their structure was checked.
+  boundary (exit 0, every codec). .NET's first pass then leaves the archive to the helper's reader, which
+  reads it as it did before T-F622: these two are read no less strictly than before, and no more (a cut
+  at an entry's boundary still passes there, a test pins the fallback), and a Test still warns that only
+  their structure was checked.
 - *The bound.* The first pass is bounded as libarchive's own reading of the archive is - the job's
   processor time, `ArchiveLimits`' entry and name counts - and not by `DecompressedBound`'s ratio to the
   archive: a legitimate tar.xz of one 16 MiB file of zeros (3 KiB) is past it, and was refused in the
@@ -15087,6 +15089,13 @@ Pakko, and their names stay composed.
 - *The pipe.* Pakko's copy of the write end closes once the helper holds its own and in any case when the
   run ends, or a reader would wait for good on a helper that never started; a test feeds the helper a
   stream that fails at once.
+- *Progress reads the helper's position, never moves it.* Pakko asked where the helper stood in the archive
+  with `SetFilePointerEx(0, FILE_CURRENT)`, which reads the shared file pointer and writes it back: a read
+  the helper made in between was undone and its bytes read twice. A tar.xz of 16 MiB that does not compress
+  failed every time ("Corrupted input data"); compressible data read in few steps and hid it, and lzma and .Z,
+  which carry no check, could have read wrong bytes silently. `TarSandboxScope.PositionOf` now only queries
+  (`NtQueryInformationFile`, `FilePositionInformation`); a test reads such an archive whole (found 2026-12-18
+  by the pause test, before release).
 - *Measured* (`Measure-Comparison.ps1`, one 307 MB file as a tar, `-mx=5`, one run each, nothing else
   running): before (1.14.1.3, the helper's reader) and after (1.14.1.4). tar.xz `x` 14.7 and 14.9 s,
   `t` 14.3 and 7.9 s; tar.bz2 `x` 40.2 and 41.9 s, `t` 43.1 and 20.8 s. An extraction read the stream twice

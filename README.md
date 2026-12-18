@@ -65,7 +65,7 @@ fixed upstream.
 |--------|--------|---------|
 | ZIP | ✅ read and create | `System.IO.Compression` (.NET) |
 | Password-protected ZIP | ✅ read (ZipCrypto, WinZip AES) and create (AES-256 only; file names inside stay visible) | `System.IO.Compression` + .NET cryptography |
-| tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lzma | ✅ read and create; a single `.gz`, `.bz2` or `.xz` file is created too (v1.9.0), a single `.zst` since the next release, and a single `.gz` or `.zst` read; since v1.13.0 a single `.bz2`, `.xz` or `.lz` read where the archive helper reads | `System.Formats.Tar` (.NET, v1.13.0: read tar, tar.gz, tar.zst, create tar, tar.gz, a single `.gz` and `.zst`), `archiveint.dll` (read the rest; create where the helper may, v1.13.0), `tar.exe` (create elsewhere) |
+| tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lzma | ✅ read and create; a single `.gz`, `.bz2` or `.xz` file is created too (v1.9.0), a single `.zst` since the next release, and a single `.gz` or `.zst` read; since v1.13.0 a single `.bz2`, `.xz` or `.lz` read where the archive helper reads | `System.Formats.Tar` (.NET, v1.13.0: read tar, tar.gz, tar.zst, create tar, tar.gz, a single `.gz` and `.zst`; v1.14.1: read the tar in tar.xz, tar.bz2, tar.lzma, tar.lz and tar.Z that `archiveint.dll` decompressed in its sandbox, names as stored), `archiveint.dll` (read the rest; create where the helper may, v1.13.0), `tar.exe` (create elsewhere) |
 | 7z | ✅ read; create without a password, through the helper or where `tar.exe` has the 7z writer | `archiveint.dll` (read; create where the helper may, v1.13.0), `tar.exe` (create elsewhere) |
 | RAR | ✅ read only — libarchive has no RAR writer | `archiveint.dll` |
 | Encrypted 7z/RAR | ❌ recognized and refused with a clear message | — |
@@ -89,6 +89,45 @@ Since v1.13.0 tar, tar.gz and tar.zst are read, and tar, tar.gz and a single `.g
 .NET's own `System.Formats.Tar` in Pakko's process, as ZIP is, on every Windows: no longer dependent on
 the Windows build, and tar.gz is created several times faster on several cores. tar.zst is still created by
 the helper or `tar.exe` where either writes Zstandard (smaller at the same level), by .NET elsewhere.
+
+### Compression levels
+
+Pakko has four levels. Each one means, for every codec, the level that codec's own tool is known for:
+Normal is what `gzip`, `bzip2`, `xz` and `zstd` do when given no level (v1.14.1, T-F627). `pakko`
+takes 7-Zip's `-mx` scale: `-mx=0` is No compression, 1-2 Fast, 3-6 Normal, 7-9 Best (7-Zip's Maximum
+and Ultra are one step here). The same level is used whichever writer makes the archive (.NET, the
+archive helper or `tar.exe`).
+
+| Format | No compression (`-mx=0`) | Fast (1-2) | Normal (3-6) | Best (7-9) |
+|---|---|---|---|---|
+| ZIP (Deflate) | stored | 1 | 6 | 9 |
+| tar | - | - | - | - |
+| tar.gz, .gz | 0 (stored blocks) | 1 | 6 | 9 |
+| tar.bz2, .bz2 | 1\* | 1 | 9 | 9 |
+| tar.xz, .xz | 0\* | 1 | 6 | 9 |
+| tar.lzma | 0\* | 1 | 6 | 9 |
+| tar.zst, .zst | 1\* | 1 | 3 | 19 |
+| 7z (LZMA2, LZMA, Deflate) | Copy | 1 | 6 | 9 |
+| 7z (BZip2) | Copy | 1 | 9 | 9 |
+
+\* bzip2, xz, lzma and Zstandard have no stored mode: No compression is their cheapest level (bzip2 and
+Zstandard have none below 1). bzip2's
+level only sets its block size (100 to 900 KB) at about the same speed, and `bzip2`'s own default is
+its top, so Normal and Best are the same for it. Reasons and measurements: `docs/DECISIONS.md`, "T-F627".
+
+**Data that does not compress is copied, not compressed** (T-F592, T-F600), at Fast, Normal and Best,
+in the formats .NET writes:
+- **ZIP:** a file over 1 MiB is sampled first (8 to 256 pieces of 16 KiB from inside it, deflated at the
+  archive's level); when every piece keeps at least 98 % of its size, the file is stored without
+  compressing it. A smaller file is deflated whole and stored if that did not make it smaller.
+- **tar.gz and .gz:** each 4 MiB piece of the stream is sampled the same way and written as stored
+  blocks (zlib level 0) when it does not compress.
+- **tar.zst and .zst:** each 16 MiB piece that does not compress is written at Zstandard's level 1,
+  which keeps such bytes as raw blocks; at Fast it is level 1 anyway.
+
+Photos, video, other archives and encrypted files then cost little more than a copy. The formats the
+archive helper or `tar.exe` writes (7z, tar.xz, tar.bz2, tar.lzma) have no such step: their codec
+compresses everything, and LZMA2 only keeps a block that did not shrink as it was.
 
 ### In Explorer
 

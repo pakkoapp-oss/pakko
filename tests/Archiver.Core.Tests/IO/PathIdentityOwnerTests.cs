@@ -21,6 +21,8 @@ public sealed partial class PathIdentityOwnerTests
         // tar.exe fails on a file at a SUBST drive's root (T-F285); the path string is rewritten
         // before tar.exe opens anything, so there is no handle to ask.
         ("Archiver.Core/Services/SubstDrive.cs", "QueryDosDevice", 2, "a SUBST drive's folder for tar.exe's command line (T-F285)"),
+        // T-F622: asks only a file pointer's position (FilePositionInformation), never where a path leads.
+        ("Archiver.Core/Services/Sandbox/TarSandboxScope.cs", "NtQueryInformationFile", 2, "the helper's position in the archive, for progress"),
     ];
 
     [Fact]

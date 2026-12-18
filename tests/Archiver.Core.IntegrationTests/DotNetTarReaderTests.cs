@@ -868,6 +868,34 @@ public sealed class DotNetTarReaderTests : IDisposable
         bytesWhenPaused.Should().BeLessThan(data.Length);
     }
 
+    // T-F622: a pause in a tar.xz leaves the helper blocked on the pipe it fills; its job limits processor
+    // time, not the clock, so the read goes on after the pause.
+    [Fact]
+    public async Task Test_ATarXzPausedMidEntry_ResumesAndPasses()
+    {
+        HelperSetup helper = HelperReaderTests.SharedSetup;
+        if (HelperFormats.HeadArgumentsFor(ArchiveFormat.Xz, helper.Capabilities) is null)
+            return;
+        // Bytes xz cannot shrink: progress follows the compressed file, which then has room for a pause.
+        byte[] data = new byte[16 << 20];
+        new Random(622).NextBytes(data);
+        string tar = Write(ArchiveFormat.Tar, w => w.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "big.bin") { DataStream = new MemoryStream(data) }));
+        string archive = ExternalTarFixtureBuilder.CompressRaw(tar, "-J");
+        var gate = new PauseGate();
+        var progress = new PauseOnFirstBytes(gate);
+        var service = new TarSandboxedService(new GroupPolicyOptions()) { Helper = helper, InProcessReading = true };
+
+        Task<ArchiveResult> test = service.TestAsync([archive], progress, pause: gate);
+        await WaitForWaiterAsync(gate);
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        test.IsCompleted.Should().BeFalse("the read waits on the gate");
+        gate.Resume();
+        ArchiveResult result = await test.WaitAsync(TimeSpan.FromMinutes(2));
+
+        result.Errors.Should().BeEmpty();
+        progress.SawCanPause.Should().BeTrue(".NET reads the tar, so Pause stops the work");
+    }
+
     [Fact]
     public async Task Test_PausedThenCancelled_Throws()
     {

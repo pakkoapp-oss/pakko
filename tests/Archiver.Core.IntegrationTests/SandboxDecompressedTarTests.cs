@@ -1,6 +1,7 @@
 using System.Text;
 using Archiver.Core.Models;
 using Archiver.Core.Services;
+using Archiver.Core.Services.Antivirus;
 using Archiver.Core.Services.Sandbox;
 using FluentAssertions;
 using static Archiver.Core.IntegrationTests.HelperReaderTests;
@@ -126,6 +127,29 @@ public sealed class SandboxDecompressedTarTests : IDisposable
         (Directory.Exists(dest) ? Directory.GetFiles(dest, "*", SearchOption.AllDirectories) : []).Should().BeEmpty();
     }
 
+    // lzma and .Z carry no check, and libarchive reads a tar cut at an entry's boundary as whole (measured,
+    // DECISIONS T-F622). .NET refuses it - it wants the end marker - and leaves the archive to the helper's
+    // reader, so such an archive reads as it did before T-F622, never more leniently.
+    [Theory]
+    [InlineData("--lzma", ArchiveFormat.Lzma)]
+    [InlineData("-Z", ArchiveFormat.Compress)]
+    public async Task Open_ATarCutAtAnEntrysBoundary_GoesToTheHelpersOwnReader(string flag, ArchiveFormat format)
+    {
+        if (!Decompresses(format))
+            return;
+        string tar = Tar(("a.txt", "A"), ("b.txt", "B"));
+        byte[] whole = File.ReadAllBytes(tar);
+        const int firstEntry = 4 * 512; // its pax header and record, its header, its one data block
+        whole.Length.Should().BeGreaterThan(firstEntry);
+        whole[firstEntry].Should().NotBe(0, "the second entry starts there");
+        File.WriteAllBytes(tar, whole[..firstEntry]);
+        string archive = ExternalTarFixtureBuilder.CompressRaw(tar, flag);
+
+        using ISandboxedArchiveReader reader = await OpenAsync(archive);
+
+        reader.Should().BeOfType<HelperReader>();
+    }
+
     [Theory]
     [InlineData("-J", ArchiveFormat.Xz)]
     [InlineData("-j", ArchiveFormat.Bz2)]
@@ -198,6 +222,89 @@ public sealed class SandboxDecompressedTarTests : IDisposable
         copy.ToArray().Should().Equal(File.ReadAllBytes(tar));
         whole.Should().Be(copy.Length);
         stream.CompressedPosition.Should().Be(new FileInfo(archive).Length);
+    }
+
+    [Fact]
+    public async Task Extract_ATraversalName_IsRefused_AndNothingLands()
+    {
+        if (!Decompresses(ArchiveFormat.Xz))
+            return;
+        string archive = Compressed("-J", ("ok.txt", "O"), ("../evil.txt", "E"));
+        string dest = Path.Combine(_temp.Path, "out");
+
+        await ShouldBeReadByDotNetAsync(archive);
+        ArchiveResult result = await Service().ExtractAsync(new ExtractOptions
+        {
+            ArchivePaths = [archive], DestinationFolder = dest, Mode = ExtractMode.SingleFolder,
+        });
+
+        result.Errors.Should().NotBeEmpty();
+        File.Exists(Path.Combine(_temp.Path, "evil.txt")).Should().BeFalse();
+        (Directory.Exists(dest) ? Directory.GetFiles(dest, "*", SearchOption.AllDirectories) : []).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AntivirusScan_SeesEachFileUnderItsNameAsStored()
+    {
+        if (!Decompresses(ArchiveFormat.Xz))
+            return;
+        string archive = Compressed("-J", (Composed, "clean"), (Decomposed, "EVIL"));
+        var scanner = new FakeAmsiScanner { DetectedText = "EVIL" };
+        var antivirus = new AntivirusScanService(await ThisTarExe(), groupPolicyOptions: new GroupPolicyOptions(), () => scanner,
+            providerState: () => AmsiProviderState.Usable)
+        {
+            Helper = SharedSetup,
+            InProcessReading = true,
+        };
+
+        ThreatScanResult result = await antivirus.ScanAsync(new AntivirusScanOptions { ArchivePaths = [archive] });
+
+        result.OverallVerdict.Should().Be(ThreatVerdict.ThreatDetected);
+        result.Findings.Should().ContainSingle(f => f.Verdict == ThreatVerdict.ThreatDetected).Which.EntryPath.Should().Be(Decomposed);
+    }
+
+    // Progress asks where the helper stands in the archive it reads; asking must not move it. Bytes xz
+    // cannot shrink make the helper read the archive in many steps while .NET reads its output.
+    [Fact]
+    public async Task TestAndExtract_ATarXzOfBytesThatDoNotCompress_ReadWhole()
+    {
+        if (!Decompresses(ArchiveFormat.Xz))
+            return;
+        byte[] data = new byte[16 << 20];
+        new Random(622).NextBytes(data);
+        string tar = Path.Combine(_temp.Path, "random.tar");
+        using (FileStream file = File.Create(tar))
+        using (var writer = new System.Formats.Tar.TarWriter(file, System.Formats.Tar.TarEntryFormat.Pax))
+            writer.WriteEntry(new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, "big.bin") { DataStream = new MemoryStream(data) });
+        string archive = ExternalTarFixtureBuilder.CompressRaw(tar, "-J");
+        string dest = Path.Combine(_temp.Path, "out");
+
+        await ShouldBeReadByDotNetAsync(archive);
+        ArchiveResult tested = await Service().TestAsync([archive]);
+        ArchiveResult extracted = await Service().ExtractAsync(new ExtractOptions
+        {
+            ArchivePaths = [archive], DestinationFolder = dest, Mode = ExtractMode.SingleFolder,
+        });
+
+        tested.Errors.Should().BeEmpty();
+        extracted.Errors.Should().BeEmpty();
+        File.ReadAllBytes(Path.Combine(dest, "big.bin")).Should().Equal(data);
+    }
+
+    // The codec runs in the helper's sandbox: Windows' library never loads into Pakko's process.
+    [Fact]
+    public async Task Read_NeverLoadsArchiveintIntoThisProcess()
+    {
+        if (!Decompresses(ArchiveFormat.Xz))
+            return;
+        string archive = Compressed("-J", ("a.txt", "A"));
+
+        ArchiveListResult listed = await Service().ListEntriesAsync(archive);
+
+        listed.Success.Should().BeTrue(listed.ErrorMessage);
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        self.Modules.Cast<System.Diagnostics.ProcessModule>().Select(m => m.ModuleName)
+            .Should().NotContain(name => string.Equals(name, "archiveint.dll", StringComparison.OrdinalIgnoreCase));
     }
 
     // --- Error path ---
