@@ -441,9 +441,9 @@ public sealed class TarHelperCreationTests : IDisposable
     }
 
     // Where the gate does not trust the writer (Windows 10's 3.5.2, ARM64, a failed round trip),
-    // tar.exe creates, and a name outside the code page is refused as before T-F576.
-    // tar.exe's own path: where it writes no zstd, .NET writes the tar.zst (T-F579) and keeps the name.
-    [SkipIfFormatUnsupported("zstd")]
+    // tar.exe creates, and a name outside the code page is refused as before T-F576. tar.xz: .NET writes
+    // tar.zst everywhere (T-F625) and keeps the name.
+    [SkipIfFormatUnsupported("xz")]
     public async Task CompressAsync_WriterNotTrusted_ANameOutsideTheCodePage_IsRefusedByTarExesPath()
     {
         if (TarCodePage.IsUtf8Ansi)
@@ -454,7 +454,7 @@ public sealed class TarHelperCreationTests : IDisposable
 
         ArchiveResult result = await new TarSandboxedService(Policy, gate).CompressAsync(new ArchiveOptions
         {
-            SourcePaths = [source], DestinationFolder = destination, Format = ArchiveContainerFormat.TarZst,
+            SourcePaths = [source], DestinationFolder = destination, Format = ArchiveContainerFormat.TarXz,
         });
 
         (await gate.WriterAsync(CancellationToken.None)).Should().BeNull();

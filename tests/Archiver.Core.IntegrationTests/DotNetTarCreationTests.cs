@@ -500,10 +500,11 @@ public sealed class DotNetTarCreationTests : IDisposable
 
     // --- Routing: who writes tar.zst ---
 
-    // Windows 11's tar.exe writes Zstandard: tar.zst stays its (the user's choice; libzstd's own threads
-    // win at equal size). tar.exe's ustar has no pax header for an ASCII name; TarWriter always writes one.
+    // T-F625: .NET writes tar.zst wherever it writes, also where tar.exe writes Zstandard (the user,
+    // 2026-12-18: .NET first, the helper after). tar.exe's ustar has no pax header for an ASCII name;
+    // TarWriter always writes one.
     [Integration]
-    public async Task ATarZst_WhereTarExeWritesZstd_IsTarExes()
+    public async Task ATarZst_WhereTarExeWritesZstdToo_IsDotNets()
     {
         string file = Path.Combine(_temp.Path, "a.txt");
         File.WriteAllText(file, "a");
@@ -512,6 +513,24 @@ public sealed class DotNetTarCreationTests : IDisposable
             return;
 
         string archive = await CreateAsync(Service(), ArchiveContainerFormat.TarZst, [file]);
+
+        using Stream tar = OpenTar(archive, ArchiveContainerFormat.TarZst);
+        byte[] header = new byte[512];
+        tar.ReadExactly(header);
+        ((char)header[156]).Should().Be('x');
+    }
+
+    // Off, as a test asks, tar.zst is tar.exe's again where it writes Zstandard.
+    [Integration]
+    public async Task ATarZst_InProcessWritingOff_IsTarExes()
+    {
+        string file = Path.Combine(_temp.Path, "a.txt");
+        File.WriteAllText(file, "a");
+        TarCapabilities real = await new TarSandboxedService(Policy).DetectCapabilitiesAsync();
+        if (!real.SupportsZstd)
+            return;
+
+        string archive = await CreateAsync(new TarSandboxedService(Policy) { InProcessWriting = false }, ArchiveContainerFormat.TarZst, [file]);
 
         using Stream tar = OpenTar(archive, ArchiveContainerFormat.TarZst);
         byte[] header = new byte[512];

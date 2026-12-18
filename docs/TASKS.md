@@ -204,7 +204,7 @@ The user (2026-12-18): ".NET wherever it can, the helper when it could not", rep
 choice for tar.zst creation. On mixed data (photos, random bytes) tar.zst `-mx=9` took 131 s through
 the helper against 54 s through .NET at the same size (T-F600 writes an incompressible chunk at level 1).
 
-- [ ] .NET writes tar.zst ahead of the helper and tar.exe, after T-F623's margin.
+- [x] .NET writes tar.zst ahead of the helper and tar.exe, after T-F623's margin (DECISIONS, "T-F625").
 
 ## Wave after v1.12.0 - progress that follows the work, and creation through `archiveint.dll` (planned 2026-12-04)
 
