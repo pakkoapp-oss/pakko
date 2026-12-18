@@ -15143,7 +15143,10 @@ The opus reviewer (effort max) over `4af3d276..a8d9ceee`; its six findings, each
 - *A cancel reached the bzip2 runs late* (T-F624): the chunk stream's token was cancelled only when it was
   disposed, after TarWriter's end blocks had waited for the head run and started one more. The first
   failed or cancelled write or completion now cancels every run there and is kept, and later writes
-  rethrow it at once (`ACancelledWrite_StopsTheChunksInFlight_AndLaterWritesFailAtOnce`, red before).
+  rethrow it at once (`ACancelledWrite_StopsTheChunksInFlight_AndLaterWritesFailAtOnce` and
+  `AFailedChunk_StopsTheOthersAtOnce_AndIsRethrownByLaterWrites`, both red when the latch does not
+  cancel; the first red before the fix, the second rewritten after the closing advisor showed its first
+  form passed on the old code too).
   A failing run behind the head is still seen when it is the head: cancelling the others on it would
   turn the head's own result into a cancel.
 - *Checks keyed on the helper, not its bzip2*: CLI-101's skip, its SMOKE row and the subprocess `i` test
@@ -15155,8 +15158,11 @@ The opus reviewer (effort max) over `4af3d276..a8d9ceee`; its six findings, each
 - *bzip2 chunks need a raw writer*: the runs are `--format raw`, the route checked only pax and bzip2;
   `HelperBzip2Chunks.Applies` is the one rule, for creation and `pakko i` (red with either writer alone).
 
-Left: `SandboxDecompressedTarTests` returns where the helper cannot decompress a codec (Windows 10), a
-pass rather than a skip; xunit 2 cannot skip one row of a theory at run time without a package.
+- *Phase 1's fifth*: `SandboxDecompressedTarTests` returned where the helper cannot decompress a codec
+  (Windows 10), a pass rather than a skip. Now `HelperDecompressesFact`/`HelperDecompressesTheory` skip
+  at discovery, as `HelperWriterFact` does, and a theory's data leaves out the codecs the helper lacks.
+- *SECURITY.md*: the bzip2 paragraph said every run in flight is cancelled with a failing one; a failure
+  behind the head is seen when it is the head, and the paragraph now says so.
 
 ## T-F629 - Pakko's 7z header is compressed (2026-12-18)
 
