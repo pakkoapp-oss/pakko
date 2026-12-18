@@ -135,7 +135,7 @@ this file or in one of these (grep `.claude/rules/`).
 - **tar.exe format support:** creates tar/gz/bz2/xz/zst/lzma, and on a new enough Windows also
   real 7z, but only with `--format=7zip` or `-a` (T-F342); a plain `tar -cf out.7z` writes ustar.
   RAR is read-only. Where `ArchiveintGate.WriterAsync` trusts it, the helper creates them (T-F576);
-  .NET creates tar, tar.gz and a bare .gz, and tar.zst only where neither writes zstd (T-F579).
+  .NET creates tar, tar.gz, tar.zst (T-F625) and a bare .gz or .zst (T-F579).
 - **MOTW:** propagate `Zone.Identifier` by default (v1.2+); off only per user choice or policy (T-F360)
 - **Shell extension:** `IExplorerCommand` only — no legacy `IContextMenu` COM shell extensions
 - **Low IL sandbox:** P/Invoke is acceptable for security-critical process isolation code (v1.4)

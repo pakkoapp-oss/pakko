@@ -46,18 +46,26 @@ public sealed class BareZstdTests : IDisposable
 
     private string Destination => Path.Combine(_temp.Path, "out");
 
+    // A frame that declares a window of 2^windowLog. The encoder is not asked for that window: at 2^31 it
+    // takes about 2 GB however short the data, and failed with OutOfMemory beside the suite's other
+    // tests (three times by 2026-12-18). It compresses at 2^20, and the header's Window_Descriptor
+    // (RFC 8878, 3.1.1.1.2) is then set to the window asked; the content checksum does not cover it.
     internal static byte[] Frame(byte[] data, bool checksum = true, int? windowLog = null)
     {
         using var output = new MemoryStream();
         var options = new ZstandardCompressionOptions { AppendChecksum = checksum };
-        if (windowLog is { } log)
-        {
-            options.WindowLog2 = log;
-            options.EnableLongDistanceMatching = true;
-        }
+        if (windowLog is not null)
+            options.WindowLog2 = 20;
         using (var zstd = new ZstandardStream(output, options, leaveOpen: true))
             zstd.Write(data);
-        return output.ToArray();
+        byte[] frame = output.ToArray();
+        if (windowLog is { } log)
+        {
+            byte descriptor = frame[4];
+            ((descriptor & 0x20) == 0 && (descriptor & 0x03) == 0).Should().BeTrue("a streamed frame has a window descriptor right after its header byte");
+            frame[5] = (byte)((log - 10) << 3);
+        }
+        return frame;
     }
 
     private string Write(string name, byte[] bytes)

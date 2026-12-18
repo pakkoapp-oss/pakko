@@ -18,6 +18,10 @@ public sealed class ZipStorePredictorTests : IDisposable
     public static TheoryData<CompressionLevel> Levels =>
         [CompressionLevel.Fastest, CompressionLevel.Optimal, CompressionLevel.SmallestSize];
 
+    // The user (2026-12-18): Best always compresses, so the probe runs at Fast and Normal only.
+    public static TheoryData<CompressionLevel> ProbedLevels =>
+        [CompressionLevel.Fastest, CompressionLevel.Optimal];
+
     internal static byte[] Random(int length, int seed = 592)
     {
         byte[] bytes = new byte[length];
@@ -44,7 +48,7 @@ public sealed class ZipStorePredictorTests : IDisposable
 
     // T-F600: bytes in memory (a gzip chunk of a tar.gz) are judged by the same rule as a file.
     [Theory]
-    [MemberData(nameof(Levels))]
+    [MemberData(nameof(ProbedLevels))]
     public void BytesInMemory_GetTheFilesDecision(CompressionLevel level)
     {
         int quality = DeflateEncoderPool.QualityOf(level);
@@ -61,7 +65,7 @@ public sealed class ZipStorePredictorTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(Levels))]
+    [MemberData(nameof(ProbedLevels))]
     public void RandomData_IsStored(CompressionLevel level) =>
         ShouldStore(Random(Size), level).Should().BeTrue();
 
@@ -85,7 +89,7 @@ public sealed class ZipStorePredictorTests : IDisposable
     // MSI and nupkg in the research corpus: a compressible header and directory around a body that is
     // already compressed. A probe of the ends compressed them.
     [Theory]
-    [MemberData(nameof(Levels))]
+    [MemberData(nameof(ProbedLevels))]
     public void CompressibleEndsAroundAnIncompressibleBody_AreStored(CompressionLevel level)
     {
         byte[] content = Random(Size);
@@ -149,6 +153,15 @@ public sealed class ZipStorePredictorTests : IDisposable
     [Fact]
     public void NoCompression_IsNeverProbed() =>
         ZipStorePredictor.Probes(Size, CompressionLevel.NoCompression).Should().BeFalse();
+
+    // The user (2026-12-18): at Best every file is compressed, so Best may still find what the samples
+    // miss.
+    [Fact]
+    public void SmallestSize_IsNeverProbed_RandomDataIsCompressed()
+    {
+        ZipStorePredictor.Probes(Size, CompressionLevel.SmallestSize).Should().BeFalse();
+        ShouldStore(Random(Size), CompressionLevel.SmallestSize).Should().BeFalse();
+    }
 
     [Fact]
     public void AFileShorterThanItsLengthByNow_IsCompressedAsUsual() =>
