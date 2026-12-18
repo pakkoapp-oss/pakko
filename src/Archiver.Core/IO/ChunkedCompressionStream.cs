@@ -181,9 +181,9 @@ internal sealed class ChunkedCompressionStream : Stream
         if (_completed)
             throw new InvalidOperationException("The stream is complete.");
         _fault?.Throw();
-        cancellationToken.ThrowIfCancellationRequested();
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             while (!buffer.IsEmpty)
             {
                 _chunk ??= Take(_idleInputs, _chunkBytes);

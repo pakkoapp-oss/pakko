@@ -533,6 +533,43 @@ public sealed class ChunkedCompressionStreamTests
         Volatile.Read(ref started).Should().Be(3, "nothing starts after the cancel");
     }
 
+    // A write that comes already cancelled (a cancel the stream did not see, while a source was read) stops
+    // the chunks in flight just as one cancelled while it waits.
+    [Fact]
+    public async Task AWriteCancelledBeforeItStarts_StopsTheChunksInFlight()
+    {
+        int started = 0, cancelled = 0;
+        async Task<int> Endless(ReadOnlyMemory<byte> chunk, byte[] output, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref started);
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                Interlocked.Increment(ref cancelled);
+                throw;
+            }
+            return Framed(chunk, output);
+        }
+
+        using var output = new MemoryStream();
+        await using var chunked = new ChunkedCompressionStream(output, chunkBytes: 1, window: 3, FramedBound(1), Endless);
+        for (byte i = 0; i < 3; i++)
+            await chunked.WriteAsync(new[] { i });
+        using var cancel = new CancellationTokenSource();
+        await cancel.CancelAsync();
+
+        Func<Task> early = () => chunked.WriteAsync(new byte[] { 3 }, cancel.Token).AsTask();
+        await early.Should().ThrowAsync<OperationCanceledException>();
+
+        await Task.Run(async () => { while (Volatile.Read(ref cancelled) < 3) await Task.Delay(10); }).WaitAsync(TimeSpan.FromSeconds(30));
+        Func<Task> later = () => chunked.WriteAsync(new byte[1024]).AsTask().WaitAsync(TimeSpan.FromSeconds(30));
+        await later.Should().ThrowAsync<OperationCanceledException>();
+        Volatile.Read(ref started).Should().Be(3, "nothing starts after the cancel");
+    }
+
     // A chunk's failure, once a write sees it, stops the chunks still in flight there and then, not when
     // the stream is disposed, and is kept: a later write or the completion rethrows it at once.
     [Fact]
