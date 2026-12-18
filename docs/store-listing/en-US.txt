@@ -39,6 +39,6 @@ open source
 • 7-Zip archives are created several times faster on several processor cores; one archive takes at most 1 GB of memory, and the highest levels use more cores only with "Use more memory".
 • New option "Test the archive before keeping it": an archive that fails its test is not kept.
 • Testing ZIP, TAR, TAR.GZ and TAR.ZST archives is several times faster, and a large TAR.GZ opens twice as fast.
-• TAR.ZST archives are created about twice as fast.
+• TAR.BZ2 archives are created several times faster on several processor cores, and TAR.ZST archives about twice as fast.
 • The time left is rounded and shown in hours and minutes.
 • Fixed: while an archive is still opening, its commands stay off until its list is complete.

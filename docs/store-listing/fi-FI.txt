@@ -39,6 +39,6 @@ avoin lähdekoodi
 • 7-Zip-arkistot luodaan moninkertaisesti nopeammin usealla suoritinytimellä; yksi arkisto käyttää enintään 1 Gt muistia, ja korkeimmat tasot käyttävät useampaa ydintä vain valinnalla ”Käytä enemmän muistia”.
 • Uusi asetus ”Testaa arkisto ennen sen säilyttämistä”: arkistoa, joka ei läpäise testiä, ei säilytetä.
 • ZIP-, TAR-, TAR.GZ- ja TAR.ZST-arkistojen testaus on moninkertaisesti nopeampaa, ja suuri TAR.GZ avautuu kaksi kertaa nopeammin.
-• TAR.ZST-arkistot luodaan noin kaksi kertaa nopeammin.
+• TAR.BZ2-arkistot luodaan usealla suoritinytimellä moninkertaisesti nopeammin ja TAR.ZST-arkistot noin kaksi kertaa nopeammin.
 • Jäljellä oleva aika pyöristetään ja näytetään tunteina ja minuutteina.
 • Korjattu: kun arkisto vielä avautuu, sen komennot pysyvät pois käytöstä, kunnes sen luettelo on valmis.

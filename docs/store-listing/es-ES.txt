@@ -39,6 +39,6 @@ código abierto
 • Los archivos 7-Zip se crean varias veces más rápido en varios núcleos del procesador; un archivo usa como máximo 1 GB de memoria, y los niveles más altos solo usan más núcleos con «Usar más memoria».
 • Nueva opción «Probar el archivo comprimido antes de conservarlo»: un archivo comprimido que no supera la prueba no se conserva.
 • Probar archivos comprimidos ZIP, TAR, TAR.GZ y TAR.ZST es varias veces más rápido, y un TAR.GZ grande se abre el doble de rápido.
-• Los archivos comprimidos TAR.ZST se crean aproximadamente el doble de rápido.
+• Los archivos comprimidos TAR.BZ2 se crean varias veces más rápido en varios núcleos del procesador, y los TAR.ZST aproximadamente el doble de rápido.
 • El tiempo restante se redondea y se muestra en horas y minutos.
 • Corregido: mientras un archivo comprimido aún se abre, sus comandos permanecen desactivados hasta que su lista está completa.

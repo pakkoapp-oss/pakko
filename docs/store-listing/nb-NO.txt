@@ -39,6 +39,6 @@ zip med passord
 • 7-Zip-arkiver opprettes flere ganger raskere på flere prosessorkjerner; ett arkiv bruker høyst 1 GB minne, og de høyeste nivåene bruker flere kjerner bare med «Bruk mer minne».
 • Nytt alternativ «Test arkivet før det beholdes»: et arkiv som ikke består testen, beholdes ikke.
 • Testing av ZIP-, TAR-, TAR.GZ- og TAR.ZST-arkiver går flere ganger raskere, og en stor TAR.GZ åpnes dobbelt så raskt.
-• TAR.ZST-arkiver opprettes omtrent dobbelt så raskt.
+• TAR.BZ2-arkiver opprettes flere ganger raskere på flere prosessorkjerner, og TAR.ZST-arkiver omtrent dobbelt så raskt.
 • Gjenstående tid avrundes og vises i timer og minutter.
 • Rettet: mens et arkiv fortsatt åpnes, er kommandoene slått av til listen er ferdig.

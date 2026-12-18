@@ -66,7 +66,8 @@ internal sealed class ChunkedCompressionStream : Stream
     }
 
     /// <summary>T-F624: as above, with a compressor that is awaited and stops on the token given,
-    /// which the stream cancels when a chunk fails or the stream is disposed before it completes.</summary>
+    /// which the stream cancels when a write or the completion fails or is cancelled, or the stream is
+    /// disposed before it completes.</summary>
     internal ChunkedCompressionStream(Stream output, int chunkBytes, int window, int outputBytes, Func<ReadOnlyMemory<byte>, byte[], CancellationToken, Task<int>> compress)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(chunkBytes, 1);

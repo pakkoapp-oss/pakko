@@ -1045,9 +1045,11 @@ public sealed class CliSubprocessTests
         bool packagedAlias = exeDirectory.EndsWith(@"\Microsoft\WindowsApps", StringComparison.OrdinalIgnoreCase);
         bool helperReads = (packagedAlias || File.Exists(Path.Combine(exeDirectory, "Archiver.ArchiveHelper.exe")))
             && RunsNatively(packagedAlias ? null : CliProcessRunner.ExePath);
-        // T-F624: where the helper writes raw bzip2 (not Windows 10's archiveint.dll, zlib only), a tar.bz2
-        // is .NET's around the helper's bzip2 chunks (the clause itself: CliTarWriterLineTests).
-        string writer = helperReads ? @"archive helper \(tar, tar\.gz and tar\.zst: \.NET(; tar\.bz2: \.NET, its bzip2 in helper chunks)?\)" : @"tar\.exe \(tar, tar\.gz and tar\.zst: \.NET\)";
+        // T-F624: where the helper writes raw bzip2, a tar.bz2 is .NET's around the helper's bzip2 chunks:
+        // Windows 11's archiveint.dll does (required there, so the line cannot lose it while creation still
+        // uses them); Windows 10's and Server 2022's, zlib only, do not.
+        string bzip2 = Environment.OSVersion.Version.Build >= 22000 ? "; tar\\.bz2: \\.NET, its bzip2 in helper chunks" : "";
+        string writer = helperReads ? @"archive helper \(tar, tar\.gz and tar\.zst: \.NET" + bzip2 + @"\)" : @"tar\.exe \(tar, tar\.gz and tar\.zst: \.NET\)";
         stdOut.Should().MatchRegex($@"(?m)^tar-family writer: {writer}\r?$");
     }
 

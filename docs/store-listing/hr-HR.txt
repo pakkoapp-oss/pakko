@@ -39,6 +39,6 @@ otvoreni kod
 • Arhive 7-Zip stvaraju se nekoliko puta brže na više jezgri procesora; jedna arhiva zauzima najviše 1 GB memorije, a najviše razine koriste više jezgri samo uz „Koristi više memorije”.
 • Nova mogućnost „Testiraj arhivu prije nego što se zadrži”: arhiva koja ne prođe test ne zadržava se.
 • Testiranje ZIP, TAR, TAR.GZ i TAR.ZST arhiva nekoliko je puta brže, a velika TAR.GZ arhiva otvara se dvostruko brže.
-• TAR.ZST arhive stvaraju se otprilike dvostruko brže.
+• TAR.BZ2 arhive na više jezgri procesora stvaraju se nekoliko puta brže, a TAR.ZST arhive otprilike dvostruko brže.
 • Preostalo vrijeme zaokružuje se i prikazuje u satima i minutama.
 • Ispravljeno: dok se arhiva još otvara, njezine naredbe ostaju isključene dok se popis ne dovrši.

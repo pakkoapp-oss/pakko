@@ -39,6 +39,6 @@ jelszavas zip
 • A 7-Zip archívumok többszörösen gyorsabban készülnek a processzor több magján; egy archívum legfeljebb 1 GB memóriát használ, a legmagasabb szintek pedig csak ezzel használnak több magot: „Több memória használata”.
 • Új beállítás: „Archívum tesztelése a megtartása előtt”: a tesztet nem teljesítő archívum nem marad meg.
 • A ZIP-, TAR-, TAR.GZ- és TAR.ZST-archívumok tesztelése többszörösen gyorsabb, egy nagy TAR.GZ pedig kétszer gyorsabban nyílik meg.
-• A TAR.ZST-archívumok nagyjából kétszer gyorsabban készülnek.
+• A TAR.BZ2-archívumok a processzor több magján többszörösen gyorsabban készülnek, a TAR.ZST-archívumok nagyjából kétszer gyorsabban.
 • A hátralévő idő kerekítve, órában és percben jelenik meg.
 • Javítva: amíg egy archívum még nyílik, a parancsai kikapcsolva maradnak, amíg a listája el nem készül.
