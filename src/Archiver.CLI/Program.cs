@@ -618,13 +618,9 @@ static async Task PrintBackendsAsync(PakkoServices services, TarCapabilities cap
     // T-F470: the reader.
     if (services.GetTarReaderAsync() is { } reader)
         await Console.Out.WriteLineAsync((await reader.ConfigureAwait(false)).Describe()).ConfigureAwait(false);
-    // T-F576: the writer - the helper wherever its writer's round trip passed, else tar.exe; T-F625:
-    // .NET writes tar, tar.gz and tar.zst ahead of both; T-F624: and a tar.bz2 around the helper's bzip2.
-    if (services.GetTarWriterIsHelperAsync() is { } writer)
+    if (services.GetTarWriterIsHelperAsync() is { } writer && services.GetHelperWritesBzip2Async() is { } bzip2)
     {
-        string line = await writer.ConfigureAwait(false)
-            ? "archive helper (tar, tar.gz and tar.zst: .NET; tar.bz2: .NET, its bzip2 in helper chunks)"
-            : "tar.exe (tar, tar.gz and tar.zst: .NET)";
+        string line = CliTarWriterLine.Describe(await writer.ConfigureAwait(false), await bzip2.ConfigureAwait(false));
         await Console.Out.WriteLineAsync($"tar-family writer: {line}").ConfigureAwait(false);
     }
 }

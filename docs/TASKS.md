@@ -205,7 +205,9 @@ the tar family's other chunked codecs.
   compression; else threads in the helper. The gate (2026-12-18, one scope, 7 runs each): a helper run
   of 1 byte 31 ms, of 16 MiB of D's mix at bzip2 9 3.7-4.5 s, so about 0.8 %: one helper run a chunk.
   In code 2026-12-18 (`Sandbox/HelperBzip2Chunks`, a job of 24 MiB a run; docs/DECISIONS.md, "T-F624");
-  Measured 2026-12-18 on 1.14.1.9 (DECISIONS, "T-F624"); open: the PakkoW10 check in the release run.
+  Measured 2026-12-18 on 1.14.1.9 (DECISIONS, "T-F624"). PakkoW10 (3.5.2, zlib only), the published CLI
+  with the helper: tar.bz2 refused as before, tar.zst and tar.gz by .NET; `pakko i` said the helper made
+  tar.bz2's bzip2 there, now only where it writes bzip2 (`CliTarWriterLine`, red when it ignores that).
 
 ### T-F629 - Pakko's 7z header is compressed (2026-12-18)
 

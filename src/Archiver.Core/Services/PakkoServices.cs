@@ -71,6 +71,17 @@ public sealed class PakkoServices
     private static async Task<bool> WriterIsHelperAsync(Sandbox.ArchiveintGate gate) =>
         await gate.WriterAsync(CancellationToken.None).ConfigureAwait(false) is not null;
 
+    /// <summary>
+    /// T-F624: whether the archive helper writes bzip2 here, so .NET makes a tar.bz2 around its chunks
+    /// (Windows 10's archiveint.dll, zlib only, does not); null without a gate. Decided on first use, by the
+    /// rule creation follows.
+    /// </summary>
+    public Task<bool>? GetHelperWritesBzip2Async() => _gate is null ? null : HelperWritesBzip2Async(_gate);
+
+    private static async Task<bool> HelperWritesBzip2Async(Sandbox.ArchiveintGate gate) =>
+        await gate.WriterAsync(CancellationToken.None).ConfigureAwait(false) is { } writer
+        && Sandbox.HelperWriter.Writes(writer.Capabilities, ArchiveContainerFormat.TarBz2, SevenZipMethod.Lzma2, System.IO.Compression.CompressionLevel.Optimal);
+
     /// <summary>What tar.exe can read — probed on first use, then cached.</summary>
     public Task<TarCapabilities> GetTarCapabilitiesAsync() => _tarCapabilities.Value;
 
