@@ -14,9 +14,9 @@ public sealed partial class TarSandboxedService
     internal HelperSetup? Writer { get; init; }
 
     /// <summary>
-    /// T-F579: whether .NET creates tar, tar.gz and a bare .gz, and tar.zst where neither the helper
-    /// nor tar.exe writes Zstandard (the user's choice, docs/DECISIONS.md "T-F579 - the plan"); off,
-    /// creation is the helper's or tar.exe's as before. A test seam, as <see cref="InProcessReading"/>.
+    /// T-F579: whether .NET creates tar, tar.gz, tar.zst and a bare .gz or .zst (T-F625: tar.zst too where
+    /// the helper or tar.exe writes Zstandard, the user's choice of 2026-12-18); off, creation is the
+    /// helper's or tar.exe's as before. A test seam, as <see cref="InProcessReading"/>.
     /// </summary>
     internal bool InProcessWriting { get; init; } = true;
 
@@ -30,17 +30,14 @@ public sealed partial class TarSandboxedService
     // Who writes every archive of one run, decided once.
     private sealed record CreationWriter(CreationBackend Backend, HelperSetup? Helper = null);
 
-    // T-F579: .NET writes tar, tar.gz and a bare .gz (T-F608: and a bare .zst); tar.zst goes to the helper or tar.exe where either
-    // writes Zstandard, else to .NET. Then the helper where its writer is trusted, else tar.exe.
+    // T-F579: .NET writes tar, tar.gz and a bare .gz (T-F608: and a bare .zst; T-F625: and tar.zst). Then
+    // the helper where its writer is trusted, else tar.exe.
     private async Task<CreationWriter> WriterForAsync(ArchiveOptions options, CancellationToken cancellationToken)
     {
-        if (InProcessWriting && options.Format is ArchiveContainerFormat.Tar or ArchiveContainerFormat.TarGz or ArchiveContainerFormat.GZip or ArchiveContainerFormat.Zstd)
+        if (InProcessWriting && ArchiveFormatPolicy.DotNetWrites(options.Format))
             return new CreationWriter(CreationBackend.DotNet);
         if (await HelperWriterForAsync(options, cancellationToken).ConfigureAwait(false) is { } helper)
             return new CreationWriter(CreationBackend.Helper, helper);
-        if (InProcessWriting && options.Format == ArchiveContainerFormat.TarZst
-            && await TarExeRefusalAsync(options, cancellationToken).ConfigureAwait(false) is not null)
-            return new CreationWriter(CreationBackend.DotNet);
         return new CreationWriter(CreationBackend.TarExe);
     }
 

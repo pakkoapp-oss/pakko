@@ -15021,6 +15021,24 @@ agrees (holds); a pattern the user types (`CliNameFilter`, the one owner of `-i!
 form misses the composed name (open: a form-blind match there would change filters for every format,
 ZIP included, unlike 7-Zip - a decision for later).
 
+## T-F625 - tar.zst is created by .NET everywhere (2026-12-18)
+
+T-F579 left tar.zst to the helper or tar.exe wherever either writes Zstandard: libzstd's own workers
+keep context across one frame, 0.2 % smaller on text and 1.5-2.8 % on binaries at the same level. The
+user (2026-12-18): ".NET wherever it can, the helper when it could not". On mixed data the helper's
+single frame also lost time: T-F600's level 1 for a 16 MiB piece that does not compress is .NET's
+alone. `ArchiveFormatPolicy.DotNetWrites` is now the one list of what .NET writes, read by the writer's
+choice too (`WriterForAsync`); with `InProcessWriting` off, as a test asks, tar.zst is the helper's or
+tar.exe's as before. tar.zst is written to a stream now wherever .NET writes (T-F606).
+
+- *Measured* (D, 353 MB, one run, `Measure-Comparison.ps1 -CreateOnly -Budget 1GB`, 1.14.1.7 through the
+  helper, 1.14.1.8 through .NET): `-mx=1` 281.7 to 280.9 MB, 3.8 to 2.1 s; `-mx=5` 276.7 to 276.2 MB, 3.8
+  to 1.8 s; `-mx=9` 266.6 to 267.4 MB (+0.3 %), 114.8 to 63.8 s. The peak rose (73 to 372 MB at `-mx=1`,
+  613 to 646 MB at `-mx=9`: twelve and five chunks in Pakko against the helper's threads), within the
+  bound (T-F623).
+- `pakko i`'s `tar-family writer:` line names the helper or tar.exe and adds `(tar, tar.gz and tar.zst:
+  .NET)`, so the device's proof stays true.
+
 ## T-F623 - one memory model for every writer (2026-12-18)
 
 The table on D (2026-12-18) had a single .zst at `-mx=9` peak at 1082 MB against T-F618's 1 GiB. Four
@@ -16954,6 +16972,7 @@ step C ("Yes, at step C"). The agent's decisions in it:
   **Revisit:** if .NET's `ZstandardCompressionOptions` gains a worker count (libzstd's
   `ZSTD_c_nbWorkers`: one frame, context kept across jobs), measure again at equal size and move
   tar.zst creation to .NET if it no longer loses.
+  **Superseded by T-F625 (2026-12-18):** the user chose .NET first for tar.zst too, at this cost.
 
 **Step A, reading, built 2026-12-06** (commits `de798825`, `168dd33c` and the review fixes after them).
 - **Measured before the final-damage rule:** libarchive does not compare gzip's CRC-32 on either

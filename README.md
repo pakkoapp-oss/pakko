@@ -87,8 +87,9 @@ so a name in any language goes into the archive as it is; elsewhere archives are
 AppContainer sandbox with no network access.
 Since v1.13.0 tar, tar.gz and tar.zst are read, and tar, tar.gz and a single `.gz` created, by
 .NET's own `System.Formats.Tar` in Pakko's process, as ZIP is, on every Windows: no longer dependent on
-the Windows build, and tar.gz is created several times faster on several cores. tar.zst is still created by
-the helper or `tar.exe` where either writes Zstandard (smaller at the same level), by .NET elsewhere.
+the Windows build, and tar.gz is created several times faster on several cores. Since v1.14.1 tar.zst
+is created by .NET too, on every Windows: faster (353 MB of mixed files at `-mx=9`, 115 s to 64 s), up
+to 3 % larger on binaries at the same level, as each 16 MiB piece is compressed on its own.
 
 ### Compression levels
 

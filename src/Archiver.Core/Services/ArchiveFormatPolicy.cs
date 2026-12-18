@@ -157,8 +157,8 @@ public static class ArchiveFormatPolicy
     /// <summary>
     /// T-F403: why this system cannot make an archive of <paramref name="format"/> with
     /// <paramref name="sevenZipMethod"/> (used only for 7z), or null when it can: the rule the App's
-    /// and the CLI's lists offer by. T-F579: tar, tar.gz, tar.zst and a bare .gz are written by .NET
-    /// wherever tar.exe and the helper cannot. Policy is not part of it (<c>ArchiveCreationRouter</c>
+    /// and the CLI's lists offer by. T-F579: tar, tar.gz, tar.zst and a bare .gz or .zst are written by
+    /// .NET (T-F625: everywhere, ahead of the helper and tar.exe). Policy is not part of it (<c>ArchiveCreationRouter</c>
     /// refuses by that first), nor whether the 7z writer is there
     /// (<see cref="Interfaces.ITarService.CanCreateSevenZipAsync"/>). ZIP never needs tar.exe.
     /// </summary>
@@ -166,8 +166,8 @@ public static class ArchiveFormatPolicy
         ArchiveContainerFormat format, SevenZipMethod sevenZipMethod, TarCapabilities caps) =>
         DotNetWrites(format) ? null : TarExeCreationRefusal(format, sevenZipMethod, caps);
 
-    // T-F579: the formats DotNetTarWriter writes.
-    private static bool DotNetWrites(ArchiveContainerFormat format) =>
+    // T-F579: the formats DotNetTarWriter writes, ahead of the helper and tar.exe (T-F625).
+    internal static bool DotNetWrites(ArchiveContainerFormat format) =>
         format is ArchiveContainerFormat.Tar or ArchiveContainerFormat.TarGz or ArchiveContainerFormat.TarZst or ArchiveContainerFormat.GZip
             or ArchiveContainerFormat.Zstd;
 

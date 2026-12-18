@@ -1335,8 +1335,8 @@ flowchart TD
     TSF -- yes --> TSFE["Errors += SingleFileFormatNeedsOneFile"]
     TSF -- no --> T1{"ResolvePasswordAsync set?"}
     T1 -- yes --> TE1["Errors += PasswordOnlyForZip, or SevenZipEncryptionNotSupported for 7z (T-F342) — before any prompt"]
-    T1 -- no --> TW{"WriterForAsync, once per call: tar, tar.gz, a bare .gz or .zst? (T-F579, T-F608)<br/>Else ArchiveintGate.WriterAsync trusts the helper's writer (T-F576: the helper reads,<br/>a round trip of a name outside every code page passes, batch 4b), its probe's w- lines name<br/>the format, the filter and a 7z method's codec, and for 7z HelperMayWriteNear(destination)?<br/>Else tar.zst where tar.exe's own checks refuse it?"}
-    TW -- "tar, tar.gz, bare .gz or .zst, or tar.zst no other writes: .NET, tar.exe's checks skipped" --> TR
+    T1 -- no --> TW{"WriterForAsync, once per call: tar, tar.gz, tar.zst, a bare .gz or .zst? (T-F579, T-F608, T-F625)<br/>Else ArchiveintGate.WriterAsync trusts the helper's writer (T-F576: the helper reads,<br/>a round trip of a name outside every code page passes, batch 4b), its probe's w- lines name<br/>the format, the filter and a 7z method's codec, and for 7z HelperMayWriteNear(destination)?"}
+    TW -- "tar, tar.gz, tar.zst, bare .gz or .zst: .NET, tar.exe's checks skipped" --> TR
     TW -- "the helper, tar.exe's own checks skipped" --> TR
     TW -- "tar.exe" --> T2{"tar.exe Authenticode signature valid?"}
     T2 -- no --> TE2["Errors += TarSignatureInvalid"]

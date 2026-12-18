@@ -29,7 +29,8 @@ public sealed class TarWritesXzAndZstdFactAttribute : FactAttribute
 /// </summary>
 public sealed class ThreadedCompressionCompatibilityTests : IDisposable
 {
-    private readonly TarSandboxedService _sut = new(new GroupPolicyOptions());
+    // T-F625: .NET writes tar.zst; this test is about libarchive's threads, so it asks tar.exe.
+    private readonly TarSandboxedService _sut = new(new GroupPolicyOptions()) { InProcessWriting = false };
     private readonly TempDirectory _temp = new();
 
     public void Dispose() => _temp.Dispose();

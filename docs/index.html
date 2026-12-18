@@ -169,7 +169,7 @@
           <h3>Formats</h3>
           <ul class="manifest-list">
             <li><span class="check">✓</span><span>ZIP — read &amp; write, via <code>System.IO.Compression</code></span></li>
-            <li><span class="check">✓</span><span>TAR / GZ / BZ2 / XZ / ZST / LZMA — read &amp; write (tar, tar.gz and tar.zst read, and tar, tar.gz and single .gz written, by .NET on every Windows; the rest read and written through <code>archiveint.dll</code> in the helper, <code>tar.exe</code> as the last resort); single .gz / .bz2 / .xz / .lz files too</span></li>
+            <li><span class="check">✓</span><span>TAR / GZ / BZ2 / XZ / ZST / LZMA — read &amp; write (tar, tar.gz and tar.zst read and written, and single .gz written, by .NET on every Windows; the rest read and written through <code>archiveint.dll</code> in the helper, <code>tar.exe</code> as the last resort); single .gz / .bz2 / .xz / .lz files too</span></li>
             <li><span class="check">✓</span><span>RAR — read only, via <code>archiveint.dll</code></span></li>
             <li><span class="check">✓</span><span>7-Zip — read &amp; write (no password); written via <code>tar.exe</code> where it has the 7z writer</span></li>
             <li><span class="check">✓</span><span>Password-protected ZIP — read (ZipCrypto, WinZip AES), including antivirus scan of the decrypted contents, and create (AES-256; file names stay visible)</span></li>

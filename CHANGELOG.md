@@ -34,6 +34,8 @@ sent to the Store: its Store update is this one.
   tar.zst and single .gz/.zst files .NET compresses, ZIP and tar.exe's formats too (tar.exe now runs in a
   job that holds it). A single .zst at `-mx=9` took 960 MB in 56 s, now 636 MB in 61 s; .NET's
   gzip took about 300 MB on twelve cores, now 121 MB.
+- **T-F625** - tar.zst is created by .NET on every Windows, as tar and tar.gz are: 353 MB of mixed
+  files at `-mx=9` in 64 s instead of 115 s, 0.3 % larger.
 - **T-F627** - each compression level means the same for every format: the level that format's own
   tool is known for (Normal is what `gzip`, `bzip2`, `xz` and `zstd` do given no level, Fast is 1, Best
   the top; the table is in README's "Compression levels"). Normal was 4 for tar.xz, tar.lzma, tar.bz2

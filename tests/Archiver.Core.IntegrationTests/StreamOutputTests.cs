@@ -86,6 +86,7 @@ public sealed class StreamOutputTests : IDisposable
     [InlineData(ArchiveContainerFormat.Zip, true)]
     [InlineData(ArchiveContainerFormat.Tar, true)]
     [InlineData(ArchiveContainerFormat.TarGz, true)]
+    [InlineData(ArchiveContainerFormat.TarZst, true)] // T-F625: .NET's wherever, the helper and tar.exe writing zstd too
     [InlineData(ArchiveContainerFormat.GZip, false)] // a series of members: cut short, it still reads whole
     [InlineData(ArchiveContainerFormat.Zstd, false)]
     [InlineData(ArchiveContainerFormat.SevenZip, false)]

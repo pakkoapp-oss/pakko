@@ -1045,7 +1045,8 @@ public sealed class CliSubprocessTests
         bool packagedAlias = exeDirectory.EndsWith(@"\Microsoft\WindowsApps", StringComparison.OrdinalIgnoreCase);
         bool helperReads = (packagedAlias || File.Exists(Path.Combine(exeDirectory, "Archiver.ArchiveHelper.exe")))
             && RunsNatively(packagedAlias ? null : CliProcessRunner.ExePath);
-        stdOut.Should().MatchRegex(helperReads ? @"(?m)^tar-family writer: archive helper\r?$" : @"(?m)^tar-family writer: tar\.exe\r?$");
+        string writer = helperReads ? "archive helper" : @"tar\.exe";
+        stdOut.Should().MatchRegex($@"(?m)^tar-family writer: {writer} \(tar, tar\.gz and tar\.zst: \.NET\)\r?$");
     }
 
     // T-F562: the gate reads with the helper only in a pakko built for the machine it runs on, x64 or

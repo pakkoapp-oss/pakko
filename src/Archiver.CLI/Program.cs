@@ -618,9 +618,10 @@ static async Task PrintBackendsAsync(PakkoServices services, TarCapabilities cap
     // T-F470: the reader.
     if (services.GetTarReaderAsync() is { } reader)
         await Console.Out.WriteLineAsync((await reader.ConfigureAwait(false)).Describe()).ConfigureAwait(false);
-    // T-F576: the writer - the helper wherever its writer's round trip passed, else tar.exe.
+    // T-F576: the writer - the helper wherever its writer's round trip passed, else tar.exe; T-F625:
+    // .NET writes tar, tar.gz and tar.zst ahead of both.
     if (services.GetTarWriterIsHelperAsync() is { } writer)
-        await Console.Out.WriteLineAsync($"tar-family writer: {(await writer.ConfigureAwait(false) ? "archive helper" : "tar.exe")}").ConfigureAwait(false);
+        await Console.Out.WriteLineAsync($"tar-family writer: {(await writer.ConfigureAwait(false) ? "archive helper" : "tar.exe")} (tar, tar.gz and tar.zst: .NET)").ConfigureAwait(false);
 }
 
 // -------------------------------------------------------------------------
