@@ -849,23 +849,32 @@ public static class CliArgumentParser
             percent = true;
         else if (percent && suffix.Length > 0)
             digits = 0;
-        int shift = percent ? 0 : CliSwitchNames.ToLowerAscii(suffix) switch
-        {
-            "" or "b" => 0,
-            "k" => 10,
-            "m" => 20,
-            "g" => 30,
-            "t" => 40,
-            _ => -1,
-        };
-        ulong number = 0;
-        if (digits == 0 || shift < 0
-            || !ulong.TryParse(value.AsSpan(0, digits), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out number)
-            || number == 0 || number > (ulong)(long.MaxValue >> shift))
+        int shift = percent ? 0 : SizeShift(suffix);
+        if (!TryMemoryNumber(value, digits, shift, out ulong number))
         {
             return (0, 0, $"-mmemuse takes a size (-mmemuse=2g, 1536m, a byte count) or a percent of the RAM (-mmemuse=p80 or 80%), more than 0, got '{token["-mmemuse".Length..]}'");
         }
         return percent ? (0, (int)Math.Min(number, int.MaxValue), null) : ((long)number << shift, 0, null);
+    }
+
+    // A size letter's power of two (b, k, m, g, t, without case); -1 for any other.
+    private static int SizeShift(string suffix) => CliSwitchNames.ToLowerAscii(suffix) switch
+    {
+        "" or "b" => 0,
+        "k" => 10,
+        "m" => 20,
+        "g" => 30,
+        "t" => 40,
+        _ => -1,
+    };
+
+    // The leading digits as a number above 0 that still fits a long once shifted.
+    private static bool TryMemoryNumber(string value, int digits, int shift, out ulong number)
+    {
+        number = 0;
+        return digits > 0 && shift >= 0
+            && ulong.TryParse(value.AsSpan(0, digits), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out number)
+            && number > 0 && number <= (ulong)(long.MaxValue >> shift);
     }
 
     // T-F411: 7-Zip reads a property's name without case (-MX=9, -mEM=AES256); its value as typed.

@@ -66,53 +66,7 @@ internal static class SevenZipHeaderWriter
         var sink = new Sink(output);
         sink.Byte(KHeader);
         if (entries.Files > 0)
-        {
-            sink.Byte(KMainStreamsInfo);
-            sink.Byte(KPackInfo);
-            sink.Number(0);
-            sink.Number(1);
-            sink.Byte(KSize);
-            sink.Number(packedBytes);
-            sink.Byte(KEnd);
-
-            sink.Byte(KUnPackInfo);
-            sink.Byte(KFolder);
-            sink.Number(1);
-            sink.Byte(0); // External
-            sink.Number(1); // one coder
-            sink.Byte(0x20 | 1); // a one-byte id, with properties
-            sink.Byte(Lzma2Id);
-            sink.Number(1);
-            sink.Byte(dictionaryProperty);
-            sink.Byte(KCodersUnPackSize);
-            sink.Number(unpackedBytes);
-            sink.Byte(KEnd);
-
-            sink.Byte(KSubStreamsInfo);
-            if (entries.Files > 1)
-            {
-                sink.Byte(KNumUnPackStream);
-                sink.Number(entries.Files);
-                sink.Byte(KSize);
-                long sizes = 0;
-                foreach (SevenZipEntry file in entries.Read(SevenZipEntryKind.File))
-                {
-                    if (++sizes == entries.Files)
-                        break;
-                    sink.Number(file.Size);
-                }
-            }
-            sink.Byte(KCrc);
-            sink.Byte(1); // all defined
-            Span<byte> crc = stackalloc byte[4];
-            foreach (SevenZipEntry file in entries.Read(SevenZipEntryKind.File))
-            {
-                BinaryPrimitives.WriteUInt32LittleEndian(crc, file.Crc);
-                sink.Bytes(crc);
-            }
-            sink.Byte(KEnd);
-            sink.Byte(KEnd);
-        }
+            WriteMainStreamsInfo(sink, entries, packedBytes, unpackedBytes, dictionaryProperty);
 
         long count = entries.Count;
         long empty = entries.EmptyFiles + entries.Directories;
@@ -166,6 +120,56 @@ internal static class SevenZipHeaderWriter
         sink.Byte(KEnd);
         sink.Byte(KEnd);
         return (sink.Count, sink.Crc());
+    }
+
+    // The one folder of LZMA2 data, and each file's size (but the last's) and CRC32 in it.
+    private static void WriteMainStreamsInfo(Sink sink, SevenZipEntrySpool entries, long packedBytes, long unpackedBytes, byte dictionaryProperty)
+    {
+        sink.Byte(KMainStreamsInfo);
+        sink.Byte(KPackInfo);
+        sink.Number(0);
+        sink.Number(1);
+        sink.Byte(KSize);
+        sink.Number(packedBytes);
+        sink.Byte(KEnd);
+
+        sink.Byte(KUnPackInfo);
+        sink.Byte(KFolder);
+        sink.Number(1);
+        sink.Byte(0); // External
+        sink.Number(1); // one coder
+        sink.Byte(0x20 | 1); // a one-byte id, with properties
+        sink.Byte(Lzma2Id);
+        sink.Number(1);
+        sink.Byte(dictionaryProperty);
+        sink.Byte(KCodersUnPackSize);
+        sink.Number(unpackedBytes);
+        sink.Byte(KEnd);
+
+        sink.Byte(KSubStreamsInfo);
+        if (entries.Files > 1)
+        {
+            sink.Byte(KNumUnPackStream);
+            sink.Number(entries.Files);
+            sink.Byte(KSize);
+            long sizes = 0;
+            foreach (SevenZipEntry file in entries.Read(SevenZipEntryKind.File))
+            {
+                if (++sizes == entries.Files)
+                    break;
+                sink.Number(file.Size);
+            }
+        }
+        sink.Byte(KCrc);
+        sink.Byte(1); // all defined
+        Span<byte> crc = stackalloc byte[4];
+        foreach (SevenZipEntry file in entries.Read(SevenZipEntryKind.File))
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(crc, file.Crc);
+            sink.Bytes(crc);
+        }
+        sink.Byte(KEnd);
+        sink.Byte(KEnd);
     }
 
     /// <summary>

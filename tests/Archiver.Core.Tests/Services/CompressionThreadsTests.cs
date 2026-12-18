@@ -249,7 +249,10 @@ public sealed partial class CompressionThreadsTests
     }
 
     private static int ThreadsIn(List<string> arguments) =>
-        arguments.Select(a => Regex.Match(a, @"zstd:threads=(\d+)")).FirstOrDefault(m => m.Success) is { } m ? int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 1;
+        arguments.Select(a => ZstdThreads().Match(a)).FirstOrDefault(m => m.Success) is { } m ? int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 1;
+
+    [GeneratedRegex(@"zstd:threads=(\d+)")]
+    private static partial Regex ZstdThreads();
 
     // The bound is the deciding place: only MemoryBudget reads the machine's budget for a creation, and
     // the sandbox's read jobs keep theirs (TarSandboxScope).

@@ -38,10 +38,6 @@ public static class MemoryBudget
         ? Math.Min(DefaultCreation, machineBytes)
         : Math.Clamp(requestedBytes, MinimumCreation, Math.Max(MinimumCreation, machineBytes));
 
-    /// <summary>A writer's share of <paramref name="creationBytes"/>: the helper's job limit, and the
-    /// threads tar.exe or the helper compress on.</summary>
-    internal static long Writer(long creationBytes) => creationBytes - PakkoShare;
-
     /// <summary>
     /// T-F618: what a creation asking <paramref name="requestedBytes"/> is held to on this machine (0 or
     /// less: the default); a frontend warns when it is above <see cref="DefaultCreation"/>.
@@ -51,6 +47,10 @@ public static class MemoryBudget
     /// <summary>T-F618: <paramref name="percent"/> of this machine's memory, as 7-Zip's -mmemuse=pN reads it.</summary>
     public static long PercentOfMemory(int percent) =>
         (long)Math.Min(long.MaxValue, PhysicalMemory / 100.0 * Math.Max(0, percent));
+
+    /// <summary>A writer's share of <paramref name="creationBytes"/>: the helper's job limit, and the
+    /// threads tar.exe or the helper compress on.</summary>
+    internal static long Writer(long creationBytes) => creationBytes - PakkoShare;
 
     /// <summary>The writer's share of <paramref name="options"/>' creation.</summary>
     internal static long Writer(Models.ArchiveOptions options) => Writer(Creation(options));

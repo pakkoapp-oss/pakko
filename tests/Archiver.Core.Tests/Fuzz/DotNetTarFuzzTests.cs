@@ -149,7 +149,7 @@ public sealed class DotNetTarFuzzTests : IDisposable
         {
             DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
                 archive, ArchiveFormatDetector.Detect(archive), workNear, DotNetTarReader.FirstPassKeeps.Nothing, CancellationToken.None,
-                test: new DotNetTarReader.TestPass(null, null, null));
+                new DotNetTarReader.OpenExtras(Test: new DotNetTarReader.TestPass(null, null, null)));
             if (opening.Reader is not { } reader)
                 return;
             using (reader)

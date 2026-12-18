@@ -229,16 +229,25 @@ public sealed class DotNetTarReaderTests : IDisposable
     }
 
     // A zstd frame whose window is past libzstd's default bound is read by the helper, not in memory here;
-    // where no other backend reads zstd (windows-2022) it is refused, as ArchiveFormatPolicy says.
+    // where no other backend reads zstd (windows-2022) it is refused, as ArchiveFormatPolicy says. The frame
+    // is compressed at 2^20 and its Window_Descriptor (RFC 8878, 3.1.1.1.2) set to 2^31 after: an encoder
+    // at 2^31 takes about 2 GB however short the data, and failed with OutOfMemory beside other tests, as
+    // BareZstdTests' Frame did (2026-12-18).
     [SkipIfFormatUnsupported("zstd")]
     public async Task AZstdWindowPastTheBound_GoesToAnotherBackend()
     {
         string tar = Write(ArchiveFormat.Tar, w => w.WriteEntry(Entry("a.txt", "A")));
         string archive = tar + ".zst";
-        using (FileStream target = File.Create(archive))
-        using (var zstd = new ZstandardStream(target, new ZstandardCompressionOptions { WindowLog2 = 31, EnableLongDistanceMatching = true }, leaveOpen: false))
-        using (FileStream source = File.OpenRead(tar))
-            source.CopyTo(zstd);
+        using (var compressed = new MemoryStream())
+        {
+            using (var zstd = new ZstandardStream(compressed, new ZstandardCompressionOptions { WindowLog2 = 20 }, leaveOpen: true))
+            using (FileStream source = File.OpenRead(tar))
+                source.CopyTo(zstd);
+            byte[] frame = compressed.ToArray();
+            ((frame[4] & 0x20) == 0 && (frame[4] & 0x03) == 0).Should().BeTrue("a streamed frame has a window descriptor right after its header byte");
+            frame[5] = (31 - 10) << 3;
+            File.WriteAllBytes(archive, frame);
+        }
 
         await ShouldNotBeReadByDotNetAsync(archive);
     }
@@ -289,7 +298,7 @@ public sealed class DotNetTarReaderTests : IDisposable
                 w.WriteEntry(Entry($"f{i}.txt", "x"));
         });
 
-        Func<Task> open = () => DotNetTarReader.TryOpenAsync(archive, ArchiveFormat.Tar, _temp.Path, DotNetTarReader.FirstPassKeeps.Catalog, CancellationToken.None, limits: DotNetTarReader.OpenLimits.Default with { Entries = 2 });
+        Func<Task> open = () => DotNetTarReader.TryOpenAsync(archive, ArchiveFormat.Tar, _temp.Path, DotNetTarReader.FirstPassKeeps.Catalog, CancellationToken.None, new DotNetTarReader.OpenExtras(Limits: DotNetTarReader.OpenLimits.Default with { Entries = 2 }));
 
         (await open.Should().ThrowAsync<IOException>()).Which.Message.Should().Contain("2");
     }
@@ -303,7 +312,7 @@ public sealed class DotNetTarReaderTests : IDisposable
             w.WriteEntry(Entry(new string('b', 40), "x"));
         });
 
-        Func<Task> open = () => DotNetTarReader.TryOpenAsync(archive, ArchiveFormat.Tar, _temp.Path, DotNetTarReader.FirstPassKeeps.Nothing, CancellationToken.None, limits: DotNetTarReader.OpenLimits.Default with { NameChars = 60 });
+        Func<Task> open = () => DotNetTarReader.TryOpenAsync(archive, ArchiveFormat.Tar, _temp.Path, DotNetTarReader.FirstPassKeeps.Nothing, CancellationToken.None, new DotNetTarReader.OpenExtras(Limits: DotNetTarReader.OpenLimits.Default with { NameChars = 60 }));
 
         await open.Should().ThrowAsync<IOException>();
     }
@@ -1021,7 +1030,7 @@ public sealed class DotNetTarReaderTests : IDisposable
     private async Task<(List<ArchiveEntryInfo> Rows, int Passes)> ListWithRowsAsync(string archive, DotNetTarReader.OpenLimits limits)
     {
         DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
-            archive, ArchiveFormatDetector.Detect(archive), _temp.Path, DotNetTarReader.FirstPassKeeps.ListRows, CancellationToken.None, limits: limits);
+            archive, ArchiveFormatDetector.Detect(archive), _temp.Path, DotNetTarReader.FirstPassKeeps.ListRows, CancellationToken.None, new DotNetTarReader.OpenExtras(Limits: limits));
         opening.Reader.Should().NotBeNull(".NET reads {0}", archive);
         using DotNetTarReader reader = opening.Reader!;
         List<ArchiveEntryInfo> rows = [];

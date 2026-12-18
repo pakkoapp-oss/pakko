@@ -101,6 +101,14 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     internal const long ListNameCharsKept = 4L << 20;
 
     /// <summary>The open's bounds: the archive's (<see cref="ArchiveLimits"/>), and the rows a List keeps (T-F614).</summary>
+    /// <summary>What an opening may also be given.</summary>
+    /// <param name="Test">T-F610: the same pass reads every file's data as a Test does, so a Test reads the
+    /// archive once; the catalog is kept, and <see cref="TestAsync"/> answers from the pass.</param>
+    /// <param name="Limits">The pass's bounds; <see cref="OpenLimits.Default"/> when null.</param>
+    /// <param name="Helper">T-F622: decompresses the formats <see cref="DecompressedInSandbox"/> names, in its
+    /// sandbox; without it .NET leaves them.</param>
+    internal sealed record OpenExtras(TestPass? Test = null, OpenLimits? Limits = null, HelperSetup? Helper = null);
+
     internal sealed record OpenLimits(int Entries, long NameChars, int ListedRows, long ListedNameChars)
     {
         public static OpenLimits Default { get; } = new OpenLimits(ArchiveLimits.MaxEntries, ArchiveLimits.MaxCatalogNameChars, ListRowsKept, ListNameCharsKept);
@@ -111,15 +119,13 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     /// keeps the scan's checks of this pass for the scan an extraction runs next, or a List's rows (T-F614);
     /// a Test keeps its catalog (T-F610).
     /// <paramref name="workNear"/> is where the work folder of an extraction goes (its destination).
-    /// T-F610: with <paramref name="test"/> the same pass reads every file's data as a Test does, so a
-    /// Test reads the archive once; the catalog is kept, and <see cref="TestAsync"/> answers from the pass.
-    /// T-F622: <paramref name="helper"/>, when given, decompresses the formats <see cref="DecompressedInSandbox"/>
-    /// names, in its sandbox; without it .NET leaves them.
+    /// <paramref name="extras"/>: see <see cref="OpenExtras"/>.
     /// </summary>
     internal static async Task<Opening> TryOpenAsync(
         string archivePath, ArchiveFormat format, string workNear, FirstPassKeeps keeps, CancellationToken cancellationToken,
-        TestPass? test = null, OpenLimits? limits = null, HelperSetup? helper = null)
+        OpenExtras? extras = null)
     {
+        (TestPass? test, OpenLimits? limits, HelperSetup? helper) = extras ?? new OpenExtras();
         OpenLimits bounds = limits ?? OpenLimits.Default;
         if (format is ArchiveFormat.GZip or ArchiveFormat.Zstd && !BareGzip.HoldsTarOrCpio(archivePath))
             return new Opening(null, null);
@@ -136,21 +142,24 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
             ListedRows? rows = keeps == FirstPassKeeps.ListRows && test is null ? new ListedRows(bounds.ListedRows, bounds.ListedNameChars) : null;
             FirstPass pass = await Task.Run(() => First(opened, (format, sandbox), (checks, test, rows), bounds, cancellationToken), cancellationToken)
                 .ConfigureAwait(false);
-            if (!pass.Parsed)
-            {
-                await archive.DisposeAsync().ConfigureAwait(false);
-                sandbox?.Dispose();
-                return new Opening(null, pass.Damage);
-            }
-            return new Opening(new DotNetTarReader(archive, (format, sandbox), workNear, pass, checks), null);
+            if (pass.Parsed)
+                return new Opening(new DotNetTarReader(archive, (format, sandbox), workNear, pass, checks), null);
+            await DisposeOpeningAsync(archive, sandbox).ConfigureAwait(false);
+            return new Opening(null, pass.Damage);
         }
         catch
         {
-            if (archive is not null)
-                await archive.DisposeAsync().ConfigureAwait(false);
-            sandbox?.Dispose();
+            await DisposeOpeningAsync(archive, sandbox).ConfigureAwait(false);
             throw;
         }
+    }
+
+    // What an opening that ends without a reader holds.
+    private static async Task DisposeOpeningAsync(FileStream? archive, SandboxDecompressor? sandbox)
+    {
+        if (archive is not null)
+            await archive.DisposeAsync().ConfigureAwait(false);
+        sandbox?.Dispose();
     }
 
     public void Dispose()
@@ -183,8 +192,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         // T-F622: a stream the sandbox decompresses ends only when the helper ends: disposing it ends the
         // helper, here once the pass is done or .NET declines the archive.
         using Stream decompressed = sandbox is null ? Decompressed(archive, codec) : sandbox.Open(cancellationToken);
-        Func<long> readSoFar = decompressed is HelperDecompression fromSandbox ? () => fromSandbox.CompressedPosition : () => archive.Position;
-        FirstPassTest? testing = test is null ? null : new FirstPassTest(test, archive.Length, readSoFar);
+        FirstPassTest? testing = test is null ? null : new FirstPassTest(test, archive.Length, ReadSoFar(decompressed, archive));
         Stream observed = whole is null ? decompressed : whole.Over(decompressed);
         // T-F610: zlib checks each member's CRC-32 and size as it ends; such damage is final here too,
         // not a header another backend may read (libarchive checks no gzip CRC and would pass it).
@@ -224,6 +232,10 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         EnsureWhole(data, cancellationToken);
         return new FirstPass(true, null, digest.Finish(), index, testing?.Outcome(), whole, rows?.Kept);
     }
+
+    // How far into the archive file the pass has read: the helper's position where it decompresses (T-F622).
+    private static Func<long> ReadSoFar(Stream decompressed, FileStream archive) =>
+        decompressed is HelperDecompression fromSandbox ? () => fromSandbox.CompressedPosition : () => archive.Position;
 
     // T-F614: a List's rows from the first pass, up to a fixed budget; past it they are dropped and the
     // listing reads the archive again, so what is kept never grows with the archive.

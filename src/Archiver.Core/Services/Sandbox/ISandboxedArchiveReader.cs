@@ -48,7 +48,7 @@ internal interface ISandboxedArchiveReader : IDisposable
                 helperDecided = true;
             }
             DotNetTarReader.Opening opening = await DotNetTarReader.TryOpenAsync(
-                    archivePath, format, destination ?? Path.GetTempPath(), keeps, cancellationToken, test: test, helper: helper)
+                    archivePath, format, destination ?? Path.GetTempPath(), keeps, cancellationToken, new DotNetTarReader.OpenExtras(Test: test, Helper: helper))
                 .ConfigureAwait(false);
             if (opening.Reader is { } reader)
                 return reader;
