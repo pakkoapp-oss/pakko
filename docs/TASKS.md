@@ -205,7 +205,19 @@ the tar family's other chunked codecs.
   compression; else threads in the helper. The gate (2026-12-18, one scope, 7 runs each): a helper run
   of 1 byte 31 ms, of 16 MiB of D's mix at bzip2 9 3.7-4.5 s, so about 0.8 %: one helper run a chunk.
   In code 2026-12-18 (`Sandbox/HelperBzip2Chunks`, a job of 24 MiB a run; docs/DECISIONS.md, "T-F624");
-  open: the measurement against 1.14.1.8, the device and PakkoW10 checks in the release run (CLI-101).
+  Measured 2026-12-18 on 1.14.1.9 (DECISIONS, "T-F624"); open: the PakkoW10 check in the release run.
+
+### T-F628 - a quarantine in %TEMP% is private (2026-12-18)
+
+Found by the smoke run with `TEMP` on D: (`D:\` gives Authenticated Users Modify): every 7z the helper
+extracted failed each file with `SetNamedSecurityInfoW ... (Win32 error 5)`, "No entries were extracted".
+The quarantine under `%TEMP%` took `%TEMP%`'s entries; Modify has no WRITE_OWNER, so the sandbox's Low
+label could not be taken off a file leaving it, and whoever the drive let in could write into the
+quarantine. In v1.14.0 too (T-F524 made only the root next to a destination private).
+
+- [x] A root under `%TEMP%` is created by `QuarantineAcl.CreatePrivateFolder`, as one next to a
+  destination (`QuarantineLocationTests.Scope_InTemp_ItsRootTakesNothingFromTemp`, red before; CLI-078,
+  CLI-096, CLI-099 with `TEMP` on D: red on 1.14.1.9, green on 1.14.1.10).
 
 ### T-F625 - tar.zst is created by .NET everywhere (2026-12-18)
 

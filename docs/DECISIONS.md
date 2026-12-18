@@ -15084,6 +15084,28 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
 
+## T-F628 - a quarantine in %TEMP% is private (2026-12-18)
+
+The smoke run of v1.14.1 with `TEMP` on D: failed CLI-078, CLI-096 and CLI-099: each file of a 7z the
+helper extracted, `SetNamedSecurityInfoW(...) failed (Win32 error 5)`; with `TEMP` on C: the same rows
+passed, and a 7z extracted into D: with `TEMP` on C: too. A root under `%TEMP%` was a plain
+`Directory.CreateDirectory`, so it took `%TEMP%`'s entries: on the profile's own folder the user, SYSTEM
+and Administrators with Full control, on a second drive's root Authenticated Users with Modify. Taking a
+file out writes its inheritance and removes the sandbox's Low label (`QuarantineAcl.InheritFromParent`);
+a label needs WRITE_OWNER, which Modify lacks and an owner is not given implicitly. Before T-F524 the
+same: the rule held only because `%TEMP%` is normally the profile's.
+
+The fix is the one T-F524 made for a root next to a destination: `CreatePrivateFolder`, a protected DACL
+of the user, SYSTEM and Administrators in the same call, so on the profile's `%TEMP%` nothing changes.
+A test checks the root's DACL is protected with no inherited entry (red before); a test that moves
+`%TEMP%` would need a second process, so the device rows with `TEMP` on D: are the end-to-end check.
+
+Siblings: a sandbox's quarantine root carries only its own DACL, never what the folder above gives;
+quarantine and helper roots: 4 hits = fixed 1 (`NewRootInTemp`, which `MoveQuarantineToTemp` uses too)
++ holds 2 (next to a destination, T-F524; the helper's copy, hashed and held open before each run)
++ open 1 (`PakkoTarSandbox` itself takes `%TEMP%`'s entries: only another account allowed into
+`%TEMP%` could use it, which SECURITY.md now names as outside the threat model).
+
 ## T-F624 - bzip2 on every core, a helper run a chunk (2026-12-18)
 
 libarchive's bzip2 is one thread: tar.bz2 `-mx=1` took 81.6 s where 7za took 9.8 s at the same size.
@@ -15116,6 +15138,12 @@ The user (2026-12-18): through the helper, the shape of the tar family's other c
 - *Kept*: 7z with the BZip2 method stays libarchive's one thread; tar.bz2 to a stream (`-so`) stays
   refused, as the chunks need the work root; where the helper does not write bzip2 (Windows 10's
   3.5.2), nothing changes.
+- *Measured* (1.14.1.9, D, the sources of T-F627's table, 374 MB as a tar, one run, `-Budget 1GB`):
+  tar.bz2 `-mx=1` 81.6 s to 18.8 s (CPU 81 s to 115 s; 7za 9.8 s), `-mx=5` 78.9 to 17.4 s, `-mx=9`
+  85.0 to 18.4 s (7za 120 s, its multi-pass); 288.6 to 288.9 MB at 1 and 282.6 to 282.7 MB at 9
+  (+0.1 %); peak 456-526 MB. A bare .bz2 13.8-16.8 s, 443-515 MB.
+  7za's `-mx=1` stays about twice as fast on less CPU (101 s): its own bzip2 code in process, not
+  measured further.
 
 ## T-F627 - a level's word means the codec's well-known level (2026-12-18)
 

@@ -132,6 +132,10 @@ Photos, video, other archives and encrypted files then cost little more than a c
 archive helper or `tar.exe` writes (7z, tar.xz, tar.bz2, tar.lzma) have no such step: their codec
 compresses everything, and LZMA2 only keeps a block that did not shrink as it was.
 
+**A tar.bz2 or .bz2 is several bzip2 streams one after another** (v1.14.1, T-F624), one per 16 MiB
+piece, so that every core compresses one, as `pbzip2` writes them; `bzip2 -d`, 7-Zip, tar.exe and
+Python's `bz2` read them whole. A program that stops after the first stream sees only 16 MiB.
+
 ### In Explorer
 
 - **Context menu** — Open, Extract here, Extract to folder, Add to `X.zip` / `X.7z` / `X.tar`,
