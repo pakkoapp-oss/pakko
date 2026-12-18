@@ -76,6 +76,7 @@ public sealed partial class QuarantineFilesOwnerTests
         ("Sandbox/HelperDecompression.cs", "new FileStream(readEnd, FileAccess.Read, 1 << 16, isAsync: false)", 1, "the read end of the pipe the helper decompresses into, no path (T-F622)"),
         ("Sandbox/HelperDecompression.cs", "new(text, inner)", 1, "an exception, not the disk"),
         ("Sandbox/SevenZipStreamWriter.cs", "new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16)", 1, "the archive being created, in its temp name in the work root (T-F616)"),
+        ("Sandbox/HelperBzip2Chunks.cs", "new FileStream(_newChunkFile(), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose)", 1, "one bzip2 chunk the helper writes, a Pakko-named file in the work root, deleted on close (T-F624)"),
         ("Sandbox/SevenZipStreamWriter.cs", "new(0, 0, 0)", 1, "an empty LZMA2 result, not the disk (T-F616)"),
         ("Sandbox/SevenZipStreamWriter.cs", "File.Delete(xzPath)", 1, "the helper's xz in the 7z spool, a Pakko-named file in the work root (T-F616)"),
         ("Sandbox/XzLzma2Reader.cs", "File.OpenHandle(xzPath, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.SequentialScan)", 1, "the helper's xz in the 7z spool, a Pakko-named file in the work root (T-F616)"),

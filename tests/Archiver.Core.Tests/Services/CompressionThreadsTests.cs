@@ -254,6 +254,8 @@ public sealed partial class CompressionThreadsTests
     [InlineData("Zstandard", 1)]
     [InlineData("Zstandard", 3)]
     [InlineData("Zstandard", 19)]
+    [InlineData("Bzip2", 1)]
+    [InlineData("Bzip2", 9)]
     public void ForChunks_IsTheMostWorkersWhoseCostFitsBesidePakkosShareAndTheMargin(string codec, int level)
     {
         Archiver.Core.IO.ChunkCodec chunks = Enum.Parse<Archiver.Core.IO.ChunkCodec>(codec);
@@ -313,6 +315,27 @@ public sealed partial class CompressionThreadsTests
 
         int foldersRunning = Math.Min(folders, written);
         (written - foldersRunning + foldersRunning * perFolder).Should().BeLessThanOrEqualTo(n);
+    }
+
+    // The opus review (2026-12-18): with no -mmt and as many workers as cores, the folders' archives
+    // took the whole budget each beside the files' (2 x 16 + 30 on 32 cores, 40 fitting 1 GiB). Past
+    // the memory's count the budget is a limit too.
+    [Theory]
+    [InlineData(12, 30, 1)]
+    [InlineData(26, 30, 1)]
+    [InlineData(32, 32, 2)]
+    [InlineData(64, 100, 3)]
+    public void SeparateZips_WithNoMmt_NeverRunMoreWorkersThanTheMemoryHolds(int cores, int archives, int folders)
+    {
+        CompressionThreads.Limit limit = Machine(cores, MemoryBudget.DefaultCreation);
+        int n = CompressionThreads.ForZip(limit);
+        int memoryHolds = CompressionThreads.ForZip(limit with { ProcessorCount = int.MaxValue });
+
+        (int written, int perFolder) = ZipArchiveService.HandRolledSeparateParallelism(
+            n, archives, folders, ZipArchiveService.SeparateBudgetIsALimit(maxThreads: 0, n, limit));
+
+        int foldersRunning = Math.Min(folders, written);
+        (written - foldersRunning + foldersRunning * perFolder).Should().BeLessThanOrEqualTo(memoryHolds);
     }
 
     [Theory]

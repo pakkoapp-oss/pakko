@@ -15084,6 +15084,39 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
 
+## T-F624 - bzip2 on every core, a helper run a chunk (2026-12-18)
+
+libarchive's bzip2 is one thread: tar.bz2 `-mx=1` took 81.6 s where 7za took 9.8 s at the same size.
+The user (2026-12-18): through the helper, the shape of the tar family's other chunked codecs.
+
+- *Readers first* (the plan's step 0, Win11, 1.14.1.8): a tar.bz2 and a bare .bz2 of 2 and 64
+  concatenated streams, a stream boundary at a tar header and inside an entry, an empty last stream:
+  whole through `pakko x` and `t`, tar.exe, 7za and Python's `bz2.decompress`, every file's hash
+  compared. A cut second stream: Pakko, 7za and Python refuse it; tar.exe writes the first entries and
+  exits 1. Bytes after the last stream: Pakko, tar.exe and Python ignore them, 7za refuses - as for
+  any bzip2 before, not new. The bzip2 manual (1.0.8, 2.3): "`bunzip2` will correctly decompress a
+  file which is the concatenation of two or more compressed files" (0.9.0 and later). Some libraries
+  read only the first stream by default, as with a gzip of several members (T-F579).
+- *The gate*: a helper run in one scope costs 31 ms for 1 byte, against 3.7-4.5 s for 16 MiB of D's
+  mix at bzip2 9 (7 runs each): about 0.8 %, under the plan's 5 %, so one run a chunk, not threads in C.
+- *Shape*: .NET writes the tar (or a bare .bz2's file) through `ChunkedCompressionStream`; a chunk of
+  16 MiB is one `create --format raw --filter bzip2` run of the helper, in one AppContainer for the
+  archive, its output a work-root file (the helper writes only to a disk file) read back within bzip2's
+  bound ("1% larger than the uncompressed data, plus six hundred extra bytes", the manual's 3.5.1).
+  Chunks at fixed offsets and also on one thread, so the bytes never depend on the cores or `-mmt`
+  (`TheBytes_DoNotDependOnHowManyHelpersRun`). The stream now owns the token its chunks run under and
+  cancels it when it is disposed before completing: a helper run takes seconds, and waiting for every
+  one in flight would keep helpers alive after a failure or a cancel.
+- *Memory*: each run its own Job Object, not one shared job with `JOB_OBJECT_LIMIT_JOB_MEMORY` as the
+  plan said: the window bounds the runs at once, so n jobs of 24 MiB add up within the budget like the
+  chunks' buffers, and `SandboxJobObject` (security code) does not change. A run of 16 MiB at bzip2 9
+  passed a 10 MiB job and failed 8 (at 1, 4 passed); the manual: 400 KB and 8 times the block, 7.6 MB
+  at 9. A worker costs its chunk, its bound and the run's job (`ChunkWorkerBytes`), one `Fit` with the
+  rest (T-F623): 11 at the default 1 GiB.
+- *Kept*: 7z with the BZip2 method stays libarchive's one thread; tar.bz2 to a stream (`-so`) stays
+  refused, as the chunks need the work root; where the helper does not write bzip2 (Windows 10's
+  3.5.2), nothing changes.
+
 ## T-F627 - a level's word means the codec's well-known level (2026-12-18)
 
 Optimal was `max/2` (4) for xz, lzma and bzip2 by accident and 4 for gzip, measured against libarchive
@@ -15102,7 +15135,8 @@ number. README's "Compression levels" is the users' copy.
   -CreateOnly`, 1.14.1.4 before, 1.14.1.5 after): tar.gz `-mx=1` 295.1 to 316.7 MB (+7.3 %, zlib 1
   against 2), `-mx=5` 291.3 to 290.6 MB, 2.4 to 3.0 s; tar.xz `-mx=5` 283.6 to 281.1 MB (-0.9 %), 89 to
   104 s (three threads both); tar.bz2 `-mx=5` 284.4 to 282.6 MB (-0.6 %), 79 to 86 s; tar.zst and every
-  `-mx=1` but gzip unchanged.
+  `-mx=1` but gzip unchanged. The user (2026-12-18) kept gzip's Fast at zlib 1, as `gzip -1`, though
+  7.3 % larger than the 2 Pakko used before.
 - *The copy of what does not compress, at Best* (T-F592, T-F600; the user asked whether to drop it
   there). Each chunk or file over 1 MiB compressed at Best with and without it, sizes and the CPU
   seconds summed: D gzip 9 290.26 / 290.14 MB, 29.4 / 33.7 s; zstd 19 280.27 / 280.26 MB, 281 / 293 s;
@@ -15114,8 +15148,13 @@ number. README's "Compression levels" is the users' copy.
   past Deflate's 32 KB window but inside zstd 19's 8 MB one. zstd 19 without the copy finds the
   repeat: 67.3-68.0 MB against 126.0-134.3 MB with it (about half), at 36-46 s against 0.7-6.8 s.
   gzip and ZIP cannot see such a repeat at any level (32 KB window), so only Zstandard differs, and at
-  Normal (zstd 3, a 2 MiB window) for repeats closer than that. Kept at every level until the user
-  decides.
+  Normal (zstd 3, a 2 MiB window) for repeats closer than that. **The user (2026-12-18): Best always
+  compresses, in every format .NET writes** - at least one level must never skip the codec. Dropped at
+  Best (`ZipStorePredictor.Probes`, `ChunkedCompressionStream.LevelFor`), kept at Fast and Normal. A ZIP
+  file over 1 MiB at Best is Deflate even where it does not shrink (its method is chosen before Deflate
+  runs; stored blocks cost a few bytes per 64 KiB); at or under 1 MiB the parallel writer still stores
+  what did not shrink (T-F299). The price is the CPU column above: Best on photos and video costs the
+  codec's full time (zstd 19 about 200 times level 1).
 
 ## T-F622 - names in either Unicode form (2026-12-17)
 

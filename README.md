@@ -65,7 +65,7 @@ fixed upstream.
 |--------|--------|---------|
 | ZIP | ✅ read and create | `System.IO.Compression` (.NET) |
 | Password-protected ZIP | ✅ read (ZipCrypto, WinZip AES) and create (AES-256 only; file names inside stay visible) | `System.IO.Compression` + .NET cryptography |
-| tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lzma | ✅ read and create; a single `.gz`, `.bz2` or `.xz` file is created too (v1.9.0), a single `.zst` since the next release, and a single `.gz` or `.zst` read; since v1.13.0 a single `.bz2`, `.xz` or `.lz` read where the archive helper reads | `System.Formats.Tar` (.NET, v1.13.0: read tar, tar.gz, tar.zst, create tar, tar.gz, a single `.gz` and `.zst`; v1.14.1: read the tar in tar.xz, tar.bz2, tar.lzma, tar.lz and tar.Z that `archiveint.dll` decompressed in its sandbox, names as stored), `archiveint.dll` (read the rest; create where the helper may, v1.13.0), `tar.exe` (create elsewhere) |
+| tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lzma | ✅ read and create; a single `.gz`, `.bz2` or `.xz` file is created too (v1.9.0), a single `.zst` since v1.14.0, and a single `.gz` or `.zst` read; since v1.13.0 a single `.bz2`, `.xz` or `.lz` read where the archive helper reads | `System.Formats.Tar` (.NET, v1.13.0: read tar, tar.gz, tar.zst, create tar, tar.gz, a single `.gz` and `.zst`; v1.14.1: read the tar in tar.xz, tar.bz2, tar.lzma, tar.lz and tar.Z that `archiveint.dll` decompressed in its sandbox, names as stored), `archiveint.dll` (read the rest; create where the helper may, v1.13.0), `tar.exe` (create elsewhere) |
 | 7z | ✅ read; create without a password, through the helper or where `tar.exe` has the 7z writer | `archiveint.dll` (read; create where the helper may, v1.13.0), `tar.exe` (create elsewhere) |
 | RAR | ✅ read only — libarchive has no RAR writer | `archiveint.dll` |
 | Encrypted 7z/RAR | ❌ recognized and refused with a clear message | — |
@@ -116,8 +116,10 @@ Zstandard have none below 1). bzip2's
 level only sets its block size (100 to 900 KB) at about the same speed, and `bzip2`'s own default is
 its top, so Normal and Best are the same for it. Reasons and measurements: `docs/DECISIONS.md`, "T-F627".
 
-**Data that does not compress is copied, not compressed** (T-F592, T-F600), at Fast, Normal and Best,
-in the formats .NET writes:
+**Data that does not compress is copied, not compressed** (T-F592, T-F600), at Fast and Normal, in the
+formats .NET writes. Best always compresses everything (v1.14.1), so it can still find repeats the
+samples cannot see, at the codec's full cost on photos and video; a ZIP file over 1 MiB that does not
+compress is then a few bytes per 64 KiB larger than a copy:
 - **ZIP:** a file over 1 MiB is sampled first (8 to 256 pieces of 16 KiB from inside it, deflated at the
   archive's level); when every piece keeps at least 98 % of its size, the file is stored without
   compressing it. A smaller file is deflated whole and stored if that did not make it smaller.
