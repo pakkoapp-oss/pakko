@@ -15146,7 +15146,9 @@ The opus reviewer (effort max) over `4af3d276..a8d9ceee`; its six findings, each
   rethrow it at once (`ACancelledWrite_StopsTheChunksInFlight_AndLaterWritesFailAtOnce` and
   `AFailedChunk_StopsTheOthersAtOnce_AndIsRethrownByLaterWrites`, both red when the latch does not
   cancel; the first red before the fix, the second rewritten after the closing advisor showed its first
-  form passed on the old code too).
+  form passed on the old code too). A write whose token was cancelled before it began (a cancel seen while
+  a source was read, then TarWriter's end blocks) skipped the latch until the closing advisor found it
+  (`AWriteCancelledBeforeItStarts_StopsTheChunksInFlight`, red before).
   A failing run behind the head is still seen when it is the head: cancelling the others on it would
   turn the head's own result into a cancel.
 - *Checks keyed on the helper, not its bzip2*: CLI-101's skip, its SMOKE row and the subprocess `i` test

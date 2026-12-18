@@ -667,9 +667,9 @@ them. The file's length is checked against bzip2's own bound for the chunk (1 % 
 the bzip2 manual) before a byte is read, so a misbehaving helper cannot make Pakko allocate or read
 more. A compromised helper could write wrong bzip2, as it could when it wrote the whole archive (T-F576,
 above): no new data reaches Pakko's parsers. A run that fails or exceeds its job fails the archive
-when its turn to be written comes (up to the window's other runs may start before it); then, as when a
-write to the stream is cancelled, every run still in flight is cancelled and no new one starts. Whatever
-else ends the archive, the stream's disposal cancels the runs left, so none outlives it.
+when its turn to be written comes, and until then later runs, up to the window, may still start;
+then, as when a write to the stream is cancelled, every run still in flight is cancelled and no new one
+starts. Whatever else ends the archive, the stream's disposal cancels the runs left, so none outlives it.
 
 ### The Quarantine After Each Run (T-F474, v1.11)
 
