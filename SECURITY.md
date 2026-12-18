@@ -630,7 +630,9 @@ first pass, the names, `ArchiveLimits`, the declared lengths, the bomb gate, MOT
 **What keeps the stream honest:**
 - it ends only when the helper exited 0 with its `D` line and its count of the bytes written equals the
   bytes Pakko read; a damaged or cut stream, a sandbox limit or a protocol breach is an error, never the
-  tar's end, and .NET's reader refuses a tar that stops before its end marker;
+  tar's end; a tar that stops before its end marker .NET declines, and the helper's reader reads it as
+  before T-F622 (lzma and .Z carry no check of their own, so one cut at an entry's boundary still reads
+  there as whole);
 - the first pass is bounded as the helper's own reading is, by the job's processor time and the entry
   limits; every later pass may decompress at most what the first read, counted by the helper and by Pakko;
 - the archive is held against writes for the reader's life, and each pass must list what the first did;

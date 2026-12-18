@@ -889,11 +889,15 @@ internal sealed partial class TarSandboxScope : IDisposable
     /// <summary>T-F622: a handle of its own on the archive, for a helper's stdin its caller keeps.</summary>
     internal SafeFileHandle ReopenArchiveForHelper() => ReopenArchive();
 
-    /// <summary>T-F622: where <paramref name="handle"/>'s file pointer stands, or null when Windows cannot say.</summary>
+    /// <summary>
+    /// T-F622: where <paramref name="handle"/>'s file pointer stands, or null when Windows cannot say. Only
+    /// a query: SetFilePointerEx reads the pointer and writes it back, and a read the helper makes in
+    /// between, through the same file object, would be undone and its bytes read twice.
+    /// </summary>
     internal static long? PositionOf(SafeFileHandle handle) =>
-        NativeMethods.SetFilePointerEx(handle, 0, out long position, FileCurrent) ? position : null;
+        NativeMethods.NtQueryInformationFile(handle, out _, out long position, sizeof(long), FilePositionInformation) >= 0 ? position : null;
 
-    private const uint FileCurrent = 1;
+    private const int FilePositionInformation = 14;
 
     /// <summary>
     /// T-F576: one archive helper "create" run in this scope's AppContainer, under a fresh Job Object
@@ -1093,9 +1097,16 @@ internal sealed partial class TarSandboxScope : IDisposable
         public static partial SafeFileHandle ReOpenFile(
             SafeFileHandle hOriginalFile, uint dwDesiredAccess, uint dwShareMode, uint dwFlagsAndAttributes);
 
-        [LibraryImport("kernel32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static partial bool SetFilePointerEx(SafeFileHandle hFile, long liDistanceToMove, out long lpNewFilePointer, uint dwMoveMethod);
+        [LibraryImport("ntdll.dll")]
+        public static partial int NtQueryInformationFile(
+            SafeFileHandle fileHandle, out IoStatusBlock ioStatusBlock, out long fileInformation, uint length, int fileInformationClass);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct IoStatusBlock
+        {
+            public nint Status;
+            public nuint Information;
+        }
     }
 }
 

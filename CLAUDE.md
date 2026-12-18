@@ -18,7 +18,7 @@ v1.1 through v1.4 (shell extension, tar.exe integration, Group Policy) and the v
 are complete. **v1.8.0** (PAR2) was released 2026-10-11, **v1.8.1** (7z creation, Test for
 tar.exe's formats) 2026-10-16; **v1.9.0** (7-Zip's command line in `pakko`, a source never replaced
 by its archive, no tar over a hard-link pair) 2026-10-30. The Store bundle 1.7.2.0, the first
-Native AOT build, passed certification 2026-10-11; 1.8.x was never submitted; the 1.9.0 Store bundle
+Native AOT build, passed certification 2026-10-11; the 1.9.0 Store bundle
 went live 2026-10-31 (`docs/DECISIONS.md`). Store listing:
 https://apps.microsoft.com/detail/9p5mw010d8pr.
 
@@ -74,7 +74,7 @@ Full table (purpose, read when, update when): `.claude/rules/docs.md`.
 - Version roadmap table → `docs/SPEC.md` only. `CLAUDE.md`/`README.md`/`docs/TASKS.md` reference it by version number instead of repeating the table.
 - Build/sign/deploy steps → `scripts/README.md` only. `CONTRIBUTING.md` and this file's "Build Commands" section link to it rather than repeating steps.
 - Hard constraints → `CLAUDE.md` (this file) only — the richest and most current copy.
-- Format support table (what reads/creates what) → `README.md` only; `docs/SPEC.md` and the site link to it.
+- Format support table and the compression-level table (word to codec level, T-F627) → `README.md` only.
 - Current C# signatures and DI wiring → `docs/ARCHITECTURE.md` only.
 
 If you're updating a doc and find yourself retyping a table that already exists elsewhere in
@@ -173,7 +173,9 @@ this file or in one of these (grep `.claude/rules/`).
   number **across the entire repo**, not just `TASKS.md`/`TASKS_DONE.md`/`CLAUDE.md`/
   `DECISIONS.md` — don't guess a number. Some `T-Fxx` tags exist only as code comments with no
   `TASKS.md` entry (e.g. `T-F66` in `ZipArchiveService.cs`, `T-F67` in `Program.cs`); a
-  markdown-only grep misses them and risks a collision.
+  markdown-only grep misses them and risks a collision. `T-F62`/`T-F63` are claimed by
+  *different* tasks (`TASKS_DONE.md`); reusing them for an unrelated fix creates a lasting
+  mismatch between code comments and the task log.
 - **Non-ASCII glyphs in string literals and tool parameters** (C++, PowerShell, C#, Markdown): never
   type a literal glyph or a `\uXXXX` escape through Edit/Write; use a `py -3` script. Full rule:
   `.claude/rules/text-encoding.md`.

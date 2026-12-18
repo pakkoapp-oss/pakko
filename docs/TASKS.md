@@ -133,7 +133,8 @@ measured before and after with `scripts/Measure-Comparison.ps1` on the same data
   hold refuses the archive whole, as any name stored twice (`TarNfdNamesTests`, `TarNamesTests`).
   - [x] C: tar.xz, tar.bz2, tar.lzma, tar.lz and tar.Z decompressed in the sandbox into a pipe (the
   helper's `decompress` mode) and read by .NET's `TarReader` through `Sandbox/HelperDecompression` (the
-  user's yes; SECURITY.md); a cut lzma or .Z stream fails at the tar's missing end marker; `t` twice as
+  user's yes; SECURITY.md); a cut lzma or .Z stream .NET declines at the tar's missing end marker and leaves to the helper's
+  reader, as before; `t` twice as
   fast, `x` as before (`SandboxDecompressedTarTests`, `ArchiveHelperProtocolTests.Decompress_*`,
   `ArchiveHelperOutputTests.Decompress_*`, smoke CLI-100). PakkoW10 still to run.
 
@@ -143,6 +144,59 @@ measured before and after with `scripts/Measure-Comparison.ps1` on the same data
   same data as one tar 59 s, 165 CPU s, both on three xz threads. Find where tar.xz waits (the
   helper's frames, its reads) before changing anything.
   - [x] not reproduced (DECISIONS "T-F621"): measured again, tar.xz 60 s against 58-60 s; nothing changed.
+
+### T-F627 - a level's word means the codec's well-known level (2026-12-18)
+
+Optimal was `max/2` = 4 for xz, lzma and bzip2 by accident, 6 for ZIP's Deflate and 4 for gzip; levels
+are spelled in five places. The user (2026-12-18): the mx level matches its word, and the word means
+something well known. Chosen: what each codec's own tool does without a level.
+
+- [ ] One owner of levels: Fastest 1; Optimal gzip/ZIP 6, bzip2 9, xz/lzma/7z 6, zstd 3; Smallest the
+  codec's top (zstd 19); zstd's NoCompression 1 (it has no stored mode; the user's choice).
+- [ ] Every writer (.NET, the helper, tar.exe) asks the owner; a guard test finds no other level.
+- [ ] Sizes and times measured again where a level moves (gzip 4 to 6, Fastest 2 to 1).
+- [ ] Four steps stay (the user, 2026-12-18, asked about a "High" step between Normal and Best):
+  documented that `-mx=7` to 9 all mean Best, as 7-Zip's Maximum and Ultra fold into one.
+- [ ] Copying what does not compress (T-F592, T-F600) at Best: the user (2026-12-18) asks to keep it
+  at Fast and Normal only. ZIP and gzip judge samples with the same Deflate they write, so only the
+  sampling can miss; zstd judges with Deflate's 32 KB window but writes at 19 with 8 MB, so a repeat
+  farther apart (the same photo twice in a tar) is lost at Best. Measure Best with and without on both
+  data sets and a tar.zst of duplicates, show the user the size and time, then decide.
+
+### T-F623 - one memory model for every writer (2026-12-18)
+
+The table on D (2026-12-18): a single .zst at `-mx=9` peaked at 1082 MB against T-F618's 1 GiB.
+`CompressionThreads.ForChunks` divides the whole budget by a worker's cost, with no base and no
+margin as `For` has; the parallel ZIP writer's window (`ComputeWindowCapacity`) knows no budget at
+all. The user (2026-12-18): one standard, synchronized, for every archive where it can be set.
+
+- [ ] Measure first (`-mmt=1` and default, zstd and gzip, `-mx=1` and 9): margin alone, or chunk
+  buffers kept alive by the GC too (then pool them, measured before and after).
+- [ ] One formula for every kind of writer (libarchive's threads, .NET's chunks, the helper's chunks
+  of T-F624, ZIP's window): base + cost a worker x n + margin within the budget where it runs.
+- [ ] ZIP's window, and the separate archives that share it, from the owner.
+- [ ] A guard test: no writer counts its parallelism from `Environment.ProcessorCount` outside the owner.
+- [ ] `Measure-Comparison.ps1 -Budget`: a Pakko row above the budget fails.
+
+### T-F624 - bzip2 on every core (2026-12-18)
+
+bzip2 is one thread in libarchive; 7-Zip spreads its blocks over threads: tar.bz2 `-mx=1` 81.6 s
+against 7za's 9.8 s at the same size. The user (2026-12-18): through the helper, the same shape as
+the tar family's other chunked codecs.
+
+- [ ] Every reader in Pakko's chain reads a bzip2 of several concatenated streams whole (the helper
+  on 3.8.x and 3.5.2, tar.exe, T-F622's `decompress`, 7za); else stop and show the user.
+- [ ] Independent streams of a fixed chunk size, written in order, the window from T-F623: through
+  `ChunkedCompressionStream`, one helper run a chunk, if a run's overhead is at most 5 % of a chunk's
+  compression; else threads in the helper.
+
+### T-F625 - tar.zst is created by .NET everywhere (2026-12-18)
+
+The user (2026-12-18): ".NET wherever it can, the helper when it could not", replacing T-F579's
+choice for tar.zst creation. On mixed data (photos, random bytes) tar.zst `-mx=9` took 131 s through
+the helper against 54 s through .NET at the same size (T-F600 writes an incompressible chunk at level 1).
+
+- [ ] .NET writes tar.zst ahead of the helper and tar.exe, after T-F623's margin.
 
 ## Wave after v1.12.0 - progress that follows the work, and creation through `archiveint.dll` (planned 2026-12-04)
 
@@ -216,6 +270,14 @@ batches 10 to 12. T-F10 and T-F144 stay open past it (batch 12: a signing provid
 ---
 
 ## Future Tasks
+
+### T-F626 - no tar.exe (backlog, 2026-12-18)
+
+The user asked whether tar.exe can go; "not in this release" (2026-12-18). Today it runs only where
+the helper cannot: an x64 Pakko emulated on ARM64, Group Policy turning the helper off, a missing,
+unsigned or failing `archiveint.dll`, a `pakko.exe` without the helper beside it, and a 7z the sandbox
+cannot spool beside. Without it those formats outside .NET would be refused in those cases; the
+Explorer menu snapshot, `pakko i`, Group Policy and the tests that pin tar.exe change with it.
 
 ### T-F10 — Code Signing
 - **Batch 12 (2026-11-23):** stays open past the v1.12.0 wave: it waits on a signing provider (SignPath rejected 2026-07-23), the user's choice (`docs/DECISIONS.md`, "Batch 12 (v1.12.0)")

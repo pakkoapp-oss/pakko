@@ -12,7 +12,8 @@ namespace Archiver.Core.Services.Sandbox;
 
 /// <summary>
 /// T-F579: tar, tar.gz and tar.zst read in Pakko's process through System.Formats.Tar, as ZIP is
-/// (the user's choice, 2026-12-05). Entries are addressed by index and written as out\&lt;index&gt;
+/// (the user's choice, 2026-12-05); T-F622: and the tar inside tar.xz, tar.bz2, tar.lzma, tar.lz and tar.Z,
+/// which the archive helper decompresses in its sandbox (<see cref="HelperDecompression"/>). Entries are addressed by index and written as out\&lt;index&gt;
 /// in a work folder next to the destination, so a name never becomes a path before the move phase
 /// places it; the scan's checks are the archive helper's (<see cref="CatalogScanChecks"/>).
 /// The archive is held open against writes for the whole session, and every pass after the first

@@ -41,7 +41,8 @@ public sealed partial class TarSandboxedService : ITarService
     // T-F470: the archive helper this service reads with (tests); null leaves the choice to the gate.
     internal Sandbox.HelperSetup? Helper { get; init; }
 
-    // T-F579: tar, tar.gz and tar.zst read by .NET first; false only in tests that pin the helper or tar.exe.
+    // T-F579: tar, tar.gz and tar.zst read by .NET first, T-F622 the tar in tar.xz and the rest too where the
+    // helper decompresses them; false only in tests that pin the helper or tar.exe.
     internal bool InProcessReading { get; init; } = true;
 
     private Func<Task<TarCapabilities>>? ReadsInProcess => InProcessReading ? KnownCapabilitiesAsync : null;
