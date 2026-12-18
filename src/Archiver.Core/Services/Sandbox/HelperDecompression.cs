@@ -201,9 +201,14 @@ internal sealed class HelperDecompression : Stream
             {
                 // the run was ended here, or had failed: a Read already reported what it found
             }
-            _data.Dispose();
-            _archive.Dispose();
-            _stop.Dispose();
+            finally
+            {
+                // Any other failure of the run (the DLL's signature, the helper's copy) still propagates,
+                // but never keeps the user's archive or the pipe open behind it.
+                _data.Dispose();
+                _archive.Dispose();
+                _stop.Dispose();
+            }
         }
         base.Dispose(disposing);
     }

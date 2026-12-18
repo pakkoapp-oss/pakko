@@ -590,7 +590,7 @@ public sealed class ZipArchiveService : IArchiveService
             var written = plans.Where(p => p.DestPath is not null).ToList();
             (degreeOfParallelism, workersPerFolder) = HandRolledSeparateParallelism(
                 threadBudget, written.Count, written.Count(p => Directory.Exists(p.SourcePath)),
-                budgetIsALimit: options.MaxThreads > 0 || threadBudget < zipLimit.ProcessorCount);
+                SeparateBudgetIsALimit(options.MaxThreads, threadBudget, zipLimit));
         }
 
         Zip.ParallelSingleArchiveWriter.CompressionSettings SettingsFor(string source) =>
@@ -734,6 +734,13 @@ public sealed class ZipArchiveService : IArchiveService
     // allows run at once. A file's archive has one entry, so one worker; the folders share the
     // budget (two on 12 cores: 6 each; one beside many files keeps all 12, as before). With -mmt the
     // budget is the user's limit: the folders get only the workers the archives leave over.
+    // Whether the archives and their folders' workers must share the budget: under -mmt, when memory
+    // capped it below the cores, or when memory would not hold what sharing it out per folder runs at
+    // most (one worker per archive and the budget across the folders, two budgets).
+    internal static bool SeparateBudgetIsALimit(int maxThreads, int threadBudget, CompressionThreads.Limit zipLimit) =>
+        maxThreads > 0 || threadBudget < zipLimit.ProcessorCount
+        || CompressionThreads.ForZip(zipLimit with { ProcessorCount = int.MaxValue }) < 2 * threadBudget;
+
     internal static (int Archives, int WorkersPerFolder) HandRolledSeparateParallelism(int threadBudget, int archiveCount, int folderCount, bool budgetIsALimit)
     {
         int budget = Math.Max(1, threadBudget);

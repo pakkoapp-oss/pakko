@@ -67,6 +67,7 @@ public sealed class XzLzma2ReaderTests : IDisposable
         "compressed size past the index", "block data not resetting the dictionary", "no end marker", "block padding",
         "more blocks than records", "fewer blocks than records", "record's size differs", "index CRC",
         "index padding", "number with a trailing zero byte", "fed a different total",
+        "sizes that overflow the total",
     ];
 
     [Theory]
@@ -97,6 +98,8 @@ public sealed class XzLzma2ReaderTests : IDisposable
             case "no end marker": xz.EndMarker = 0x01; bytes = xz.Build(); break;
             case "block padding": xz.BlockPaddingByte = 1; bytes = xz.Build(); break;
             case "number with a trailing zero byte": xz.PaddedNumbers = true; bytes = xz.Build(); break;
+            // Each block and its record declare 2^62 + 1 bytes: their sum passes a long's range.
+            case "sizes that overflow the total": xz.DeclaredUncompressed = (1L << 62) + 1; bytes = xz.Build(); break;
             default: bytes = Damage(xz.Build(), damage); break;
         }
 
@@ -191,6 +194,7 @@ public sealed class XzLzma2ReaderTests : IDisposable
         public byte EndMarker { get; set; }
         public byte BlockPaddingByte { get; set; }
         public bool PaddedNumbers { get; set; }
+        public long DeclaredUncompressed { get; set; }
 
         public XzBuilder Block(byte[] data, byte dictionary = 22)
         {
@@ -214,7 +218,7 @@ public sealed class XzLzma2ReaderTests : IDisposable
                 if ((BlockFlags & 0x40) != 0)
                     fields.AddRange(Number(chunk.Length + CompressedDelta));
                 if ((BlockFlags & 0x80) != 0)
-                    fields.AddRange(Number(data.Length));
+                    fields.AddRange(Number(DeclaredUncompressed > 0 ? DeclaredUncompressed : data.Length));
                 fields.AddRange(Number(FilterId));
                 fields.AddRange(Number(PropertyBytes));
                 fields.Add(dictionary);
@@ -231,7 +235,7 @@ public sealed class XzLzma2ReaderTests : IDisposable
                 for (int i = 0; i < (4 - chunk.Length % 4) % 4; i++)
                     output.Add(BlockPaddingByte);
                 output.AddRange(new byte[checkBytes]);
-                records.Add((headerBytes + chunk.Length + checkBytes, data.Length));
+                records.Add((headerBytes + chunk.Length + checkBytes, DeclaredUncompressed > 0 ? DeclaredUncompressed : data.Length));
             }
 
             var index = new List<byte> { 0x00 };

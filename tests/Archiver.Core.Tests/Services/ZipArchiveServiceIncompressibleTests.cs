@@ -224,7 +224,6 @@ public sealed class ZipArchiveServiceIncompressibleTests : IDisposable
     [Theory]
     [InlineData(CompressionLevel.Fastest, ArchiveMode.SingleArchive, false)]
     [InlineData(CompressionLevel.Optimal, ArchiveMode.SingleArchive, false)]
-    [InlineData(CompressionLevel.SmallestSize, ArchiveMode.SingleArchive, false)]
     [InlineData(CompressionLevel.Optimal, ArchiveMode.SeparateArchives, false)]
     [InlineData(CompressionLevel.Optimal, ArchiveMode.SingleArchive, true)]
     public async Task ArchiveAsync_AFileWhoseSamplesAreIncompressible_IsStoredWithoutDeflate(
@@ -239,6 +238,23 @@ public sealed class ZipArchiveServiceIncompressibleTests : IDisposable
         entry.RealCompressionMethod.Should().Be(StoredMethod);
         entry.CompressedSize.Should().Be(size + (encrypted ? WinZipAesEncryptStream.Overhead : 0));
         await AssertRoundTripsAsync(archive, source, encrypted ? Password : null);
+    }
+
+    // The user (2026-12-18): Best always compresses. Above the threshold the method is chosen before
+    // Deflate runs, so a file that does not compress is Deflate there too (stored blocks inside it).
+    [Theory]
+    [InlineData(ArchiveMode.SingleArchive)]
+    [InlineData(ArchiveMode.SeparateArchives)]
+    public async Task ArchiveAsync_AtBest_AFileWhoseSamplesAreIncompressible_IsDeflated(ArchiveMode mode)
+    {
+        int size = (int)(ParallelSingleArchiveWriter.InMemoryCompressByteThreshold * 3);
+        string source = WriteProbeTrapFile("trap.bin", size);
+
+        string archive = await ArchiveAsync([source], CompressionLevel.SmallestSize, mode);
+
+        (string _, LocatedZipEntry entry) = ReadRawEntries(archive).Should().ContainSingle().Subject;
+        entry.RealCompressionMethod.Should().Be(DeflateMethod);
+        await AssertRoundTripsAsync(archive, source);
     }
 
     // T-F592: at or under the threshold the file is deflated whole, and kept Deflate when that shrank it.

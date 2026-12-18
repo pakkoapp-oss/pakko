@@ -84,6 +84,9 @@ internal static class XzLzma2Reader
             long unpadded = checked(block.HeaderBytes + block.CompressedBytes + checkBytes);
             if (index.ReadVarint(ref indexCrc) != (ulong)unpadded || index.ReadVarint(ref indexCrc) != (ulong)block.UncompressedBytes)
                 throw Bad($"block {blockCount} differs from its index record");
+            // Before the sum, which the declared sizes could carry past a long's range.
+            if (block.UncompressedBytes > expectedUnpacked - unpacked)
+                throw Bad($"block {blockCount} holds more than the {expectedUnpacked} bytes fed");
 
             dictionary = Math.Max(dictionary, block.DictionaryProperty);
             byte first = blocks.PeekByte();

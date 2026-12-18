@@ -16,7 +16,8 @@ namespace Archiver.Core.Services.Zip;
 /// tar.gz) is still stored; under 32 samples (files under 256 MiB) none may.
 /// A file no larger than <see cref="ParallelSingleArchiveWriter.InMemoryCompressByteThreshold"/> is
 /// never probed: deflating it whole costs about what the samples would, and the writers' own rule
-/// (T-F299) stores it when that did not shrink it.
+/// (T-F299) stores it when that did not shrink it. Neither is a file at Best (the user, 2026-12-18):
+/// Best always compresses: a file above the threshold is then Deflate even when it does not shrink.
 /// </summary>
 internal static class ZipStorePredictor
 {
@@ -30,7 +31,8 @@ internal static class ZipStorePredictor
     private const int KeptDenominator = 50;
 
     internal static bool Probes(long length, CompressionLevel level) =>
-        level != CompressionLevel.NoCompression && length > ParallelSingleArchiveWriter.InMemoryCompressByteThreshold;
+        level is not (CompressionLevel.NoCompression or CompressionLevel.SmallestSize)
+        && length > ParallelSingleArchiveWriter.InMemoryCompressByteThreshold;
 
     internal static int SampleCount(long length) => (int)Math.Clamp(length / BytesPerSample, MinSamples, MaxSamples);
 
