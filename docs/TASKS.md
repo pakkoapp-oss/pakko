@@ -192,11 +192,18 @@ bzip2 is one thread in libarchive; 7-Zip spreads its blocks over threads: tar.bz
 against 7za's 9.8 s at the same size. The user (2026-12-18): through the helper, the same shape as
 the tar family's other chunked codecs.
 
-- [ ] Every reader in Pakko's chain reads a bzip2 of several concatenated streams whole (the helper
-  on 3.8.x and 3.5.2, tar.exe, T-F622's `decompress`, 7za); else stop and show the user.
+- [x] Every reader in Pakko's chain reads a bzip2 of several concatenated streams whole (the helper
+  on 3.8.x and 3.5.2, tar.exe, T-F622's `decompress`, 7za); else stop and show the user. Win11
+  (2026-12-18, 1.14.1.8): tar.bz2 and a bare .bz2 of 2 and 64 streams, a cut at a tar header and inside
+  an entry, an empty last stream: whole through `pakko x`/`t` (the helper's `decompress` and .NET's
+  reader), tar.exe, 7za and Python's `bz2.decompress`, files and hashes compared. A cut second stream:
+  Pakko, 7za and Python refuse it; tar.exe writes the first entries and exits 1. Bytes after the last
+  stream: Pakko, tar.exe and Python ignore them, 7za refuses (as before, any bzip2). PakkoW10's 3.5.2
+  writes no bzip2 and reads none: the release run checks its refusal.
 - [ ] Independent streams of a fixed chunk size, written in order, the window from T-F623: through
   `ChunkedCompressionStream`, one helper run a chunk, if a run's overhead is at most 5 % of a chunk's
-  compression; else threads in the helper.
+  compression; else threads in the helper. The gate (2026-12-18, one scope, 7 runs each): a helper run
+  of 1 byte 31 ms, of 16 MiB of D's mix at bzip2 9 3.7-4.5 s, so about 0.8 %: one helper run a chunk.
 
 ### T-F625 - tar.zst is created by .NET everywhere (2026-12-18)
 
