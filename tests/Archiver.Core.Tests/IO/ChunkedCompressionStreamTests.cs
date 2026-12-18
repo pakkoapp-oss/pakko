@@ -558,6 +558,8 @@ public sealed class ChunkedCompressionStreamTests
         await using var chunked = new ChunkedCompressionStream(output, chunkBytes: 1, window: 3, FramedBound(1), Endless);
         for (byte i = 0; i < 3; i++)
             await chunked.WriteAsync(new[] { i });
+        while (Volatile.Read(ref started) < 3)
+            await Task.Yield();
         using var cancel = new CancellationTokenSource();
         await cancel.CancelAsync();
 
@@ -597,6 +599,8 @@ public sealed class ChunkedCompressionStreamTests
         await using var chunked = new ChunkedCompressionStream(output, chunkBytes: 1, window: 2, FramedBound(1), FirstFails);
         for (byte i = 0; i < 2; i++)
             await chunked.WriteAsync(new[] { i });
+        while (Volatile.Read(ref started) < 2)
+            await Task.Yield();
         Func<Task> third = () => chunked.WriteAsync(new byte[] { 2 }).AsTask();
         await third.Should().ThrowAsync<IOException>().WithMessage("the helper failed");
         await Task.Run(async () => { while (Volatile.Read(ref cancelled) < 1) await Task.Delay(10); }).WaitAsync(TimeSpan.FromSeconds(30));

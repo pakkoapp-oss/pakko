@@ -39,6 +39,6 @@ zip met wachtwoord
 • 7-Zip-archieven worden op meerdere processorkernen meerdere keren sneller gemaakt; één archief gebruikt hoogstens 1 GB geheugen, en de hoogste niveaus gebruiken alleen meer kernen met "Meer geheugen gebruiken".
 • Nieuwe optie "Archief testen voordat het wordt bewaard": een archief dat de test niet doorstaat, wordt niet bewaard.
 • Het testen van ZIP-, TAR-, TAR.GZ- en TAR.ZST-archieven is meerdere keren sneller, en een groot TAR.GZ-bestand opent twee keer zo snel.
-• TAR.ZST-archieven worden ongeveer twee keer zo snel gemaakt.
+• TAR.BZ2-archieven worden op meerdere processorkernen meerdere keren sneller gemaakt, en TAR.ZST-archieven ongeveer twee keer zo snel.
 • De resterende tijd wordt afgerond en in uren en minuten getoond.
 • Opgelost: zolang een archief nog wordt geopend, blijven de opdrachten uit tot de lijst compleet is.

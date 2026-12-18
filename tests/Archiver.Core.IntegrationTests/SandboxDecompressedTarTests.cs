@@ -328,18 +328,12 @@ public sealed class SandboxDecompressedTarTests : IDisposable
 
     // --- Misuse ---
 
-    [HelperDecompressesFact(ArchiveFormat.Xz)]
-    public async Task Open_TarGz_NeverAsksTheGate_AndTarXz_AsksItOnce()
+    // On any Windows: tar.gz is .NET's alone, the helper never asked.
+    [Fact]
+    public async Task Open_TarGz_NeverAsksTheGate()
     {
         int probes = 0;
-        var gate = new ArchiveintGate(new GroupPolicyOptions(), SharedSetup.HelperPath,
-            new ArchiveintGate.HostChecks(() => NativeMachine, _ => NativeMachine, _ => true),
-            (_, _) =>
-            {
-                Interlocked.Increment(ref probes);
-                return Task.FromResult(ProbeOf(SharedSetup));
-            },
-            writerProbe: (_, _) => Task.FromResult(false));
+        ArchiveintGate gate = CountingGate(() => Interlocked.Increment(ref probes));
         string tar = Tar(("a.txt", "A"));
         string tarGz = Path.Combine(_temp.Path, "a.tar.gz");
         using (FileStream input = File.OpenRead(tar))
@@ -351,12 +345,30 @@ public sealed class SandboxDecompressedTarTests : IDisposable
             tarGz, needsOutputDir: false, new ReaderChoice(null, ThisTarExe, Gate: gate), CancellationToken.None))
             reader.Should().BeOfType<DotNetTarReader>();
         probes.Should().Be(0, "tar, tar.gz and tar.zst never start the helper while .NET reads them");
+    }
+
+    [HelperDecompressesFact(ArchiveFormat.Xz)]
+    public async Task Open_TarXz_AsksTheGateOnce()
+    {
+        int probes = 0;
+        ArchiveintGate gate = CountingGate(() => Interlocked.Increment(ref probes));
+        string tar = Tar(("a.txt", "A"));
 
         using (ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
             ExternalTarFixtureBuilder.CompressRaw(tar, "-J"), needsOutputDir: false, new ReaderChoice(null, ThisTarExe, Gate: gate), CancellationToken.None))
             reader.Should().BeOfType<DotNetTarReader>();
         probes.Should().Be(1);
     }
+
+    private static ArchiveintGate CountingGate(Action probed) =>
+        new(new GroupPolicyOptions(), SharedSetup.HelperPath,
+            new ArchiveintGate.HostChecks(() => NativeMachine, _ => NativeMachine, _ => true),
+            (_, _) =>
+            {
+                probed();
+                return Task.FromResult(ProbeOf(SharedSetup));
+            },
+            writerProbe: (_, _) => Task.FromResult(false));
 
     // --- Cancellation ---
 

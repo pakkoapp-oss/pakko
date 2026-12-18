@@ -39,6 +39,6 @@ açık kaynak
 • 7-Zip arşivleri birkaç işlemci çekirdeğinde birkaç kat daha hızlı oluşturulur; bir arşiv en fazla 1 GB bellek kullanır, en yüksek düzeyler ise yalnızca "Daha fazla bellek kullan" ile daha çok çekirdek kullanır.
 • Yeni seçenek "Arşivi saklamadan önce test et": testten geçemeyen bir arşiv saklanmaz.
 • ZIP, TAR, TAR.GZ ve TAR.ZST arşivlerini test etmek birkaç kat daha hızlıdır ve büyük bir TAR.GZ iki kat daha hızlı açılır.
-• TAR.ZST arşivleri yaklaşık iki kat daha hızlı oluşturulur.
+• TAR.BZ2 arşivleri birkaç işlemci çekirdeğinde birkaç kat daha hızlı, TAR.ZST arşivleri ise yaklaşık iki kat daha hızlı oluşturulur.
 • Kalan süre yuvarlanır ve saat ve dakika olarak gösterilir.
 • Düzeltildi: bir arşiv hâlâ açılırken, listesi tamamlanana kadar komutları kapalı kalır.

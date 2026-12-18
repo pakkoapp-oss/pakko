@@ -39,6 +39,6 @@ atvērtais pirmkods
 • 7-Zip arhīvi tiek izveidoti vairākas reizes ātrāk vairākos procesora kodolos; viens arhīvs izmanto ne vairāk kā 1 GB atmiņas, un augstākie līmeņi izmanto vairāk kodolu tikai ar “Izmantot vairāk atmiņas”.
 • Jauna opcija “Testēt arhīvu pirms tā saglabāšanas”: arhīvs, kas neiztur testu, netiek saglabāts.
 • ZIP, TAR, TAR.GZ un TAR.ZST arhīvu testēšana ir vairākas reizes ātrāka, un liels TAR.GZ atveras divreiz ātrāk.
-• TAR.ZST arhīvi tiek izveidoti aptuveni divreiz ātrāk.
+• TAR.BZ2 arhīvi vairākos procesora kodolos tiek izveidoti vairākas reizes ātrāk, bet TAR.ZST arhīvi – aptuveni divreiz ātrāk.
 • Atlikušais laiks tiek noapaļots un rādīts stundās un minūtēs.
 • Labots: kamēr arhīvs vēl tiek atvērts, tā komandas paliek izslēgtas, līdz tā saraksts ir pabeigts.

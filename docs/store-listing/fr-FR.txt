@@ -39,6 +39,6 @@ open source
 • Les archives 7-Zip sont créées plusieurs fois plus vite sur plusieurs cœurs du processeur ; une archive utilise au plus 1 Go de mémoire, et les niveaux les plus élevés n’utilisent plus de cœurs qu’avec « Utiliser plus de mémoire ».
 • Nouvelle option « Tester l’archive avant de la conserver » : une archive qui échoue à son test n’est pas conservée.
 • Le test des archives ZIP, TAR, TAR.GZ et TAR.ZST est plusieurs fois plus rapide, et une grande archive TAR.GZ s’ouvre deux fois plus vite.
-• Les archives TAR.ZST sont créées environ deux fois plus vite.
+• Les archives TAR.BZ2 sont créées plusieurs fois plus vite sur plusieurs cœurs du processeur, et les archives TAR.ZST environ deux fois plus vite.
 • Le temps restant est arrondi et affiché en heures et minutes.
 • Corrigé : tant qu’une archive s’ouvre encore, ses commandes restent désactivées jusqu’à ce que sa liste soit complète.

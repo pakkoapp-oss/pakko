@@ -39,6 +39,6 @@ otwarty kod źródłowy
 • Archiwa 7-Zip są tworzone kilka razy szybciej na kilku rdzeniach procesora; jedno archiwum zajmuje najwyżej 1 GB pamięci, a najwyższe poziomy używają więcej rdzeni tylko z opcją „Używaj więcej pamięci”.
 • Nowa opcja „Testuj archiwum przed jego zachowaniem”: archiwum, które nie przejdzie testu, nie jest zachowywane.
 • Testowanie archiwów ZIP, TAR, TAR.GZ i TAR.ZST jest kilka razy szybsze, a duże archiwum TAR.GZ otwiera się dwa razy szybciej.
-• Archiwa TAR.ZST są tworzone mniej więcej dwa razy szybciej.
+• Archiwa TAR.BZ2 są tworzone na kilku rdzeniach procesora kilka razy szybciej, a archiwa TAR.ZST mniej więcej dwa razy szybciej.
 • Pozostały czas jest zaokrąglany i pokazywany w godzinach i minutach.
 • Naprawiono: dopóki archiwum się otwiera, jego polecenia pozostają wyłączone, aż lista będzie kompletna.
