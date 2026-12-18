@@ -15171,6 +15171,9 @@ The user (2026-12-18): through the helper, the shape of the tar family's other c
   passed a 10 MiB job and failed 8 (at 1, 4 passed); the manual: 400 KB and 8 times the block, 7.6 MB
   at 9. A worker costs its chunk, its bound and the run's job (`ChunkWorkerBytes`), one `Fit` with the
   rest (T-F623): 11 at the default 1 GiB.
+- *`pakko i`*: its writer line names the bzip2 chunks only where the helper writes bzip2, by the rule
+  creation follows (`PakkoServices.GetHelperWritesBzip2Async`): on PakkoW10 the first build said so where
+  archiveint.dll (3.5.2, zlib only) writes none, and a tar.bz2 is refused.
 - *Kept*: 7z with the BZip2 method stays libarchive's one thread; tar.bz2 to a stream (`-so`) stays
   refused, as the chunks need the work root; where the helper does not write bzip2 (Windows 10's
   3.5.2), nothing changes.
