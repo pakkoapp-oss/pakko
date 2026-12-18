@@ -1642,7 +1642,7 @@ public sealed partial class TarSandboxedService : ITarService
                 Dictionary<string, string>? environment = sevenZip ? WriterEnvironment(work.Folder("7z")) : null;
                 // T-F623: tar.exe writes in a job holding the creation's bound, as the helper does (T-F618).
                 long writerBytes = CompressionThreads.Limit.BudgetFor(Environment.Is64BitProcess, MemoryBudget.Writer(options));
-                using var job = SandboxJobObject.Create(writerBytes, cpuTimeLimit: null);
+                using SandboxJobObject job = CreateWriterJob(writerBytes);
                 (int exitCode, _, string? stdErr) = await RunUnsandboxedTarAsync(tarArgs, nameListBytes, OnVerboseLine, environment, job.Handle, cancellationToken).ConfigureAwait(false);
 
                 if (exitCode != 0 || !File.Exists(tempPath))
@@ -2290,6 +2290,20 @@ public sealed partial class TarSandboxedService : ITarService
     // onStdErrLine is invoked once per non-empty stderr line as it streams in — tar.exe's "-v"
     // writes each added entry's "a <name>" line to STDERR during creation (confirmed
     // empirically; NOT stdout), so this is how per-entry progress is derived.
+    // A job Windows refuses to make fails this archive as a failed launch does (CreateOwnJob), never
+    // CompressAsync itself.
+    private static SandboxJobObject CreateWriterJob(long memoryLimitBytes)
+    {
+        try
+        {
+            return SandboxJobObject.Create(memoryLimitBytes, cpuTimeLimit: null);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new IOException(ex.Message, ex);
+        }
+    }
+
     private static Task<(int ExitCode, string StdOut, string StdErr)> RunUnsandboxedTarAsync(
         IReadOnlyList<string> arguments,
         byte[] stdInData,
