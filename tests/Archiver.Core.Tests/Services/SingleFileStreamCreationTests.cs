@@ -59,7 +59,7 @@ public sealed class SingleFileStreamCreationTests : IDisposable
 
     [Theory]
     [InlineData(ArchiveContainerFormat.TarXz, CompressionLevel.SmallestSize, "-J", "xz:compression-level=9,xz:threads=3")]
-    [InlineData(ArchiveContainerFormat.TarXz, CompressionLevel.Optimal, "-J", "xz:compression-level=4,xz:threads=12")]
+    [InlineData(ArchiveContainerFormat.TarXz, CompressionLevel.Optimal, "-J", "xz:compression-level=6,xz:threads=12")]
     [InlineData(ArchiveContainerFormat.TarXz, CompressionLevel.NoCompression, "-J", "xz:compression-level=0,xz:threads=12")]
     [InlineData(ArchiveContainerFormat.TarZst, CompressionLevel.SmallestSize, "--zstd", "zstd:compression-level=19,zstd:threads=12")]
     [InlineData(ArchiveContainerFormat.TarZst, CompressionLevel.Fastest, "--zstd", "zstd:compression-level=1,zstd:threads=12")]
@@ -125,7 +125,7 @@ public sealed class SingleFileStreamCreationTests : IDisposable
             .Should().Equal(ArchiveContainerFormat.GZip, ArchiveContainerFormat.BZip2, ArchiveContainerFormat.Xz, ArchiveContainerFormat.Zstd);
 
     [Theory]
-    [InlineData(ArchiveContainerFormat.GZip, CompressionLevel.Optimal, "-z", "gzip:compression-level=4,gzip:!timestamp")]
+    [InlineData(ArchiveContainerFormat.GZip, CompressionLevel.Optimal, "-z", "gzip:compression-level=6,gzip:!timestamp")]
     [InlineData(ArchiveContainerFormat.BZip2, CompressionLevel.Fastest, "-j", "bzip2:compression-level=1")]
     [InlineData(ArchiveContainerFormat.Xz, CompressionLevel.SmallestSize, "-J", "xz:compression-level=9")]
     [InlineData(ArchiveContainerFormat.Zstd, CompressionLevel.Fastest, "--zstd", "zstd:compression-level=1")]
@@ -135,7 +135,7 @@ public sealed class SingleFileStreamCreationTests : IDisposable
 
     [Fact]
     public void AppendCompressionFilterArgs_TarGz_HasNoRawFormat() =>
-        Args(ArchiveContainerFormat.TarGz, CompressionLevel.Optimal).Should().Equal("-z", "--options", "gzip:compression-level=4");
+        Args(ArchiveContainerFormat.TarGz, CompressionLevel.Optimal).Should().Equal("-z", "--options", "gzip:compression-level=6");
 
     // --- Security & Boundary: a codec tar.exe lacks is refused before tar.exe runs (T-F403) ---
 

@@ -47,16 +47,9 @@ internal sealed class DeflateEncoderPool : IDisposable
             deflater.Dispose();
     }
 
-    // The zlib levels DeflateStream uses for each CompressionLevel (measured on .NET 11: the
-    // encoder's stream at these qualities is within a byte of DeflateStream's, T-F318).
-    internal static int QualityOf(CompressionLevel level) => level switch
-    {
-        CompressionLevel.NoCompression => 0,
-        CompressionLevel.Fastest => 1,
-        CompressionLevel.Optimal => 6,
-        CompressionLevel.SmallestSize => 9,
-        _ => throw new ArgumentOutOfRangeException(nameof(level), level, null),
-    };
+    // The zlib levels DeflateStream uses for each CompressionLevel, which are gzip's own (T-F627's owner;
+    // measured on .NET 11: the encoder's stream at these qualities is within a byte of DeflateStream's, T-F318).
+    internal static int QualityOf(CompressionLevel level) => CompressionLevels.Level(LevelCodec.Deflate, level);
 
     /// <summary>One deflate compressor and the output buffer it keeps between entries.</summary>
     internal sealed class Deflater : IDisposable

@@ -2200,25 +2200,17 @@ public sealed partial class TarSandboxedService : ITarService
     // T-F576: the one place the 7z writer's options are spelled, for tar.exe and the archive helper alike.
     internal static string SevenZipOptions(SevenZipMethod method, System.IO.Compression.CompressionLevel level)
     {
-        string? compression = level == System.IO.Compression.CompressionLevel.NoCompression ? null : method switch
+        (string? compression, LevelCodec codec) = level == System.IO.Compression.CompressionLevel.NoCompression ? (null, LevelCodec.Lzma) : method switch
         {
-            SevenZipMethod.Lzma2 => "lzma2",
-            SevenZipMethod.Lzma => "lzma1",
-            SevenZipMethod.BZip2 => Bzip2Name,
-            SevenZipMethod.Deflate => "deflate",
-            SevenZipMethod.Copy => null,
+            SevenZipMethod.Lzma2 => ("lzma2", LevelCodec.Lzma),
+            SevenZipMethod.Lzma => ("lzma1", LevelCodec.Lzma),
+            SevenZipMethod.BZip2 => (Bzip2Name, LevelCodec.Bzip2),
+            SevenZipMethod.Deflate => ("deflate", LevelCodec.Deflate),
+            SevenZipMethod.Copy => ((string?)null, LevelCodec.Lzma),
             _ => throw new ArgumentOutOfRangeException(nameof(method), method, null),
         };
-        return compression is null ? "7zip:compression=copy" : $"7zip:compression={compression},compression-level={SevenZipLevel(level)}";
+        return compression is null ? "7zip:compression=copy" : $"7zip:compression={compression},compression-level={CompressionLevels.Level(codec, level)}";
     }
-
-    /// <summary>A 7z's numeric level, for libarchive's 7z writer and T-F616's raw xz alike.</summary>
-    internal static int SevenZipLevel(System.IO.Compression.CompressionLevel level) => level switch
-    {
-        System.IO.Compression.CompressionLevel.Fastest => 1,
-        System.IO.Compression.CompressionLevel.SmallestSize => 9,
-        _ => 6,
-    };
 
     internal static void AppendCompressionFilterArgs(
         List<string> tarArgs, ArchiveContainerFormat format, System.IO.Compression.CompressionLevel level, CompressionThreads.Limit threadLimit)
@@ -2240,41 +2232,28 @@ public sealed partial class TarSandboxedService : ITarService
     /// spelled once for tar.exe and the archive helper alike; null for plain tar.</summary>
     internal sealed record FilterChoice(string Flag, string Module, string Options);
 
-    /// <summary>T-F605: the zstd level Optimal asks in both writers, zstd's own default (the user,
-    /// 2026-12-14; docs/DECISIONS.md, "T-F605").</summary>
-    internal const int ZstdOptimalLevel = 3;
-
     internal static FilterChoice? CompressionFilter(
         ArchiveContainerFormat format, System.IO.Compression.CompressionLevel level, CompressionThreads.Limit threadLimit)
     {
-        (string? filterFlag, string? moduleName, int max) = format switch
+        (string? filterFlag, string? moduleName, LevelCodec codec) = format switch
         {
-            ArchiveContainerFormat.Tar => ((string?)null, (string?)null, 0),
-            ArchiveContainerFormat.TarGz => ("-z", "gzip", 9),
-            ArchiveContainerFormat.TarBz2 => ("-j", Bzip2Name, 9),
-            ArchiveContainerFormat.TarXz => ("-J", "xz", 9),
-            ArchiveContainerFormat.TarZst => ("--zstd", "zstd", 19),
-            ArchiveContainerFormat.TarLzma => ("--lzma", "lzma", 9),
-            ArchiveContainerFormat.GZip => ("-z", "gzip", 9),
-            ArchiveContainerFormat.BZip2 => ("-j", Bzip2Name, 9),
-            ArchiveContainerFormat.Xz => ("-J", "xz", 9),
-            ArchiveContainerFormat.Zstd => ("--zstd", "zstd", 19),
+            ArchiveContainerFormat.Tar => ((string?)null, (string?)null, LevelCodec.Deflate),
+            ArchiveContainerFormat.TarGz => ("-z", "gzip", LevelCodec.Deflate),
+            ArchiveContainerFormat.TarBz2 => ("-j", Bzip2Name, LevelCodec.Bzip2),
+            ArchiveContainerFormat.TarXz => ("-J", "xz", LevelCodec.Lzma),
+            ArchiveContainerFormat.TarZst => ("--zstd", "zstd", LevelCodec.Zstandard),
+            ArchiveContainerFormat.TarLzma => ("--lzma", "lzma", LevelCodec.Lzma),
+            ArchiveContainerFormat.GZip => ("-z", "gzip", LevelCodec.Deflate),
+            ArchiveContainerFormat.BZip2 => ("-j", Bzip2Name, LevelCodec.Bzip2),
+            ArchiveContainerFormat.Xz => ("-J", "xz", LevelCodec.Lzma),
+            ArchiveContainerFormat.Zstd => ("--zstd", "zstd", LevelCodec.Zstandard),
             _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
         };
 
         if (filterFlag is null || moduleName is null)
             return null;
 
-        int numericLevel = level switch
-        {
-            System.IO.Compression.CompressionLevel.NoCompression => 0,
-            System.IO.Compression.CompressionLevel.Fastest => 1,
-            System.IO.Compression.CompressionLevel.SmallestSize => max,
-            // T-F605: zstd's own default, 3; its 9 packed text no smaller than 6 at 1.75 times the time
-            _ when moduleName == "zstd" => ZstdOptimalLevel,
-            _ => Math.Max(1, max / 2), // Optimal (and any future enum value) — libarchive's own
-                                        // conventional mid-range default (gzip's default is 6 of 9)
-        };
+        int numericLevel = CompressionLevels.Level(codec, level);
 
         // T-F413: raw gzip would store the time of compression, not the file's (measured on
         // 3.8.9); no time is better than a wrong one for the reader that sets it on the file.
@@ -2289,30 +2268,15 @@ public sealed partial class TarSandboxedService : ITarService
     }
 
     /// <summary>
-    /// T-F579: the codec and the .NET level <see cref="IO.ChunkedCompressionStream"/> writes
-    /// <paramref name="format"/> with; null for a plain tar. Each level is the lowest whose chunked
-    /// archive is no larger than libarchive's at <see cref="CompressionFilter"/>'s level, measured at
-    /// equal size (docs/DECISIONS.md, "T-F579 - the plan", step 0); where none was, the codec's top.
-    /// zstd has no stored level: NoCompression is libzstd's default, 3, as tar.exe's level 0 was;
-    /// its Optimal is <see cref="ZstdOptimalLevel"/> in both writers (T-F605).
+    /// T-F579: the codec and the level <see cref="IO.ChunkedCompressionStream"/> writes
+    /// <paramref name="format"/> with; null for a plain tar. T-F627: the level is the codec's own,
+    /// as every writer asks it (<see cref="CompressionLevels"/>).
     /// </summary>
     internal static (IO.ChunkCodec Codec, int Level)? ChunkChoice(ArchiveContainerFormat format, System.IO.Compression.CompressionLevel level) => format switch
     {
         ArchiveContainerFormat.Tar => null,
-        ArchiveContainerFormat.TarGz or ArchiveContainerFormat.GZip => (IO.ChunkCodec.Gzip, level switch
-        {
-            System.IO.Compression.CompressionLevel.NoCompression => 0,
-            System.IO.Compression.CompressionLevel.Fastest => 2,
-            System.IO.Compression.CompressionLevel.SmallestSize => 9,
-            _ => 4,
-        }),
-        ArchiveContainerFormat.TarZst or ArchiveContainerFormat.Zstd => (IO.ChunkCodec.Zstandard, level switch
-        {
-            System.IO.Compression.CompressionLevel.NoCompression => 3,
-            System.IO.Compression.CompressionLevel.Fastest => 2,
-            System.IO.Compression.CompressionLevel.SmallestSize => 19,
-            _ => ZstdOptimalLevel,
-        }),
+        ArchiveContainerFormat.TarGz or ArchiveContainerFormat.GZip => (IO.ChunkCodec.Gzip, CompressionLevels.Level(LevelCodec.Deflate, level)),
+        ArchiveContainerFormat.TarZst or ArchiveContainerFormat.Zstd => (IO.ChunkCodec.Zstandard, CompressionLevels.Level(LevelCodec.Zstandard, level)),
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
     };
 
