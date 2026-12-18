@@ -86,6 +86,28 @@ public sealed class SevenZipHeaderWriterTests : IDisposable
         crc.Should().Be(Crc(expected));
     }
 
+    // T-F629: the header as one more LZMA2 stream after the data, laid out as libarchive's (and 7-Zip's):
+    // PackInfo at the data's end, one LZMA2 folder, its size and the plain header's CRC. The bytes are those
+    // libarchive wrote for a 7z of 30,000 files (a 3,272,319-byte header packed to 77,106).
+    [Fact]
+    public void EncodedHeader_PointsAtItsLzma2Stream_AsLibarchiveLaysItOut()
+    {
+        using var output = new MemoryStream();
+
+        (long bytes, uint crc) = SevenZipHeaderWriter.WriteEncodedHeader(output, packPosition: 0xD0, packedBytes: 0x12D32, unpackedBytes: 0x31EE7F, headerCrc: 0x8E3B8328, dictionaryProperty: 0x16);
+
+        byte[] expected =
+        [
+            0x17,
+            0x06, 0x80, 0xD0, 0x01, 0x09, 0xC1, 0x32, 0x2D, 0x00,
+            0x07, 0x0B, 0x01, 0x00, 0x01, 0x21, 0x21, 0x01, 0x16, 0x0C, 0xE0, 0x7F, 0xEE, 0x31, 0x0A, 0x01, 0x28, 0x83, 0x3B, 0x8E, 0x00,
+            0x00,
+        ];
+        output.ToArray().Should().Equal(expected);
+        bytes.Should().Be(expected.Length);
+        crc.Should().Be(Crc(expected));
+    }
+
     // Boundary: no data at all, as libarchive: no MainStreamsInfo, and no kEmptyFile without empty files.
     [Fact]
     public void Header_OfFoldersOnly_HasNoStreams()

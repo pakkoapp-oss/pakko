@@ -2263,7 +2263,7 @@ Add-SmokeStep 'CLI-095' {
     'within and past the budget of rows: pakko l lists what tar.exe lists, ../evil.txt included'
 }
 
-# T-F616: the first byte of a 7z's header: 0x01 is Pakko's plain kHeader, 0x17 libarchive's encoded one.
+# The first byte of a 7z's header: 0x17 is an encoded one, as libarchive and (T-F629) Pakko write it.
 function Get-SevenZipHeaderKind([string]$Archive) {
     $stream = [System.IO.File]::OpenRead($Archive)
     try {
@@ -2288,7 +2288,7 @@ Add-SmokeStep 'CLI-096' {
     $expected = Get-TreeHash $src
     $tarExe = Join-Path $env:SystemRoot 'System32\tar.exe'
 
-    foreach ($case in @(@{ Name = 'mt.7z'; Args = @(); Kind = 0x01 }, @{ Name = 'one.7z'; Args = @('-mmt=off'); Kind = 0x17 })) {
+    foreach ($case in @(@{ Name = 'mt.7z'; Args = @(); Kind = 0x17 }, @{ Name = 'one.7z'; Args = @('-mmt=off'); Kind = 0x17 })) {
         $archive = Join-Path $folder $case.Name
         $made = Invoke-Pakko (@('a', '-t7z', '-mx=1') + $case.Args + @($archive, $src))
         Assert-Smoke ($made.ExitCode -eq 0) "a $($case.Name): exit $($made.ExitCode) $($made.Text)"
@@ -2320,6 +2320,12 @@ Add-SmokeStep 'CLI-096' {
         }
         "$($case.Name): header 0x{0:X2}, read by {1}" -f $kind, ($readers.Keys -join ', ')
     }
+    # T-F629: both headers are encoded; the multithreaded 7z's data is xz blocks of 3 MiB at -mx=1, each
+    # starting a dictionary of its own, libarchive's one stream, so the two archives differ.
+    $mt = Get-FileHash -LiteralPath (Join-Path $folder 'mt.7z')
+    $one = Get-FileHash -LiteralPath (Join-Path $folder 'one.7z')
+    Assert-Smoke ($mt.Hash -ne $one.Hash) 'mt.7z is the same as one.7z: Pakko''s multithreaded writer did not run'
+    'the two writers'' archives differ'
 }
 
 # T-F618: -mmemuse, 7-Zip's memory limit. Above Pakko's 1 GB it is said on stderr before the work; within

@@ -6,7 +6,9 @@ namespace Archiver.Core.IO;
 /// T-F616: the headers of a 7z whose one folder is LZMA2 data Pakko copied from the archive helper's
 /// multithreaded xz. It stores what libarchive's 7z writer stores (docs/DECISIONS.md, "T-F616"): files
 /// with data in the order fed, then empty files, then folders; kEmptyStream, kEmptyFile, kName, kMTime
-/// and kAttributes as its make_header writes them. The header is plain (kHeader), not LZMA-encoded.
+/// and kAttributes as its make_header writes them. T-F629: the header is written plain into a spool,
+/// then compressed into one more LZMA2 stream after the data, which <see cref="WriteEncodedHeader"/>
+/// points at (kEncodedHeader), as libarchive and 7-Zip do.
 /// </summary>
 internal static class SevenZipHeaderWriter
 {
@@ -15,6 +17,7 @@ internal static class SevenZipHeaderWriter
 
     private const byte KEnd = 0x00;
     private const byte KHeader = 0x01;
+    private const byte KEncodedHeader = 0x17;
     private const byte KMainStreamsInfo = 0x04;
     private const byte KFilesInfo = 0x05;
     private const byte KPackInfo = 0x06;
@@ -160,6 +163,45 @@ internal static class SevenZipHeaderWriter
             sink.Bytes(attributes);
         }
 
+        sink.Byte(KEnd);
+        sink.Byte(KEnd);
+        return (sink.Count, sink.Crc());
+    }
+
+    /// <summary>
+    /// T-F629: the header that points at the plain header's LZMA2 stream: <paramref name="packedBytes"/> at
+    /// <paramref name="packPosition"/> (from the end of the signature header), decompressing to the
+    /// <paramref name="unpackedBytes"/> of the plain header, whose CRC32 is <paramref name="headerCrc"/>. Laid
+    /// out as libarchive's: PackInfo, then one folder of one LZMA2 coder, its size and its CRC. Returns what
+    /// <see cref="SignatureHeader"/> needs of it.
+    /// </summary>
+    internal static (long Bytes, uint Crc) WriteEncodedHeader(Stream output, long packPosition, long packedBytes, long unpackedBytes, uint headerCrc, byte dictionaryProperty)
+    {
+        var sink = new Sink(output);
+        sink.Byte(KEncodedHeader);
+        sink.Byte(KPackInfo);
+        sink.Number(packPosition);
+        sink.Number(1);
+        sink.Byte(KSize);
+        sink.Number(packedBytes);
+        sink.Byte(KEnd);
+
+        sink.Byte(KUnPackInfo);
+        sink.Byte(KFolder);
+        sink.Number(1);
+        sink.Byte(0); // External
+        sink.Number(1); // one coder
+        sink.Byte(0x20 | 1); // a one-byte id, with properties
+        sink.Byte(Lzma2Id);
+        sink.Number(1);
+        sink.Byte(dictionaryProperty);
+        sink.Byte(KCodersUnPackSize);
+        sink.Number(unpackedBytes);
+        sink.Byte(KCrc);
+        sink.Byte(1); // all defined
+        Span<byte> crc = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt32LittleEndian(crc, headerCrc);
+        sink.Bytes(crc);
         sink.Byte(KEnd);
         sink.Byte(KEnd);
         return (sink.Count, sink.Crc());

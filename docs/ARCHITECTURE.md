@@ -2426,8 +2426,9 @@ a 0 length ending it; only `Z` may follow. Pakko sends it for a 7z in LZMA2 on s
 (`Sandbox/SevenZipStreamWriter`): every file's bytes in one raw xz (`xz:threads`), each entry's name,
 size, time, CRC32 and kind into `IO/SevenZipEntrySpool` (a file in the work root's `7z` folder, not
 memory); then `Sandbox/XzLzma2Reader` copies the xz's LZMA2 blocks into the 7z's one folder, checking
-every bound, and `IO/SevenZipHeaderWriter` writes the signature header and a plain `kHeader` with what
-libarchive's writer stores (`docs/DECISIONS.md`, "T-F616"). Elsewhere (one thread, another method,
+every bound, and `IO/SevenZipHeaderWriter` writes the signature header and the header with what
+libarchive's writer stores (`docs/DECISIONS.md`, "T-F616"), plain into the spool, then compressed by a
+second helper run into one more LZMA2 stream that a `kEncodedHeader` points at (T-F629). Elsewhere (one thread, another method,
 Copy, no `w-raw`/`w-xz`) libarchive's 7z writer runs as before.
 
 **Output** — ASCII only, one record per line, numbers in decimal, text as hex (`-` = NULL,

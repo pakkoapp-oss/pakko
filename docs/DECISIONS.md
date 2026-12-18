@@ -15084,6 +15084,42 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
 
+## T-F629 - Pakko's 7z header is compressed (2026-12-18)
+
+Measuring the opus review's first finding (a 7z at `-mx=9` with many files beside a ~676 MiB encoder in
+a 768 MiB job) on 300,000 files of 0-63 bytes in 300 folders (D:, 1.14.1.10, `-Budget 1GB`):
+
+| 7z | time | size | peak |
+|---|---|---|---|
+| Pakko `-mx=5`, several threads (T-F616's writer) | 68-174 s | 36.3 MB | 171 MB |
+| Pakko `-mx=5 -mmt=1` (libarchive) | 77 s | 559 KB | 198 MB |
+| Pakko `-mx=9` (libarchive: one thread above `-mx=6` in 1 GB) | 77 s | 579 KB | 808 MB |
+| 7za `-mx=5` and `-mx=9` | 101 s | 558 KB | 353 MB |
+
+The finding holds within the bound at that count: 808 MB, the archive written; a few hundred thousand
+files more would hit the helper's job and fail with its memory message, nothing kept. Its suggested
+fix, routing one thread through T-F616's writer, would have spread the defect the table shows: that
+writer kept its header plain (T-F616), 32.7 MB of the 32.7 MB archive at 300,000 entries (NextHeaderSize
+read from the start header; 3.27 MB of 3.27 MB at 30,000, so linear, no N^2; 8.5 s against 8.8 s).
+
+- *Shape*: as libarchive and 7-Zip: the plain header goes to a spool file in the work root, a second
+  helper run makes it a raw xz, `XzLzma2Reader` copies that xz's LZMA2 after the data (its checks
+  unchanged), and a `kEncodedHeader` (0x17) points at it: PackInfo at the data's end, one folder of one
+  LZMA2 coder, the plain header's size and CRC. The bytes of that layout are tested against those
+  libarchive wrote for the 30,000-file archive.
+- *Level*: xz 6, xz's default and the dictionary libarchive's header has (property 0x16). Of xz 0-9 on
+  the 300,000-entry header it is the smallest, 544 KB (xz 1 632 KB, 9 550 KB; 7-Zip's own header
+  settings, LZMA level 5, BT2, 273 fast bytes, a 1 MiB dictionary from `7zHandlerOut.cpp`, 554 KB), in
+  6.7 s on one thread. Two threads in the helper: liblzma's single-threaded xz writes no sizes in a block
+  header, which `XzLzma2Reader` requires, and loosening that parser was not worth it; a header under one
+  block (24 MiB) still compresses on one.
+- *Tests*: the two writers' archives no longer differ in their header's first byte, so the tests learn
+  which ran from the service (`SevenZipStreamWritten`); CLI-096 checks both are encoded and that the
+  multithreaded archive differs from `-mmt=off`'s.
+- *Kept*: the per-entry spool, so memory still does not follow the file count.
+- *Measured* (1.14.1.11, the same 300,000 files, `-mx=5`): 535 KB in 73 s (CPU 78 s), peak 319 MB;
+  libarchive's 559 KB and 7za's 558 KB (why it is smaller was not looked into).
+
 ## T-F628 - a quarantine in %TEMP% is private (2026-12-18)
 
 The smoke run of v1.14.1 with `TEMP` on D: failed CLI-078, CLI-096 and CLI-099: each file of a 7z the
@@ -15433,7 +15469,8 @@ Pakko writes the 7z around it; the compression stays the Windows code.
     (an rbtree by name, duplicates dropped).
   - The header itself is LZMA-compressed (`kEncodedHeader`, 0x17). Pakko's writer keeps it plain
     (`kHeader`, 0x01), which every reader accepts and which needs no second coder; so an archive's
-    first header byte tells which writer made it, and the tests use that.
+    first header byte tells which writer made it, and the tests use that. *Reversed by T-F629:* plain,
+    a header of 300,000 small files was 32.7 MB of a 32.7 MB archive.
 - **The xz format (`xz-file-format.txt` 1.2.1)**: the stream header (`FD 37 7A 58 5A 00`, two flag
   bytes, CRC32), blocks, the index (indicator 0x00, record count, unpadded and uncompressed size per
   record, padding, CRC32), the footer (CRC32, backward size, the same flags, `YZ`). A block header
