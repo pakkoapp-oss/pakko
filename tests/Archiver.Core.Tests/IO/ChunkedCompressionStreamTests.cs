@@ -43,13 +43,15 @@ public sealed class ChunkedCompressionStreamTests
     }
 
     // A fake coder: the chunk's bytes, prefixed by its length, so the tests see each chunk.
-    private static ArraySegment<byte> Framed(ReadOnlyMemory<byte> chunk)
+    private static int Framed(ReadOnlyMemory<byte> chunk, byte[] output)
     {
-        byte[] framed = new byte[4 + chunk.Length];
-        BitConverter.TryWriteBytes(framed, chunk.Length);
-        chunk.Span.CopyTo(framed.AsSpan(4));
-        return framed;
+        BitConverter.TryWriteBytes(output, chunk.Length);
+        chunk.Span.CopyTo(output.AsSpan(4));
+        return 4 + chunk.Length;
     }
+
+    // The room Framed needs for a chunk of chunkBytes.
+    private static int FramedBound(int chunkBytes) => 4 + chunkBytes;
 
     // A coder's worker is synchronous: it blocks for the time given, on an event nothing sets.
     private static void Busy(int milliseconds)
@@ -145,7 +147,7 @@ public sealed class ChunkedCompressionStreamTests
     public async Task Chunks_AreCutAtFixedOffsets_WhateverTheWrites()
     {
         using var output = new MemoryStream();
-        await using (var chunked = new ChunkedCompressionStream(output, chunkBytes: 10, window: 3, Framed))
+        await using (var chunked = new ChunkedCompressionStream(output, chunkBytes: 10, window: 3, FramedBound(10), Framed))
         {
             foreach (int size in new[] { 3, 9, 1, 15, 2 })
                 await chunked.WriteAsync(new byte[size]);
@@ -159,7 +161,7 @@ public sealed class ChunkedCompressionStreamTests
     public async Task Flush_DoesNotCutAChunk()
     {
         using var output = new MemoryStream();
-        await using (var chunked = new ChunkedCompressionStream(output, chunkBytes: 10, window: 2, Framed))
+        await using (var chunked = new ChunkedCompressionStream(output, chunkBytes: 10, window: 2, FramedBound(10), Framed))
         {
             await chunked.WriteAsync(new byte[4]);
             await chunked.FlushAsync();
@@ -214,18 +216,18 @@ public sealed class ChunkedCompressionStreamTests
     {
         int inFlight = 0, most = 0;
         Lock gate = new();
-        ArraySegment<byte> Slow(ReadOnlyMemory<byte> chunk)
+        int Slow(ReadOnlyMemory<byte> chunk, byte[] output)
         {
             lock (gate)
                 most = Math.Max(most, ++inFlight);
             Busy(20); // a worker that takes time, so several overlap
             lock (gate)
                 inFlight--;
-            return Framed(chunk);
+            return Framed(chunk, output);
         }
 
         using var output = new MemoryStream();
-        await using (var chunked = new ChunkedCompressionStream(output, chunkBytes: 4, window, Slow))
+        await using (var chunked = new ChunkedCompressionStream(output, chunkBytes: 4, window, FramedBound(4), Slow))
         {
             for (int i = 0; i < 20; i++)
                 await chunked.WriteAsync(new byte[4]);
@@ -239,15 +241,15 @@ public sealed class ChunkedCompressionStreamTests
     [Fact]
     public async Task Chunks_AreWrittenInOrder_WhenALaterOneFinishesFirst()
     {
-        ArraySegment<byte> FirstSlow(ReadOnlyMemory<byte> chunk)
+        int FirstSlow(ReadOnlyMemory<byte> chunk, byte[] output)
         {
             if (chunk.Span[0] == 0)
                 Busy(100); // the first chunk ends last
-            return Framed(chunk);
+            return Framed(chunk, output);
         }
 
         using var output = new MemoryStream();
-        await using (var chunked = new ChunkedCompressionStream(output, chunkBytes: 1, window: 4, FirstSlow))
+        await using (var chunked = new ChunkedCompressionStream(output, chunkBytes: 1, window: 4, FramedBound(1), FirstSlow))
         {
             for (byte i = 0; i < 4; i++)
                 await chunked.WriteAsync(new[] { i });
@@ -258,13 +260,48 @@ public sealed class ChunkedCompressionStreamTests
         Enumerable.Range(0, 4).Select(i => written[i * 5 + 4]).Should().Equal(0, 1, 2, 3);
     }
 
+    // T-F623: the stream keeps its own buffers, a window's worth and the chunk being filled, reused
+    // chunk after chunk: memory follows the window, not the input, and leaves no garbage per chunk.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public async Task Buffers_AreAWindowsWorth_ReusedOverManyChunks(int window)
+    {
+        using var output = new MemoryStream();
+        await using var chunked = new ChunkedCompressionStream(output, chunkBytes: 4, window, FramedBound(4), Framed);
+        for (int i = 0; i < 64; i++)
+            await chunked.WriteAsync(new byte[4]);
+        await chunked.CompleteAsync(CancellationToken.None);
+
+        chunked.BuffersMade.Should().BeLessThanOrEqualTo(2 * window + 1, "window inputs and outputs in flight, and the chunk being filled");
+        ChunkLengths(output.ToArray()).Should().HaveCount(64);
+    }
+
+    // Real coders write into the stream's own buffer, sized to the codec's bound: a chunk that does
+    // not compress, the worst case, fits it.
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(false, 9)]
+    [InlineData(true, 1)]
+    [InlineData(true, 19)]
+    public async Task AChunkThatDoesNotCompress_FitsTheOutputBound(bool zstd, int level)
+    {
+        ChunkCodec codec = zstd ? ChunkCodec.Zstandard : ChunkCodec.Gzip;
+        byte[] random = new byte[ChunkedCompressionStream.ChunkBytes(codec) + 1000];
+        new Random(623).NextBytes(random);
+
+        byte[] compressed = await CompressAsync(random, codec, level, window: 2, writeSize: 1 << 20);
+
+        Decompress(compressed, codec).Should().Equal(random);
+    }
+
     // --- Misuse & Fool ---
 
     [Fact]
     public async Task AWriteAfterComplete_IsRefused()
     {
         using var output = new MemoryStream();
-        await using var chunked = new ChunkedCompressionStream(output, chunkBytes: 4, window: 1, Framed);
+        await using var chunked = new ChunkedCompressionStream(output, chunkBytes: 4, window: 1, FramedBound(4), Framed);
         await chunked.CompleteAsync(CancellationToken.None);
 
         Func<Task> write = async () => await chunked.WriteAsync(new byte[1]);
@@ -275,7 +312,7 @@ public sealed class ChunkedCompressionStreamTests
     [Fact]
     public void TheStream_CannotBeReadOrSought()
     {
-        using var chunked = new ChunkedCompressionStream(Stream.Null, chunkBytes: 4, window: 1, Framed);
+        using var chunked = new ChunkedCompressionStream(Stream.Null, chunkBytes: 4, window: 1, FramedBound(4), Framed);
 
         chunked.CanRead.Should().BeFalse();
         chunked.CanSeek.Should().BeFalse();
@@ -287,7 +324,7 @@ public sealed class ChunkedCompressionStreamTests
     [InlineData(-1)]
     public void AWindowBelowOne_IsRefused(int window)
     {
-        Action create = () => _ = new ChunkedCompressionStream(Stream.Null, chunkBytes: 4, window, Framed);
+        Action create = () => _ = new ChunkedCompressionStream(Stream.Null, chunkBytes: 4, window, FramedBound(4), Framed);
 
         create.Should().Throw<ArgumentOutOfRangeException>();
     }
@@ -297,13 +334,13 @@ public sealed class ChunkedCompressionStreamTests
     [Fact]
     public async Task AWorkersFailure_SurfacesAndNothingFollowsIt()
     {
-        ArraySegment<byte> FailsOnSecond(ReadOnlyMemory<byte> chunk) =>
-            chunk.Span[0] == 1 ? throw new IOException("the coder failed") : Framed(chunk);
+        int FailsOnSecond(ReadOnlyMemory<byte> chunk, byte[] output) =>
+            chunk.Span[0] == 1 ? throw new IOException("the coder failed") : Framed(chunk, output);
 
         using var output = new MemoryStream();
         Func<Task> run = async () =>
         {
-            await using var chunked = new ChunkedCompressionStream(output, chunkBytes: 1, window: 2, FailsOnSecond);
+            await using var chunked = new ChunkedCompressionStream(output, chunkBytes: 1, window: 2, FramedBound(1), FailsOnSecond);
             for (byte i = 0; i < 6; i++)
                 await chunked.WriteAsync(new[] { i });
             await chunked.CompleteAsync(CancellationToken.None);
@@ -317,16 +354,16 @@ public sealed class ChunkedCompressionStreamTests
     public async Task DisposedWithoutComplete_WritesNoLastChunk_AndWaitsForItsWorkers()
     {
         int running = 0;
-        ArraySegment<byte> Counted(ReadOnlyMemory<byte> chunk)
+        int Counted(ReadOnlyMemory<byte> chunk, byte[] output)
         {
             Interlocked.Increment(ref running);
             Busy(30); // still running when the stream is disposed
             Interlocked.Decrement(ref running);
-            return Framed(chunk);
+            return Framed(chunk, output);
         }
 
         using var output = new MemoryStream();
-        await using (var chunked = new ChunkedCompressionStream(output, chunkBytes: 2, window: 4, Counted))
+        await using (var chunked = new ChunkedCompressionStream(output, chunkBytes: 2, window: 4, FramedBound(2), Counted))
         {
             for (int i = 0; i < 3; i++)
                 await chunked.WriteAsync(new byte[2]);
@@ -342,7 +379,7 @@ public sealed class ChunkedCompressionStreamTests
     {
         using var cancellation = new CancellationTokenSource();
         using var output = new MemoryStream();
-        await using var chunked = new ChunkedCompressionStream(output, chunkBytes: 2, window: 1, Framed);
+        await using var chunked = new ChunkedCompressionStream(output, chunkBytes: 2, window: 1, FramedBound(2), Framed);
         await chunked.WriteAsync(new byte[1], cancellation.Token);
         await cancellation.CancelAsync();
 
@@ -355,7 +392,7 @@ public sealed class ChunkedCompressionStreamTests
     [Fact]
     public async Task AnOutputThatFails_Surfaces()
     {
-        await using var chunked = new ChunkedCompressionStream(new FailingStream(), chunkBytes: 2, window: 1, Framed);
+        await using var chunked = new ChunkedCompressionStream(new FailingStream(), chunkBytes: 2, window: 1, FramedBound(2), Framed);
 
         Func<Task> run = async () =>
         {

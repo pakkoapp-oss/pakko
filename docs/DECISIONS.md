@@ -15021,6 +15021,51 @@ agrees (holds); a pattern the user types (`CliNameFilter`, the one owner of `-i!
 form misses the composed name (open: a form-blind match there would change filters for every format,
 ZIP included, unlike 7-Zip - a decision for later).
 
+## T-F623 - one memory model for every writer (2026-12-18)
+
+The table on D (2026-12-18) had a single .zst at `-mx=9` peak at 1082 MB against T-F618's 1 GiB. Four
+writers counted their workers four ways: libarchive's threads by a base, a cost a thread and a margin
+(`CompressionThreads.For`); .NET's chunks by the whole budget over a worker's cost, no base, no margin
+(`ForChunks`); ZIP's workers by the cores alone (`ComputeWindowCapacity`, `ZipArchiveService`'s
+`threadBudget`); tar.exe in no job at all. The user (2026-12-18): one standard, synchronized, for every
+archive where it can be set. Chosen: one private equation, `CompressionThreads.Fit(base, perWorker,
+limit)` - the most workers whose base, cost each and `Margin` (128 MiB) fit the budget where they run, at
+most the cores and `-mmt`, never fewer than one. In the helper's job the base is the codec's measured one
+(T-F618); in Pakko's own process it is `MemoryBudget.PakkoShare` (256 MiB), as it already is beside the
+helper's job. `For`, `ForChunks` and the new `ForZip` call it; `Limit.InSandbox` counts the cores itself;
+no file in Core but the owner counts the cores for a creation (`CompressionThreadsTests`, with reading's
+two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers).
+
+- *Measured first* (375 MB of D's mix as one tar file; `Measure-Comparison.ps1
+  -SingleFile -CreateOnly`, one run each, `-mmt=1/2/4/6/12`): zstd 19 307/413/707/960/960 MB (six chunks at
+  most), zstd 1 235/309/498/571/669, gzip 9 59/60/110/314/287, gzip 1 96/113/282/344/321. gzip's 16 MiB a
+  worker could not explain 300 MB: each chunk's output was a `MemoryStream` that doubled into the large
+  object heap, and its input came from `ArrayPool.Shared`, garbage the GC kept. So both: the margin, and
+  `ChunkedCompressionStream` owns its buffers - a window of inputs and outputs and the chunk being filled,
+  each output the codec's bound (`GZipEncoder`/`ZstandardEncoder.GetMaxCompressedLength`), reused chunk
+  after chunk (not `ArrayPool.Shared`, which would keep 32 MiB arrays alive in the App and the Shell after
+  the operation).
+- *After* (1.14.1.6, the same runs): zstd 19 145/268/513/513/513 MB (four chunks), zstd 1
+  61/90/159/227/364, gzip 9 21/30/48/66/121, gzip 1 21/30/48/67/121; times unchanged but zstd 19 at the
+  default, 56 s on six chunks to 72 s on four. The owned buffers show a worker's real cost: zstd 19 about
+  117 MiB (the estimate was 160), zstd 1 about 32 (64), gzip about 9 (16). zstd 19's estimate is now 128
+  MiB, five chunks at 1 GiB: 61.4 s, 636 MB (1.14.1.7). The others keep their margin: the cores bound
+  them first at the default.
+- *ZIP* (D's folders, `-mx=5`): 26/62/139 MB at `-mmt=1/4/12`, about 10 MiB a worker; `ZipWorkerBytes` is 16
+  MiB (a 4 MiB chunk, its deflated bound and a deflater, or a file of 1 MiB or less in memory). At the
+  default bound that is the cores up to 40; at 512 MiB, eight. The separate archives written at once
+  split the owner's count (`HandRolledSeparateParallelism`, as before).
+- *tar.exe* writes in a job holding the writer's share (`MemoryBudget.Writer`, at most 1 GiB from a 32-bit
+  process, `Limit.BudgetFor`), as the helper does; a run the job ends names the limit, as the helper's
+  does. Before, xz 9 at the least bound wrote anyway, past the bound.
+- *PAR2* is written after the writer ends (`ArchiveCreationRouter`), never beside it, in fixed buffers:
+  the outputs 256 MiB and two batches of inputs 64 MiB each, whatever the cores (its workers share them),
+  `Par2SliceCombiner.MostBufferBytes`. With Pakko's share and the margin that is 768 MiB: the default bound
+  holds it; below 768 MiB the recovery set takes more than the bound. Kept: shrinking its buffers with the
+  bound would mean another pass over the archive for each halving, for a choice few make (`-mmemuse` below
+  768 MiB with `-rr`); recorded in `docs/CLI.md`.
+- `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
+
 ## T-F627 - a level's word means the codec's well-known level (2026-12-18)
 
 Optimal was `max/2` (4) for xz, lzma and bzip2 by accident and 4 for gzip, measured against libarchive

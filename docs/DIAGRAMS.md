@@ -606,7 +606,7 @@ flowchart TB
     subgraph Sandbox["per archive operation: TarSandboxScope"]
         TarBox["C:\Windows\System32\tar.exe<br/>AppContainer Pakko.TarSandbox + Job Object<br/>(1 process, RAM/CPU limits), archive as stdin (T-F233),<br/>writes only the quarantine's out - next to the destination (T-F524) or %TEMP%\PakkoTarSandbox\owner-guid\out,<br/>or ...\first for T-F171's first copies; reads its member<br/>list from ...\list, read-only (T-F410); Test writes nothing (-x -O, T-F397);<br/>every -x run stopped past its declared bytes (T-F561)"]
     end
-    TarPlain["C:\Windows\System32\tar.exe<br/>unsandboxed: no AppContainer, no Job Object"]
+    TarPlain["C:\Windows\System32\tar.exe<br/>unsandboxed: no AppContainer<br/>(its Job Object: kill-on-close, T-F581, and for creation the memory bound, T-F623)"]
 
     Explorer[explorer.exe] -->|CoCreateInstance| Dllhost[dllhost.exe<br/>isolated COM surrogate process]
     Explorer -.->|"double-click an associated file<br/>(File activation)"| App

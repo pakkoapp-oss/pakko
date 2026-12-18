@@ -25,7 +25,7 @@ internal static class SevenZipStreamWriter
     /// <summary>The xz threads for <paramref name="options"/>, as the helper's Job Object allows them.</summary>
     internal static int Threads(ArchiveOptions options) =>
         CompressionThreads.For("xz", CompressionLevels.Level(LevelCodec.Lzma, options.CompressionLevel),
-            CompressionThreads.Limit.InSandbox(options.MaxThreads, Environment.ProcessorCount, MemoryBudget.Writer(options)));
+            CompressionThreads.Limit.InSandbox(options.MaxThreads, MemoryBudget.Writer(options)));
 
     /// <summary>The helper's create switches: raw xz at the 7z's level, on <see cref="Threads"/> threads.</summary>
     internal static List<string> Arguments(ArchiveOptions options) =>

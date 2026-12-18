@@ -37,6 +37,10 @@
     memory bound lifted. The other tools get none.
 .PARAMETER CreateOnly
     Measure creation only, not extraction and test.
+.PARAMETER Budget
+    T-F623: the memory a Pakko creation may take, as 1GB or 1536MB (by default none is checked). A
+    Pakko creation whose peak is above it is printed as FAIL and the script ends with exit 1 once
+    every step has run; pass the same bound pakko is given (-mmemuse, or 1GB by default).
 
     T-F617: every step's CPU time (user and kernel) and peak committed memory come from a Job Object
     the tool starts in, with every process it starts. Pakko's sandboxed archive helper and tar.exe do
@@ -56,6 +60,7 @@ param(
     [ValidateSet('pakko', 'nanazip', '7za')][string[]]$Tools = @('pakko', 'nanazip', '7za'),
     [switch]$CreateOnly,
     [string[]]$PakkoSwitches = @(),
+    [long]$Budget = 0,
     [string]$SingleFile,
     [string]$Pakko,
     [string]$NanaZip = (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\NanaZipC.exe'),
@@ -63,6 +68,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $invariant = [Globalization.CultureInfo]::InvariantCulture
+$overBudget = 0
 if (-not $Pakko) {
     $package = Get-AppxPackage -Name 'PavloRybchenko.Pakko' | Select-Object -First 1
     if (-not $package) { throw 'Pakko is not installed: pass -Pakko' }
@@ -188,12 +194,19 @@ foreach ($ds in $sets) {
                             $ds, $format, $level, $op, $name, $run, $s.Seconds, $s.CpuSeconds, $s.PeakBytes, $size) | Add-Content -LiteralPath $Csv
                     }
                     $a = $steps.a
-                    [string]::Format($invariant, '{0} {1} mx{2} run{3} {4}: a {5:0.0} s, cpu {6:0.0} s, peak {7:0} MB, {8:0.0} MB{9}',
+                    $over = $Budget -gt 0 -and $name -eq 'pakko' -and $a.PeakBytes -gt $Budget
+                    if ($over) { $overBudget++ }
+                    [string]::Format($invariant, '{0} {1} mx{2} run{3} {4}: a {5:0.0} s, cpu {6:0.0} s, peak {7:0} MB, {8:0.0} MB{9}{10}',
                         $ds, $format, $level, $run, $name, $a.Seconds, $a.CpuSeconds, $a.PeakBytes / 1MB, $size / 1MB,
-                        ($CreateOnly ? '' : [string]::Format($invariant, '; x {0:0.0} s, t {1:0.0} s', $steps.x.Seconds, $steps.t.Seconds)))
+                        ($CreateOnly ? '' : [string]::Format($invariant, '; x {0:0.0} s, t {1:0.0} s', $steps.x.Seconds, $steps.t.Seconds)),
+                        ($over ? [string]::Format($invariant, ' FAIL: above the budget of {0:0} MB', $Budget / 1MB) : ''))
                 }
             }
         }
     }
 }
 Clear-WorkFolder
+if ($overBudget -gt 0) {
+    Write-Error "$overBudget Pakko creation(s) took more than the budget" -ErrorAction Continue
+    exit 1
+}

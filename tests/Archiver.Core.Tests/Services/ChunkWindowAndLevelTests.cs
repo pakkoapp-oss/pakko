@@ -28,9 +28,10 @@ public sealed class ChunkWindowAndLevelTests
     public void ForChunks_CheapLevels_TakeEveryCore(bool zstd, int level) =>
         CompressionThreads.ForChunks(zstd ? ChunkCodec.Zstandard : ChunkCodec.Gzip, level, Machine(cores: 12, budget: 2 * GiB)).Should().Be(12);
 
+    // T-F623: beside Pakko's share and the margin, as every writer: (1024 - 256 - 128) / 128.
     [Fact]
     public void ForChunks_Zstd19_IsHeldByTheBudget() =>
-        CompressionThreads.ForChunks(ChunkCodec.Zstandard, 19, Machine(cores: 12, budget: GiB)).Should().Be(6);
+        CompressionThreads.ForChunks(ChunkCodec.Zstandard, 19, Machine(cores: 12, budget: GiB)).Should().Be(5);
 
     [Fact]
     public void ForChunks_MaxThreads_Caps() =>

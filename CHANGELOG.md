@@ -30,6 +30,10 @@ sent to the Store: its Store update is this one.
   -mmemuse=<size>` (7-Zip's syntax: `2g`, `1536m`, `p80`) lift it up to half the computer's memory,
   at most 4 GB, with a warning. tar.zst at `-mx=9`: 1.9 GB on twelve threads before, now 641 MB on
   three (290 s); lifted, 2.0 GB and 138 s.
+- **T-F623** - every way of creating an archive keeps to the memory bound by one rule: tar.gz,
+  tar.zst and single .gz/.zst files .NET compresses, ZIP and tar.exe's formats too (tar.exe now runs in a
+  job that holds it). A single .zst at `-mx=9` took 960 MB in 56 s, now 636 MB in 61 s; .NET's
+  gzip took about 300 MB on twelve cores, now 121 MB.
 - **T-F627** - each compression level means the same for every format: the level that format's own
   tool is known for (Normal is what `gzip`, `bzip2`, `xz` and `zstd` do given no level, Fast is 1, Best
   the top; the table is in README's "Compression levels"). Normal was 4 for tar.xz, tar.lzma, tar.bz2

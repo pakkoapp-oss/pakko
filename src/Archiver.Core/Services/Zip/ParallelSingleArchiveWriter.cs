@@ -33,12 +33,13 @@ internal static class ParallelSingleArchiveWriter
     /// </summary>
     public const int DefaultChunkBytes = 4 * 1024 * 1024;
 
-    public static int ComputeWindowCapacity() => Math.Clamp(Environment.ProcessorCount, 2, 16);
-
-    /// <summary>T-F411: <see cref="ArchiveOptions.MaxThreads"/>'s window - one is allowed (the
-    /// compute gate is released as each file's compression ends, not when it is written).</summary>
-    public static int ComputeWindowCapacity(int maxThreads) =>
-        maxThreads > 0 ? Math.Min(maxThreads, 16) : ComputeWindowCapacity();
+    /// <summary>T-F411: the window for <paramref name="maxThreads"/> workers - one is allowed (the
+    /// compute gate is released as each file's compression ends, not when it is written). T-F623: the
+    /// count is <see cref="CompressionThreads.ForZip"/>'s, which ZipArchiveService gives; 0 or less (a
+    /// writer given only a level) is the owner's count at the default bound, at least two.</summary>
+    public static int ComputeWindowCapacity(int maxThreads) => maxThreads > 0
+        ? Math.Min(maxThreads, 16)
+        : Math.Clamp(CompressionThreads.ForZip(CompressionThreads.Limit.ForCreation(0, MemoryBudget.DefaultCreation)), 2, 16);
 
     /// <summary>
     /// How each file entry is encoded. A non-null <see cref="Password"/> (T-F193) wraps every file
@@ -75,7 +76,8 @@ internal static class ParallelSingleArchiveWriter
 
         public SourceEntryNames Names => EntryNames ?? SourceEntryNames.OwnNames;
 
-        /// <summary>T-F411: <see cref="ArchiveOptions.MaxThreads"/>; 0 follows the core count.</summary>
+        /// <summary>T-F411, T-F623: the workers <see cref="CompressionThreads.ForZip"/> allows (the cores,
+        /// <see cref="ArchiveOptions.MaxThreads"/> and the memory budget); 0 is the owner's default.</summary>
         public int MaxThreads { get; init; }
 
         public int WindowCapacity => ComputeWindowCapacity(MaxThreads);

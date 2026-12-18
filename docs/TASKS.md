@@ -174,13 +174,17 @@ The table on D (2026-12-18): a single .zst at `-mx=9` peaked at 1082 MB against 
 margin as `For` has; the parallel ZIP writer's window (`ComputeWindowCapacity`) knows no budget at
 all. The user (2026-12-18): one standard, synchronized, for every archive where it can be set.
 
-- [ ] Measure first (`-mmt=1` and default, zstd and gzip, `-mx=1` and 9): margin alone, or chunk
-  buffers kept alive by the GC too (then pool them, measured before and after).
-- [ ] One formula for every kind of writer (libarchive's threads, .NET's chunks, the helper's chunks
+- [x] Measure first (`-mmt=1` and default, zstd and gzip, `-mx=1` and 9): margin alone, or chunk
+  buffers kept alive by the GC too (then pool them, measured before and after). Both: the stream
+  now owns its buffers (DECISIONS, "T-F623").
+- [x] One formula for every kind of writer (libarchive's threads, .NET's chunks, the helper's chunks
   of T-F624, ZIP's window): base + cost a worker x n + margin within the budget where it runs.
-- [ ] ZIP's window, and the separate archives that share it, from the owner.
-- [ ] A guard test: no writer counts its parallelism from `Environment.ProcessorCount` outside the owner.
-- [ ] `Measure-Comparison.ps1 -Budget`: a Pakko row above the budget fails.
+- [x] ZIP's window, and the separate archives that share it, from the owner.
+- [x] A guard test: no writer counts its parallelism from `Environment.ProcessorCount` outside the owner.
+- [x] `Measure-Comparison.ps1 -Budget`: a Pakko row above the budget fails.
+- [x] tar.exe writes in a job holding the creation's bound, as the helper does.
+- [x] PAR2: written after the writer, in fixed buffers (384 MiB) whatever the cores; fits the default
+  bound. Below a bound of 768 MiB it takes more than the bound - kept, recorded in DECISIONS.
 
 ### T-F624 - bzip2 on every core (2026-12-18)
 
