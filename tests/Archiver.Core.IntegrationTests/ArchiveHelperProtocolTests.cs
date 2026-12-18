@@ -645,7 +645,7 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
     // helper's copy closes; the test's copy closes right after the launch.
     private async Task<Decompression> DecompressAsync(string archive, string[] arguments)
     {
-        SandboxedProcessLauncher.CreatePipe(out Microsoft.Win32.SafeHandles.SafeFileHandle readEnd, out Microsoft.Win32.SafeHandles.SafeFileHandle writeEnd);
+        SandboxedProcessLauncher.CreateDataPipe(out Microsoft.Win32.SafeHandles.SafeFileHandle readEnd, out Microsoft.Win32.SafeHandles.SafeFileHandle writeEnd);
         using (readEnd)
         {
             using var data = new FileStream(readEnd, FileAccess.Read, 1, isAsync: false);

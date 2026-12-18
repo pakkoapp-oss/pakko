@@ -222,22 +222,12 @@ internal static class HelperWriter
                 cancellationToken.ThrowIfCancellationRequested();
                 if (item.FilePath is null)
                 {
-                    if (streamInto is not null)
-                        streamInto.Add(item.EntryName, 0, item.ModifiedUtc, 0, isDirectory: true);
-                    else if (!await SendAsync(output, Header(item.EntryName, item.ModifiedUtc, null), cancellationToken).ConfigureAwait(false))
+                    if (!await SendFolderAsync(output, item, cancellationToken).ConfigureAwait(false))
                         return;
                     continue;
                 }
-                FileStream source;
-                try
-                {
-                    source = new FileStream(item.FilePath, FileMode.Open, FileAccess.Read, sourceShare, 1, FileOptions.SequentialScan);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    onUnopened(item, ex);
+                if (Open(item, item.FilePath) is not { } source)
                     continue;
-                }
                 await using (source.ConfigureAwait(false))
                 {
                     if (!await SendFileAsync(output, item, source, buffer, cancellationToken).ConfigureAwait(false))
@@ -248,6 +238,42 @@ internal static class HelperWriter
                 return;
             if (await SendAsync(output, End, cancellationToken).ConfigureAwait(false))
                 await FlushAsync(output, cancellationToken).ConfigureAwait(false);
+        }
+
+        // A folder: its header, or in stream mode its entry in the 7z's list.
+        private async Task<bool> SendFolderAsync(Stream output, FeedItem item, CancellationToken cancellationToken)
+        {
+            if (streamInto is null)
+                return await SendAsync(output, Header(item.EntryName, item.ModifiedUtc, null), cancellationToken).ConfigureAwait(false);
+            streamInto.Add(item.EntryName, 0, item.ModifiedUtc, 0, isDirectory: true);
+            return true;
+        }
+
+        // A file opened before its header; one that does not open is reported and left out (T-F21).
+        private FileStream? Open(FeedItem item, string path)
+        {
+            try
+            {
+                return new FileStream(path, FileMode.Open, FileAccess.Read, sourceShare, 1, FileOptions.SequentialScan);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                onUnopened(item, ex);
+                return null;
+            }
+        }
+
+        // A file's bytes: as they are, or in stream mode as chunks of the S frame.
+        private async Task<bool> SendDataAsync(Stream output, ReadOnlyMemory<byte> data, CancellationToken cancellationToken)
+        {
+            if (streamInto is null)
+                return await SendAsync(output, data, cancellationToken).ConfigureAwait(false);
+            for (int at = 0; at < data.Length; at += MaxStreamChunkBytes)
+            {
+                if (!await SendChunkAsync(output, data.Slice(at, Math.Min(MaxStreamChunkBytes, data.Length - at)), cancellationToken).ConfigureAwait(false))
+                    return false;
+            }
+            return true;
         }
 
         private async Task<bool> SendFileAsync(Stream output, FeedItem item, FileStream source, byte[] buffer, CancellationToken cancellationToken)
@@ -263,15 +289,8 @@ internal static class HelperWriter
                 if (read == 0)
                     throw Changed(item);
                 if (streamInto is not null)
-                {
                     crc.Update(buffer.AsSpan(0, read));
-                    for (int at = 0; at < read; at += MaxStreamChunkBytes)
-                    {
-                        if (!await SendChunkAsync(output, buffer.AsMemory(at, Math.Min(MaxStreamChunkBytes, read - at)), cancellationToken).ConfigureAwait(false))
-                            return false;
-                    }
-                }
-                else if (!await SendAsync(output, buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false))
+                if (!await SendDataAsync(output, buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false))
                     return false;
                 BytesSent += read;
                 left -= read;

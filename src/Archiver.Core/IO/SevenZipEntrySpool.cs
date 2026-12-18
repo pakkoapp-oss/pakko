@@ -64,7 +64,9 @@ internal sealed class SevenZipEntrySpool : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(size);
         if (name.Length == 0 || name.Contains('\0'))
             throw new ArgumentException("A 7z name is not empty and holds no NUL.", nameof(name));
-        SevenZipEntryKind kind = isDirectory ? SevenZipEntryKind.Directory : size == 0 ? SevenZipEntryKind.EmptyFile : SevenZipEntryKind.File;
+        SevenZipEntryKind kind = SevenZipEntryKind.Directory;
+        if (!isDirectory)
+            kind = size == 0 ? SevenZipEntryKind.EmptyFile : SevenZipEntryKind.File;
         Span<byte> fixedPart = stackalloc byte[FixedRecordBytes];
         fixedPart[0] = (byte)kind;
         BinaryPrimitives.WriteInt64LittleEndian(fixedPart[1..], isDirectory ? 0 : size);

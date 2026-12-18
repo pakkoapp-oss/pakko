@@ -564,7 +564,7 @@ internal static partial class SandboxedProcessLauncher
     /// T-F622: a pipe neither end of which a child inherits; a launch hands an end over through
     /// <see cref="ProcessLaunchOptions.StdErrFile"/>, which gives the child its own duplicate.
     /// </summary>
-    internal static void CreatePipe(out SafeFileHandle readEnd, out SafeFileHandle writeEnd)
+    internal static void CreateDataPipe(out SafeFileHandle readEnd, out SafeFileHandle writeEnd)
     {
         var pipeSecurity = new SECURITY_ATTRIBUTES
         {

@@ -71,7 +71,7 @@ public sealed partial class QuarantineFilesOwnerTests
         ("TarSandboxedService.HelperCreation.cs", "Directory.Exists(fullSource)", 1, "a source the user chose (creation, T-F576)"),
         ("TarSandboxedService.HelperCreation.cs", "File.GetLastWriteTimeUtc(source.Root)", 1, "a source file the user chose, its time in the archive (T-F576)"),
         ("Sandbox/HelperWriter.cs", "new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None)", 1, "the archive being created, in its temp name in the work root (T-F576)"),
-        ("Sandbox/HelperWriter.cs", "new FileStream(item.FilePath, FileMode.Open, FileAccess.Read, sourceShare, 1, FileOptions.SequentialScan)", 1, "a source file the user chose, fed to the helper (T-F576)"),
+        ("Sandbox/HelperWriter.cs", "new FileStream(path, FileMode.Open, FileAccess.Read, sourceShare, 1, FileOptions.SequentialScan)", 1, "a source file the user chose, fed to the helper (T-F576)"),
         ("Sandbox/HelperWriter.cs", "new($\"'{item.FilePath}' changed while it was being archived.\")", 1, "an exception, not the disk"),
         ("Sandbox/HelperDecompression.cs", "new FileStream(readEnd, FileAccess.Read, 1 << 16, isAsync: false)", 1, "the read end of the pipe the helper decompresses into, no path (T-F622)"),
         ("Sandbox/HelperDecompression.cs", "new(text, inner)", 1, "an exception, not the disk"),

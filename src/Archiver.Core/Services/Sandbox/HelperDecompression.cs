@@ -86,7 +86,7 @@ internal sealed class HelperDecompression : Stream
         TarSandboxScope scope, IReadOnlyList<string> rawArguments, long bound, CancellationToken cancellationToken,
         Action<long>? onWhole = null, long? helperBound = null)
     {
-        SandboxedProcessLauncher.CreatePipe(out SafeFileHandle readEnd, out SafeFileHandle writeEnd);
+        SandboxedProcessLauncher.CreateDataPipe(out SafeFileHandle readEnd, out SafeFileHandle writeEnd);
         SafeFileHandle? archive = null;
         CancellationTokenSource? stop = null;
         try
@@ -174,9 +174,9 @@ internal sealed class HelperDecompression : Stream
     {
         if (settled.Exit != ArchiveHelperExit.Done)
         {
-            string detail = settled.LimitHit.Length > 0
-                ? settled.LimitHit
-                : output.Failure?.Message is { Length: > 0 } said ? said : "exit " + ((int)settled.Exit).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            string detail = settled.LimitHit;
+            if (detail.Length == 0)
+                detail = output.Failure?.Message is { Length: > 0 } said ? said : "exit " + ((int)settled.Exit).ToString(System.Globalization.CultureInfo.InvariantCulture);
             return CoreMessages.Text(MessageCode.CannotReadArchive, detail);
         }
         return output.EntryCount != 1 || output.Read.Count != 1 || output.Read[0].Bytes != read

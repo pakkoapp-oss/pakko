@@ -300,7 +300,7 @@ internal sealed class ChunkedCompressionStream : Stream
         {
             try
             {
-                item.Work.Wait();
+                item.Work.Wait(CancellationToken.None);
             }
             catch (AggregateException)
             {

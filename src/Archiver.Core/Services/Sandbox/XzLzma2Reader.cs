@@ -25,6 +25,39 @@ internal static class XzLzma2Reader
     /// <param name="UnpackedBytes">What the stream decompresses to.</param>
     internal sealed record Lzma2Data(byte DictionaryProperty, long PackedBytes, long UnpackedBytes);
 
+    // The stream header: its magic, its flags (returned) and their CRC32.
+    private static byte[] ReadStreamFlags(SafeFileHandle handle)
+    {
+        byte[] head = new byte[StreamHeaderBytes];
+        ReadAll(RandomAccess.Read(handle, head, 0), head.Length, "the stream header");
+        if (!head.AsSpan(0, 6).SequenceEqual(HeaderMagic))
+            throw Bad("no xz stream header");
+        byte[] flags = head[6..8];
+        if (flags[0] != 0 || (flags[1] & 0xF0) != 0)
+            throw Bad("reserved stream flags set");
+        if (Crc(flags) != BinaryPrimitives.ReadUInt32LittleEndian(head.AsSpan(8)))
+            throw Bad("the stream header's CRC32");
+        return flags;
+    }
+
+    // The stream footer, which must repeat the header's flags: where the index starts.
+    private static long IndexStart(SafeFileHandle handle, long length, ReadOnlySpan<byte> flags)
+    {
+        byte[] foot = new byte[StreamFooterBytes];
+        ReadAll(RandomAccess.Read(handle, foot, length - StreamFooterBytes), foot.Length, "the stream footer");
+        if (foot[10] != (byte)'Y' || foot[11] != (byte)'Z')
+            throw Bad("no xz stream footer");
+        if (Crc(foot.AsSpan(4, 6)) != BinaryPrimitives.ReadUInt32LittleEndian(foot))
+            throw Bad("the stream footer's CRC32");
+        if (!foot.AsSpan(8, 2).SequenceEqual(flags))
+            throw Bad("the footer's flags differ from the header's");
+        long indexBytes = ((long)BinaryPrimitives.ReadUInt32LittleEndian(foot.AsSpan(4)) + 1) * 4;
+        long indexStart = length - StreamFooterBytes - indexBytes;
+        if (indexStart < StreamHeaderBytes)
+            throw Bad("an index larger than the file");
+        return indexStart;
+    }
+
     /// <summary>
     /// Copies the LZMA2 data of <paramref name="xzPath"/> to <paramref name="destination"/>: each block's
     /// data without its end marker, one end marker after the last block. The blocks' uncompressed sizes
@@ -38,29 +71,9 @@ internal static class XzLzma2Reader
         if (length < StreamHeaderBytes + StreamFooterBytes)
             throw Bad("shorter than a stream header and footer");
 
-        byte[] head = new byte[StreamHeaderBytes];
-        ReadAll(RandomAccess.Read(handle, head, 0), head.Length, "the stream header");
-        if (!head.AsSpan(0, 6).SequenceEqual(HeaderMagic))
-            throw Bad("no xz stream header");
-        ReadOnlySpan<byte> flags = head.AsSpan(6, 2);
-        if (flags[0] != 0 || (flags[1] & 0xF0) != 0)
-            throw Bad("reserved stream flags set");
-        if (Crc(flags) != BinaryPrimitives.ReadUInt32LittleEndian(head.AsSpan(8)))
-            throw Bad("the stream header's CRC32");
+        byte[] flags = ReadStreamFlags(handle);
         int checkBytes = CheckBytes(flags[1] & 0x0F);
-
-        byte[] foot = new byte[StreamFooterBytes];
-        ReadAll(RandomAccess.Read(handle, foot, length - StreamFooterBytes), foot.Length, "the stream footer");
-        if (foot[10] != (byte)'Y' || foot[11] != (byte)'Z')
-            throw Bad("no xz stream footer");
-        if (Crc(foot.AsSpan(4, 6)) != BinaryPrimitives.ReadUInt32LittleEndian(foot))
-            throw Bad("the stream footer's CRC32");
-        if (!foot.AsSpan(8, 2).SequenceEqual(flags))
-            throw Bad("the footer's flags differ from the header's");
-        long indexBytes = ((long)BinaryPrimitives.ReadUInt32LittleEndian(foot.AsSpan(4)) + 1) * 4;
-        long indexStart = length - StreamFooterBytes - indexBytes;
-        if (indexStart < StreamHeaderBytes)
-            throw Bad("an index larger than the file");
+        long indexStart = IndexStart(handle, length, flags);
 
         var blocks = new Cursor(handle, StreamHeaderBytes, indexStart);
         var index = new Cursor(handle, indexStart, length - StreamFooterBytes);
@@ -81,18 +94,14 @@ internal static class XzLzma2Reader
             if (blockCount >= records)
                 throw Bad("more blocks than the index lists");
             blockCount++;
-            long unpadded = checked(block.HeaderBytes + block.CompressedBytes + checkBytes);
-            if (index.ReadVarint(ref indexCrc) != (ulong)unpadded || index.ReadVarint(ref indexCrc) != (ulong)block.UncompressedBytes)
-                throw Bad($"block {blockCount} differs from its index record");
+            MatchIndexRecord(index, ref indexCrc, block, checkBytes, blockCount);
             // Before the sum, which the declared sizes could carry past a long's range.
             if (block.UncompressedBytes > expectedUnpacked - unpacked)
                 throw Bad($"block {blockCount} holds more than the {expectedUnpacked} bytes fed");
 
             dictionary = Math.Max(dictionary, block.DictionaryProperty);
-            byte first = blocks.PeekByte();
-            if (first != 0x01 && first < 0xE0)
-                throw Bad($"block {blockCount} does not start by resetting the dictionary");
-            await blocks.CopyAsync(destination, block.CompressedBytes - 1, buffer, cancellationToken).ConfigureAwait(false);
+            ResetsTheDictionary(blocks, blockCount);
+            await blocks.CopyOutAsync(destination, block.CompressedBytes - 1, buffer, cancellationToken).ConfigureAwait(false);
             if (blocks.ReadByte() != 0x00)
                 throw Bad($"block {blockCount} has no LZMA2 end marker");
             blocks.SkipZeros(Padding(block.CompressedBytes), "block padding");
@@ -112,6 +121,22 @@ internal static class XzLzma2Reader
 
         destination.WriteByte(0x00);
         return new Lzma2Data(dictionary, packed + 1, unpacked);
+    }
+
+    // A block's index record: its unpadded size and its uncompressed size, as its header declared them.
+    private static void MatchIndexRecord(Cursor index, ref Crc32.Accumulator indexCrc, Block block, int checkBytes, ulong blockNumber)
+    {
+        long unpadded = checked(block.HeaderBytes + block.CompressedBytes + checkBytes);
+        if (index.ReadVarint(ref indexCrc) != (ulong)unpadded || index.ReadVarint(ref indexCrc) != (ulong)block.UncompressedBytes)
+            throw Bad($"block {blockNumber} differs from its index record");
+    }
+
+    // Each block is a 7z folder's stretch on its own: its first LZMA2 chunk resets the dictionary.
+    private static void ResetsTheDictionary(Cursor blocks, ulong blockNumber)
+    {
+        byte first = blocks.PeekByte();
+        if (first != 0x01 && first < 0xE0)
+            throw Bad($"block {blockNumber} does not start by resetting the dictionary");
     }
 
     private readonly record struct Block(long HeaderBytes, long CompressedBytes, long UncompressedBytes, byte DictionaryProperty);
@@ -280,7 +305,7 @@ internal static class XzLzma2Reader
             }
         }
 
-        public async ValueTask CopyAsync(Stream destination, long bytes, byte[] buffer, CancellationToken cancellationToken)
+        public async ValueTask CopyOutAsync(Stream destination, long bytes, byte[] buffer, CancellationToken cancellationToken)
         {
             Need(bytes);
             long at = Position;

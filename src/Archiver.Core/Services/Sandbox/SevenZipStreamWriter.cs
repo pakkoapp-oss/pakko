@@ -73,7 +73,7 @@ internal static class SevenZipStreamWriter
                 return failure;
 
             await using var archive = new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16);
-            archive.Write(new byte[SevenZipHeaderWriter.SignatureHeaderBytes]);
+            await archive.WriteAsync(new byte[SevenZipHeaderWriter.SignatureHeaderBytes], cancellationToken).ConfigureAwait(false);
             XzLzma2Reader.Lzma2Data data = new(0, 0, 0);
             if (entries.Files > 0)
             {
@@ -109,7 +109,7 @@ internal static class SevenZipStreamWriter
             (long encodedBytes, uint encodedCrc) = SevenZipHeaderWriter.WriteEncodedHeader(
                 archive, data.PackedBytes, header.PackedBytes, plainBytes, plainCrc, header.DictionaryProperty);
             archive.Position = 0;
-            archive.Write(SevenZipHeaderWriter.SignatureHeader(data.PackedBytes + header.PackedBytes, encodedBytes, encodedCrc));
+            await archive.WriteAsync(SevenZipHeaderWriter.SignatureHeader(data.PackedBytes + header.PackedBytes, encodedBytes, encodedCrc), cancellationToken).ConfigureAwait(false);
             await archive.FlushAsync(cancellationToken).ConfigureAwait(false);
             return null;
         }
