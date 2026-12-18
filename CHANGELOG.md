@@ -28,8 +28,8 @@ sent to the Store: its Store update is this one.
   threads and chunks are counted before the start from each level's measured cost, and the
   writer's limit is the same bound. "Use more memory" in advanced creation and `pakko a
   -mmemuse=<size>` (7-Zip's syntax: `2g`, `1536m`, `p80`) lift it up to half the computer's memory,
-  at most 4 GB, with a warning. tar.zst at `-mx=9`: 1.9 GB on twelve threads before, now 641 MB on
-  three (290 s); lifted, 2.0 GB and 138 s.
+  at most 4 GB, with a warning. tar.zst at `-mx=9` through the helper (before T-F625 moved it to
+  .NET): 1.9 GB on twelve threads before, 641 MB on three (290 s); lifted, 2.0 GB and 138 s.
 - **T-F623** - every way of creating an archive keeps to the memory bound by one rule: tar.gz,
   tar.zst and single .gz/.zst files .NET compresses, ZIP and tar.exe's formats too (tar.exe now runs in a
   job that holds it). A single .zst at `-mx=9` took 960 MB in 56 s, now 636 MB in 61 s; .NET's
@@ -40,6 +40,9 @@ sent to the Store: its Store update is this one.
   tool is known for (Normal is what `gzip`, `bzip2`, `xz` and `zstd` do given no level, Fast is 1, Best
   the top; the table is in README's "Compression levels"). Normal was 4 for tar.xz, tar.lzma, tar.bz2
   and tar.gz; tar.xz at `-mx=5` is now 0.9 % smaller and 16 % slower, tar.gz at `-mx=1` 7 % larger.
+  Best always compresses, in ZIP, tar.gz, .gz, tar.zst and .zst: data that does not compress is no
+  longer copied there, only at Fast and Normal (zstd 19 then finds repeats inside a 16 MiB piece, about
+  half the size on such data, at the codec's full CPU cost).
 - **T-F619** - why tar.zst at `-mx=9` took 1.9 GB: zstd 19 costs about 150 MB a thread, and every
   core ran one; no leak.
 - **T-F617** - the release smoke and `scripts/Measure-Comparison.ps1` run on the Store's own bundle

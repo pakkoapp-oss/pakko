@@ -65,6 +65,27 @@ public sealed class ChunkWindowAndLevelTests
     public void ABareZstd_IsTarZstsChoice(CompressionLevel level) =>
         TarSandboxedService.ChunkChoice(ArchiveContainerFormat.Zstd, level).Should().Be(TarSandboxedService.ChunkChoice(ArchiveContainerFormat.TarZst, level));
 
+    // T-F624: bzip2's level is the codec's (T-F627), and a bare .bz2 is tar.bz2's choice.
+    [Theory]
+    [InlineData(CompressionLevel.Fastest, 1)]
+    [InlineData(CompressionLevel.Optimal, 9)]
+    [InlineData(CompressionLevel.SmallestSize, 9)]
+    public void ATarBz2AndABareBz2_AreBzip2Chunks_AtTheCodecsLevel(CompressionLevel level, int expected)
+    {
+        TarSandboxedService.ChunkChoice(ArchiveContainerFormat.TarBz2, level).Should().Be((ChunkCodec.Bzip2, expected));
+        TarSandboxedService.ChunkChoice(ArchiveContainerFormat.BZip2, level).Should().Be((ChunkCodec.Bzip2, expected));
+    }
+
+    // T-F624: a bzip2 worker is its chunk and bound in Pakko and the helper run's job beside them, so
+    // the jobs' limits add up within the creation's budget with the rest.
+    [Fact]
+    public void ABzip2Worker_CountsItsHelpersJob()
+    {
+        long worker = CompressionThreads.ChunkWorkerBytes(ChunkCodec.Bzip2, 9);
+        worker.Should().BeGreaterThanOrEqualTo(CompressionThreads.Bzip2HelperRunBytes + ChunkedCompressionStream.ChunkBytes(ChunkCodec.Bzip2)
+            + ChunkedCompressionStream.OutputBound(ChunkCodec.Bzip2, ChunkedCompressionStream.ChunkBytes(ChunkCodec.Bzip2)));
+    }
+
     [Fact]
     public void ABareGzip_IsGzipChunks() =>
         TarSandboxedService.ChunkChoice(ArchiveContainerFormat.GZip, CompressionLevel.Optimal).Should().Be((ChunkCodec.Gzip, 6));

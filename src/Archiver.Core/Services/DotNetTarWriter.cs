@@ -30,14 +30,15 @@ internal static class DotNetTarWriter
 
     /// <summary>
     /// Writes <paramref name="items"/> in <paramref name="options"/>' format and level into <paramref name="archivePath"/>, which
-    /// is made new here. <paramref name="window"/> chunks compress at once.
+    /// is made new here. <paramref name="window"/> chunks compress at once. T-F624: a tar.bz2 or .bz2's
+    /// chunks are compressed by <paramref name="bzip2"/> (the archive helper's runs); null for the rest.
     /// </summary>
     internal static async Task WriteAsync(
         string archivePath, ArchiveOptions options, int window, IEnumerable<HelperWriter.FeedItem> items, SourceReading reading,
-        CancellationToken cancellationToken)
+        Func<ReadOnlyMemory<byte>, byte[], CancellationToken, Task<int>>? bzip2, CancellationToken cancellationToken)
     {
         await using var archive = new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16);
-        await WriteToAsync(archive, options, window, items, reading, cancellationToken).ConfigureAwait(false);
+        await WriteToAsync(archive, options, window, items, reading, bzip2, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -49,12 +50,12 @@ internal static class DotNetTarWriter
         CancellationToken cancellationToken)
     {
         await using var archive = new Zip.SequentialOutput(pipe);
-        await WriteToAsync(archive, options, window, items, reading, cancellationToken).ConfigureAwait(false);
+        await WriteToAsync(archive, options, window, items, reading, bzip2: null, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task WriteToAsync(
         Stream archive, ArchiveOptions options, int window, IEnumerable<HelperWriter.FeedItem> items, SourceReading reading,
-        CancellationToken cancellationToken)
+        Func<ReadOnlyMemory<byte>, byte[], CancellationToken, Task<int>>? bzip2, CancellationToken cancellationToken)
     {
         if (TarSandboxedService.ChunkChoice(options.Format, options.CompressionLevel) is not { } choice)
         {
@@ -62,7 +63,9 @@ internal static class DotNetTarWriter
         }
         else
         {
-            await using var chunked = ChunkedCompressionStream.Create(archive, choice.Codec, choice.Level, window);
+            await using ChunkedCompressionStream chunked = choice.Codec == ChunkCodec.Bzip2
+                ? ChunkedCompressionStream.CreateBzip2(archive, window, bzip2 ?? throw new ArgumentNullException(nameof(bzip2)))
+                : ChunkedCompressionStream.Create(archive, choice.Codec, choice.Level, window);
             if (ArchiveFormatPolicy.IsSingleFileFormat(options.Format))
                 await WriteFileAsync(chunked, items, reading, cancellationToken).ConfigureAwait(false);
             else

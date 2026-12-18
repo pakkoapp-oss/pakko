@@ -27,17 +27,23 @@ public sealed partial class TarSandboxedService
         TarExe,
     }
 
-    // Who writes every archive of one run, decided once.
+    // Who writes every archive of one run, decided once. T-F624: .NET with a helper compresses a tar.bz2
+    // or .bz2 in chunks, one helper run a chunk.
     private sealed record CreationWriter(CreationBackend Backend, HelperSetup? Helper = null);
 
     // T-F579: .NET writes tar, tar.gz and a bare .gz (T-F608: and a bare .zst; T-F625: and tar.zst). Then
-    // the helper where its writer is trusted, else tar.exe.
+    // the helper where its writer is trusted (T-F624: a tar.bz2 or .bz2 .NET writes around the helper's
+    // bzip2 chunks), else tar.exe.
     private async Task<CreationWriter> WriterForAsync(ArchiveOptions options, CancellationToken cancellationToken)
     {
         if (InProcessWriting && ArchiveFormatPolicy.DotNetWrites(options.Format))
             return new CreationWriter(CreationBackend.DotNet);
         if (await HelperWriterForAsync(options, cancellationToken).ConfigureAwait(false) is { } helper)
-            return new CreationWriter(CreationBackend.Helper, helper);
+        {
+            return InProcessWriting && options.Format is ArchiveContainerFormat.TarBz2 or ArchiveContainerFormat.BZip2
+                ? new CreationWriter(CreationBackend.DotNet, helper)
+                : new CreationWriter(CreationBackend.Helper, helper);
+        }
         return new CreationWriter(CreationBackend.TarExe);
     }
 
@@ -81,13 +87,21 @@ public sealed partial class TarSandboxedService
             return HelperWriter.CreateAsync(writer.HelperPath, HelperWriter.Arguments(options), tempPath, spool, MemoryBudget.Writer(options), feed.WriteAsync, cancellationToken);
         };
 
-    private static FeedWriter WithDotNet(ArchiveOptions options) =>
-        async (tempPath, _, items, reading, cancellationToken) =>
+    // T-F624: with bzip2Helper, a tar.bz2's or .bz2's chunks go to the helper, in one sandbox for the
+    // archive; each chunk's output is a file of the operation's work root, never %TEMP% (T-F342).
+    private static FeedWriter WithDotNet(ArchiveOptions options, HelperSetup? bzip2Helper) =>
+        async (tempPath, work, items, reading, cancellationToken) =>
         {
             int window = ChunkChoice(options.Format, options.CompressionLevel) is { } choice
                 ? CompressionThreads.ForChunks(choice.Codec, choice.Level, CompressionThreads.Limit.ForCreation(options.MaxThreads, MemoryBudget.Creation(options)))
                 : 1;
-            await DotNetTarWriter.WriteAsync(tempPath, options, window, items, reading, cancellationToken).ConfigureAwait(false);
+            if (bzip2Helper is null)
+            {
+                await DotNetTarWriter.WriteAsync(tempPath, options, window, items, reading, bzip2: null, cancellationToken).ConfigureAwait(false);
+                return null;
+            }
+            using var chunks = new HelperBzip2Chunks(bzip2Helper.HelperPath, options, () => work.NewFile("bz2", ".bz2"), CompressionThreads.Bzip2HelperRunBytes);
+            await DotNetTarWriter.WriteAsync(tempPath, options, window, items, reading, chunks.CompressAsync, cancellationToken).ConfigureAwait(false);
             return null;
         };
 
@@ -201,7 +215,7 @@ public sealed partial class TarSandboxedService
         var skippedFiles = new List<SkippedFile>();
         string label = Path.Combine(options.DestinationFolder, ArchiveNaming.SingleArchiveFileName(options));
         bool streamed = false;
-        if (writer.Backend != CreationBackend.DotNet || options.Mode != ArchiveMode.SingleArchive || ArchiveFormatPolicy.IsSingleFileFormat(options.Format))
+        if (writer.Backend != CreationBackend.DotNet || writer.Helper is not null || options.Mode != ArchiveMode.SingleArchive || ArchiveFormatPolicy.IsSingleFileFormat(options.Format))
         {
             errors.Add(CoreMessages.Error(label, MessageCode.UnexpectedError, "this archive cannot be sent to a stream as it is written"));
         }

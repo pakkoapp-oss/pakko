@@ -2391,6 +2391,34 @@ Add-SmokeStep 'CLI-099' {
 # T-F622: a tar from macOS keeps its decomposed names inside tar.xz and tar.bz2: the helper only
 # decompresses, .NET reads the tar. The tar is Pakko's own (.NET writes names as given), then
 # compressed as one file, as a tar.xz made elsewhere is.
+Add-SmokeStep 'CLI-101' {
+    $folder = Get-StepFolder 'cli101'
+    $src = Join-Path $folder 'data.txt'
+    $info = (Invoke-Pakko @('i')).Text
+    if ($info -notmatch '(?m)^tar-family writer: archive helper') { return 'skipped: tar.exe writes here' }
+    $text = [System.Text.StringBuilder]::new()
+    for ($i = 0; $text.Length -lt 1MB; $i++) { $null = $text.Append("$i ").Append('0123456789abcdefghijklmnopqrstuvwxyz' * 2).Append("`n") }
+    $block = [System.Text.Encoding]::ASCII.GetBytes($text.ToString())
+    $stream = [System.IO.File]::Create($src)
+    try {
+        for ($i = 0; $i -lt 40; $i++) { $stream.Write($block, 0, $block.Length) }
+    } finally { $stream.Dispose() }
+    $archive = Join-Path $folder 'data.tar.bz2'
+    $made = Invoke-Pakko @('a', '-ttar.bz2', $archive, $src)
+    Assert-Smoke ($made.ExitCode -eq 0) "a -ttar.bz2: exit $($made.ExitCode) $($made.Text)"
+    # A stream starts 'BZh9' and a block's magic, '1AY&SY' in ASCII; Latin-1 keeps every byte as it is.
+    $raw = [System.Text.Encoding]::Latin1.GetString([System.IO.File]::ReadAllBytes($archive))
+    $streams = [regex]::Matches($raw, [regex]::Escape('BZh91AY&SY')).Count
+    Assert-Smoke ($streams -eq 3) "tar.bz2 holds $streams bzip2 streams, not 3"
+    $tested = Invoke-Pakko @('t', $archive)
+    Assert-Smoke ($tested.ExitCode -eq 0) "t: exit $($tested.ExitCode) $($tested.Text)"
+    $out = Join-Path $folder 'x'
+    $back = Invoke-Pakko @('x', '-y', "-o$out", $archive)
+    Assert-Smoke ($back.ExitCode -eq 0) "x: exit $($back.ExitCode) $($back.Text)"
+    Assert-Smoke ((Get-FileHash (Join-Path $out 'data.txt')).Hash -eq (Get-FileHash $src).Hash) 'x: the file differs'
+    "$streams streams, read back whole"
+}
+
 Add-SmokeStep 'CLI-100' {
     $folder = Get-StepFolder 'cli100'
     $src = Join-Path $folder 'src'

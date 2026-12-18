@@ -95,6 +95,7 @@ internal sealed partial class TarSandboxScope : IDisposable
     // T-F470: the helper this scope may run (null: tar.exe only), and the SHA-256 of its copy in "bin".
     private readonly string? _helperSource;
     private byte[]? _helperHash;
+    private readonly Lock _helperCopyGate = new();
 
     /// <summary>T-F470: the signature check archiveint.dll passes before the first helper run; a test may replace it.</summary>
     internal Func<string, bool> VerifyArchiveint { get; set; } = TarSignatureVerifier.Verify;
@@ -976,8 +977,15 @@ internal sealed partial class TarSandboxScope : IDisposable
 
     // The first run copies the helper into "bin": the source is read once, and the copy is written
     // from the bytes that were hashed. archiveint.dll is checked the way tar.exe is (once per scope,
-    // T-F401's catalog case included); Windows Update can replace it between two scopes.
+    // T-F401's catalog case included); Windows Update can replace it between two scopes. T-F624: runs
+    // of one scope may start at once (bzip2's chunks), so the first copy is made under a lock.
     private string EnsureHelperCopy()
+    {
+        lock (_helperCopyGate)
+            return EnsureHelperCopyLocked();
+    }
+
+    private string EnsureHelperCopyLocked()
     {
         string helperSource = _helperSource ?? throw new InvalidOperationException("This scope was created without the archive helper.");
         HelperRoot ??= Path.Combine(SandboxParentDirectory, TempOwner.NewName(""));

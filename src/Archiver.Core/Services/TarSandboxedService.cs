@@ -1553,7 +1553,7 @@ public sealed partial class TarSandboxedService : ITarService
         // T-F576, T-F579: the run's writer, decided before the refusals.
         run.Writer switch
         {
-            { Backend: CreationBackend.DotNet } => CompressFromFeedAsync(options, names, destination, sink, progress, (WithDotNet(options), run.Token)),
+            { Backend: CreationBackend.DotNet } => CompressFromFeedAsync(options, names, destination, sink, progress, (WithDotNet(options, run.Writer.Helper), run.Token)),
             { Backend: CreationBackend.Helper, Helper: { } helper } => CompressFromFeedAsync(options, names, destination, sink, progress, (WithHelper(options, helper), run.Token)),
             _ => CompressWithTarExeAsync(options, names, destination, sink, progress, run.Token),
         };
@@ -2280,11 +2280,12 @@ public sealed partial class TarSandboxedService : ITarService
         ArchiveContainerFormat.Tar => null,
         ArchiveContainerFormat.TarGz or ArchiveContainerFormat.GZip => (IO.ChunkCodec.Gzip, CompressionLevels.Level(LevelCodec.Deflate, level)),
         ArchiveContainerFormat.TarZst or ArchiveContainerFormat.Zstd => (IO.ChunkCodec.Zstandard, CompressionLevels.Level(LevelCodec.Zstandard, level)),
+        ArchiveContainerFormat.TarBz2 or ArchiveContainerFormat.BZip2 => (IO.ChunkCodec.Bzip2, CompressionLevels.Level(LevelCodec.Bzip2, level)),
         _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
     };
 
     // Unsandboxed tar.exe launch for archive CREATION only (see CompressAsync's own comment for
-    // why this is safe to run outside the AppContainer) — no AppContainer, no Job Object, but the
+    // why this is safe to run outside the AppContainer) — no AppContainer, a Job Object only for its memory (T-F623), but the
     // same launcher as every sandboxed run, so the child inherits only its own pipes (T-F244
     // item 5: a Process.Start child inherited every inheritable handle in this process).
     // onStdErrLine is invoked once per non-empty stderr line as it streams in — tar.exe's "-v"

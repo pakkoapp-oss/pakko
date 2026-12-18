@@ -200,10 +200,12 @@ the tar family's other chunked codecs.
   Pakko, 7za and Python refuse it; tar.exe writes the first entries and exits 1. Bytes after the last
   stream: Pakko, tar.exe and Python ignore them, 7za refuses (as before, any bzip2). PakkoW10's 3.5.2
   writes no bzip2 and reads none: the release run checks its refusal.
-- [ ] Independent streams of a fixed chunk size, written in order, the window from T-F623: through
+- [x] Independent streams of a fixed chunk size, written in order, the window from T-F623: through
   `ChunkedCompressionStream`, one helper run a chunk, if a run's overhead is at most 5 % of a chunk's
   compression; else threads in the helper. The gate (2026-12-18, one scope, 7 runs each): a helper run
   of 1 byte 31 ms, of 16 MiB of D's mix at bzip2 9 3.7-4.5 s, so about 0.8 %: one helper run a chunk.
+  In code 2026-12-18 (`Sandbox/HelperBzip2Chunks`, a job of 24 MiB a run; docs/DECISIONS.md, "T-F624");
+  open: the measurement against 1.14.1.8, the device and PakkoW10 checks in the release run (CLI-101).
 
 ### T-F625 - tar.zst is created by .NET everywhere (2026-12-18)
 

@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using Archiver.Core.IO;
+using Archiver.Core.Services;
 using FluentAssertions;
 
 namespace Archiver.Core.Tests.IO;
@@ -83,6 +84,21 @@ public sealed class ChunkedCompressionStreamTests
         ChunkedCompressionStream.LevelFor(ChunkCodec.Gzip, 4, random.AsMemory(0, 1 << 20)).Should().Be(4, "a chunk of 1 MiB or less is not probed, as a ZIP entry");
     }
 
+    // The user (2026-12-18): Best always compresses, in every format .NET writes: a chunk at the
+    // codec's Smallest level is never sampled, so duplicates inside a chunk still shrink.
+    [Fact]
+    public void AChunkAtBest_IsCompressedAtBest_EvenWhenItDoesNotCompress()
+    {
+        foreach ((ChunkCodec codec, LevelCodec levelCodec) in new[] { (ChunkCodec.Gzip, LevelCodec.Deflate), (ChunkCodec.Zstandard, LevelCodec.Zstandard) })
+        {
+            byte[] random = new byte[ChunkedCompressionStream.ChunkBytes(codec)];
+            new Random(600).NextBytes(random);
+            int best = CompressionLevels.Level(levelCodec, CompressionLevel.SmallestSize);
+
+            ChunkedCompressionStream.LevelFor(codec, best, random).Should().Be(best, codec.ToString());
+        }
+    }
+
     // T-F600: Zstandard has no stored level; at 19 it spent 340 CPU seconds on 512 MiB of random
     // bytes, at 1 it passes them through as raw blocks in 1.6.
     [Fact]
@@ -91,8 +107,8 @@ public sealed class ChunkedCompressionStreamTests
         byte[] random = new byte[ChunkedCompressionStream.ChunkBytes(ChunkCodec.Zstandard)];
         new Random(600).NextBytes(random);
 
-        ChunkedCompressionStream.LevelFor(ChunkCodec.Zstandard, 19, random).Should().Be(1);
         ChunkedCompressionStream.LevelFor(ChunkCodec.Zstandard, 9, random).Should().Be(1);
+        ChunkedCompressionStream.LevelFor(ChunkCodec.Zstandard, 3, random).Should().Be(1);
         ChunkedCompressionStream.LevelFor(ChunkCodec.Zstandard, 19, Data(random.Length)).Should().Be(19);
     }
 
@@ -372,6 +388,110 @@ public sealed class ChunkedCompressionStreamTests
 
         Volatile.Read(ref running).Should().Be(0);
         output.Length.Should().Be(0, "an abandoned stream writes nothing more, not even the chunks still in flight");
+    }
+
+    // T-F624: a compressor that runs outside the process (the helper's bzip2) is awaited, not run on a
+    // pool thread; the order is still the input's when a later chunk finishes first.
+    [Fact]
+    public async Task AnAsyncCompressor_ChunksAreWrittenInOrder_WhenALaterOneFinishesFirst()
+    {
+        var lastDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<int> FirstWaitsForLast(ReadOnlyMemory<byte> chunk, byte[] output, CancellationToken cancellationToken)
+        {
+            if (chunk.Span[0] == 0)
+                await lastDone.Task.WaitAsync(cancellationToken);
+            int written = Framed(chunk, output);
+            if (chunk.Span[0] == 3)
+                lastDone.SetResult();
+            return written;
+        }
+
+        using var output = new MemoryStream();
+        await using (var chunked = new ChunkedCompressionStream(output, chunkBytes: 1, window: 4, FramedBound(1), FirstWaitsForLast))
+        {
+            for (byte i = 0; i < 4; i++)
+                await chunked.WriteAsync(new[] { i });
+            await chunked.CompleteAsync(CancellationToken.None);
+        }
+
+        byte[] written = output.ToArray();
+        Enumerable.Range(0, 4).Select(i => written[i * 5 + 4]).Should().Equal(0, 1, 2, 3);
+    }
+
+    // T-F624: a helper run takes seconds; a stream abandoned (cancelled, failed) stops every chunk in
+    // flight instead of waiting for them, so no helper outlives the archive it was writing.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Disposed_CancelsTheChunksInFlight(bool synchronously)
+    {
+        int started = 0, cancelled = 0;
+        async Task<int> Endless(ReadOnlyMemory<byte> chunk, byte[] output, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref started);
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                Interlocked.Increment(ref cancelled);
+                throw;
+            }
+            return Framed(chunk, output);
+        }
+
+        using var output = new MemoryStream();
+        var chunked = new ChunkedCompressionStream(output, chunkBytes: 1, window: 3, FramedBound(1), Endless);
+        for (byte i = 0; i < 3; i++)
+            await chunked.WriteAsync(new[] { i });
+        while (Volatile.Read(ref started) < 3)
+            await Task.Yield();
+
+        Task dispose = synchronously ? Task.Run(chunked.Dispose) : chunked.DisposeAsync().AsTask();
+        await dispose.WaitAsync(TimeSpan.FromSeconds(30));
+
+        Volatile.Read(ref cancelled).Should().Be(3);
+        output.Length.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AChunksFailure_CancelsTheOthersInFlight()
+    {
+        int started = 0, cancelled = 0;
+        async Task<int> SecondFails(ReadOnlyMemory<byte> chunk, byte[] output, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref started);
+            if (chunk.Span[0] == 0)
+                throw new IOException("the helper failed");
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                Interlocked.Increment(ref cancelled);
+                throw;
+            }
+            return Framed(chunk, output);
+        }
+
+        using var output = new MemoryStream();
+        Func<Task> run = async () =>
+        {
+            await using var chunked = new ChunkedCompressionStream(output, chunkBytes: 1, window: 3, FramedBound(1), SecondFails);
+            for (byte i = 0; i < 3; i++)
+                await chunked.WriteAsync(new[] { i });
+            while (Volatile.Read(ref started) < 3)
+                await Task.Yield();
+            for (byte i = 3; i < 6; i++)
+                await chunked.WriteAsync(new[] { i });
+            await chunked.CompleteAsync(CancellationToken.None);
+        };
+
+        await run.Should().ThrowAsync<IOException>().WithMessage("the helper failed");
+        Volatile.Read(ref cancelled).Should().Be(2, "the chunks behind the failed one are stopped, not awaited");
+        output.Length.Should().Be(0);
     }
 
     [Fact]

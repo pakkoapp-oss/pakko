@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using Archiver.Core.IO;
 using Archiver.Core.Models;
+using Microsoft.Win32.SafeHandles;
 
 namespace Archiver.Core.Services.Sandbox;
 
@@ -155,6 +156,29 @@ internal static class HelperWriter
             (exit, limitHit) = await scope.RunWriterAsync(arguments, archive.SafeFileHandle, feed, output, memoryLimitBytes, cancellationToken)
                 .ConfigureAwait(false);
         }
+        return Failure(exit, limitHit, output);
+    }
+
+    /// <summary>
+    /// T-F624: one creation in <paramref name="scope"/>, a sandbox already made, into
+    /// <paramref name="output"/>, a file already open: the runs of one archive's bzip2 chunks share the
+    /// scope, each in a job of its own held to <paramref name="memoryLimitBytes"/>. Null when the helper
+    /// wrote its whole output, else why not.
+    /// </summary>
+    internal static async Task<string?> CreateAsync(
+        TarSandboxScope scope, IReadOnlyList<string> arguments, SafeFileHandle output, long memoryLimitBytes,
+        Func<Stream, CancellationToken, Task> feed, CancellationToken cancellationToken)
+    {
+        var lines = new ArchiveHelperOutput(ArchiveHelperMode.Create);
+        (ArchiveHelperExit exit, string limitHit) = await scope.RunWriterAsync(arguments, output, feed, lines, memoryLimitBytes, cancellationToken)
+            .ConfigureAwait(false);
+        return Failure(exit, limitHit, lines);
+    }
+
+    // Null when a creation run wrote its whole output, else why not: the sandbox limit that stopped it,
+    // the helper's own message, or its exit.
+    private static string? Failure(ArchiveHelperExit exit, string limitHit, ArchiveHelperOutput output)
+    {
         if (exit == ArchiveHelperExit.Done)
             return null;
         if (limitHit.Length > 0)

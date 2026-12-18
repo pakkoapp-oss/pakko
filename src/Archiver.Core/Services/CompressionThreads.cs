@@ -72,8 +72,16 @@ internal static class CompressionThreads
             <= 9 => 80 * MiB,
             _ => 128 * MiB,
         },
+        // T-F624: the chunk and its bound in Pakko, and the helper run's job, which compresses it.
+        IO.ChunkCodec.Bzip2 => IO.ChunkedCompressionStream.ChunkBytes(codec)
+            + IO.ChunkedCompressionStream.OutputBound(codec, IO.ChunkedCompressionStream.ChunkBytes(codec)) + Bzip2HelperRunBytes,
         _ => throw new ArgumentOutOfRangeException(nameof(codec), codec, null),
     };
+
+    /// <summary>T-F624: the job limit of one helper run that compresses a bzip2 chunk. libbzip2 takes
+    /// 400 KB and 8 times its block, 7.6 MB at 9, by its manual; a run of 16 MiB at 9 passed a 10 MiB
+    /// limit and failed 8 (at 1, 4 passed), so 24 MiB keeps more than twice that.</summary>
+    internal const long Bzip2HelperRunBytes = 24 * MiB;
 
     /// <summary>T-F623: what one ZIP worker costs: a 4 MiB chunk, its deflated bound and a deflater, or a
     /// file of at most 1 MiB compressed in memory, with room to spare.</summary>

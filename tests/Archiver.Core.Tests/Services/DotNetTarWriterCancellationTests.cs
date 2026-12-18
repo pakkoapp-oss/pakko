@@ -49,7 +49,7 @@ public sealed class DotNetTarWriterCancellationTests : IDisposable
             Format = format,
         };
 
-        Func<Task> write = () => DotNetTarWriter.WriteAsync(Path.Combine(_temp.Path, "out.bin"), options, 4, items, reading, cancellation.Token);
+        Func<Task> write = () => DotNetTarWriter.WriteAsync(Path.Combine(_temp.Path, "out.bin"), options, 4, items, reading, bzip2: null, cancellation.Token);
 
         await write.Should().ThrowAsync<OperationCanceledException>();
     }
@@ -79,7 +79,7 @@ public sealed class DotNetTarWriterCancellationTests : IDisposable
         }, (_, _) => { });
         var options = new ArchiveOptions { SourcePaths = [large], DestinationFolder = _temp.Path, ArchiveName = "out", Format = format };
 
-        Func<Task> write = () => DotNetTarWriter.WriteAsync(Path.Combine(_temp.Path, "out.bin"), options, 4, items, reading, cancellation.Token);
+        Func<Task> write = () => DotNetTarWriter.WriteAsync(Path.Combine(_temp.Path, "out.bin"), options, 4, items, reading, bzip2: null, cancellation.Token);
 
         await write.Should().ThrowAsync<OperationCanceledException>();
         reported.Should().BeLessThanOrEqualTo(2L * Chunk);
