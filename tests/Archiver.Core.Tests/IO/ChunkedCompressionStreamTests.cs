@@ -533,17 +533,26 @@ public sealed class ChunkedCompressionStreamTests
         Volatile.Read(ref started).Should().Be(3, "nothing starts after the cancel");
     }
 
-    // A chunk's failure is kept: a later write or the completion rethrows it at once.
+    // A chunk's failure, once a write sees it, stops the chunks still in flight there and then, not when
+    // the stream is disposed, and is kept: a later write or the completion rethrows it at once.
     [Fact]
-    public async Task AFailedChunk_IsRethrownByLaterWrites_WithoutWaiting()
+    public async Task AFailedChunk_StopsTheOthersAtOnce_AndIsRethrownByLaterWrites()
     {
-        int started = 0;
+        int started = 0, cancelled = 0;
         async Task<int> FirstFails(ReadOnlyMemory<byte> chunk, byte[] output, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref started);
             if (chunk.Span[0] == 0)
                 throw new IOException("the helper failed");
-            await Task.Delay(Timeout.Infinite, cancellationToken);
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                Interlocked.Increment(ref cancelled);
+                throw;
+            }
             return Framed(chunk, output);
         }
 
@@ -553,6 +562,7 @@ public sealed class ChunkedCompressionStreamTests
             await chunked.WriteAsync(new[] { i });
         Func<Task> third = () => chunked.WriteAsync(new byte[] { 2 }).AsTask();
         await third.Should().ThrowAsync<IOException>().WithMessage("the helper failed");
+        await Task.Run(async () => { while (Volatile.Read(ref cancelled) < 1) await Task.Delay(10); }).WaitAsync(TimeSpan.FromSeconds(30));
 
         Func<Task> again = () => chunked.WriteAsync(new byte[1024]).AsTask().WaitAsync(TimeSpan.FromSeconds(30));
         await again.Should().ThrowAsync<IOException>().WithMessage("the helper failed");

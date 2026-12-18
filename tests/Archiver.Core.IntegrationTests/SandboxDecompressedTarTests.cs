@@ -22,26 +22,33 @@ public sealed class SandboxDecompressedTarTests : IDisposable
 
     public void Dispose() => _temp.Dispose();
 
-    public static TheoryData<string, ArchiveFormat> Codecs => new()
+    // Only the codecs the helper decompresses here: Windows 10's archiveint.dll lacks raw and the xz-family
+    // filters, and a row it cannot run is left out rather than passed (HelperDecompressesTheory skips a
+    // theory none of whose codecs run).
+    public static TheoryData<string> Codecs => Decompressed(
+        ("-J", ArchiveFormat.Xz), ("-j", ArchiveFormat.Bz2), ("--lzma", ArchiveFormat.Lzma), ("--lzip", ArchiveFormat.Lzip), ("-Z", ArchiveFormat.Compress));
+
+    public static TheoryData<string> Unchecked => Decompressed(("--lzma", ArchiveFormat.Lzma), ("-Z", ArchiveFormat.Compress));
+
+    public static TheoryData<string> Checked => Decompressed(("-J", ArchiveFormat.Xz), ("-j", ArchiveFormat.Bz2), ("--lzip", ArchiveFormat.Lzip));
+
+    private static TheoryData<string> Decompressed(params (string Flag, ArchiveFormat Format)[] codecs)
     {
-        { "-J", ArchiveFormat.Xz },
-        { "-j", ArchiveFormat.Bz2 },
-        { "--lzma", ArchiveFormat.Lzma },
-        { "--lzip", ArchiveFormat.Lzip },
-        { "-Z", ArchiveFormat.Compress },
-    };
+        var data = new TheoryData<string>();
+        foreach ((string flag, _) in codecs.Where(c => HelperDecompressesAvailability.Decompresses(c.Format)))
+            data.Add(flag);
+        return data;
+    }
 
     private static readonly string Composed = "caf" + Text(0x00E9) + ".txt";
     private static readonly string Decomposed = "cafe" + Text(0x0301) + ".txt";
 
     // --- Happy path ---
 
-    [Theory]
+    [HelperDecompressesTheory(ArchiveFormat.Xz, ArchiveFormat.Bz2, ArchiveFormat.Lzma, ArchiveFormat.Lzip, ArchiveFormat.Compress)]
     [MemberData(nameof(Codecs))]
-    public async Task Extract_NamesInBothForms_LandAsStored(string flag, ArchiveFormat format)
+    public async Task Extract_NamesInBothForms_LandAsStored(string flag)
     {
-        if (!Decompresses(format))
-            return;
         string archive = Compressed(flag, (Composed, "nfc"), (Decomposed, "nfd"), ("dir/plain.txt", "plain"));
 
         await ShouldBeReadByDotNetAsync(archive);
@@ -60,12 +67,10 @@ public sealed class SandboxDecompressedTarTests : IDisposable
         });
     }
 
-    [Theory]
+    [HelperDecompressesTheory(ArchiveFormat.Xz, ArchiveFormat.Bz2, ArchiveFormat.Lzma, ArchiveFormat.Lzip, ArchiveFormat.Compress)]
     [MemberData(nameof(Codecs))]
-    public async Task List_GivesTheNamesAsStored(string flag, ArchiveFormat format)
+    public async Task List_GivesTheNamesAsStored(string flag)
     {
-        if (!Decompresses(format))
-            return;
         string archive = Compressed(flag, (Decomposed, "nfd"), ("plain.txt", "plain"));
 
         ArchiveListResult listed = await Service().ListEntriesAsync(archive);
@@ -74,12 +79,10 @@ public sealed class SandboxDecompressedTarTests : IDisposable
         listed.Entries.Select(e => e.Path).Should().Equal(Decomposed, "plain.txt");
     }
 
-    [Theory]
+    [HelperDecompressesTheory(ArchiveFormat.Xz, ArchiveFormat.Bz2, ArchiveFormat.Lzma, ArchiveFormat.Lzip, ArchiveFormat.Compress)]
     [MemberData(nameof(Codecs))]
-    public async Task Test_Passes_AndSaysWhatItCouldNotCheck(string flag, ArchiveFormat format)
+    public async Task Test_Passes_AndSaysWhatItCouldNotCheck(string flag)
     {
-        if (!Decompresses(format))
-            return;
         string archive = Compressed(flag, (Decomposed, "nfd"), ("big.bin", new string('x', 2 << 20)));
         var reports = new List<ProgressReport>();
 
@@ -87,15 +90,13 @@ public sealed class SandboxDecompressedTarTests : IDisposable
 
         result.Errors.Should().BeEmpty();
         bool structureOnly = result.Warnings.Any(w => w.Message.Contains("structure", StringComparison.OrdinalIgnoreCase));
-        structureOnly.Should().Be(format is ArchiveFormat.Lzma or ArchiveFormat.Compress, "lzma and .Z carry no checksum of the data");
+        structureOnly.Should().Be(flag is "--lzma" or "-Z", "lzma and .Z carry no checksum of the data");
         reports.Should().NotBeEmpty("the bar follows the compressed bytes the helper read");
     }
 
-    [Fact]
+    [HelperDecompressesFact(ArchiveFormat.Xz)]
     public async Task Extract_TheArchiveIsHeldAgainstWrites_WhileItIsRead()
     {
-        if (!Decompresses(ArchiveFormat.Xz))
-            return;
         string archive = Compressed("-J", ("a.txt", "A"));
 
         using ISandboxedArchiveReader reader = await OpenAsync(archive);
@@ -107,12 +108,10 @@ public sealed class SandboxDecompressedTarTests : IDisposable
 
     // --- Security & boundary ---
 
-    [Theory]
+    [HelperDecompressesTheory(ArchiveFormat.Xz, ArchiveFormat.Bz2, ArchiveFormat.Lzma, ArchiveFormat.Lzip, ArchiveFormat.Compress)]
     [MemberData(nameof(Codecs))]
-    public async Task Extract_ACutStream_FailsAndWritesNothing(string flag, ArchiveFormat format)
+    public async Task Extract_ACutStream_FailsAndWritesNothing(string flag)
     {
-        if (!Decompresses(format))
-            return;
         string archive = Compressed(flag, ("a.bin", Noise(400_000)), ("b.bin", Noise(400_000)));
         byte[] bytes = File.ReadAllBytes(archive);
         File.WriteAllBytes(archive, bytes[..(bytes.Length * 6 / 10)]);
@@ -130,13 +129,10 @@ public sealed class SandboxDecompressedTarTests : IDisposable
     // lzma and .Z carry no check, and libarchive reads a tar cut at an entry's boundary as whole (measured,
     // DECISIONS T-F622). .NET refuses it - it wants the end marker - and leaves the archive to the helper's
     // reader, so such an archive reads as it did before T-F622, never more leniently.
-    [Theory]
-    [InlineData("--lzma", ArchiveFormat.Lzma)]
-    [InlineData("-Z", ArchiveFormat.Compress)]
-    public async Task Open_ATarCutAtAnEntrysBoundary_GoesToTheHelpersOwnReader(string flag, ArchiveFormat format)
+    [HelperDecompressesTheory(ArchiveFormat.Lzma, ArchiveFormat.Compress)]
+    [MemberData(nameof(Unchecked))]
+    public async Task Open_ATarCutAtAnEntrysBoundary_GoesToTheHelpersOwnReader(string flag)
     {
-        if (!Decompresses(format))
-            return;
         string tar = Tar(("a.txt", "A"), ("b.txt", "B"));
         byte[] whole = File.ReadAllBytes(tar);
         const int firstEntry = 4 * 512; // its pax header and record, its header, its one data block
@@ -150,14 +146,10 @@ public sealed class SandboxDecompressedTarTests : IDisposable
         reader.Should().BeOfType<HelperReader>();
     }
 
-    [Theory]
-    [InlineData("-J", ArchiveFormat.Xz)]
-    [InlineData("-j", ArchiveFormat.Bz2)]
-    [InlineData("--lzip", ArchiveFormat.Lzip)]
-    public async Task Extract_AFlippedByte_FailsAndWritesNothing(string flag, ArchiveFormat format)
+    [HelperDecompressesTheory(ArchiveFormat.Xz, ArchiveFormat.Bz2, ArchiveFormat.Lzip)]
+    [MemberData(nameof(Checked))]
+    public async Task Extract_AFlippedByte_FailsAndWritesNothing(string flag)
     {
-        if (!Decompresses(format))
-            return;
         string archive = Compressed(flag, ("a.bin", Noise(400_000)), ("b.bin", Noise(400_000)));
         byte[] bytes = File.ReadAllBytes(archive);
         bytes[bytes.Length / 2] ^= 0x55;
@@ -175,13 +167,11 @@ public sealed class SandboxDecompressedTarTests : IDisposable
 
     // A later pass may not read more than the first one did: the helper stops at its bound, and Pakko's
     // own count stops a helper that would write past it.
-    [Theory]
+    [HelperDecompressesTheory(ArchiveFormat.Xz)]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Read_PastTheBound_Throws(bool helperIgnoresIt)
     {
-        if (!Decompresses(ArchiveFormat.Xz))
-            return;
         string archive = Compressed("-J", ("zeros.bin", new string('\0', 1 << 20)));
         using TarSandboxScope scope = await TarSandboxScope.CreateAsync(archive, needsOutputDir: false, CancellationToken.None, helperSource: SharedSetup.HelperPath);
         using var stream = HelperDecompression.Start(scope, RawArguments(ArchiveFormat.Xz), 64 * 1024, CancellationToken.None,
@@ -192,11 +182,9 @@ public sealed class SandboxDecompressedTarTests : IDisposable
         read.Should().Throw<SandboxStreamFailedException>();
     }
 
-    [Fact]
+    [HelperDecompressesFact(ArchiveFormat.Xz)]
     public async Task Test_ATarOfOneVeryCompressibleFile_Passes()
     {
-        if (!Decompresses(ArchiveFormat.Xz))
-            return;
         string archive = Compressed("-J", ("zeros.bin", new string('\0', 16 << 20)));
 
         ArchiveResult result = await Service().TestAsync([archive]);
@@ -205,11 +193,9 @@ public sealed class SandboxDecompressedTarTests : IDisposable
         result.Errors.Should().BeEmpty();
     }
 
-    [Fact]
+    [HelperDecompressesFact(ArchiveFormat.Xz)]
     public async Task Read_WhatTheHelperWroteInFull_EndsCleanly_WithItsCount()
     {
-        if (!Decompresses(ArchiveFormat.Xz))
-            return;
         string tar = Tar(("a.txt", "A"));
         string archive = ExternalTarFixtureBuilder.CompressRaw(tar, "-J");
         using TarSandboxScope scope = await TarSandboxScope.CreateAsync(archive, needsOutputDir: false, CancellationToken.None, helperSource: SharedSetup.HelperPath);
@@ -224,11 +210,9 @@ public sealed class SandboxDecompressedTarTests : IDisposable
         stream.CompressedPosition.Should().Be(new FileInfo(archive).Length);
     }
 
-    [Fact]
+    [HelperDecompressesFact(ArchiveFormat.Xz)]
     public async Task Extract_ATraversalName_IsRefused_AndNothingLands()
     {
-        if (!Decompresses(ArchiveFormat.Xz))
-            return;
         string archive = Compressed("-J", ("ok.txt", "O"), ("../evil.txt", "E"));
         string dest = Path.Combine(_temp.Path, "out");
 
@@ -243,11 +227,9 @@ public sealed class SandboxDecompressedTarTests : IDisposable
         (Directory.Exists(dest) ? Directory.GetFiles(dest, "*", SearchOption.AllDirectories) : []).Should().BeEmpty();
     }
 
-    [Fact]
+    [HelperDecompressesFact(ArchiveFormat.Xz)]
     public async Task AntivirusScan_SeesEachFileUnderItsNameAsStored()
     {
-        if (!Decompresses(ArchiveFormat.Xz))
-            return;
         string archive = Compressed("-J", (Composed, "clean"), (Decomposed, "EVIL"));
         var scanner = new FakeAmsiScanner { DetectedText = "EVIL" };
         var antivirus = new AntivirusScanService(await ThisTarExe(), groupPolicyOptions: new GroupPolicyOptions(), () => scanner,
@@ -265,11 +247,9 @@ public sealed class SandboxDecompressedTarTests : IDisposable
 
     // Progress asks where the helper stands in the archive it reads; asking must not move it. Bytes xz
     // cannot shrink make the helper read the archive in many steps while .NET reads its output.
-    [Fact]
+    [HelperDecompressesFact(ArchiveFormat.Xz)]
     public async Task TestAndExtract_ATarXzOfBytesThatDoNotCompress_ReadWhole()
     {
-        if (!Decompresses(ArchiveFormat.Xz))
-            return;
         byte[] data = new byte[16 << 20];
         new Random(622).NextBytes(data);
         string tar = Path.Combine(_temp.Path, "random.tar");
@@ -292,11 +272,9 @@ public sealed class SandboxDecompressedTarTests : IDisposable
     }
 
     // The codec runs in the helper's sandbox: Windows' library never loads into Pakko's process.
-    [Fact]
+    [HelperDecompressesFact(ArchiveFormat.Xz)]
     public async Task Read_NeverLoadsArchiveintIntoThisProcess()
     {
-        if (!Decompresses(ArchiveFormat.Xz))
-            return;
         string archive = Compressed("-J", ("a.txt", "A"));
 
         ArchiveListResult listed = await Service().ListEntriesAsync(archive);
@@ -310,11 +288,9 @@ public sealed class SandboxDecompressedTarTests : IDisposable
     // --- Error path ---
 
     // The advisor's trap: a reader blocks for good on a pipe whose write end this process still holds.
-    [Fact]
+    [HelperDecompressesFact(ArchiveFormat.Xz)]
     public async Task Read_AHelperThatEndsAtOnce_FailsInsteadOfHanging()
     {
-        if (!Decompresses(ArchiveFormat.Xz))
-            return;
         string archive = Path.Combine(_temp.Path, "garbage.tar.xz");
         File.WriteAllBytes(archive, [0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00, .. Encoding.ASCII.GetBytes(new string('g', 4096))]);
         using TarSandboxScope scope = await TarSandboxScope.CreateAsync(archive, needsOutputDir: false, CancellationToken.None, helperSource: SharedSetup.HelperPath);
@@ -325,11 +301,9 @@ public sealed class SandboxDecompressedTarTests : IDisposable
         await read.Should().ThrowAsync<SandboxStreamFailedException>();
     }
 
-    [Fact]
+    [HelperDecompressesFact(ArchiveFormat.Xz)]
     public async Task Open_ABareXz_GoesToTheHelpersOwnReader()
     {
-        if (!Decompresses(ArchiveFormat.Xz))
-            return;
         string file = Path.Combine(_temp.Path, "notes.txt");
         File.WriteAllText(file, "not a tar");
         string archive = ExternalTarFixtureBuilder.CompressRaw(file, "-J");
@@ -354,7 +328,7 @@ public sealed class SandboxDecompressedTarTests : IDisposable
 
     // --- Misuse ---
 
-    [Fact]
+    [HelperDecompressesFact(ArchiveFormat.Xz)]
     public async Task Open_TarGz_NeverAsksTheGate_AndTarXz_AsksItOnce()
     {
         int probes = 0;
@@ -378,8 +352,6 @@ public sealed class SandboxDecompressedTarTests : IDisposable
             reader.Should().BeOfType<DotNetTarReader>();
         probes.Should().Be(0, "tar, tar.gz and tar.zst never start the helper while .NET reads them");
 
-        if (!Decompresses(ArchiveFormat.Xz))
-            return;
         using (ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
             ExternalTarFixtureBuilder.CompressRaw(tar, "-J"), needsOutputDir: false, new ReaderChoice(null, ThisTarExe, Gate: gate), CancellationToken.None))
             reader.Should().BeOfType<DotNetTarReader>();
@@ -388,11 +360,9 @@ public sealed class SandboxDecompressedTarTests : IDisposable
 
     // --- Cancellation ---
 
-    [Fact]
+    [HelperDecompressesFact(ArchiveFormat.Xz)]
     public async Task Extract_Cancelled_EndsTheHelperAndLeavesNoFolder()
     {
-        if (!Decompresses(ArchiveFormat.Xz))
-            return;
         string archive = Compressed("-J", ("big.bin", Noise(48 << 20)));
         string dest = Path.Combine(_temp.Path, "out");
         using var cancel = new CancellationTokenSource();
@@ -424,9 +394,6 @@ public sealed class SandboxDecompressedTarTests : IDisposable
         using ISandboxedArchiveReader reader = await OpenAsync(archive);
         reader.Should().BeOfType<DotNetTarReader>("the helper only decompresses; .NET reads the tar");
     }
-
-    // Windows 10's archiveint.dll lacks raw and the xz-family filters: there .NET leaves these formats as before.
-    private static bool Decompresses(ArchiveFormat format) => HelperFormats.HeadArgumentsFor(format, SharedSetup.Capabilities) is not null;
 
     private static IReadOnlyList<string> RawArguments(ArchiveFormat format) => HelperFormats.HeadArgumentsFor(format, SharedSetup.Capabilities)!;
 
@@ -482,4 +449,29 @@ public sealed class SandboxDecompressedTarTests : IDisposable
     {
         public void Report(ProgressReport value) => report(value);
     }
+}
+
+/// <summary>T-F622: a test that needs the archive helper to decompress a codec, which Windows 10's
+/// archiveint.dll (no raw, zlib only) does not; skipped there instead of passing.</summary>
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
+public sealed class HelperDecompressesFactAttribute : FactAttribute
+{
+    public HelperDecompressesFactAttribute(params ArchiveFormat[] formats) => Skip = HelperDecompressesAvailability.SkipReason(formats);
+}
+
+/// <summary>A theory over codecs; see <see cref="HelperDecompressesFactAttribute"/>. Skipped where the helper
+/// decompresses none of them; its data leaves out the ones it does not.</summary>
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
+public sealed class HelperDecompressesTheoryAttribute : TheoryAttribute
+{
+    public HelperDecompressesTheoryAttribute(params ArchiveFormat[] formats) => Skip = HelperDecompressesAvailability.SkipReason(formats);
+}
+
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
+internal static class HelperDecompressesAvailability
+{
+    internal static bool Decompresses(ArchiveFormat format) => HelperFormats.HeadArgumentsFor(format, SharedSetup.Capabilities) is not null;
+
+    internal static string? SkipReason(IReadOnlyList<ArchiveFormat> formats) =>
+        formats.Any(Decompresses) ? null : "the archive helper decompresses none of " + string.Join(", ", formats) + " here";
 }
