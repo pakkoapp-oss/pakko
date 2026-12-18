@@ -15084,6 +15084,53 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
 
+## v1.14.1's creation table, before and after T-F623 to T-F629 (2026-12-18)
+
+The same sources on D: (documents, photos, code; 374 MB as a tar), one run each, creation
+only, Pakko's peak with its helper or tar.exe; "before" is the morning's table (T-F616 to T-F622 in),
+"v1.14.1" build 1.14.1.11 with `-Budget 1GB`, no row above it (zip `-mx=1` from three runs, 1.6-1.7 s:
+the table's single run took 5.8 s). The changes the rows show: bzip2 on every core (T-F624); Zstandard
+by .NET everywhere and its memory bound (T-F625, T-F623: a single .zst at `-mx=9` 1134 MB to 665 MB);
+.NET's gzip within its share (T-F623, about 300 MB to 130 MB); Normal at the codec's own default
+(T-F627: xz, lzma at 6 instead of 4, slower and smaller; gzip's Fast at 1, larger, the user's choice).
+
+| Format | mx | before: s / MB / peak MB | v1.14.1: s / MB / peak MB | 7za: s / MB |
+|---|---|---|---|---|
+| 7z | 1 | 21.7 / 286.9 / 235 | 22.0 / 286.7 / 240 | 12.6 / 286.7 |
+| 7z | 5 | 111.8 / 279.7 / 511 | 110.6 / 279.6 / 513 | 62.1 / 263.1 |
+| 7z | 9 | 339.8 / 260.8 / 722 | 352.7 / 260.8 / 722 | 95.0 / 263.0 |
+| bz2 | 1 | 80.3 / 288.9 / 15 | 13.7 / 288.9 / 443 | 9.5 / 288.9 |
+| bz2 | 5 | 78.6 / 284.5 / 16 | 16.4 / 282.7 / 514 | 13.5 / 282.7 |
+| bz2 | 9 | 86.3 / 282.7 / 21 | 16.5 / 282.7 / 515 | 119.1 / 282.3 |
+| gz | 1 | 1.8 / 295.1 / 329 | 1.3 / 316.5 / 127 | 19.1 / 291.7 |
+| gz | 5 | 2.2 / 291.3 / 302 | 2.3 / 290.5 / 127 | 43.0 / 289.2 |
+| gz | 9 | 4.2 / 290.3 / 302 | 3.7 / 290.1 / 124 | 385.7 / 288.8 |
+| tar | 0 | 1.3 / 374.6 / 13 | 1.3 / 374.6 / 13 | 0.9 / 371.5 |
+| tar.bz2 | 1 | 81.6 / 288.6 / 16 | 14.8 / 288.9 / 455 | 9.8 / 288.6 |
+| tar.bz2 | 5 | 78.9 / 284.4 / 19 | 17.6 / 282.7 / 526 | 13.8 / 282.6 |
+| tar.bz2 | 9 | 85.0 / 282.6 / 22 | 17.9 / 282.7 / 526 | 120.4 / 282.1 |
+| tar.gz | 1 | 2.0 / 295.1 / 239 | 1.4 / 316.7 / 138 | 19.4 / 291.3 |
+| tar.gz | 5 | 2.4 / 291.3 / 274 | 2.7 / 290.6 / 138 | 46.9 / 288.9 |
+| tar.gz | 9 | 3.7 / 290.3 / 245 | 3.7 / 290.1 / 137 | 379.7 / 288.6 |
+| tar.lzma | 1 | 160.4 / 289.9 / 23 | 167.3 / 289.9 / 23 | - |
+| tar.lzma | 5 | 238.8 / 284.8 / 64 | 299.4 / 282.2 / 112 | - |
+| tar.lzma | 9 | 338.8 / 263.8 / 722 | 351.4 / 263.8 / 721 | - |
+| tar.xz | 1 | 20.8 / 288.3 / 237 | 21.0 / 288.3 / 237 | 12.0 / 288.2 |
+| tar.xz | 5 | 89.1 / 283.6 / 264 | 110.3 / 281.1 / 509 | 62.3 / 264.6 |
+| tar.xz | 9 | 350.3 / 262.3 / 722 | 357.1 / 262.3 / 722 | 97.1 / 264.5 |
+| tar.zst | 1 | 4.5 / 295.4 / 78 | 1.4 / 294.6 / 389 | - |
+| tar.zst | 5 | 3.6 / 290.2 / 259 | 1.6 / 289.6 / 341 | - |
+| tar.zst | 9 | 131.1 / 279.5 / 641 | 71.1 / 280.3 / 681 | - |
+| xz | 1 | 20.7 / 289.5 / 236 | 21.0 / 289.5 / 233 | 12.0 / 288.9 |
+| xz | 5 | 87.7 / 284.8 / 276 | 110.9 / 282.2 / 534 | 69.6 / 264.2 |
+| xz | 9 | 346.9 / 263.3 / 720 | 352.0 / 263.3 / 720 | 76.3 / 264.1 |
+| zip | 1 | 1.7 / 305.5 / 137 | 1.6 / 305.5 / 142 | 7.8 / 291.3 |
+| zip | 5 | 2.7 / 290.2 / 140 | 3.2 / 290.2 / 147 | 30.6 / 288.9 |
+| zip | 9 | 3.5 / 289.8 / 146 | 3.8 / 289.7 / 146 | 204.4 / 288.7 |
+| zst | 1 | 1.1 / 291.6 / 717 | 0.9 / 294.5 / 381 | - |
+| zst | 5 | 1.2 / 289.6 / 667 | 1.2 / 289.4 / 329 | - |
+| zst | 9 | 53.8 / 280.3 / 1134 | 69.6 / 280.2 / 665 | - |
+
 ## T-F629 - Pakko's 7z header is compressed (2026-12-18)
 
 Measuring the opus review's first finding (a 7z at `-mx=9` with many files beside a ~676 MiB encoder in
