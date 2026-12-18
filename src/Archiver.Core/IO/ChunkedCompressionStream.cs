@@ -26,8 +26,11 @@ internal enum ChunkCodec
 /// output sized to the codec's bound - and reuses them chunk after chunk, so a chunk leaves no garbage
 /// (a growing output doubled into the large object heap: gzip peaked at 300 MB for 96 MB of workers).
 /// T-F624: a compressor may be asynchronous (the archive helper's bzip2, one run a chunk); the stream
-/// owns the token its chunks run under and cancels it when a chunk fails or the stream is abandoned,
-/// so no chunk in flight outlives the archive it was writing.
+/// owns the token its chunks run under. The first write or completion that fails or is cancelled
+/// cancels it there and then and is kept: every later write or completion throws it again at once,
+/// waiting for no chunk and starting none (TarWriter writes its end blocks as it is disposed). A chunk's
+/// failure is seen when it is the oldest; disposing cancels the rest, so no chunk in flight outlives the
+/// archive it was writing.
 /// </summary>
 internal sealed class ChunkedCompressionStream : Stream
 {
@@ -49,6 +52,7 @@ internal sealed class ChunkedCompressionStream : Stream
     private bool _wroteAny;
     private bool _completed;
     private bool _abandoned;
+    private System.Runtime.ExceptionServices.ExceptionDispatchInfo? _fault;
 
     /// <param name="output">Where the compressed chunks go; not disposed here.</param>
     /// <param name="chunkBytes">The input bytes of each chunk but the last.</param>
@@ -176,17 +180,33 @@ internal sealed class ChunkedCompressionStream : Stream
     {
         if (_completed)
             throw new InvalidOperationException("The stream is complete.");
+        _fault?.Throw();
         cancellationToken.ThrowIfCancellationRequested();
-        while (!buffer.IsEmpty)
+        try
         {
-            _chunk ??= Take(_idleInputs, _chunkBytes);
-            int take = Math.Min(buffer.Length, _chunkBytes - _filled);
-            buffer.Span[..take].CopyTo(_chunk.AsSpan(_filled));
-            _filled += take;
-            buffer = buffer[take..];
-            if (_filled == _chunkBytes)
-                await SubmitAsync(cancellationToken).ConfigureAwait(false);
+            while (!buffer.IsEmpty)
+            {
+                _chunk ??= Take(_idleInputs, _chunkBytes);
+                int take = Math.Min(buffer.Length, _chunkBytes - _filled);
+                buffer.Span[..take].CopyTo(_chunk.AsSpan(_filled));
+                _filled += take;
+                buffer = buffer[take..];
+                if (_filled == _chunkBytes)
+                    await SubmitAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
+        catch (Exception ex)
+        {
+            await StopAsync(ex).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    // Keeps the first failure or cancel and stops every chunk in flight with it.
+    private async Task StopAsync(Exception ex)
+    {
+        _fault ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex);
+        await _stop.CancelAsync().ConfigureAwait(false);
     }
 
     /// <summary>Writes the last chunk (an empty member or frame when nothing was written) and every one in flight.</summary>
@@ -194,10 +214,19 @@ internal sealed class ChunkedCompressionStream : Stream
     {
         if (_completed)
             return;
-        if (_filled > 0 || !_wroteAny)
-            await SubmitAsync(cancellationToken).ConfigureAwait(false);
-        while (_inFlight.Count > 0)
-            await WriteOldestAsync(cancellationToken).ConfigureAwait(false);
+        _fault?.Throw();
+        try
+        {
+            if (_filled > 0 || !_wroteAny)
+                await SubmitAsync(cancellationToken).ConfigureAwait(false);
+            while (_inFlight.Count > 0)
+                await WriteOldestAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            await StopAsync(ex).ConfigureAwait(false);
+            throw;
+        }
         _completed = true;
     }
 

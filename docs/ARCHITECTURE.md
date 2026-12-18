@@ -200,7 +200,7 @@ src/
 │   │   │   ├── HelperReader.cs / ArchiveHelperOutput.cs ← T-F470: the archive helper's backend, its output parser
 │   │   │   ├── ArchiveintGate.cs / ArchiveintDecision.cs ← T-F470: the helper or tar.exe, decided once per process
 │   │   │   ├── HelperWriter.cs / HelperWriterProbe.cs / HelperCapabilities.cs ← T-F576: creation by the helper, the gate's write round trip, capabilities from its probe
-│   │   │   ├── HelperBzip2Chunks.cs ← T-F624: one helper run per bzip2 chunk of ChunkedCompressionStream
+│   │   │   ├── HelperBzip2Chunks.cs ← T-F624: one helper run per bzip2 chunk of ChunkedCompressionStream; Applies: where it is used (the helper writes the format and raw bzip2)
 │   │   │   ├── SevenZipStreamWriter.cs / XzLzma2Reader.cs ← T-F616: a 7z around the helper's multithreaded xz, its LZMA2 blocks checked and copied
 │   │   │   └── TarSandboxScope.cs / TarSignatureVerifier.cs
 │   │   └── Zip/                        ← T-F35: parallel SingleArchive compression pipeline

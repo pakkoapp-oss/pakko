@@ -2401,7 +2401,7 @@ Add-SmokeStep 'CLI-101' {
     $folder = Get-StepFolder 'cli101'
     $src = Join-Path $folder 'data.txt'
     $info = (Invoke-Pakko @('i')).Text
-    if ($info -notmatch '(?m)^tar-family writer: archive helper') { return 'skipped: tar.exe writes here' }
+    if ($info -notmatch '(?m)^tar-family writer: .*its bzip2 in helper chunks') { return 'skipped: the helper writes no bzip2 chunks here' }
     $text = [System.Text.StringBuilder]::new()
     for ($i = 0; $text.Length -lt 1MB; $i++) { $null = $text.Append("$i ").Append('0123456789abcdefghijklmnopqrstuvwxyz' * 2).Append("`n") }
     $block = [System.Text.Encoding]::ASCII.GetBytes($text.ToString())

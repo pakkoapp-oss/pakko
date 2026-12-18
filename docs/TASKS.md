@@ -218,6 +218,8 @@ small files made a 36.3 MB 7z where libarchive and 7za made 0.56 MB.
   (DECISIONS, "T-F629"; `ManySmallFiles_TheHeaderIsCompressed`, red before; the encoded header's bytes
   against libarchive's).
 - [x] 1.14.1.11: the 300,000 files at `-mx=5` 535 KB in 73 s, peak 319 MB; CLI-078, CLI-096, CLI-099 pass.
+- [x] The opus review's second round (DECISIONS, "v1.14.1's second review"): the header's run fits the
+  data run's job (xz 1 where 6 on two threads does not); a cancel or failure in it is tested.
 
 ### T-F628 - a quarantine in %TEMP% is private (2026-12-18)
 

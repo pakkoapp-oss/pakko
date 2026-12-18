@@ -80,7 +80,7 @@ public sealed class PakkoServices
 
     private static async Task<bool> HelperWritesBzip2Async(Sandbox.ArchiveintGate gate) =>
         await gate.WriterAsync(CancellationToken.None).ConfigureAwait(false) is { } writer
-        && Sandbox.HelperWriter.Writes(writer.Capabilities, ArchiveContainerFormat.TarBz2, SevenZipMethod.Lzma2, System.IO.Compression.CompressionLevel.Optimal);
+        && Sandbox.HelperBzip2Chunks.Applies(writer.Capabilities, ArchiveContainerFormat.TarBz2);
 
     /// <summary>What tar.exe can read — probed on first use, then cached.</summary>
     public Task<TarCapabilities> GetTarCapabilitiesAsync() => _tarCapabilities.Value;

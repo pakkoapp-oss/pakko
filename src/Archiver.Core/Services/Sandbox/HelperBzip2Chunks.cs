@@ -21,6 +21,13 @@ internal sealed class HelperBzip2Chunks : IDisposable
     private readonly Func<string> _newChunkFile;
     private readonly long _runMemoryBytes;
 
+    /// <summary>Whether a <paramref name="format"/> (tar.bz2 or .bz2) is .NET's around chunks of the helper
+    /// whose writers are <paramref name="capabilities"/>: it writes the format, and raw bzip2 for a chunk.</summary>
+    internal static bool Applies(IReadOnlyDictionary<string, int?> capabilities, ArchiveContainerFormat format) =>
+        format is ArchiveContainerFormat.TarBz2 or ArchiveContainerFormat.BZip2
+        && HelperWriter.Writes(capabilities, format, SevenZipMethod.Lzma2, System.IO.Compression.CompressionLevel.Optimal)
+        && HelperWriter.Writes(capabilities, ArchiveContainerFormat.BZip2, SevenZipMethod.Lzma2, System.IO.Compression.CompressionLevel.Optimal);
+
     /// <param name="helperPath">The archive helper, whose writer the gate trusts with bzip2.</param>
     /// <param name="options">The archive's options: its level is the chunks' level.</param>
     /// <param name="newChunkFile">A new path in the operation's work root, for one chunk's output.</param>
