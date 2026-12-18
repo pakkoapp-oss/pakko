@@ -1640,12 +1640,15 @@ public sealed partial class TarSandboxedService : ITarService
                 byte[] nameListBytes = TarCommandLineEncoding.EncodeLines(nameList.SelectMany(source => source.Lines));
                 _beforeCreationLaunch?.Invoke();
                 Dictionary<string, string>? environment = sevenZip ? WriterEnvironment(work.Folder("7z")) : null;
-                (int exitCode, _, string? stdErr) = await RunUnsandboxedTarAsync(tarArgs, nameListBytes, OnVerboseLine, environment, cancellationToken).ConfigureAwait(false);
+                // T-F623: tar.exe writes in a job holding the creation's bound, as the helper does (T-F618).
+                long writerBytes = CompressionThreads.Limit.BudgetFor(Environment.Is64BitProcess, MemoryBudget.Writer(options));
+                using var job = SandboxJobObject.Create(writerBytes, cpuTimeLimit: null);
+                (int exitCode, _, string? stdErr) = await RunUnsandboxedTarAsync(tarArgs, nameListBytes, OnVerboseLine, environment, job.Handle, cancellationToken).ConfigureAwait(false);
 
                 if (exitCode != 0 || !File.Exists(tempPath))
                 {
                     TryDeleteBestEffort(tempPath);
-                    ReportCreationFailure(stdErr, nameList, errors, destPath);
+                    ReportCreationFailure(TarSandboxScope.DescribeLimitHit(job.ReadLimitHit(), writerBytes) + stdErr, nameList, errors, destPath);
                     return;
                 }
 
@@ -2292,10 +2295,11 @@ public sealed partial class TarSandboxedService : ITarService
         byte[] stdInData,
         Action<string>? onStdErrLine,
         IReadOnlyDictionary<string, string>? environment,
+        SafeJobObjectHandle job,
         CancellationToken cancellationToken)
         => SandboxedProcessLauncher.RunAsync(
             TarExecutablePath, arguments,
-            new ProcessLaunchOptions(OnStdErrLine: onStdErrLine, OutputEncoding: TextBoundaries.TarExeMessages(MachinePages.Current).Lenient, StdInData: stdInData,
+            new ProcessLaunchOptions(Job: job, OnStdErrLine: onStdErrLine, OutputEncoding: TextBoundaries.TarExeMessages(MachinePages.Current).Lenient, StdInData: stdInData,
                 EnvironmentOverrides: environment), cancellationToken);
 
     // T-F204: tar.exe's own words for a name it cannot show in the locale's code page (or an

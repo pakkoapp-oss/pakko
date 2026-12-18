@@ -40,11 +40,12 @@ public sealed partial class CompressionThreadsTests
     [InlineData(2L, 1)]
     [InlineData(4L, 3)]
     public void InSandbox_Xz9_LeavesTheJobRoomBesideItsThreads(long jobLimitGiB, int expected) =>
-        CompressionThreads.For("xz", 9, CompressionThreads.Limit.InSandbox(0, 12, jobLimitGiB * GiB)).Should().Be(expected);
+        CompressionThreads.For("xz", 9, Machine(cores: 12, budget: jobLimitGiB * GiB)).Should().Be(expected);
 
+    // T-F623: the sandbox's limit counts this machine's cores itself, as a creation's does.
     [Fact]
-    public void InSandbox_KeepsTheCoresAndMaxThreads() =>
-        CompressionThreads.Limit.InSandbox(2, 8, 4 * GiB).Should().Be(new CompressionThreads.Limit(2, 8, 4 * GiB));
+    public void InSandbox_TakesThisMachinesCores_AndMaxThreads() =>
+        CompressionThreads.Limit.InSandbox(2, 4 * GiB).Should().Be(new CompressionThreads.Limit(2, Environment.ProcessorCount, 4 * GiB));
 
     // T-F618, measured: zstd 19 takes 275 MiB on one thread and about 150 more on each other.
     [Theory]
@@ -201,7 +202,7 @@ public sealed partial class CompressionThreadsTests
     public void For_AtTheDefaultBound_TheMeasuredCounts(string codec, int level, int expected)
     {
         long job = MemoryBudget.Writer(MemoryBudget.CreationFor(0, 4 * GiB));
-        var limit = CompressionThreads.Limit.InSandbox(0, 12, job);
+        CompressionThreads.Limit limit = Machine(cores: 12, budget: job);
 
         int threads = CompressionThreads.For(codec, level, limit);
 
@@ -243,6 +244,142 @@ public sealed partial class CompressionThreadsTests
 
         offenders.Should().BeEmpty("a creation's threads and job follow MemoryBudget.Creation (T-F618)");
     }
+
+    // --- T-F623: one equation for every writer: base + n workers + margin within the budget ---
+
+    // .NET's chunks run in Pakko's process: its share is their base, as it is beside the helper's job.
+    [Theory]
+    [InlineData("Gzip", 1)]
+    [InlineData("Gzip", 9)]
+    [InlineData("Zstandard", 1)]
+    [InlineData("Zstandard", 3)]
+    [InlineData("Zstandard", 19)]
+    public void ForChunks_IsTheMostWorkersWhoseCostFitsBesidePakkosShareAndTheMargin(string codec, int level)
+    {
+        Archiver.Core.IO.ChunkCodec chunks = Enum.Parse<Archiver.Core.IO.ChunkCodec>(codec);
+        long worker = CompressionThreads.ChunkWorkerBytes(chunks, level);
+        foreach (long budgetMiB in new long[] { 512, 768, 1024, 1536, 2048, 4096 })
+        {
+            long budget = budgetMiB << 20;
+
+            int n = CompressionThreads.ForChunks(chunks, level, Machine(cores: 64, budget: budget));
+
+            if (n > 1)
+                (MemoryBudget.PakkoShare + n * worker + CompressionThreads.Margin).Should().BeLessThanOrEqualTo(budget, $"{codec} {level} at {budgetMiB} MiB");
+            if (n < 64)
+                (MemoryBudget.PakkoShare + (n + 1) * worker + CompressionThreads.Margin).Should().BeGreaterThan(budget, $"{codec} {level} at {budgetMiB} MiB");
+        }
+    }
+
+    // A ZIP worker (a chunk, its deflated bound, a deflater) beside Pakko's share and the margin.
+    [Fact]
+    public void ForZip_IsTheMostWorkersThatFit_AndNeverMoreThanTheCores()
+    {
+        foreach (long budgetMiB in new long[] { 512, 768, 1024, 4096 })
+        {
+            long budget = budgetMiB << 20;
+
+            int n = CompressionThreads.ForZip(Machine(cores: 37, budget: budget));
+
+            n.Should().BeLessThanOrEqualTo(37);
+            if (n > 1)
+                (MemoryBudget.PakkoShare + n * CompressionThreads.ZipWorkerBytes + CompressionThreads.Margin).Should().BeLessThanOrEqualTo(budget);
+            if (n < 37)
+                (MemoryBudget.PakkoShare + (n + 1) * CompressionThreads.ZipWorkerBytes + CompressionThreads.Margin).Should().BeGreaterThan(budget);
+        }
+    }
+
+    [Fact]
+    public void ForZip_AtTheLeastBound_OnManyCores_IsHeldByTheBudget() =>
+        CompressionThreads.ForZip(Machine(cores: 37, budget: MemoryBudget.MinimumCreation)).Should().BeLessThan(37);
+
+    [Fact]
+    public void ForZip_MaxThreads_Caps() =>
+        CompressionThreads.ForZip(Machine(cores: 37, budget: 4 * GiB, maxThreads: 3)).Should().Be(3);
+
+    // The split between archives written at once and the workers in each never runs more than the
+    // owner's count when that count is a limit (-mmt, or fewer than the cores by memory).
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(5, 0)]
+    [InlineData(5, 1)]
+    [InlineData(40, 2)]
+    [InlineData(3, 3)]
+    public void SeparateZips_UnderTheOwnersLimit_NeverRunMoreWorkersThanIt(int archives, int folders)
+    {
+        int n = CompressionThreads.ForZip(Machine(cores: 37, budget: MemoryBudget.MinimumCreation));
+
+        (int written, int perFolder) = ZipArchiveService.HandRolledSeparateParallelism(n, archives, folders, budgetIsALimit: true);
+
+        int foldersRunning = Math.Min(folders, written);
+        (written - foldersRunning + foldersRunning * perFolder).Should().BeLessThanOrEqualTo(n);
+    }
+
+    [Theory]
+    [InlineData(0, 4L * 1024)]
+    [InlineData(12, 0L)]
+    [InlineData(12, 300L)]
+    public void Every_NoCoresOrABudgetBelowTheBase_StillOneWorker(int cores, long budgetMiB)
+    {
+        CompressionThreads.Limit limit = Machine(cores, budgetMiB << 20);
+
+        CompressionThreads.ForChunks(Archiver.Core.IO.ChunkCodec.Zstandard, 19, limit).Should().Be(1);
+        CompressionThreads.ForZip(limit).Should().Be(1);
+        CompressionThreads.For("zstd", 19, limit).Should().Be(1);
+    }
+
+    [Fact]
+    public void Every_OneThreadAsked_IsOne()
+    {
+        CompressionThreads.Limit limit = Machine(cores: 12, budget: 4 * GiB, maxThreads: 1);
+
+        CompressionThreads.ForChunks(Archiver.Core.IO.ChunkCodec.Gzip, 1, limit).Should().Be(1);
+        CompressionThreads.ForZip(limit).Should().Be(1);
+        CompressionThreads.For("xz", 1, limit).Should().Be(1);
+    }
+
+    // PAR2's buffers are fixed and do not grow with the cores (its workers share them); the set is
+    // written after the writer, so they fit the default bound beside Pakko's share and the margin.
+    [Fact]
+    public void Par2Buffers_FitTheDefaultBound() =>
+        (MemoryBudget.PakkoShare + Archiver.Core.Recovery.Par2SliceCombiner.MostBufferBytes + CompressionThreads.Margin)
+            .Should().BeLessThanOrEqualTo(MemoryBudget.DefaultCreation);
+
+    [Theory]
+    [InlineData(1L << 40, 1)]
+    [InlineData(1L << 40, 32768)]
+    [InlineData(4L, 1)]
+    public void Par2Range_KeepsTheOutputsWithinTheirShare(long sliceSize, int outputs) =>
+        ((long)Archiver.Core.Recovery.Par2SliceCombiner.RangeWidth(sliceSize, outputs) * outputs)
+            .Should().BeLessThanOrEqualTo(Math.Max(256L << 20, 4L * outputs));
+
+    // The cores are counted by the owner alone: a writer that counted them itself would run past the
+    // budget. Reading keeps the machine's (docs/DECISIONS.md, "T-F623"), listed with why.
+    private static readonly (string File, int Count, string Why)[] CoreCounters =
+    [
+        ("Archiver.Core/Services/FileHashService.cs", 4, "hashing what is read, not a creation"),
+        ("Archiver.Core/Services/ZipArchiveService.cs", 1, "a ZIP Test's readers, not a creation"),
+    ];
+
+    [Fact]
+    public void TheCores_AreCountedForACreationOnlyByTheOwner()
+    {
+        Dictionary<string, int> allowed = CoreCounters.ToDictionary(c => c.File, c => c.Count);
+        string[] offenders = [.. SourceFiles()
+            .Where(file => file.StartsWith("Archiver.Core/", StringComparison.Ordinal) && file != Owner)
+            .Select(file => (file, count: CoreCount().Count(Code(file))))
+            .Where(f => f.count != allowed.GetValueOrDefault(f.file))
+            .Select(f => $"{f.file}: {f.count}")];
+
+        offenders.Should().BeEmpty("a creation's workers are CompressionThreads' (T-F623); reading is listed with why");
+    }
+
+    [Fact]
+    public void TheCoreScan_SeesTheOwner() =>
+        CoreCount().IsMatch(Code(Owner)).Should().BeTrue("the scan above must not pass vacuously");
+
+    [GeneratedRegex(@"Environment\.ProcessorCount")]
+    private static partial Regex CoreCount();
 
     // --- One owner ---
 

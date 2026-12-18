@@ -5,7 +5,10 @@ namespace Archiver.Core.Services;
 /// least of the cores, <see cref="Models.ArchiveOptions.MaxThreads"/> where given, and the most the
 /// memory budget holds: T-F618, the encoder's measured base and cost per thread at the level
 /// (docs/DECISIONS.md, "T-F618"), beside <see cref="Margin"/>; never fewer than one. Codecs without
-/// threads (gzip, bzip2, lzma) always get one.
+/// threads (gzip, bzip2, lzma) always get one. T-F623: every writer's workers by one equation
+/// (<see cref="Fit"/>): a base, a cost per worker and the margin within the budget where they run -
+/// libarchive's threads in the helper's job (<see cref="For"/>), .NET's chunks (<see cref="ForChunks"/>)
+/// and ZIP's workers (<see cref="ForZip"/>) in Pakko's process, whose share is their base.
 /// </summary>
 internal static class CompressionThreads
 {
@@ -25,8 +28,8 @@ internal static class CompressionThreads
         /// <paramref name="jobLimitBytes"/>. T-F618: the estimate is the whole process's peak, so the
         /// threads get the job's limit, less <see cref="Margin"/>.
         /// </summary>
-        internal static Limit InSandbox(int maxThreads, int processorCount, long jobLimitBytes) =>
-            new(maxThreads, processorCount, jobLimitBytes);
+        internal static Limit InSandbox(int maxThreads, long jobLimitBytes) =>
+            new(maxThreads, Environment.ProcessorCount, jobLimitBytes);
 
         /// <summary>This machine's cores, <paramref name="maxThreads"/> from -mmt (0 or less: no cap), and
         /// <paramref name="budgetBytes"/>, a creation's (<see cref="MemoryBudget.Creation"/>).</summary>
@@ -45,35 +48,48 @@ internal static class CompressionThreads
     /// <summary>The thread count for <paramref name="codec"/> ("xz", "zstd") at <paramref name="level"/>.</summary>
     internal static int For(string codec, int level, Limit limit)
     {
-        if (Cost(codec, level) is not { } cost)
-            return 1;
-
-        long fits = (limit.MemoryBudgetBytes - Margin - cost.Base) / cost.PerThread;
-        long count = Math.Min(Math.Max(1, limit.ProcessorCount), Math.Max(1, fits));
-        if (limit.MaxThreads > 0)
-            count = Math.Min(count, limit.MaxThreads);
-        return (int)count;
+        return Cost(codec, level) is { } cost ? Fit(cost.Base, cost.PerThread, limit) : 1;
     }
 
     /// <summary>
-    /// T-F579: how many chunks <see cref="IO.ChunkedCompressionStream"/> compresses at once: the same
-    /// bound, over what one .NET worker costs (its chunk, its output and its coder, measured at the
-    /// levels Pakko asks, docs/DECISIONS.md "T-F579 - the plan").
+    /// T-F579: how many chunks <see cref="IO.ChunkedCompressionStream"/> compresses at once, in Pakko's
+    /// process: T-F623, Pakko's share is the base (a creation's whole budget is <paramref name="limit"/>'s).
     /// </summary>
-    internal static int ForChunks(IO.ChunkCodec codec, int level, Limit limit)
+    internal static int ForChunks(IO.ChunkCodec codec, int level, Limit limit) =>
+        Fit(MemoryBudget.PakkoShare, ChunkWorkerBytes(codec, level), limit);
+
+    /// <summary>
+    /// What one .NET chunk worker costs: its chunk, its output and its coder, measured at the levels
+    /// Pakko asks (docs/DECISIONS.md, "T-F579 - the plan"; T-F623, with the stream's own buffers: zstd 19
+    /// rose about 117 MiB a worker, zstd 1 about 32, gzip about 9).
+    /// </summary>
+    internal static long ChunkWorkerBytes(IO.ChunkCodec codec, int level) => codec switch
     {
-        long cost = codec switch
+        IO.ChunkCodec.Gzip => 16 * MiB,
+        IO.ChunkCodec.Zstandard => level switch
         {
-            IO.ChunkCodec.Gzip => 16 * MiB,
-            IO.ChunkCodec.Zstandard => level switch
-            {
-                <= 2 => 64 * MiB,
-                <= 9 => 80 * MiB,
-                _ => 160 * MiB,
-            },
-            _ => throw new ArgumentOutOfRangeException(nameof(codec), codec, null),
-        };
-        long count = Math.Min(Math.Max(1, limit.ProcessorCount), Math.Max(1, limit.MemoryBudgetBytes / cost));
+            <= 2 => 64 * MiB,
+            <= 9 => 80 * MiB,
+            _ => 128 * MiB,
+        },
+        _ => throw new ArgumentOutOfRangeException(nameof(codec), codec, null),
+    };
+
+    /// <summary>T-F623: what one ZIP worker costs: a 4 MiB chunk, its deflated bound and a deflater, or a
+    /// file of at most 1 MiB compressed in memory, with room to spare.</summary>
+    internal const long ZipWorkerBytes = 16 * MiB;
+
+    /// <summary>T-F623: how many ZIP workers compress at once, in Pakko's process.</summary>
+    internal static int ForZip(Limit limit) => Fit(MemoryBudget.PakkoShare, ZipWorkerBytes, limit);
+
+    /// <summary>
+    /// T-F623: the one equation. The most workers whose base, cost each and <see cref="Margin"/> fit
+    /// <paramref name="limit"/>'s budget, at most the cores and -mmt, never fewer than one.
+    /// </summary>
+    private static int Fit(long baseBytes, long perWorker, Limit limit)
+    {
+        long fits = (limit.MemoryBudgetBytes - Margin - baseBytes) / perWorker;
+        long count = Math.Min(Math.Max(1, limit.ProcessorCount), Math.Max(1, fits));
         if (limit.MaxThreads > 0)
             count = Math.Min(count, limit.MaxThreads);
         return (int)count;

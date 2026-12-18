@@ -240,7 +240,7 @@ public sealed class ZipArchiveService : IArchiveService
         var settings = new Zip.ParallelSingleArchiveWriter.CompressionSettings(options.CompressionLevel, run.Password)
         {
             EntryNames = run.Names,
-            MaxThreads = options.MaxThreads,
+            MaxThreads = ZipWorkers(options),
             ReadFilesOpenForWriting = options.ReadFilesOpenForWriting,
             Pause = options.Pause,
             Output = options.OutputStream,
@@ -336,7 +336,7 @@ public sealed class ZipArchiveService : IArchiveService
         var settings = new Zip.ParallelSingleArchiveWriter.CompressionSettings(options.CompressionLevel, run.Password)
         {
             EntryNames = run.Names,
-            MaxThreads = options.MaxThreads,
+            MaxThreads = ZipWorkers(options),
             ReadFilesOpenForWriting = options.ReadFilesOpenForWriting,
             Pause = options.Pause,
         };
@@ -556,7 +556,7 @@ public sealed class ZipArchiveService : IArchiveService
         var settings = new Zip.ParallelSingleArchiveWriter.CompressionSettings(options.CompressionLevel, run.Password)
         {
             EntryNames = run.Names,
-            MaxThreads = options.MaxThreads,
+            MaxThreads = ZipWorkers(options),
             ReadFilesOpenForWriting = options.ReadFilesOpenForWriting,
             StopOnUnreadableSource = options.StopOnUnreadableSource,
             Pause = options.Pause,
@@ -573,7 +573,8 @@ public sealed class ZipArchiveService : IArchiveService
                 OneLargeFileAtATime = AnyDiskHasSeekPenalty(run.HasSeekPenalty, options.DestinationFolder, sortedSourcePaths),
             };
         }
-        int threadBudget = options.MaxThreads > 0 ? options.MaxThreads : Environment.ProcessorCount;
+        CompressionThreads.Limit zipLimit = ZipLimit(options);
+        int threadBudget = CompressionThreads.ForZip(zipLimit);
         int degreeOfParallelism = threadBudget;
         int workersPerFolder = 0;
         // T-F497: one set of deflaters for every archive of the run, not one per archive (T-F318's
@@ -588,7 +589,8 @@ public sealed class ZipArchiveService : IArchiveService
             settings = settings with { Deflaters = deflaters, LargeFileGate = largeFileGate };
             var written = plans.Where(p => p.DestPath is not null).ToList();
             (degreeOfParallelism, workersPerFolder) = HandRolledSeparateParallelism(
-                threadBudget, written.Count, written.Count(p => Directory.Exists(p.SourcePath)), budgetIsALimit: options.MaxThreads > 0);
+                threadBudget, written.Count, written.Count(p => Directory.Exists(p.SourcePath)),
+                budgetIsALimit: options.MaxThreads > 0 || threadBudget < zipLimit.ProcessorCount);
         }
 
         Zip.ParallelSingleArchiveWriter.CompressionSettings SettingsFor(string source) =>
@@ -720,7 +722,13 @@ public sealed class ZipArchiveService : IArchiveService
     private sealed record SeparateArchiveProgressContext(
         long TotalSourceBytes, long[] CompletedBytesBox, IProgress<ProgressReport>? Progress);
 
-    // T-F497: how one archive per item splits the thread budget (the core count, or -mmt) between
+    // T-F623: a ZIP creation's workers, by the one equation every writer's count follows.
+    private static CompressionThreads.Limit ZipLimit(ArchiveOptions options) =>
+        CompressionThreads.Limit.ForCreation(options.MaxThreads, MemoryBudget.Creation(options));
+
+    private static int ZipWorkers(ArchiveOptions options) => CompressionThreads.ForZip(ZipLimit(options));
+
+    // T-F497: how one archive per item splits the thread budget (T-F623: the owner's count) between
     // archives written at once and the workers inside each. Dividing by the window alone left
     // thousands of one-file archives to one thread at a time; now as many archives as the budget
     // allows run at once. A file's archive has one entry, so one worker; the folders share the

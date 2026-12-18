@@ -469,6 +469,29 @@ public sealed class TarSandboxedServiceCompressTests : IDisposable
         (await ExtractAndReadAsync(Path.Combine(_temp.Path, "out.tar.xz"), "a.txt")).Should().Be("hello tar.xz");
     }
 
+    // T-F623: tar.exe writes in a job that holds the creation's bound, as the helper's does (T-F618).
+    // xz 9 needs about 676 MiB on one thread: held to the least bound (the writer's 256 MiB) it fails,
+    // naming that limit, and leaves nothing; at the default bound (768 MiB for the writer) it writes.
+    [SkipIfFormatUnsupported("xz")]
+    public async Task CompressAsync_TarExeXzSmallest_ItsJobHoldsTheCreationsBound()
+    {
+        string srcFile = Path.Combine(_temp.Path, "a.txt");
+        File.WriteAllText(srcFile, "hello tar.xz");
+        var options = new ArchiveOptions
+        {
+            SourcePaths = [srcFile], ArchiveName = "out", Format = ArchiveContainerFormat.TarXz,
+            CompressionLevel = CompressionLevel.SmallestSize,
+        };
+
+        ArchiveResult held = await TarExe.CompressAsync(options with { DestinationFolder = Path.Combine(_temp.Path, "least"), MemoryLimitBytes = MemoryBudget.MinimumCreation });
+        ArchiveResult free = await TarExe.CompressAsync(options with { DestinationFolder = Path.Combine(_temp.Path, "default") });
+
+        held.Success.Should().BeFalse();
+        string.Join("; ", held.Errors.Select(e => e.Message)).Should().Contain("memory").And.Contain($"({MemoryBudget.Writer(MemoryBudget.MinimumCreation) >> 20} MB)");
+        Directory.GetFileSystemEntries(Path.Combine(_temp.Path, "least")).Should().BeEmpty();
+        free.Success.Should().BeTrue(because: string.Join("; ", free.Errors.Select(e => e.Message)));
+    }
+
     [SkipIfFormatUnsupported("zstd")]
     public async Task CompressAsync_TarZst_RoundTripsFileContent()
     {

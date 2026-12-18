@@ -90,7 +90,7 @@ internal static class HelperWriter
             arguments.AddRange(["--options", TarSandboxedService.SevenZipOptions(options.SevenZipMethod, options.CompressionLevel)]);
         }
         else if (TarSandboxedService.CompressionFilter(options.Format, options.CompressionLevel,
-            CompressionThreads.Limit.InSandbox(options.MaxThreads, Environment.ProcessorCount, MemoryBudget.Writer(options))) is { } filter)
+            CompressionThreads.Limit.InSandbox(options.MaxThreads, MemoryBudget.Writer(options))) is { } filter)
         {
             arguments.AddRange(["--filter", filter.Module, "--options", filter.Options]);
         }

@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.IO.Compression;
 using Archiver.Core.Services;
 using Archiver.Core.Services.Zip;
@@ -19,7 +18,10 @@ internal enum ChunkCodec
 /// oldest when that many are, so memory follows the window, not the input. Chunks are cut at fixed
 /// offsets of the input: neither the window nor the writes' sizes nor <see cref="Flush"/> change the
 /// bytes. <see cref="CompleteAsync"/> writes the last chunk; a stream disposed without it waits for
-/// its workers and writes nothing more, for a caller that is abandoning the output.
+/// its workers and writes nothing more, for a caller that is abandoning the output. T-F623: the stream
+/// owns its buffers - at most a window of inputs and outputs in flight and the chunk being filled, each
+/// output sized to the codec's bound - and reuses them chunk after chunk, so a chunk leaves no garbage
+/// (a growing output doubled into the large object heap: gzip peaked at 300 MB for 96 MB of workers).
 /// </summary>
 internal sealed class ChunkedCompressionStream : Stream
 {
@@ -29,8 +31,11 @@ internal sealed class ChunkedCompressionStream : Stream
     private readonly Stream _output;
     private readonly int _chunkBytes;
     private readonly int _window;
-    private readonly Func<ReadOnlyMemory<byte>, ArraySegment<byte>> _compress;
-    private readonly Queue<(Task<ArraySegment<byte>> Work, byte[] Input)> _inFlight = new();
+    private readonly int _outputBytes;
+    private readonly Func<ReadOnlyMemory<byte>, byte[], int> _compress;
+    private readonly Queue<(Task<int> Work, byte[] Input, byte[] Output)> _inFlight = new();
+    private readonly Stack<byte[]> _idleInputs = new();
+    private readonly Stack<byte[]> _idleOutputs = new();
     private byte[]? _chunk;
     private int _filled;
     private bool _wroteAny;
@@ -39,20 +44,38 @@ internal sealed class ChunkedCompressionStream : Stream
     /// <param name="output">Where the compressed chunks go; not disposed here.</param>
     /// <param name="chunkBytes">The input bytes of each chunk but the last.</param>
     /// <param name="window">The most chunks compressing at once, at least one.</param>
-    /// <param name="compress">One chunk's input to its compressed bytes; runs on the thread pool.</param>
-    internal ChunkedCompressionStream(Stream output, int chunkBytes, int window, Func<ReadOnlyMemory<byte>, ArraySegment<byte>> compress)
+    /// <param name="outputBytes">The room one chunk's compressed bytes may take at most.</param>
+    /// <param name="compress">One chunk's input compressed into the output buffer given, returning the
+    /// bytes written; runs on the thread pool.</param>
+    internal ChunkedCompressionStream(Stream output, int chunkBytes, int window, int outputBytes, Func<ReadOnlyMemory<byte>, byte[], int> compress)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(chunkBytes, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(window, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(outputBytes, 1);
         _output = output;
         _chunkBytes = chunkBytes;
         _window = window;
+        _outputBytes = outputBytes;
         _compress = compress;
     }
 
     /// <summary>A stream of <paramref name="codec"/> chunks at <paramref name="level"/>.</summary>
     internal static ChunkedCompressionStream Create(Stream output, ChunkCodec codec, int level, int window) =>
-        new(output, ChunkBytes(codec), window, input => Compress(codec, level, input));
+        new(output, ChunkBytes(codec), window, OutputBound(codec, ChunkBytes(codec)), (input, compressed) => Compress(codec, level, input, compressed));
+
+    /// <summary>T-F623: how many buffers this stream has made; a window's worth however many chunks.</summary>
+    internal int BuffersMade { get; private set; }
+
+    /// <summary>The most a chunk of <paramref name="chunkBytes"/> compresses to, a member's or frame's
+    /// header and trailer and the stream's last flush included.</summary>
+    private static int OutputBound(ChunkCodec codec, int chunkBytes) => checked((int)(codec switch
+    {
+        ChunkCodec.Gzip => GZipEncoder.GetMaxCompressedLength(chunkBytes),
+        ChunkCodec.Zstandard => ZstandardEncoder.GetMaxCompressedLength(chunkBytes),
+        _ => throw new ArgumentOutOfRangeException(nameof(codec), codec, null),
+    }) + OutputSlack);
+
+    private const int OutputSlack = 64;
 
     /// <summary>A chunk's input size: a constant of the codec, so the bytes never depend on the machine.</summary>
     internal static int ChunkBytes(ChunkCodec codec) => codec switch
@@ -81,10 +104,11 @@ internal sealed class ChunkedCompressionStream : Stream
         return level > cheapest && ZipStorePredictor.ShouldStore(input, sampledAt) ? cheapest : level;
     }
 
-    // .NET's gzip header has no time and no name (T-F413's rule for a bare .gz).
-    private static ArraySegment<byte> Compress(ChunkCodec codec, int level, ReadOnlyMemory<byte> input)
+    // .NET's gzip header has no time and no name (T-F413's rule for a bare .gz). The output is the
+    // stream's own buffer, of the codec's bound: a MemoryStream over it never grows.
+    private static int Compress(ChunkCodec codec, int level, ReadOnlyMemory<byte> input, byte[] output)
     {
-        var compressed = new MemoryStream(input.Length / 2 + 4096);
+        using var compressed = new MemoryStream(output, 0, output.Length, writable: true, publiclyVisible: false);
         int chunkLevel = LevelFor(codec, level, input);
         using (Stream coder = codec == ChunkCodec.Gzip
             ? new GZipStream(compressed, new ZLibCompressionOptions { CompressionLevel = chunkLevel }, leaveOpen: true)
@@ -92,7 +116,7 @@ internal sealed class ChunkedCompressionStream : Stream
         {
             coder.Write(input.Span);
         }
-        return new ArraySegment<byte>(compressed.GetBuffer(), 0, (int)compressed.Length);
+        return checked((int)compressed.Position);
     }
 
     public override bool CanRead => false;
@@ -123,7 +147,7 @@ internal sealed class ChunkedCompressionStream : Stream
         cancellationToken.ThrowIfCancellationRequested();
         while (!buffer.IsEmpty)
         {
-            _chunk ??= ArrayPool<byte>.Shared.Rent(_chunkBytes);
+            _chunk ??= Take(_idleInputs, _chunkBytes);
             int take = Math.Min(buffer.Length, _chunkBytes - _filled);
             buffer.Span[..take].CopyTo(_chunk.AsSpan(_filled));
             _filled += take;
@@ -149,21 +173,32 @@ internal sealed class ChunkedCompressionStream : Stream
     {
         if (_inFlight.Count >= _window)
             await WriteOldestAsync(cancellationToken).ConfigureAwait(false);
-        byte[] input = _chunk ?? ArrayPool<byte>.Shared.Rent(_chunkBytes);
+        byte[] input = _chunk ?? Take(_idleInputs, _chunkBytes);
+        byte[] output = Take(_idleOutputs, _outputBytes);
         int length = _filled;
         _chunk = null;
         _filled = 0;
         _wroteAny = true;
-        _inFlight.Enqueue((Task.Run(() => _compress(input.AsMemory(0, length)), cancellationToken), input));
+        _inFlight.Enqueue((Task.Run(() => _compress(input.AsMemory(0, length), output), cancellationToken), input, output));
     }
 
     private async Task WriteOldestAsync(CancellationToken cancellationToken)
     {
-        (Task<ArraySegment<byte>> work, byte[] input) = _inFlight.Peek();
-        ArraySegment<byte> compressed = await work.WaitAsync(cancellationToken).ConfigureAwait(false);
+        (Task<int> work, byte[] input, byte[] output) = _inFlight.Peek();
+        int written = await work.WaitAsync(cancellationToken).ConfigureAwait(false);
         _inFlight.Dequeue();
-        ArrayPool<byte>.Shared.Return(input);
-        await _output.WriteAsync(compressed, cancellationToken).ConfigureAwait(false);
+        _idleInputs.Push(input);
+        await _output.WriteAsync(output.AsMemory(0, written), cancellationToken).ConfigureAwait(false);
+        _idleOutputs.Push(output);
+    }
+
+    // Only the writer's side takes and gives back buffers, so the stacks need no lock.
+    private byte[] Take(Stack<byte[]> idle, int length)
+    {
+        if (idle.TryPop(out byte[]? buffer))
+            return buffer;
+        BuffersMade++;
+        return new byte[length];
     }
 
     protected override void Dispose(bool disposing)
@@ -175,7 +210,7 @@ internal sealed class ChunkedCompressionStream : Stream
 
     public override async ValueTask DisposeAsync()
     {
-        while (_inFlight.TryDequeue(out (Task<ArraySegment<byte>> Work, byte[] Input) item))
+        while (_inFlight.TryDequeue(out (Task<int> Work, byte[] Input, byte[] Output) item))
         {
             try
             {
@@ -185,15 +220,14 @@ internal sealed class ChunkedCompressionStream : Stream
             {
                 // the caller is abandoning the output; the failure that stopped it already reached it
             }
-            ArrayPool<byte>.Shared.Return(item.Input);
         }
-        ReturnChunk();
+        DropBuffers();
         await base.DisposeAsync().ConfigureAwait(false);
     }
 
     private void Abandon()
     {
-        while (_inFlight.TryDequeue(out (Task<ArraySegment<byte>> Work, byte[] Input) item))
+        while (_inFlight.TryDequeue(out (Task<int> Work, byte[] Input, byte[] Output) item))
         {
             try
             {
@@ -203,15 +237,15 @@ internal sealed class ChunkedCompressionStream : Stream
             {
                 // the caller is abandoning the output; the failure that stopped it already reached it
             }
-            ArrayPool<byte>.Shared.Return(item.Input);
         }
-        ReturnChunk();
+        DropBuffers();
     }
 
-    private void ReturnChunk()
+    // Once every worker has ended, nothing holds a buffer but this stream: dropping them frees them.
+    private void DropBuffers()
     {
-        if (_chunk is not null)
-            ArrayPool<byte>.Shared.Return(_chunk);
+        _idleInputs.Clear();
+        _idleOutputs.Clear();
         _chunk = null;
         _filled = 0;
     }

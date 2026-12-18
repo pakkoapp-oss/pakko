@@ -19,6 +19,11 @@ internal static class Par2SliceCombiner
     private const int MaxBatch = 64;
     private const int ChunkWidth = 64 << 10;
 
+    /// <summary>T-F623: the most the buffers take, whatever the file and the cores: the outputs and
+    /// two batches of inputs (the factors are a few KiB). The set is written after the writer ends,
+    /// so this is never beside a writer's workers.</summary>
+    internal const long MostBufferBytes = OutputBudget + 2 * InputBatchBudget;
+
     /// <summary>Fills <paramref name="buffer"/> with input <paramref name="input"/>'s bytes at
     /// <paramref name="offsetInSlice"/>, zero past its end.</summary>
     internal delegate void InputReader(int input, long offsetInSlice, Span<byte> buffer);
