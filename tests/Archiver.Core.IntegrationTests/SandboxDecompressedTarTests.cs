@@ -313,7 +313,7 @@ public sealed class SandboxDecompressedTarTests : IDisposable
         reader.Should().BeOfType<HelperReader>();
     }
 
-    [Fact]
+    [SkipIfFormatUnsupported("xz")]
     public async Task Open_AHelperWithoutRaw_LeavesTheArchiveToIt()
     {
         string archive = Compressed("-J", ("a.txt", "A"));

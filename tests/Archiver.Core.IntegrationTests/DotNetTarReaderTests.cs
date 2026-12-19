@@ -879,12 +879,10 @@ public sealed class DotNetTarReaderTests : IDisposable
 
     // T-F622: a pause in a tar.xz leaves the helper blocked on the pipe it fills; its job limits processor
     // time, not the clock, so the read goes on after the pause.
-    [Fact]
+    [HelperDecompressesFact(ArchiveFormat.Xz)]
     public async Task Test_ATarXzPausedMidEntry_ResumesAndPasses()
     {
         HelperSetup helper = HelperReaderTests.SharedSetup;
-        if (HelperFormats.HeadArgumentsFor(ArchiveFormat.Xz, helper.Capabilities) is null)
-            return;
         // Bytes xz cannot shrink: progress follows the compressed file, which then has room for a pause.
         byte[] data = new byte[16 << 20];
         new Random(622).NextBytes(data);
