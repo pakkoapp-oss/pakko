@@ -7,6 +7,7 @@ using Windows.ApplicationModel.Resources;
 using Windows.System;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Storage.Pickers;
@@ -645,7 +646,8 @@ public sealed class DialogService : IDialogService
         if (files.Count == 0)
             return;
 
-        HashResult result = await FileHashService.ComputeAsync(files, HashAlgorithmKind.Sha256, progress: null, CancellationToken.None);
+        if (await HashShowingProgressAsync(files) is not { } result)
+            return;
 
         var panel = new StackPanel { Spacing = 12 };
 
@@ -694,6 +696,56 @@ public sealed class DialogService : IDialogService
             Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
         };
         await dialog.ShowAsync();
+    }
+
+    // T-F634: a large file takes minutes, and nothing said so or could stop it. Null when the user cancelled.
+    private async Task<HashResult?> HashShowingProgressAsync(IReadOnlyList<string> files)
+    {
+        var bar = new ProgressBar { Maximum = 100, MinWidth = 320 };
+        AutomationProperties.SetName(bar, "SHA-256");
+        var read = new TextBlock { Opacity = 0.85 };
+        var panel = new StackPanel { Spacing = 12 };
+        panel.Children.Add(bar);
+        panel.Children.Add(read);
+        var progress = new Progress<ProgressReport>(report =>
+        {
+            bar.Value = report.Percent;
+            read.Text = $"{DisplayText.FormatSize(report.BytesTransferred)} / {DisplayText.FormatSize(report.TotalBytes)}";
+        });
+        var dialog = new ContentDialog
+        {
+            Title = "SHA-256",
+            Content = panel,
+            CloseButtonText = _res.GetString("PasswordDialogCancelButton"),
+            XamlRoot = _window!.Content.XamlRoot,
+            FlowDirection = CoreMessageText.FlowDirection
+        };
+
+        using var cancel = new CancellationTokenSource();
+        // Off the UI thread from the start: a folder is listed before the first file is read.
+        Task<HashResult> hashing = Task.Run(() => FileHashService.ComputeAsync(files, HashAlgorithmKind.Sha256, progress, cancel.Token));
+        try
+        {
+            // A small file's hash comes before a dialog could be read.
+            if (await Task.WhenAny(hashing, Task.Delay(500, cancel.Token)) != hashing)
+            {
+                Task<ContentDialogResult> closed = dialog.ShowAsync().AsTask();
+                if (await Task.WhenAny(hashing, closed) == hashing)
+                    dialog.Hide();
+                else
+                    await cancel.CancelAsync();
+                await closed;
+            }
+            return await hashing;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        finally
+        {
+            await cancel.CancelAsync(); // the dialog could not be shown: the reading must not go on unseen
+        }
     }
 
     public async Task ShowAboutAsync()

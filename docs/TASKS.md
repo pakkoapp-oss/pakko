@@ -137,8 +137,9 @@ The user's 397 GB ZIP of 83,806 files: two minutes of an empty window at the sta
 
 ### T-F633 - Test of a single .gz or .zst file shows no progress (P3, found by T-F632, 2026-12-20)
 
-- [ ] `BareGzipEngine.TestAsync` takes no progress and no pause gate, so the window of a Test of a large
-  `.gz` stands empty until the end (Cancel works). Its extraction has both; the same for the Test.
+- [x] The Test, and the extraction too, which reported only at each file's end and had no Pause either:
+  a percent, the bytes of the archive read, and Pause (`LongReadProgressTests`, red before).
+- [ ] On the device: a Test and an extraction of one `.gz` of several GB from Explorer (OPW-007).
 
 ### T-F634 - Cancel stops a long read at once (P2, user, 2026-12-20)
 
@@ -149,11 +150,15 @@ Cancelling the CRC-32 of a 397 GB file waited for the whole file; SHA-256 stoppe
 - [x] The App's CRC column: a removed row stops its read (`FileItemTests`, red before).
 - [x] The walk over a large .zst's frames (`BareZstdTests`, red before).
 - [ ] On the device: OPW-007's CRC-32 of a large file.
-- [ ] An AES entry's first pass (HMAC over the whole entry, before any of it is decrypted): no Cancel, Pause
-  or progress, on Test and extraction. Needs the user's yes: it is in the decryption code.
-- [ ] The App's SHA-256 dialog: no window, progress or Cancel until the hash is ready. New UI.
-- [ ] One file's copy to another drive: the quarantine's `CopyOut`, and tar.exe's `Claim` for two sources of
-  one name. `File.Copy` takes no token; Cancel waits for that one file.
+- [x] An AES entry's first pass (HMAC over the whole entry, before any of it is decrypted): Cancel, Pause
+  and progress, on Test and extraction (`LongReadProgressTests`, red before; the user's yes, 2026-12-20).
+- [x] One file's copy to another drive (the quarantine's `CopyOut`, tar.exe's `Claim` for two sources of one
+  name): `IO/FileCopy`, `CopyFileEx` with its cancel flag (`FileCopyTests`).
+- [x] Several files' checksums climb once over all their bytes; each ran its own 0 to 100 % at the same time.
+- [x] `CancelDuringWorkTests`: every long operation is cancelled inside one large file (`Category=Slow`); a new
+  operation with a token fails the default run until it has a row or a reason.
+- [x] The App's SHA-256 button: a dialog with a bar, the bytes and Cancel once the hash takes over half a second.
+- [ ] On the device: that dialog (APP-047).
 
 ### T-F626 - no tar.exe (backlog, 2026-12-18)
 

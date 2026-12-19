@@ -709,10 +709,10 @@ public sealed class HelperReaderTests : IDisposable
         File.WriteAllText(other, "planted");
         using Microsoft.Win32.SafeHandles.SafeFileHandle handle = File.OpenHandle(held, FileMode.Open, FileAccess.Read, FileShare.Read);
 
-        QuarantineFiles.CopyOut(handle, other, dest).Should().BeFalse();
+        QuarantineFiles.CopyOut(handle, other, dest, CancellationToken.None).Should().BeFalse();
 
         File.Exists(dest).Should().BeFalse();
-        QuarantineFiles.CopyOut(handle, held, dest).Should().BeTrue();
+        QuarantineFiles.CopyOut(handle, held, dest, CancellationToken.None).Should().BeTrue();
         File.ReadAllText(dest).Should().Be("checked");
     }
 

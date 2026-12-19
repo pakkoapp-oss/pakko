@@ -15096,7 +15096,16 @@ looks at its token between chunks only. SHA-256 reads in one loop that takes the
   (`IOException`, `UnauthorizedAccessException`) lets through: a file that shrank, or a read error, ended the
   whole run instead of being that file's line. The other chunks now stop at such a failure too.
 - **The same elsewhere:** every loop over a file's bytes in `src` was read. Fixed: the App's CRC column, the
-  walk over .zst frames. Open, in T-F634: the AES first pass, the App's SHA-256 dialog, two `File.Copy`.
+  walk over .zst frames, the AES first pass, the App's SHA-256 dialog, two `File.Copy`.
+- **Why it was missed:** the cancel tests cancelled before the start or used files of a few MB, where the next
+  look at the token comes at once; T-F279 fixed the same fault in ZIP's Test alone. `CancelDuringWorkTests` now
+  compares the time after a cancel with the whole run's, and lists every operation that takes a token.
+- **An AES entry's progress:** each of its two reads counts for half the entry's bytes. Not chosen: a total
+  of twice the size, which would show a 100 GB entry as 200 GB. The check itself is unchanged: nothing is
+  decrypted before the whole tag matched.
+- **A .gz of one file** reports the archive's bytes, as the content's size is known only at its end; a gzip
+  member is inflated twice (T-F413) and an extraction reads the file twice, each a share of the bar.
+- **`CopyFileEx`, not a stream copy:** it is the call `File.Copy` makes, so streams, times and speed stay.
 - **With T-F632:** a Test of ZIP and tar together continues the byte count, as an extraction does (T-F306).
 
 ## T-F632 - a ZIP's Test shows progress from the start (2026-12-20)

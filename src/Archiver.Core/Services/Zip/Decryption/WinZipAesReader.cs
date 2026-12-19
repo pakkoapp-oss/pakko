@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Archiver.Core.IO;
 
 namespace Archiver.Core.Services.Zip.Decryption;
 
@@ -71,15 +72,21 @@ internal static class WinZipAesReader
     /// Pass 1: HMAC-SHA1 over the whole ciphertext, streamed in fixed-size chunks, compared in
     /// constant time with the 10-byte stored tag. Produces no plaintext.
     /// </summary>
-    public static bool Authenticate(Stream ciphertext, byte[] authenticationKey, ReadOnlySpan<byte> storedTag, long ciphertextLength = long.MaxValue)
+    public static bool Authenticate(Stream ciphertext, byte[] authenticationKey, ReadOnlySpan<byte> storedTag, long ciphertextLength = long.MaxValue,
+        PassProgress? onRead = null)
     {
 #pragma warning disable CA5350
         using var hmac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA1, authenticationKey); // NOSONAR: S4790 — HMAC-SHA1 is fixed by the WinZip AE spec (see CONVENTIONS.md)
 #pragma warning restore CA5350
         byte[] buffer = new byte[Math.Clamp(ciphertextLength, 1, HashChunkSize)];
+        long done = 0;
         int read;
         while ((read = ciphertext.Read(buffer, 0, buffer.Length)) > 0)
+        {
             hmac.AppendData(buffer, 0, read);
+            done += read;
+            onRead?.Invoke(done, ciphertextLength);
+        }
 
         byte[] tag = hmac.GetHashAndReset();
         return CryptographicOperations.FixedTimeEquals(tag.AsSpan(0, AuthenticationCodeLength), storedTag);

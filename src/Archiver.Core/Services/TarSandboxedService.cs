@@ -662,7 +662,7 @@ public sealed partial class TarSandboxedService : ITarService
             totalFiles++;
 
             (bool extracted, string? relativePath) = await TryMoveSingleEntryAsync(
-                entry, plan, archivePath, context).ConfigureAwait(false);
+                entry, plan, archivePath, context, cancellationToken).ConfigureAwait(false);
             if (!extracted)
                 continue;
 
@@ -853,7 +853,7 @@ public sealed partial class TarSandboxedService : ITarService
     }
 
     private static async Task<(bool Extracted, string? RelativePath)> TryMoveSingleEntryAsync(
-        QuarantinedFile entry, TarCommitPlan plan, string archivePath, TarExtractionContext context)
+        QuarantinedFile entry, TarCommitPlan plan, string archivePath, TarExtractionContext context, CancellationToken cancellationToken)
     {
         string file = entry.Path;
         string relativePath = entry.RelativePath;
@@ -906,7 +906,7 @@ public sealed partial class TarSandboxedService : ITarService
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(stagedFilePath)!);
-            tookOut = QuarantineFiles.TakeOut(file, stagedFilePath);
+            tookOut = QuarantineFiles.TakeOut(file, stagedFilePath, cancellationToken);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1606,7 +1606,7 @@ public sealed partial class TarSandboxedService : ITarService
 
             var sortedSourcePaths = options.SourcePaths.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
             var nameList = new List<ListedSource>();
-            var scope = new NameListScope([workRoot, destPath], PackedFileList(options.Format));
+            var scope = new NameListScope([workRoot, destPath], PackedFileList(options.Format), cancellationToken);
             (int entryCount, long totalEntriesForProgress, long totalBytesForProgress) =
                 AppendSourcesToNameList(nameList, sortedSourcePaths, names, new ArchiveResultLists(errors, skippedFiles), collisionStagingDir, stagedJunctions, scope);
 
@@ -1863,15 +1863,16 @@ public sealed partial class TarSandboxedService : ITarService
         List<ListedSource> nameList, IReadOnlyList<string> sortedSourcePaths, SourceEntryNames names, ArchiveResultLists result,
         string collisionStagingDir, List<string> stagedJunctions, NameListScope scope)
     {
-        (string[] ownPaths, List<string>? files) = scope;
+        (string[] ownPaths, List<string>? files, CancellationToken cancellationToken) = scope;
         (List<ArchiveError> errors, List<SkippedFile> skippedFiles) = result;
         int entryCount = 0;
         long totalEntriesForProgress = 0;
         long totalBytesForProgress = 0;
-        var claims = new SourceNameClaims(collisionStagingDir, stagedJunctions, names.NewTakenNames());
+        var claims = new SourceNameClaims(collisionStagingDir, stagedJunctions, names.NewTakenNames(), cancellationToken);
 
         foreach (string sourcePath in sortedSourcePaths)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (IsRefusedAtTop(sourcePath, result))
                 continue;
 
@@ -2001,13 +2002,13 @@ public sealed partial class TarSandboxedService : ITarService
 
     // OwnPaths: this run's own files, never listed. PackedFiles (T-F392): every file tar.exe will
     // pack is added to it; null when nothing is to be checked.
-    private sealed record NameListScope(string[] OwnPaths, List<string>? PackedFiles);
+    private sealed record NameListScope(string[] OwnPaths, List<string>? PackedFiles, CancellationToken CancellationToken);
 
     // T-F171: every source claims its name, file or folder. A clashing file is staged as a renamed
     // copy, a clashing folder as a junction under the new name; a clashing folder on a network share
     // cannot be, and is refused. Null means the source was refused and its error is recorded.
     // T-F414: claimed starts with every folder a source's name passes through.
-    private sealed class SourceNameClaims(string stagingDir, List<string> stagedJunctions, HashSet<string> takenNames)
+    private sealed class SourceNameClaims(string stagingDir, List<string> stagedJunctions, HashSet<string> takenNames, CancellationToken cancellationToken)
     {
         private readonly HashSet<string> _claimed = takenNames;
 
@@ -2068,7 +2069,7 @@ public sealed partial class TarSandboxedService : ITarService
                 }
                 else
                 {
-                    File.Copy(fullSource, stagedPath);
+                    FileCopy.Copy(fullSource, stagedPath, overwrite: false, cancellationToken);
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

@@ -124,7 +124,7 @@ internal static partial class QuarantineFiles
     /// move. False, and nothing delivered, when the sandbox broke these rules; throws
     /// <see cref="IOException"/> when the file cannot be opened or moved.
     /// </summary>
-    public static bool TakeOut(string file, string destination)
+    public static bool TakeOut(string file, string destination, CancellationToken cancellationToken = default)
     {
         using SafeFileHandle handle = Open(file, Delete | ReadControl | ReadAttributes | Synchronize);
         if (!MayLeave(handle))
@@ -138,7 +138,7 @@ internal static partial class QuarantineFiles
             bool copied;
             try
             {
-                copied = CopyOut(handle, file, destination);
+                copied = CopyOut(handle, file, destination, cancellationToken);
             }
             catch
             {
@@ -228,14 +228,14 @@ internal static partial class QuarantineFiles
     // after to be that same file. A stream copy from the handle cost about 5 ms a file against
     // CopyFile's 1 ms (measured on another drive, distinct contents). False when the path is
     // another file: nothing of it may be delivered.
-    internal static bool CopyOut(SafeFileHandle handle, string file, string destination)
+    internal static bool CopyOut(SafeFileHandle handle, string file, string destination, CancellationToken cancellationToken)
     {
         if (Archiver.Core.IO.PathIdentity.IdentityOf(handle) is not { } identity)
             throw ErrorFor(Marshal.GetLastPInvokeError());
         string source = InputPaths.Literal(file);
         if (!Archiver.Core.IO.PathIdentity.LeadsTo(source, identity))
             return false;
-        File.Copy(source, destination, overwrite: true);
+        Archiver.Core.IO.FileCopy.Copy(source, destination, overwrite: true, cancellationToken);
         if (!Archiver.Core.IO.PathIdentity.LeadsTo(source, identity))
             return false;
         File.SetCreationTimeUtc(destination, File.GetCreationTimeUtc(handle));

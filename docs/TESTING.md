@@ -1174,6 +1174,14 @@ unhandled throw.
   (Shell.Tests), `AsyncVoidHandlersTests` (App.Core.Tests: reads every `.cs` of the App and
   OperationUi: each `async void` body catches). Device rows: `CLI-036`, `SHL-014`.
 
+### Cancel Inside a Large File (T-F634, 2026-12-20)
+
+- `CancelDuringWorkTests` (IntegrationTests): each long operation runs whole on 512 MB for its time, then
+  is cancelled a tenth of the way in and must end within a quarter of that time (`Category=Slow`). In the
+  default run a reflection check fails when a public Core operation with a token has no row or reason.
+- `LongReadProgressTests`, `FileCopyTests` (Core.Tests): progress, Pause and Cancel inside an AES entry's first
+  pass and a .gz or .zst of one file; a cancelled copy leaves no file.
+
 ### Hard Links (T-F392, v1.9.0)
 
 - T-F392 (v1.9.0): `Archiver.Core.IntegrationTests` `TarSandboxedServiceHardLinkTests` (two names of one file

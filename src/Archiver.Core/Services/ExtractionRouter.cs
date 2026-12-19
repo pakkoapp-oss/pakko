@@ -162,6 +162,8 @@ public sealed class ExtractionRouter : IExtractionRouter
         int zipSliceEnd = mixed ? ZipSharePercent(zipPaths, tarPaths) : 100;
 
         SliceProgress? zipSlice = mixed ? new SliceProgress(progress!, 0, zipSliceEnd, bytesBefore: 0) : null;
+        // As on extraction (T-F413): only when a gzip of one file is all there is.
+        IProgress<ProgressReport>? bareProgress = zipPaths.Count == 0 && tarPaths.Count == 0 ? progress : null;
 
         ArchiveResult zipResult = zipPaths.Count > 0
             ? await _archiveService.TestAsync(zipPaths, zipSlice ?? progress, resolvePasswordAsync, entryFilter, pause, cancellationToken).ConfigureAwait(false)
@@ -173,7 +175,7 @@ public sealed class ExtractionRouter : IExtractionRouter
             ? await _tarService.TestAsync(tarPaths, tarProgress, entryFilter, pause, cancellationToken).ConfigureAwait(false)
             : EmptyResult();
         ArchiveResult bareResult = barePaths.Count > 0
-            ? await BareGzipEngine.TestAsync(barePaths, entryFilter, cancellationToken).ConfigureAwait(false)
+            ? await BareGzipEngine.TestAsync(barePaths, entryFilter, bareProgress, pause, cancellationToken).ConfigureAwait(false)
             : EmptyResult();
 
         return zipResult with

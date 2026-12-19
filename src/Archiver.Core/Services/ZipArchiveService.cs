@@ -1620,7 +1620,7 @@ public sealed class ZipArchiveService : IArchiveService
     private static void TestEntryData(EntryTestRun run, NamedZipEntry named, Stream? rawArchiveStream, List<ArchiveError> errors)
     {
         if (named.Encrypted is { } located)
-            TestEncryptedEntry(run.ArchivePath, named.FullName, located, rawArchiveStream!, run.Password!, errors, run.Meter);
+            TestEncryptedEntry(run, named, located, rawArchiveStream!, errors);
         else
             TestPlainEntry(run.ArchivePath, named.FullName, named.Entry, errors, run.Meter);
     }
@@ -1885,7 +1885,7 @@ public sealed class ZipArchiveService : IArchiveService
         /// <summary>After each buffer: stops on cancel, waits while paused, reports at most every 100 ms.
         /// T-F609: called by every reader of a Test at once; a report is made under the lock, so the
         /// percent never goes back.</summary>
-        public void Read(int bytes)
+        public void Read(long bytes)
         {
             token.ThrowIfCancellationRequested();
             Interlocked.Add(ref _read, bytes);
@@ -1914,15 +1914,21 @@ public sealed class ZipArchiveService : IArchiveService
 
     // T-F279: reads an entry to the end, as CopyTo(Stream.Null) did, but stops on cancel instead of
     // finishing a multi-gigabyte entry first. T-F578: and waits while paused.
-    private static void DrainForTest(Stream stream, TestMeter meter)
+    // T-F634: passes as ProgressStream's: how many times the entry is read in all, each a share of its bytes.
+    private static void DrainForTest(Stream stream, TestMeter meter, int passes = 1)
     {
         // Pooled, as CopyTo's own buffer: called once per entry of an archive with many small files.
         byte[] buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(81920);
         try
         {
+            long total = 0, counted = 0;
             int read;
             while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
-                meter.Read(read);
+            {
+                total += read;
+                meter.Read(total / passes - counted);
+                counted = total / passes;
+            }
         }
         finally
         {
@@ -1937,10 +1943,13 @@ public sealed class ZipArchiveService : IArchiveService
     // design) — HMAC, already verified inside TryOpen before this method is even reached, is the
     // whole story there; draining just runs the decompression harmlessly.
     private static void TestEncryptedEntry(
-        string archivePath, string entryName, LocatedZipEntry located, Stream rawArchiveStream,
-        ResolvedZipPassword password, List<ArchiveError> errors, TestMeter meter)
+        EntryTestRun run, NamedZipEntry named, LocatedZipEntry located, Stream rawArchiveStream, List<ArchiveError> errors)
     {
-        (EncryptedZipReadResult result, Stream? stream) = EncryptedZipEntryReader.TryOpen(rawArchiveStream, located, password.Text, password.Encoding);
+        (string archivePath, string entryName, TestMeter meter) = (run.ArchivePath, named.FullName, run.Meter);
+        ResolvedZipPassword password = run.Password!;
+        int passes = PassesOver(located);
+        (EncryptedZipReadResult result, Stream? stream) = EncryptedZipEntryReader.TryOpen(
+            rawArchiveStream, located, password.Text, password.Encoding, CountFirstPass(named.Entry.Length, passes, meter.Read));
         switch (result)
         {
             case EncryptedZipReadResult.WrongPassword:
@@ -1957,12 +1966,34 @@ public sealed class ZipArchiveService : IArchiveService
         try
         {
             using (stream)
-                DrainForTest(stream!, meter);
+                DrainForTest(stream!, meter, passes);
         }
         catch (InvalidDataException ex)
         {
             errors.Add(CoreMessages.Error(archivePath, CoreMessages.Text(MessageCode.EntryFailed, entryName, CoreMessages.FromException(ex)), ex));
         }
+    }
+
+    // T-F634: a WinZip AES entry is read twice, its HMAC first and its content after it; each pass counts
+    // for half the entry's bytes, so the bar moves in both and the total stays the content's.
+    private static int PassesOver(LocatedZipEntry? located) => located?.CompressionMethod == 99 ? 2 : 1;
+
+    private static PassProgress CountFirstPass(long entryLength, int passes, Action<long> count)
+    {
+        long share = FirstPassShare(entryLength, passes);
+        long counted = 0;
+        return (done, total) =>
+        {
+            long now = total > 0 ? (long)((double)done / total * share) : share;
+            count(now - counted);
+            counted = now;
+        };
+    }
+
+    private static long FirstPassShare(long entryLength, int passes)
+    {
+        long length = Math.Max(0, entryLength);
+        return length - length / passes;
     }
 
     // T-F189: thin wrapper around ExtractWithSmartFolderingCoreAsync — owns the raw FileStream
@@ -2479,7 +2510,7 @@ public sealed class ZipArchiveService : IArchiveService
         // this point — decryption plugs in only here, exactly where entry.Open() used to be
         // called directly. See the ZIP Password Support design's "no second extraction path"
         // invariant in docs/TASKS.md's T-F189 entry.
-        (bool opened, Stream? entryStream, CoreText? decryptError) = OpenEntryContentStream(named, plan, context);
+        (bool opened, Stream? entryStream, CoreText? decryptError) = OpenEntryContentStream(named, plan, bytesReadSoFar, context, cancellationToken);
         if (!opened)
         {
             context.Errors.Add(CoreMessages.Error(archivePath, decryptError!));
@@ -2552,14 +2583,16 @@ public sealed class ZipArchiveService : IArchiveService
     // overwhelming majority of entries (NamedZipEntry.Located is null whenever no password was
     // resolved for the archive).
     private static (bool Success, Stream? Stream, CoreText? Error) OpenEntryContentStream(
-        NamedZipEntry named, ExtractionPlan plan, ZipExtractionContext context)
+        NamedZipEntry named, ExtractionPlan plan, long bytesReadSoFar, ZipExtractionContext context, CancellationToken cancellationToken)
     {
         if (named.Encrypted is { } located)
         {
             // Located is only read after a password resolved (ExtractWithSmartFolderingAsync).
             ResolvedZipPassword password = context.Password
                 ?? throw new InvalidOperationException("An entry was located without a resolved password.");
-            (EncryptedZipReadResult result, Stream? stream) = EncryptedZipEntryReader.TryOpen(plan.RawArchiveStream!, located, password.Text, password.Encoding);
+            (EncryptedZipReadResult result, Stream? stream) = EncryptedZipEntryReader.TryOpen(
+                plan.RawArchiveStream!, located, password.Text, password.Encoding,
+                FirstPassOnExtraction(named, plan, bytesReadSoFar, context, cancellationToken));
             return result switch
             {
                 EncryptedZipReadResult.Success => (true, stream, null),
@@ -2574,6 +2607,20 @@ public sealed class ZipArchiveService : IArchiveService
         // T-F246: a corrupted entry must never be written and reported as success; since .NET 11 the
         // runtime detects CRC-32 and size errors and VerifyingReadStream names them (T-F492).
         return (true, VerifyingReadStream.OpenEntry(named.Entry), null);
+    }
+
+    private static PassProgress FirstPassOnExtraction(
+        NamedZipEntry named, ExtractionPlan plan, long bytesReadSoFar, ZipExtractionContext context, CancellationToken cancellationToken)
+    {
+        ProgressStream? reported = context.Progress is { } progress && plan.TotalUncompressedBytes > 0
+            ? new ProgressStream(Stream.Null, plan.TotalUncompressedBytes, bytesReadSoFar, progress, Path.GetFileName(named.FullName))
+            : null;
+        return CountFirstPass(named.Entry.Length, PassesOver(named.Encrypted), bytes =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            context.Pause?.Wait(cancellationToken);
+            reported?.Report(bytes);
+        });
     }
 
     private static CoreText CollisionMessage(string entryName) => CoreMessages.Text(MessageCode.EntryNameCollision, entryName);
@@ -2622,7 +2669,9 @@ public sealed class ZipArchiveService : IArchiveService
         long totalUncompressedBytes = plan.TotalUncompressedBytes;
         if (context.Progress != null && totalUncompressedBytes > 0)
         {
-            await using var ps = new ProgressStream(entryStream, totalUncompressedBytes, bytesReadSoFar, context.Progress, Path.GetFileName(named.FullName));
+            int passes = PassesOver(named.Encrypted);
+            await using var ps = new ProgressStream(entryStream, totalUncompressedBytes, bytesReadSoFar + FirstPassShare(named.Entry.Length, passes),
+                context.Progress, Path.GetFileName(named.FullName), passes);
             using var fileStream = new FileStream(
                 destFilePath,
                 FileMode.Create,
