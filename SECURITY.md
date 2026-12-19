@@ -711,8 +711,8 @@ ran as one AppContainer SID, a reader of another operation running at the same t
   folder keep the quarantine in `%TEMP%`. A root there is created with the same protected DACL
   (T-F628, v1.14.1): `%TEMP%` moved to another drive can give Authenticated Users Modify, which let
   them in and, lacking WRITE_OWNER, kept the sandbox's label on every file leaving it. `PakkoTarSandbox`,
-  the folder above the roots, still takes what `%TEMP%` gives: a `%TEMP%` other accounts may write in
-  is outside the threat model, as a process of the same user is. The helper's copy runs from `%TEMP%` either way, and with
+  the folder above the roots and the helper's copy, is private the same way; one an older Pakko made
+  with `%TEMP%`'s entries is given that DACL, and one another account owns is refused. The helper's copy runs from `%TEMP%` either way, and with
   Controlled Folder Access in block mode the helper's quarantine stays there too: Defender refused
   the unsigned helper writing into `Documents` (measured), while it let tar.exe through. Block mode
   is read from the local setting, Group Policy and MDM (each measured); set by another channel,

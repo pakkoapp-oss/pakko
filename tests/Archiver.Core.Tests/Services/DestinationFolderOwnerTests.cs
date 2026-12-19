@@ -25,7 +25,6 @@ public sealed partial class DestinationFolderOwnerTests
         ("Archiver.Core/Services/ExtractionStaging.cs", "Directory.CreateDirectory(System.IO.Path.GetDirectoryName(finalFile)!)", 1, "an entry's folder below the destination, named by EntryDiskName"),
         ("Archiver.Core/Services/Sandbox/QuarantineFiles.cs", "Directory.CreateDirectory(InputPaths.Literal(folder))", 1, "the quarantine's owner (T-F463)"),
         ("Archiver.Core/Services/TarSandboxedService.cs", "Directory.CreateDirectory(Path.Combine(staging.Path, folder))", 1, "the staging folder, folder entries named by EntryDiskName (T-F575)"),
-        ("Archiver.Core/Services/Sandbox/TarSandboxScope.cs", "Directory.CreateDirectory(SandboxParentDirectory)", 1, "the sandbox parent folder, Pakko's name"),
         ("Archiver.Core/Services/Sandbox/TarSandboxScope.cs", "Directory.CreateDirectory(outDir)", 2, "a folder at the quarantine root, Pakko's name (the second: T-F526's move to %TEMP%)"),
         ("Archiver.Core/Services/Sandbox/TarSandboxScope.cs", "Directory.CreateDirectory(firstDir)", 1, "a folder at the quarantine root, Pakko's name"),
         ("Archiver.Core/Services/Sandbox/TarSandboxScope.cs", "Directory.CreateDirectory(folder)", 3, "a folder at the quarantine root, Pakko's name"),

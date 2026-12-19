@@ -332,9 +332,27 @@ internal sealed partial class TarSandboxScope : IDisposable
         }
     }
 
+    // T-F628: the folder above the roots in %TEMP% is private as they are, so a %TEMP% other accounts may
+    // write in lets them nothing beside the quarantines and the helper's copy. One an older Pakko made with
+    // %TEMP%'s entries is given that DACL; one another account owns is refused.
+    private static void EnsureSandboxParent()
+    {
+        try
+        {
+            QuarantineAcl.CreatePrivateFolder(SandboxParentDirectory);
+            return;
+        }
+        catch (IOException) when (Directory.Exists(SandboxParentDirectory))
+        {
+            // Made by an earlier run: its DACL is written below.
+        }
+        if (!OperatingSystem.IsWindows() || !QuarantineAcl.GiveBackIfOwned(SandboxParentDirectory))
+            throw new IOException($"'{SandboxParentDirectory}' belongs to another account.");
+    }
+
     private static string NewRootInTemp()
     {
-        Directory.CreateDirectory(SandboxParentDirectory);
+        EnsureSandboxParent();
         // T-F263: a killed run's quarantine holds the archive's plaintext; the next one removes it.
         // Older quarantines are named by a GUID alone, so only their age can tell.
         TempOwner.SweepStale(SandboxParentDirectory, "", "", TempScope.LocalTemp(TimeSpan.FromDays(1)) with { TakeBack = true });
@@ -991,7 +1009,11 @@ internal sealed partial class TarSandboxScope : IDisposable
     private string EnsureHelperCopyLocked()
     {
         string helperSource = _helperSource ?? throw new InvalidOperationException("This scope was created without the archive helper.");
-        HelperRoot ??= Path.Combine(SandboxParentDirectory, TempOwner.NewName(""));
+        if (HelperRoot is null)
+        {
+            EnsureSandboxParent();
+            HelperRoot = Path.Combine(SandboxParentDirectory, TempOwner.NewName(""));
+        }
         string folder = Path.Combine(HelperRoot, HelperFolderName);
         string copy = Path.Combine(folder, HelperFileName);
         if (_helperHash is not null)

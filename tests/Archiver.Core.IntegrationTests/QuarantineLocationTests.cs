@@ -142,6 +142,23 @@ public sealed class QuarantineLocationTests : IDisposable
         (await CmdAsync(scope, @"echo x> out\own.txt")).Should().Be(0, "the scope's own sandbox writes its out\\");
     }
 
+    // T-F628: the folder above the roots in %TEMP% is private too: one that took %TEMP%'s entries let
+    // whoever a shared %TEMP% lets in write beside the quarantines and the helper's copy. One an older
+    // Pakko made with %TEMP%'s entries is given the private DACL by the next scope.
+    [Fact]
+    public async Task Scope_InTemp_TheFolderAboveTheRootsIsPrivate()
+    {
+        using TarSandboxScope scope = await TarSandboxScope.CreateAsync(Archive(("a.txt", "a")), needsOutputDir: true, CancellationToken.None);
+
+        string parent = Path.GetDirectoryName(scope.QuarantineRoot)!;
+        Path.GetFileName(parent).Should().Be("PakkoTarSandbox");
+        DirectorySecurity security = new DirectoryInfo(parent).GetAccessControl();
+        security.AreAccessRulesProtected.Should().BeTrue();
+        string user = WindowsIdentity.GetCurrent().User!.Value;
+        security.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
+            .Select(r => r.IdentityReference.Value).Distinct().Should().BeSubsetOf(["S-1-5-18", "S-1-5-32-544", user]);
+    }
+
     [Fact]
     public void CreatePrivateFolder_AnExistingName_Throws()
     {

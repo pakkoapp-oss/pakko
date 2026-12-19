@@ -15219,10 +15219,13 @@ A test checks the root's DACL is protected with no inherited entry (red before);
 `%TEMP%` would need a second process, so the device rows with `TEMP` on D: are the end-to-end check.
 
 Siblings: a sandbox's quarantine root carries only its own DACL, never what the folder above gives;
-quarantine and helper roots: 4 hits = fixed 1 (`NewRootInTemp`, which `MoveQuarantineToTemp` uses too)
-+ holds 2 (next to a destination, T-F524; the helper's copy, hashed and held open before each run)
-+ open 1 (`PakkoTarSandbox` itself takes `%TEMP%`'s entries: only another account allowed into
-`%TEMP%` could use it, which SECURITY.md now names as outside the threat model).
+quarantine and helper roots: 4 hits = fixed 2 (`NewRootInTemp`, which `MoveQuarantineToTemp` uses too;
+`PakkoTarSandbox` itself, through `EnsureSandboxParent`, which the helper's copy uses too)
++ holds 2 (next to a destination, T-F524; the helper's copy, hashed and held open before each run).
+`PakkoTarSandbox` was first left as it was, a `%TEMP%` other accounts may write in named outside the
+threat model; the user chose to close it in v1.14.1 (2026-12-19). One an older Pakko made keeps its
+children's DACLs: `SetFileSecurityW` writes the folder's own and propagates nothing, and every root
+under it has its own protected DACL or is the helper's copy, checked before each run.
 
 ## T-F624 - bzip2 on every core, a helper run a chunk (2026-12-18)
 
