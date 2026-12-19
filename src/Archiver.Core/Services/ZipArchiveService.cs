@@ -1498,20 +1498,25 @@ public sealed class ZipArchiveService : IArchiveService
         };
     }
 
-    // T-F280: local file headers that disagree with the central directory, as one message per
-    // archive (a hostile archive must not flood the summary): how many entries, and the first one.
-    // Test reports it as an error; extraction, which reads by the central directory, as a warning.
-    private static CoreText? DescribeLocalHeaderMismatch(ZipCatalog catalog)
+    /// <summary>
+    /// T-F280: local file headers that disagree with the central directory, as one message per
+    /// archive (a hostile archive must not flood the summary): how many entries, and the first one.
+    /// Test reports it as an error; extraction, which reads by the central directory, as a warning.
+    /// T-F632: gathered by the walk that reads the entries, never by a pass of its own over the archive.
+    /// </summary>
+    private sealed class HeaderMismatches
     {
-        (int count, int firstIndex) mismatched;
-        using (FileStream headerStream = File.OpenRead(catalog.Path))
-            mismatched = RawZipEntryLocator.FindLocalHeaderMismatches(headerStream);
-        if (mismatched.count == 0)
-            return null;
+        private int _count;
+        private string _first = "";
 
-        // T-F529: the first one's name from a second walk, paid only when there is a mismatch.
-        string first = catalog.Names().FirstOrDefault(n => n.Index == mismatched.firstIndex).FullName ?? "?";
-        return CoreMessages.Text(MessageCode.LocalHeaderMismatch, mismatched.count.ToString(CultureInfo.InvariantCulture), first);
+        public CoreText? Summary => _count == 0 ? null
+            : CoreMessages.Text(MessageCode.LocalHeaderMismatch, _count.ToString(CultureInfo.InvariantCulture), _first);
+
+        public void Note(NamedZipEntry named)
+        {
+            if (named.HeaderMismatch && _count++ == 0)
+                _first = named.FullName;
+        }
     }
 
     // Reads every entry's decompressed bytes and compares a freshly computed CRC-32 against
@@ -1525,21 +1530,28 @@ public sealed class ZipArchiveService : IArchiveService
         using var catalog = ZipCatalog.Open(run.ArchivePath, run.CodePages);
         // T-F529: the whole archive's checks, before any entry is reported.
         catalog.Check(run.Locate, run.Meter.Token);
-        long tested = TestedBytes(catalog);
+        long tested = TestedBytes(catalog, run.Meter.Token);
         run.Meter.SetTotal(tested);
-
-        // T-F280: as 7-Zip's Test reports "Headers Error".
-        if (DescribeLocalHeaderMismatch(catalog) is { } mismatch)
-            errors.Add(CoreMessages.Error(run.ArchivePath, mismatch));
 
         // T-F609: no more readers than runs of content: a small archive (most of a selection of many)
         // is read one entry at a time, with no threads started for it.
         long runs = (tested / run.RunBytes) + 1;
         int useful = runs > 1 ? (int)Math.Min(readers(), runs) : 1;
-        if (useful > 1)
-            TestEntriesSideBySide(catalog, run, useful, errors);
-        else
-            TestEntriesOneAtATime(catalog, run, errors);
+        int archiveErrors = errors.Count;
+        try
+        {
+            if (useful > 1)
+                TestEntriesSideBySide(catalog, run, useful, errors);
+            else
+                TestEntriesOneAtATime(catalog, run, errors);
+        }
+        finally
+        {
+            // T-F280: as 7-Zip's Test reports "Headers Error"; ahead of the entries' own errors, and
+            // also when a read that failed ended the Test.
+            if (run.Headers.Summary is { } mismatch)
+                errors.Insert(archiveErrors, CoreMessages.Error(run.ArchivePath, mismatch));
+        }
     }
 
     // One archive's Test, as each entry's reader needs it.
@@ -1548,6 +1560,9 @@ public sealed class ZipArchiveService : IArchiveService
         long RunBytes)
     {
         public ZipLocate Locate => Password is not null ? ZipLocate.Required : ZipLocate.None;
+
+        /// <summary>Noted by the one walk that decides every entry, filtered out or not.</summary>
+        public HeaderMismatches Headers { get; } = new();
 
         public FileStream? OpenRawArchive() => Password is not null ? File.OpenRead(ArchivePath) : null;
     }
@@ -1559,6 +1574,7 @@ public sealed class ZipArchiveService : IArchiveService
         {
             // T-F279: was `break`, which reported a cancelled archive as tested with no errors.
             run.Meter.Token.ThrowIfCancellationRequested();
+            run.Headers.Note(named);
             if (ReadsData(run, named, out ArchiveError? refusal))
                 TestEntryData(run, named, rawArchiveStream, errors);
             else if (refusal is not null)
@@ -1669,6 +1685,7 @@ public sealed class ZipArchiveService : IArchiveService
             {
                 next = named.Index + 1;
                 run.Meter.Token.ThrowIfCancellationRequested();
+                run.Headers.Note(named);
                 if (!ReadsData(run, named, refusals))
                     continue;
                 if (pending.Count > 0 && (named.BatchStart != pendingBatch || pendingBytes >= run.RunBytes))
@@ -1823,11 +1840,12 @@ public sealed class ZipArchiveService : IArchiveService
     // bar uses it, so an archive that lies about them moves the bar wrongly and nothing else. The
     // entry filter is not asked here: it is asked once per entry (the CLI counts with it), so with a
     // filter the bar stops short and the archive's end takes it the rest of the way.
-    private static long TestedBytes(ZipCatalog catalog)
+    private static long TestedBytes(ZipCatalog catalog, CancellationToken cancellationToken)
     {
         long total = 0;
         foreach (ZipCatalogName name in catalog.Names())
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (name.IsFolder)
                 continue;
             long length = Math.Max(0, name.Length);
@@ -1853,7 +1871,14 @@ public sealed class ZipArchiveService : IArchiveService
 
         public CancellationToken Token => token;
 
-        public void StartArchive(int index) => (_archive, _total, _read, _lastReportMs) = (index, 0, 0, null);
+        /// <summary>T-F632: the first archive's directory is walked before any byte is read, seconds at
+        /// 100,000 files: the window says so. Once a run: the time left starts over at each such report.</summary>
+        public void StartArchive(int index)
+        {
+            (_archive, _total, _read, _lastReportMs) = (index, 0, 0, null);
+            if (index == 0)
+                progress?.Report(new ProgressReport { Percent = 0, Phase = ProgressPhase.CheckingArchive });
+        }
 
         public void SetTotal(long total) => _total = total;
 
@@ -1874,11 +1899,17 @@ public sealed class ZipArchiveService : IArchiveService
                     return;
                 _lastReportMs = now;
                 double fraction = _total > 0 ? Math.Clamp((double)Interlocked.Read(ref _read) / _total, 0, 1) : 0;
-                progress.Report(new ProgressReport { Percent = Math.Min(99, (int)((_archive + fraction) * 100 / archiveCount)) });
+                progress.Report(Moved(Math.Min(99, (int)((_archive + fraction) * 100 / archiveCount))));
             }
         }
 
-        public void EndArchive() => progress?.Report(new ProgressReport { Percent = (_archive + 1) * 100 / archiveCount });
+        public void EndArchive() => progress?.Report(Moved((_archive + 1) * 100 / archiveCount));
+
+        // T-F632: the bytes too, as one percent of a 409 GB archive is 4 GB. One archive only: several
+        // have no common total before each one's directory is read.
+        private ProgressReport Moved(int percent) => archiveCount > 1
+            ? new ProgressReport { Percent = percent }
+            : new ProgressReport { Percent = percent, BytesTransferred = Math.Min(Interlocked.Read(ref _read), _total), TotalBytes = _total };
     }
 
     // T-F279: reads an entry to the end, as CopyTo(Stream.Null) did, but stops on cancel instead of
@@ -1956,17 +1987,9 @@ public sealed class ZipArchiveService : IArchiveService
 
         try
         {
-            (string ActualDest, bool AnyExtracted) extracted = await ExtractWithSmartFolderingCoreAsync(
+            return await ExtractWithSmartFolderingCoreAsync(
                 catalog, locate, archivePath, destDir, alreadyIsolated, unisolatedDestDir, selectedEntryPaths,
                 context, rawArchiveStream, cancellationToken).ConfigureAwait(false);
-
-            // T-F280: everything above read by the central directory. When the local headers say
-            // something else, another program may extract other names or data from this archive;
-            // the user is told, and the extraction stands. Nothing extracted: the errors speak.
-            if (extracted.AnyExtracted && context.Warnings is not null
-                && DescribeLocalHeaderMismatch(catalog) is { } mismatch)
-                context.Warnings.Add(CoreMessages.Warning(archivePath, mismatch));
-            return extracted;
         }
         finally
         {
@@ -2113,6 +2136,7 @@ public sealed class ZipArchiveService : IArchiveService
         // T-F216: what this archive's loop adds, to tell "the user skipped everything" apart.
         int userSkipsBefore = context.ConflictResolver.UserSkipCount;
         int skippedBefore = skippedFiles.Count, errorsBefore = context.Errors.Count;
+        var headers = new HeaderMismatches();
 
         // T-F161: `staging` is disposed on ANY exit, including a failure or cancellation partway
         // through — a leftover staging folder never stays on a real destination.
@@ -2121,6 +2145,7 @@ public sealed class ZipArchiveService : IArchiveService
             // T-F260: throw — a `break` here committed the entries extracted so far as if the
             // archive were finished.
             cancellationToken.ThrowIfCancellationRequested();
+            headers.Note(entry);
             if (!passing[entry.Index])
                 continue;
 
@@ -2161,6 +2186,11 @@ public sealed class ZipArchiveService : IArchiveService
             return (actualDest, false);
         }
 
+        // T-F280: the entries were read by the central directory. When the local headers say
+        // something else, another program may extract other names or data from this archive; the
+        // user is told, and the extraction stands. Nothing extracted: the errors speak.
+        if (headers.Summary is { } mismatch)
+            context.Warnings?.Add(CoreMessages.Warning(archivePath, mismatch));
         return (actualDest, true);
     }
 

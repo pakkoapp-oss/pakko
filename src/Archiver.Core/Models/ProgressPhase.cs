@@ -8,7 +8,8 @@ public enum ProgressPhase
 
     /// <summary>
     /// Checking the archive before anything is written (tar-family pre-scan: whole-archive
-    /// listing passes). The percent does not move; a frontend shows a status instead.
+    /// listing passes) or, for a Test, before its first byte is read (T-F632: a ZIP's directory).
+    /// The percent does not move; a frontend shows a status instead.
     /// </summary>
     CheckingArchive,
 

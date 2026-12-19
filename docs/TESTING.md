@@ -544,6 +544,9 @@ Extraction half (warning channel): `ZipArchiveServiceExtractHeaderWarningTests` 
 archive extracts by the central directory with one `ArchiveWarning` (`Success`, outcome
 `CompletedWithWarnings`, the archive still deletable), a selection warns too, nothing extracted
 means no warning, and the same false-positive corpus as Test extracts with no warning.
+**T-F632:** `ZipCatalogTests` counts the seeks of the entries' stream: the first entry comes without any
+other entry's local header read; `ZipArchiveServicePauseTests` has a Test say it checks the archive
+before its first byte; `ZipArchiveServiceTestHeadersTests` keeps the header error first, filter or not.
 `OperationOutcomeTests` (warnings against errors and skips), `ExtractionRouterTests` (merge keeps
 both engines' warnings), `OperationMessagesWarningTests` in `Archiver.Shell.Tests` (alone, under an
 error, under the skipped list, capped at ten, `Combine`, and a real extraction rendered in

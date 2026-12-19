@@ -369,7 +369,7 @@ adding `Zip/ZipArchiveReader` and `ArchiveEntrySecurity.HasReservedName`): `Extr
 
 Updated 2026-10-17 for T-F406 from `DestinationFolder.TryCreate` and `InputPaths.Problem` at the entry of `ZipArchiveService.ExtractAsync`.
 
-Per-arrow ritual 2026-10-29 (T-F226, past the password gate) from `ExtractWithSmartFolderingAsync`/`ExtractWithSmartFolderingCoreAsync`, `TryExtractSingleEntryAsync`, `TryCreateFolderEntry`, `WriteEntryAsync` and `OpenEntryContentStream`: drawn now are the bomb outcomes (A4S/A4D), a selection that matches no entry, a path outside staging (`InvalidDataException`, to E2), a folder entry that counts only when new, `-aot`'s folder in a file's place, the Rename a trimmed name or an 8.3 alias gets, the commit's link and folder outcomes, and T-F280's warning before the `SourceResult` (it is decided in `ExtractWithSmartFolderingAsync`, the outer loop records the source after it).
+Per-arrow ritual 2026-10-29 (T-F226, past the password gate) from `ExtractWithSmartFolderingAsync`/`ExtractWithSmartFolderingCoreAsync`, `TryExtractSingleEntryAsync`, `TryCreateFolderEntry`, `WriteEntryAsync` and `OpenEntryContentStream`: drawn now are the bomb outcomes (A4S/A4D), a selection that matches no entry, a path outside staging (`InvalidDataException`, to E2), a folder entry that counts only when new, `-aot`'s folder in a file's place, the Rename a trimmed name or an 8.3 alias gets, the commit's link and folder outcomes, and T-F280's warning before the `SourceResult` (it is decided in `ExtractWithSmartFolderingCoreAsync`, the outer loop records the source after it).
 
 ```mermaid
 flowchart TD
@@ -456,7 +456,8 @@ flowchart TD
 
 **T-F280 (2026-10-05).** Extraction reads by the central directory; when the local headers say
 something else the result carries one `ArchiveWarning` per archive (W/W1). Test reports the same
-finding as an error.
+finding as an error. T-F632: the headers are compared by the walk that reads the entries (Extract and
+Test), each as its entry comes; W only reads what that walk counted.
 
 **Fix phase 5 (2026-09-28).** A blocked `zip` is refused per archive before the reader opens it
 (P0/P1, T-F250; `TestAsync` and `ListEntriesAsync` refuse the same way; T-F221: all three report a missing file as `SourceNotFound` first, and listing a file that is not a ZIP gives `NotAnArchiveList`). When nothing was extracted

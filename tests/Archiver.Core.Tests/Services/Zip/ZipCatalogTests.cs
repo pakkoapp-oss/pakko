@@ -33,6 +33,50 @@ public sealed class ZipCatalogTests : IDisposable
             .Should().Throw<OperationCanceledException>();
     }
 
+    // T-F632: a 409 GB archive of 84,000 files had every local header read before its first byte was
+    // tested: two minutes with no progress and no Cancel.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Entries_TheFirstOne_ReadsNoOtherEntrysLocalHeader(bool located)
+    {
+        string zip = LegacyZipBuilder.Write(Path.Combine(_folder, "many.zip"), [.. Enumerable.Range(0, 500)
+            .Select(i => new LegacyZipBuilder.Entry(Encoding.ASCII.GetBytes($"f{i:D4}.txt"), [1, 2, 3]))]);
+        SeekCountingStream? data = null;
+        using var catalog = ZipCatalog.Open(zip, Us, ArchiveLimits.MaxEntries, ZipCatalog.DefaultBatchEntries, forceZip64Overlay: false,
+            openData: path => data = new SeekCountingStream(File.OpenRead(path)));
+
+        catalog.Entries(locate: located ? ZipLocate.Required : ZipLocate.None).First().FullName.Should().Be("f0000.txt");
+
+        data!.Seeks.Should().BeLessThan(20);
+    }
+
+    private sealed class SeekCountingStream(Stream inner) : Stream
+    {
+        public int Seeks { get; private set; }
+        public override bool CanRead => true;
+        public override bool CanSeek => true;
+        public override bool CanWrite => false;
+        public override long Length => inner.Length;
+        public override long Position { get => inner.Position; set => Seek(value, SeekOrigin.Begin); }
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+        public override int Read(Span<byte> buffer) => inner.Read(buffer);
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            Seeks++;
+            return inner.Seek(offset, origin);
+        }
+        public override void Flush() => inner.Flush();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                inner.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
     [Fact]
     public void MeasureArchive_ACancel_StopsTheWalk()
     {
