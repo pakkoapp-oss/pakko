@@ -288,6 +288,29 @@ public sealed class FileHashServiceTests : IDisposable
         Volatile.Read(ref read).Should().BeLessThan(size / 2);
     }
 
+    // T-F634: each file reported its own 0 to 100 %, several at once, so the bar of a selection jumped.
+    [Theory]
+    [InlineData(HashAlgorithmKind.Crc32)]
+    [InlineData(HashAlgorithmKind.Sha256)]
+    public async Task ComputeAsync_SeveralFiles_OneClimbOverAllTheirBytes(HashAlgorithmKind algorithm)
+    {
+        string[] paths = [.. new[] { 300_000, 9 * 1024 * 1024, 700_000 }.Select((size, i) =>
+        {
+            string path = System.IO.Path.Combine(_temp.Path, $"{i}.dat");
+            File.WriteAllBytes(path, new byte[size]);
+            return path;
+        })];
+        long total = paths.Sum(p => new FileInfo(p).Length);
+        var reports = new List<ProgressReport>();
+        var progress = new SynchronousProgress<ProgressReport>(r => { lock (reports) reports.Add(r); });
+
+        await FileHashService.ComputeAsync(paths, algorithm, progress, CancellationToken.None);
+
+        reports.Should().OnlyContain(r => r.TotalBytes == total);
+        reports.Select(r => r.BytesTransferred).Should().BeInAscendingOrder();
+        reports[^1].BytesTransferred.Should().Be(total);
+    }
+
     // T-F634: a failed read inside the parallel part came out as an AggregateException nobody catches.
     [Fact]
     public async Task ComputeFileCrc32Parallel_FileShorterThanItsLength_ThrowsTheReadsOwnError()

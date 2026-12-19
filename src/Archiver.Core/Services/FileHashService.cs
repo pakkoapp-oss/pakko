@@ -103,16 +103,34 @@ public static class FileHashService
                 fileIndices.Add(i);
         }
 
+        // T-F634: one climb over all the files, as a folder's; each file's own had the bar jump between them.
+        AggregateProgressTracker? tracker = progress is null
+            ? null
+            : new AggregateProgressTracker(fileIndices.Sum(i => LengthOrZero(paths[i])), progress);
+
         var options = new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = ct };
         await Parallel.ForEachAsync(fileIndices, options, async (i, token) =>
         {
-            (byte[]? digest, CoreText? error) = await ComputeFileDigestAsync(paths[i], algorithm, progress, token).ConfigureAwait(false);
+            (byte[]? digest, CoreText? error) = await ComputeFileDigestAsync(paths[i], algorithm, tracker, token).ConfigureAwait(false);
             ordered[i] = digest is null
                 ? CoreMessages.HashError(paths[i], error!)
                 : new HashEntry(paths[i], FormatDigest(algorithm, digest), null);
         }).ConfigureAwait(false);
 
         return new HashResult { Entries = ordered! };
+    }
+
+    // Only for the bar: a file whose size cannot be read is reported when it is hashed.
+    private static long LengthOrZero(string path)
+    {
+        try
+        {
+            return new FileInfo(path).Length;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
     }
 
     private static async Task<HashResult> ComputeFolderAsync(
@@ -284,16 +302,13 @@ public static class FileHashService
 
     // T-F128 follow-up: ComputeAsync's general (non-folder) branch doesn't have a pre-fetched
     // FileInfo per path the way ComputeFolderAsync does (paths come straight from the caller's
-    // selection) — this overload stats the file once, builds a per-file progress tracker sized to
-    // that file's own length (matching the old per-file ProgressStream's semantics exactly), and
-    // delegates to the FileInfo-based overload below.
+    // selection) — this overload stats the file and delegates to the FileInfo-based overload below.
     private static async Task<(byte[]? Digest, CoreText? Error)> ComputeFileDigestAsync(
-        string path, HashAlgorithmKind algorithm, IProgress<ProgressReport>? progress, CancellationToken ct)
+        string path, HashAlgorithmKind algorithm, AggregateProgressTracker? tracker, CancellationToken ct)
     {
         try
         {
             var file = new FileInfo(path);
-            AggregateProgressTracker? tracker = progress is null ? null : new AggregateProgressTracker(file.Length, progress);
             Func<FileStream, Stream>? wrap = tracker is null
                 ? null
                 : fs => new AggregateProgressStream(fs, tracker, file.Name);

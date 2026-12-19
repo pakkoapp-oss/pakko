@@ -575,7 +575,8 @@ public sealed class AntivirusScanService : IAntivirusScanService
         if (located.CompressedSize > MaxScannableEntryBytes || entry.Length > MaxScannableEntryBytes)
             return OversizedFinding(archivePath, entryName);
 
-        (EncryptedZipReadResult result, Stream? stream) = EncryptedZipEntryReader.TryOpen(rawArchiveStream, located, password.Text, password.Encoding);
+        (EncryptedZipReadResult result, Stream? stream) = EncryptedZipEntryReader.TryOpen(rawArchiveStream, located, password.Text, password.Encoding,
+            (_, _) => cancellationToken.ThrowIfCancellationRequested());
         return result switch
         {
             EncryptedZipReadResult.Success => await ScanOneEntryAsync(

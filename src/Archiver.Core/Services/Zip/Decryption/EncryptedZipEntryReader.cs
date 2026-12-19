@@ -5,7 +5,7 @@ using Archiver.Core.IO;
 
 namespace Archiver.Core.Services.Zip.Decryption;
 
-/// <summary>Outcome of <see cref="EncryptedZipEntryReader.TryOpen(Stream, LocatedZipEntry, string, System.Text.Encoding?)"/>.</summary>
+/// <summary>Outcome of <see cref="EncryptedZipEntryReader.TryOpen(Stream, LocatedZipEntry, string, System.Text.Encoding?, Archiver.Core.IO.PassProgress?)"/>.</summary>
 internal enum EncryptedZipReadResult
 {
     Success,
@@ -17,7 +17,7 @@ internal enum EncryptedZipReadResult
 
     /// <summary>Password-level checks passed, but the content failed a subsequent integrity
     /// check — data corruption/tampering independent of the password itself. Returned directly
-    /// from <see cref="EncryptedZipEntryReader.TryOpen(Stream, LocatedZipEntry, string, System.Text.Encoding?)"/> for a
+    /// from <see cref="EncryptedZipEntryReader.TryOpen(Stream, LocatedZipEntry, string, System.Text.Encoding?, Archiver.Core.IO.PassProgress?)"/> for a
     /// WinZip AE HMAC failure (checked eagerly, before any plaintext exists); surfaces lazily
     /// instead, thrown as <see cref="InvalidDataException"/> from the returned <see cref="Stream"/>
     /// only once the caller reads all the way to its end, for a ZipCrypto/AE-1 CRC-32 mismatch
@@ -61,10 +61,11 @@ internal static class EncryptedZipEntryReader
     /// (pass 2). Both passes read the same open handle; callers open it via File.OpenRead
     /// (FileShare.Read), so no other process can modify the archive between the two passes.
     /// <paramref name="passwordEncoding"/> turns the password into bytes (default UTF-8).
+    /// <paramref name="authenticating"/> follows pass 1 (T-F634): it reads the whole of a large entry.
     /// </summary>
     public static (EncryptedZipReadResult Result, Stream? Content) TryOpen(
-        Stream zipStream, LocatedZipEntry located, string password, Encoding? passwordEncoding = null) =>
-        Open(zipStream, located, password, passwordEncoding, ownsStream: false);
+        Stream zipStream, LocatedZipEntry located, string password, Encoding? passwordEncoding = null, PassProgress? authenticating = null) =>
+        Open(zipStream, located, password, passwordEncoding, ownsStream: false, authenticating);
 
     /// <summary>
     /// T-F244 item 3: the encodings a non-ASCII password may have been encrypted with — Windows
@@ -124,14 +125,14 @@ internal static class EncryptedZipEntryReader
     }
 
     private static (EncryptedZipReadResult Result, Stream? Content) Open(
-        Stream zipStream, LocatedZipEntry located, string password, Encoding? passwordEncoding, bool ownsStream)
+        Stream zipStream, LocatedZipEntry located, string password, Encoding? passwordEncoding, bool ownsStream, PassProgress? authenticating)
     {
         EnsureWithinStream(zipStream, located);
         byte[] passwordBytes = (passwordEncoding ?? Encoding.UTF8).GetBytes(password);
         try
         {
             return located.CompressionMethod == 99
-                ? OpenWinZipAes(zipStream, located, passwordBytes, ownsStream)
+                ? OpenWinZipAes(zipStream, located, passwordBytes, ownsStream, authenticating)
                 : OpenZipCrypto(zipStream, located, passwordBytes, ownsStream);
         }
         finally
@@ -152,7 +153,7 @@ internal static class EncryptedZipEntryReader
     }
 
     private static (EncryptedZipReadResult, Stream?) OpenWinZipAes(
-        Stream zipStream, LocatedZipEntry located, byte[] passwordBytes, bool ownsStream)
+        Stream zipStream, LocatedZipEntry located, byte[] passwordBytes, bool ownsStream, PassProgress? authenticating)
     {
         int saltLength = WinZipAesReader.SaltLength(located.AesStrengthBits);
         long headerLength = saltLength + WinZipAesReader.PasswordVerificationLength;
@@ -184,7 +185,7 @@ internal static class EncryptedZipEntryReader
 
             using (var pass1 = new EntryRegionStream(zipStream, offset + headerLength, ciphertextLength, ownsSource: false))
             {
-                if (!WinZipAesReader.Authenticate(pass1, authenticationKey, storedTag, ciphertextLength))
+                if (!WinZipAesReader.Authenticate(pass1, authenticationKey, storedTag, ciphertextLength, authenticating))
                     return (EncryptedZipReadResult.Corrupted, null);
             }
 

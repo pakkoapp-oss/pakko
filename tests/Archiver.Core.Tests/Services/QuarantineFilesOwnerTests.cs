@@ -53,7 +53,7 @@ public sealed partial class QuarantineFilesOwnerTests
         ("TarSandboxedService.cs", "new DirectoryInfo(root)", 1, "a source the user chose (creation) (a drive root)"),
         ("TarSandboxedService.cs", "Path.GetFullPath(path)", 1, "a source the user chose (creation)"),
         ("TarSandboxedService.cs", "Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!)", 1, "creation's staging folder, Pakko's name"),
-        ("TarSandboxedService.cs", "File.Copy(fullSource, stagedPath)", 1, "a source the user chose (creation); whether a source named \"a.txt \" survives this is open (docs/TASKS.md, T-F463 note)"),
+        ("TarSandboxedService.cs", "FileCopy.Copy(fullSource, stagedPath, overwrite: false, cancellationToken)", 1, "a source the user chose (creation); whether a source named \"a.txt \" survives this is open (docs/TASKS.md, T-F463 note)"),
         ("TarSandboxedService.cs", "File.GetAttributes(path)", 1, "a source the user chose (creation) (size estimate)"),
         ("TarSandboxedService.cs", "new FileInfo(path)", 1, "a source the user chose (creation) (size estimate)"),
         ("AntivirusScanService.cs", "File.OpenRead(archivePath)", 1, "the archive itself"),
@@ -230,7 +230,7 @@ public sealed partial class QuarantineFilesOwnerTests
     // construction of a FileInfo, DirectoryInfo or FileStream; every target-typed construction with
     // arguments, since its type is not in the text (as a ternary branch, a lambda body, an argument);
     // Path's normalizing calls; the Core helpers that touch a path on disk themselves (T-F463 review: a quarantine path handed to one is as unguarded as a direct call).
-    [GeneratedRegex(@"\b(?:Directory|File)\.\w+\(|\b(?:Directory|File)\.(?>\w+)(?!\s*\()|\bnew\s+(?:FileInfo|DirectoryInfo|FileStream)\(|\bnew\s*\((?!\s*\))|\bPath\.(?:GetRelativePath|GetFullPath|Exists)\(|\bArchiveEntrySecurity\.(?:IsReparsePoint(?:OrUnknown)?|TryPropagateMotw)\(|\bQuarantineAcl\.\w+\(")]
+    [GeneratedRegex(@"\b(?:Directory|File|FileCopy)\.\w+\(|\b(?:Directory|File)\.(?>\w+)(?!\s*\()|\bnew\s+(?:FileInfo|DirectoryInfo|FileStream)\(|\bnew\s*\((?!\s*\))|\bPath\.(?:GetRelativePath|GetFullPath|Exists)\(|\bArchiveEntrySecurity\.(?:IsReparsePoint(?:OrUnknown)?|TryPropagateMotw)\(|\bQuarantineAcl\.\w+\(")]
     private static partial Regex DiskCall();
 
     // The prefix as a verbatim string, interpolated or not: @"\\?\", @$"\\?\", $@"\\?\".

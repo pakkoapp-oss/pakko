@@ -344,13 +344,15 @@ internal static class BareGzip
     /// file changed since it was measured). Throws <see cref="IOException"/> or
     /// <see cref="UnauthorizedAccessException"/> when a file cannot be read or written, or a
     /// Zstandard window is past <see cref="ZstdFrames.MaxWindowLog2"/>;
-    /// <see cref="OperationCanceledException"/> on cancel.
+    /// <see cref="OperationCanceledException"/> on cancel. <paramref name="onRead"/> follows the work (T-F633):
+    /// a gzip's bytes count twice, as each member is inflated twice (<see cref="ExactDataEnd"/>).
     /// </summary>
-    public static ReadResult Inflate(string path, Stream? destination, CancellationToken cancellationToken, long limit = long.MaxValue)
+    public static ReadResult Inflate(
+        string path, Stream? destination, CancellationToken cancellationToken, long limit = long.MaxValue, PassProgress? onRead = null)
     {
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.SequentialScan);
         if (IsZstd(file))
-            return InflateZstd(file, destination, limit, cancellationToken);
+            return InflateZstd(file, destination, limit, onRead, cancellationToken);
         long total = 0;
         DateTime? modified = null;
         long position = 0;
@@ -367,12 +369,14 @@ internal static class BareGzip
 
             long dataStart = file.Position;
             var counted = new CountingStream(file);
-            (long memberLength, uint crc, bool damaged) = InflateMember(counted, destination, buffer, limit - total, cancellationToken);
+            Action onBlock = () => onRead?.Invoke(2 * dataStart + counted.BytesRead, 2 * file.Length);
+            (long memberLength, uint crc, bool damaged) = InflateMember(counted, destination, buffer, limit - total, onBlock, cancellationToken);
             if (damaged)
                 return new ReadResult(total + memberLength, Damaged: true, modified);
             total += memberLength;
 
-            long dataEnd = ExactDataEnd(file, dataStart, counted.BytesRead - counted.LastRead, buffer, cancellationToken);
+            long dataEnd = ExactDataEnd(file, dataStart, counted.BytesRead - counted.LastRead, buffer,
+                again => onRead?.Invoke(2 * dataStart + counted.BytesRead + again, 2 * file.Length), cancellationToken);
             if (!TrailerIsAt(file, dataEnd, crc, (uint)memberLength))
                 return new ReadResult(total, Damaged: true, modified);
             position = dataEnd + TrailerLength;
@@ -384,7 +388,7 @@ internal static class BareGzip
     // One member's data into destination, with its CRC-32; damaged when it does not inflate, or holds
     // more than room bytes (the length then is what came before).
     private static (long Length, uint Crc, bool Damaged) InflateMember(
-        Stream input, Stream? destination, byte[] buffer, long room, CancellationToken cancellationToken)
+        Stream input, Stream? destination, byte[] buffer, long room, Action onBlock, CancellationToken cancellationToken)
     {
         var crc = new Crc32.Accumulator();
         long length = 0;
@@ -400,6 +404,7 @@ internal static class BareGzip
                 crc.Update(buffer.AsSpan(0, read));
                 destination?.Write(buffer, 0, read);
                 length += read;
+                onBlock();
             }
         }
         catch (InvalidDataException)
@@ -410,7 +415,7 @@ internal static class BareGzip
     }
 
     // A Zstandard stream has no time of its own, so ModifiedUtc is null.
-    private static ReadResult InflateZstd(FileStream file, Stream? destination, long limit, CancellationToken cancellationToken)
+    private static ReadResult InflateZstd(FileStream file, Stream? destination, long limit, PassProgress? onRead, CancellationToken cancellationToken)
     {
         if (!ZstdFrames.EndWithTheFile(file, cancellationToken))
             return new ReadResult(0, Damaged: true, null);
@@ -428,6 +433,7 @@ internal static class BareGzip
                     return new ReadResult(total, Damaged: true, null);
                 destination?.Write(buffer, 0, read);
                 total += read;
+                onRead?.Invoke(file.Position, file.Length);
             }
         }
         catch (InvalidDataException)
@@ -501,14 +507,17 @@ internal static class BareGzip
     // blocks and tells nothing of what it left unread (measured: a seekable stream stays at the
     // block's end), so the member is inflated again with the input fed a byte at a time from the
     // block in which the first pass ended - the end lies in that block. Costs a second inflate.
-    private static long ExactDataEnd(FileStream file, long dataStart, long lastBlockStart, byte[] buffer, CancellationToken cancellationToken)
+    private static long ExactDataEnd(FileStream file, long dataStart, long lastBlockStart, byte[] buffer, Action<long> onRead, CancellationToken cancellationToken)
     {
         file.Position = dataStart;
         var input = new FeedStream(file, lastBlockStart, long.MaxValue);
         using (var inflate = new DeflateStream(input, CompressionMode.Decompress, leaveOpen: true))
         {
             while (inflate.Read(buffer, 0, buffer.Length) > 0)
+            {
                 cancellationToken.ThrowIfCancellationRequested();
+                onRead(input.BytesRead);
+            }
         }
         return dataStart + input.BytesRead;
     }

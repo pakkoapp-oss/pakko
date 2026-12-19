@@ -13,6 +13,9 @@ internal sealed class ProgressStream : Stream
     private readonly long _totalBytes;
     private readonly IProgress<ProgressReport> _progress;
     private readonly string? _currentFile;
+    private readonly long _startOffset;
+    private readonly int _passes;
+    private long _counted;
     private long _bytesTransferred;
     private int _lastReported;
     private long _lastReportTimestamp;
@@ -22,9 +25,12 @@ internal sealed class ProgressStream : Stream
     public ProgressStream(Stream inner, long totalBytes, IProgress<ProgressReport> progress)
         : this(inner, totalBytes, startOffset: 0, progress) { }
 
+    // T-F634: passes is how many times the same bytes are read in all, each pass a share of them.
     public ProgressStream(Stream inner, long totalBytes, long startOffset, IProgress<ProgressReport> progress,
-        string? currentFile = null)
+        string? currentFile = null, int passes = 1)
     {
+        _startOffset = startOffset;
+        _passes = passes;
         _inner = inner;
         _totalBytes = totalBytes;
         _bytesTransferred = startOffset;
@@ -86,10 +92,12 @@ internal sealed class ProgressStream : Stream
         Report(buffer.Length);
     }
 
-    private void Report(int bytes)
+    /// <summary>Counts bytes another pass over the same data read (T-F634).</summary>
+    internal void Report(long bytes)
     {
         if (bytes <= 0 || _totalBytes <= 0) return;
-        _bytesTransferred += bytes;
+        _counted += bytes;
+        _bytesTransferred = _startOffset + _counted / _passes;
         int pct = (int)Math.Min(100, _bytesTransferred * 100L / _totalBytes);
         // A new percent, or new bytes once the window passed: on a 409 GB total a percent is 4 GB.
         long now = Stopwatch.GetTimestamp();

@@ -27,6 +27,9 @@ internal sealed class BareGzipEngine(GroupPolicyOptions policy)
         var conflictResolver = new ConflictResolver(options.OnConflict, options.ResolveConflictAsync);
         ExtractionNameRegistry names = options.SharedNames ?? new ExtractionNameRegistry();
 
+        // Each stream is read whole twice: to measure it, then to write it.
+        var meter = new RunMeter(progress, options.Pause, options.ArchivePaths.Count, readings: 2, cancellationToken);
+
         bool destinationExisted = Directory.Exists(options.DestinationFolder);
         if (DestinationFolder.TryCreate(options.DestinationFolder) is { } folderFailure)
             return DestinationFolder.ExtractionRefused(options.ArchivePaths, folderFailure);
@@ -37,9 +40,10 @@ internal sealed class BareGzipEngine(GroupPolicyOptions policy)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 string archivePath = options.ArchivePaths[i];
+                meter.Start(i, archivePath);
                 names.CurrentArchive = archivePath;
                 int errorsBefore = errors.Count, skippedBefore = skipped.Count;
-                string? landed = await ExtractOneAsync(archivePath, options, conflictResolver, names, errors, skipped, cancellationToken).ConfigureAwait(false);
+                string? landed = await ExtractOneAsync(archivePath, options, conflictResolver, names, (errors, skipped), meter, cancellationToken).ConfigureAwait(false);
                 if (landed is not null)
                 {
                     created.Add(options.DestinationFolder);
@@ -49,7 +53,7 @@ internal sealed class BareGzipEngine(GroupPolicyOptions policy)
                 sources.Add(SourceOutcomeRules.Classify(archivePath, produced: landed is not null,
                     clean: errors.Count == errorsBefore && skipped.Count == skippedBefore
                         && options.SelectedEntryPaths is null && options.EntryFilter is null));
-                progress?.Report(new ProgressReport { Percent = (i + 1) * 100 / total, BytesTransferred = 0, TotalBytes = 0 });
+                meter.End();
             }
         }
         finally
@@ -72,15 +76,16 @@ internal sealed class BareGzipEngine(GroupPolicyOptions policy)
     // The path the one file landed at, or null when it was not written (the reason is in errors or skipped).
     private async Task<string?> ExtractOneAsync(
         string archivePath, ExtractOptions options, ConflictResolver conflictResolver, ExtractionNameRegistry names,
-        List<ArchiveError> errors, List<SkippedFile> skipped, CancellationToken cancellationToken)
+        (List<ArchiveError> Errors, List<SkippedFile> Skipped) lists, RunMeter meter, CancellationToken cancellationToken)
     {
+        (List<ArchiveError> errors, List<SkippedFile> skipped) = lists;
         if (WantedName(archivePath, options, errors, skipped) is not { } name)
             return null;
 
         string? tempPath = null;
         try
         {
-            BareGzip.ReadResult measured = await Task.Run(() => BareGzip.Inflate(archivePath, null, cancellationToken), cancellationToken).ConfigureAwait(false);
+            BareGzip.ReadResult measured = await Task.Run(() => BareGzip.Inflate(archivePath, null, cancellationToken, onRead: meter.Reading(0)), cancellationToken).ConfigureAwait(false);
             if (measured.Damaged)
             {
                 errors.Add(CoreMessages.Error(archivePath, Damaged(MessageCode.CannotExtractArchive)));
@@ -104,7 +109,7 @@ internal sealed class BareGzipEngine(GroupPolicyOptions policy)
 
             using WorkRoot work = ArchiveTempFile.WorkRootFor(plan.FinalPath);
             tempPath = ArchiveTempFile.NewPath(work);
-            BareGzip.ReadResult written = await Task.Run(() => WriteTemp(archivePath, tempPath, measured.Length, cancellationToken), cancellationToken).ConfigureAwait(false);
+            BareGzip.ReadResult written = await Task.Run(() => WriteTemp(archivePath, tempPath, measured.Length, meter.Reading(1), cancellationToken), cancellationToken).ConfigureAwait(false);
             if (written.Damaged || written.Length != measured.Length)
             {
                 errors.Add(CoreMessages.Error(archivePath, Damaged(MessageCode.CannotExtractArchive)));
@@ -161,10 +166,10 @@ internal sealed class BareGzipEngine(GroupPolicyOptions policy)
     }
 
     // The second read may not give more than the first measured: a file swapped in between stops.
-    private static BareGzip.ReadResult WriteTemp(string archivePath, string tempPath, long measuredLength, CancellationToken cancellationToken)
+    private static BareGzip.ReadResult WriteTemp(string archivePath, string tempPath, long measuredLength, PassProgress onRead, CancellationToken cancellationToken)
     {
         using var output = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        return BareGzip.Inflate(archivePath, output, cancellationToken, measuredLength);
+        return BareGzip.Inflate(archivePath, output, cancellationToken, measuredLength, onRead);
     }
 
     // T-F94: the whole stream's real size against the file's, as for a tar.
@@ -236,13 +241,69 @@ internal sealed class BareGzipEngine(GroupPolicyOptions policy)
             File.Move(path, newPath);
     }
 
-    public static async Task<ArchiveResult> TestAsync(IReadOnlyList<string> archivePaths, Func<string, bool, bool>? entryFilter, CancellationToken cancellationToken)
+    /// <summary>
+    /// T-F633: the run's bar and its pause, as ZIP's Test has: the percent climbs across the streams; one
+    /// stream alone also gives its bytes in the archive, as how many it holds is known only at the end.
+    /// </summary>
+    private sealed class RunMeter(
+        IProgress<ProgressReport>? progress, PauseGate? pause, int archives, int readings, CancellationToken cancellationToken)
     {
+        private const long ReportIntervalMs = 100;
+        private readonly IProgress<ProgressReport>? _progress = PausableProgress.For(pause, progress);
+        private int _archive;
+        private long _length;
+        private double _shown;
+        private long? _lastReportMs;
+
+        public void Start(int archive, string path)
+        {
+            (_archive, _length, _shown, _lastReportMs) = (archive, 0, 0, null);
+            if (progress is null || archives > 1 || InputPaths.Problem(path) is not null)
+                return;
+            try
+            {
+                _length = new FileInfo(path).Length;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // only for the bar: the read that follows reports why the file cannot be opened
+            }
+        }
+
+        public PassProgress Reading(int reading) => (done, total) =>
+        {
+            pause?.Wait(cancellationToken);
+            long now = Environment.TickCount64;
+            if (_progress is null || now - _lastReportMs < ReportIntervalMs)
+                return;
+            _lastReportMs = now;
+            double share = total > 0 ? Math.Clamp((double)done / total, 0, 1) : 0;
+            _shown = Math.Max(_shown, (reading + share) / readings);
+            _progress.Report(At(Math.Min(99, (int)((_archive + _shown) * 100 / archives))));
+        };
+
+        public void End()
+        {
+            _shown = 1;
+            _progress?.Report(At((_archive + 1) * 100 / archives));
+        }
+
+        private ProgressReport At(int percent) =>
+            new() { Percent = percent, BytesTransferred = (long)(_shown * _length), TotalBytes = _length };
+    }
+
+    public static async Task<ArchiveResult> TestAsync(
+        IReadOnlyList<string> archivePaths, Func<string, bool, bool>? entryFilter, IProgress<ProgressReport>? progress, PauseGate? pause,
+        CancellationToken cancellationToken)
+    {
+        var meter = new RunMeter(progress, pause, archivePaths.Count, readings: 1, cancellationToken);
         var errors = new List<ArchiveError>();
         var sources = new List<SourceResult>();
-        foreach (string archivePath in archivePaths)
+        for (int i = 0; i < archivePaths.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            string archivePath = archivePaths[i];
+            meter.Start(i, archivePath);
             if (InputPaths.Problem(archivePath) is { } pathProblem)
             {
                 errors.Add(CoreMessages.Error(archivePath, pathProblem));
@@ -253,7 +314,7 @@ internal sealed class BareGzipEngine(GroupPolicyOptions policy)
                 continue;
             try
             {
-                BareGzip.ReadResult read = await Task.Run(() => BareGzip.Inflate(archivePath, null, cancellationToken), cancellationToken).ConfigureAwait(false);
+                BareGzip.ReadResult read = await Task.Run(() => BareGzip.Inflate(archivePath, null, cancellationToken, onRead: meter.Reading(0)), cancellationToken).ConfigureAwait(false);
                 if (read.Damaged)
                     errors.Add(CoreMessages.Error(archivePath, Damaged(MessageCode.CannotReadArchive)));
                 sources.Add(SourceOutcomeRules.Classify(archivePath, produced: true, clean: !read.Damaged));
@@ -266,6 +327,7 @@ internal sealed class BareGzipEngine(GroupPolicyOptions policy)
             {
                 errors.Add(CoreMessages.Error(archivePath, CoreMessages.Text(MessageCode.CannotReadArchive, CoreMessages.Detail(ex)), ex));
             }
+            meter.End();
         }
         return new ArchiveResult { Errors = errors, Sources = sources };
     }
