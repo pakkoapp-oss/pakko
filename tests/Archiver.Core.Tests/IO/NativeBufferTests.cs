@@ -59,16 +59,55 @@ public sealed partial class NativeBufferTests
     }
 
     [Fact]
+    public void AWriteStream_WritesIntoItsSlice_AndNeverPastIt()
+    {
+        using var buffer = new NativeBuffer(6);
+        buffer.Memory.Span.Clear();
+        using UnmanagedMemoryStream stream = NativeBuffer.OpenWrite(buffer.Memory[1..5]);
+
+        stream.Write([1, 2, 3, 4]);
+        Action past = () => stream.WriteByte(5);
+
+        past.Should().Throw<NotSupportedException>();
+        buffer.Memory.ToArray().Should().Equal(0, 1, 2, 3, 4, 0);
+    }
+
+    [Fact]
+    public void AWriteStream_OverAnArrayOrAFreedBuffer_IsRefused()
+    {
+        IMemoryOwner<byte> freed = new NativeBuffer(4);
+        Memory<byte> memory = freed.Memory;
+        freed.Dispose();
+
+        Action overArray = () => NativeBuffer.OpenWrite(new byte[4]).Dispose();
+        Action overFreed = () => NativeBuffer.OpenWrite(memory).Dispose();
+
+        overArray.Should().Throw<ArgumentException>();
+        overFreed.Should().Throw<ObjectDisposedException>();
+    }
+
+    [Fact]
+    public void UnsafeCode_IsOnlyTheOwners()
+    {
+        string[] offenders = [.. Sources("Archiver.Core").Where(f => f != Owner && UnsafeCode().IsMatch(Code(f)))];
+
+        offenders.Should().BeEmpty("Archiver.Core allows unsafe blocks for generated marshalling only (T-F148, T-F630)");
+        UnsafeCode().IsMatch(Code(Owner)).Should().BeTrue("the scan must not pass vacuously");
+    }
+
+    [Fact]
     public void NativeMemory_AndUninitializedArrays_AreOnlyTheOwners()
     {
-        string[] offenders = [.. Directory.EnumerateFiles(SrcRoot, "*.cs", SearchOption.AllDirectories)
-            .Select(f => Path.GetRelativePath(SrcRoot, f).Replace(Path.DirectorySeparatorChar, '/'))
-            .Where(f => !f.Contains("/bin/", StringComparison.Ordinal) && !f.Contains("/obj/", StringComparison.Ordinal))
-            .Where(f => f != Owner && Large().IsMatch(Code(f)))];
+        string[] offenders = [.. Sources("").Where(f => f != Owner && Large().IsMatch(Code(f)))];
 
         offenders.Should().BeEmpty("a buffer large enough to ask for is NativeBuffer's, freed by its owner (T-F630)");
         Large().IsMatch(Code(Owner)).Should().BeTrue("the scan must not pass vacuously");
     }
+
+    private static IEnumerable<string> Sources(string folder) =>
+        Directory.EnumerateFiles(Path.Combine(SrcRoot, folder), "*.cs", SearchOption.AllDirectories)
+            .Select(f => Path.GetRelativePath(SrcRoot, f).Replace(Path.DirectorySeparatorChar, '/'))
+            .Where(f => !f.Contains("/bin/", StringComparison.Ordinal) && !f.Contains("/obj/", StringComparison.Ordinal));
 
     private static string Code(string file) =>
         string.Join('\n', File.ReadAllLines(Path.Combine(SrcRoot, file.Replace('/', Path.DirectorySeparatorChar)))
@@ -76,6 +115,9 @@ public sealed partial class NativeBufferTests
 
     [GeneratedRegex(@"\bNativeMemory\.(Aligned)?(Alloc|Realloc)|\bGC\.Allocate(Uninitialized)?Array\b")]
     private static partial Regex Large();
+
+    [GeneratedRegex(@"\bunsafe\s+(\{|class|partial|struct|static|int|void|byte)|\bunsafe\s*$", RegexOptions.Multiline)]
+    private static partial Regex UnsafeCode();
 
     private static string FindRepoRoot()
     {
