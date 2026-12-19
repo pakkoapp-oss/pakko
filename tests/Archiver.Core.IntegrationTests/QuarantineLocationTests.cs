@@ -174,6 +174,28 @@ public sealed class QuarantineLocationTests : IDisposable
     public void IsTrustedOwner_TheUser() =>
         QuarantineAcl.IsTrustedOwner(WindowsIdentity.GetCurrent().User!).Should().BeTrue();
 
+    // C:\Windows belongs to TrustedInstaller, whom neither rule trusts; its DACL stays as it is.
+    [Fact]
+    public void AFolderAnotherPrincipalOwns_IsLeftAsItIs()
+    {
+        string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        string before = new DirectoryInfo(windows).GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.Access);
+
+        QuarantineAcl.MakePrivateIfTrusted(windows).Should().BeFalse();
+        QuarantineAcl.GiveBackIfOwned(windows).Should().BeFalse();
+
+        new DirectoryInfo(windows).GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.Access).Should().Be(before);
+    }
+
+    [Fact]
+    public void AFolderWhoseOwnerCannotBeRead_IsNotTrusted()
+    {
+        string missing = Path.Combine(_temp.Path, "missing");
+
+        QuarantineAcl.MakePrivateIfTrusted(missing).Should().BeFalse();
+        QuarantineAcl.GiveBackIfOwned(missing).Should().BeFalse();
+    }
+
     [Fact]
     public void CreatePrivateFolder_AnExistingName_Throws()
     {
