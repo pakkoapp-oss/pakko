@@ -581,15 +581,19 @@ public sealed class ChunkedDeflateTests : IDisposable
         byte[] data = random ? RandomBytes(16 * Chunk, seed: 40) : DeflatableBytes.Create(16 * Chunk, seed: 40);
         string source = Source("big.bin", data);
         var gate = new PauseGate();
+        var paused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         int chunksRead = 0;
 
         Task<(string Archive, List<ArchiveError> Errors)> run = WriteAsync([source], CompressionLevel.Optimal, maxThreads: 4,
             afterChunkRead: (_, index) =>
             {
                 Interlocked.Increment(ref chunksRead);
-                if (index == 0)
-                    gate.Pause();
+                if (index != 0)
+                    return;
+                gate.Pause();
+                paused.SetResult();
             }, pause: gate);
+        await paused.Task.WaitAsync(TimeSpan.FromSeconds(60)); // a resume before the pause would leave it paused for good
         await Task.Delay(500);
         int whilePaused = Volatile.Read(ref chunksRead);
         gate.Resume();
