@@ -10,7 +10,7 @@ the technical account of any task named here.
 
 ---
 
-## v1.14.1 — 2026-12-17
+## v1.14.1 — 2026-12-19
 
 7-Zip archives are created on several cores, one archive's creation takes at most 1 GB of memory
 unless the user lifts it, and the release smoke runs on the Store's own bundle. v1.14.0 was never
