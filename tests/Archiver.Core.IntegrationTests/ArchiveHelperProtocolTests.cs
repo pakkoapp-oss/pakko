@@ -574,8 +574,10 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
     }
 
     // --- T-F622: decompress ---
+    // Each fixture is compressed by tar.exe, which may lack the codec (windows-2022's has no xz or lzip):
+    // such a test is skipped there, never left to fail.
 
-    [Fact]
+    [SkipIfFormatUnsupported("xz")]
     public async Task Decompress_WritesTheWholeStreamIntoThePipe_AndCountsIt()
     {
         byte[] content = Pattern(300_000);
@@ -587,7 +589,7 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
         run.Bytes.Should().Equal(content);
     }
 
-    [Fact]
+    [SkipIfFormatUnsupported("xz")]
     public async Task Decompress_PastMaxTotal_StopsWithoutDone()
     {
         string xz = Raw(Pattern(300_000), "-J");
@@ -598,11 +600,16 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
         run.Bytes.Length.Should().BeLessThanOrEqualTo(1000);
     }
 
-    [Theory]
-    [InlineData("-J", "xz")]
-    [InlineData("-j", "bzip2")]
-    [InlineData("--lzip", "lzip")]
-    public async Task Decompress_ACutStream_EndsWithoutDone(string flag, string filter)
+    [SkipIfFormatUnsupported("xz")]
+    public Task Decompress_ACutXz_EndsWithoutDone() => CutStreamEndsWithoutDoneAsync("-J", "xz");
+
+    [SkipIfFormatUnsupported("bz2")]
+    public Task Decompress_ACutBzip2_EndsWithoutDone() => CutStreamEndsWithoutDoneAsync("-j", "bzip2");
+
+    [SkipIfFormatUnsupported("lzip")]
+    public Task Decompress_ACutLzip_EndsWithoutDone() => CutStreamEndsWithoutDoneAsync("--lzip", "lzip");
+
+    private async Task CutStreamEndsWithoutDoneAsync(string flag, string filter)
     {
         string whole = Raw(Pattern(300_000), flag);
         byte[] bytes = System.IO.File.ReadAllBytes(whole);
@@ -613,7 +620,7 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
         run.Run.Lines.Should().NotContain("D");
     }
 
-    [Fact]
+    [SkipIfFormatUnsupported("xz")]
     public async Task Decompress_IntoAFile_IsAUsageError()
     {
         string xz = Raw(Pattern(1000), "-J");
@@ -627,7 +634,7 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
         new FileInfo(file).Length.Should().Be(0);
     }
 
-    [Theory]
+    [SkipIfFormatUnsupportedTheory("xz")]
     [InlineData("--format", "tar", "--max-total", "1000")]
     [InlineData("--format", "raw", "--filter", "xz")]
     public async Task Decompress_WithoutRawOrItsBound_IsAUsageError(params string[] arguments)
