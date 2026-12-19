@@ -86,7 +86,7 @@ public sealed partial class QuarantineFilesOwnerTests
         ("Sandbox/HelperWriterProbe.cs", "File.Delete(archive)", 1, "the writer probe's tar, a Pakko-named file in the temp folder (T-F576)"),
         ("Sandbox/TarSandboxScope.cs", "QuarantineAcl.CreatePrivateFolder(SandboxParentDirectory)", 1, "the sandbox parent folder, Pakko's name, private (T-F628)"),
         ("Sandbox/TarSandboxScope.cs", "Directory.Exists(SandboxParentDirectory)", 1, "the sandbox parent folder, Pakko's name (T-F628)"),
-        ("Sandbox/TarSandboxScope.cs", "QuarantineAcl.GiveBackIfOwned(SandboxParentDirectory)", 1, "the sandbox parent folder an older Pakko made, given the private DACL (T-F628)"),
+        ("Sandbox/TarSandboxScope.cs", "QuarantineAcl.MakePrivateIfTrusted(SandboxParentDirectory)", 1, "the sandbox parent folder an older Pakko made, given the private DACL (T-F628)"),
         ("Sandbox/QuarantineLocation.cs", "Path.GetFullPath(destination)", 1, "the destination, a path Pakko chose (T-F524)"),
         ("Sandbox/QuarantineLocation.cs", "Directory.Exists(folder)", 1, "the destination's folders, a path Pakko chose (T-F524)"),
         ("Sandbox/QuarantineLocation.cs", "new(() => PathIdentity.VolumeOf(Path.GetTempPath())?.VolumeRoot is { } temp && PathIdentity.VolumeOf(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))?.VolumeRoot is { } profile ? [temp, profile] : null)", 1, "the volumes of %TEMP% and the profile, asked once (T-F524)"),

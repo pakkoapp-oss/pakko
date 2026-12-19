@@ -15226,6 +15226,10 @@ quarantine and helper roots: 4 hits = fixed 2 (`NewRootInTemp`, which `MoveQuara
 threat model; the user chose to close it in v1.14.1 (2026-12-19). One an older Pakko made keeps its
 children's DACLs: `SetFileSecurityW` writes the folder's own and propagates nothing, and every root
 under it has its own protected DACL or is the helper's copy, checked before each run.
+The first version refused a folder the user did not own. An elevated Pakko's folder belongs to
+Administrators, so one elevated run stopped every later ordinary one ("belongs to another account",
+reproduced on PakkoW10 with a tar.Z, before the tag). Administrators and SYSTEM, whom the private DACL
+names anyway, are now trusted owners (`QuarantineAcl.MakePrivateIfTrusted`); any other is refused.
 
 ## T-F624 - bzip2 on every core, a helper run a chunk (2026-12-18)
 

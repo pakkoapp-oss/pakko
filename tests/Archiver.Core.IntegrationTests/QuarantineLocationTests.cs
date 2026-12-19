@@ -159,6 +159,21 @@ public sealed class QuarantineLocationTests : IDisposable
             .Select(r => r.IdentityReference.Value).Distinct().Should().BeSubsetOf(["S-1-5-18", "S-1-5-32-544", user]);
     }
 
+    // T-F628: an elevated Pakko's folder belongs to Administrators; refused as another account's, it stopped
+    // every later run that was not elevated (found on Windows 10, 2026-12-19).
+    [Theory]
+    [InlineData("S-1-5-32-544", true)] // Administrators
+    [InlineData("S-1-5-18", true)] // SYSTEM
+    [InlineData("S-1-5-11", false)] // Authenticated Users
+    [InlineData("S-1-5-32-545", false)] // Users
+    [InlineData("S-1-5-21-1-2-3-1001", false)] // another account
+    public void IsTrustedOwner_OnlyWhoThePrivateFolderLetsIn(string sid, bool trusted) =>
+        QuarantineAcl.IsTrustedOwner(new SecurityIdentifier(sid)).Should().Be(trusted);
+
+    [Fact]
+    public void IsTrustedOwner_TheUser() =>
+        QuarantineAcl.IsTrustedOwner(WindowsIdentity.GetCurrent().User!).Should().BeTrue();
+
     [Fact]
     public void CreatePrivateFolder_AnExistingName_Throws()
     {

@@ -334,7 +334,8 @@ internal sealed partial class TarSandboxScope : IDisposable
 
     // T-F628: the folder above the roots in %TEMP% is private as they are, so a %TEMP% other accounts may
     // write in lets them nothing beside the quarantines and the helper's copy. One an older Pakko made with
-    // %TEMP%'s entries is given that DACL; one another account owns is refused.
+    // %TEMP%'s entries is given that DACL; one owned by neither the user, Administrators (an elevated
+    // Pakko made it) nor SYSTEM is refused.
     private static void EnsureSandboxParent()
     {
         try
@@ -346,7 +347,7 @@ internal sealed partial class TarSandboxScope : IDisposable
         {
             // Made by an earlier run: its DACL is written below.
         }
-        if (!OperatingSystem.IsWindows() || !QuarantineAcl.GiveBackIfOwned(SandboxParentDirectory))
+        if (!OperatingSystem.IsWindows() || !QuarantineAcl.MakePrivateIfTrusted(SandboxParentDirectory))
             throw new IOException($"'{SandboxParentDirectory}' belongs to another account.");
     }
 
