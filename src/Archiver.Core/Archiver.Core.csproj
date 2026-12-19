@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <!-- T-F148: [LibraryImport]'s generated marshalling code uses pointers; no hand-written unsafe code. -->
+    <!-- T-F148: [LibraryImport]'s generated marshalling code uses pointers. Hand-written unsafe code only in IO/NativeBuffer (T-F630). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 

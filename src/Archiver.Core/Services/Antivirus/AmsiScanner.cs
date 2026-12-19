@@ -55,15 +55,9 @@ internal sealed partial class AmsiScanner : IAmsiScanner
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        // SAFETY: the slice proves length is within the buffer, which stays pinned for the call.
-        unsafe
-        {
-            fixed (byte* start = buffer.Span[..length])
-            {
-                int hr = NativeMethods.AmsiScanBuffer(_context, (IntPtr)start, (uint)length, contentName, _session, out int result);
-                return InterpretScanResult(hr, result);
-            }
-        }
+        // The slice proves length is within the buffer; the marshaller keeps it pinned for the call.
+        int hr = NativeMethods.AmsiScanBuffer(_context, buffer.Span[..length], (uint)length, contentName, _session, out int result);
+        return InterpretScanResult(hr, result);
     }
 
     internal static (ThreatVerdict Verdict, string? ThreatName) InterpretScanResult(int hr, int result)
@@ -117,6 +111,6 @@ internal sealed partial class AmsiScanner : IAmsiScanner
 
         [LibraryImport("amsi.dll", StringMarshalling = StringMarshalling.Utf16)]
         public static partial int AmsiScanBuffer(
-            IntPtr amsiContext, IntPtr buffer, uint length, string contentName, IntPtr amsiSession, out int result);
+            IntPtr amsiContext, ReadOnlySpan<byte> buffer, uint length, string contentName, IntPtr amsiSession, out int result);
     }
 }

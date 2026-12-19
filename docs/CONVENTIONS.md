@@ -539,6 +539,10 @@ Won't-fix categories recorded so far:
 - **S2589 ("always false") on `errors.Count > 0` after `ArchiveToStreamAsync`** (T-F606): the method
   fills `errors` through the tuple it takes, which Sonar's flow analysis does not follow. Marked
   `// NOSONAR: S2589`.
+- **S6640 ("avoid this unsafe code block") on `IO/NativeBuffer`** (T-F630): memory an operation frees
+  itself is a pointer, and this is the one class of `Archiver.Core` that holds one; everything else takes
+  its `Memory<byte>` or its `OpenWrite` stream, both checked. Marked `// NOSONAR: S6640` on the class;
+  `NativeBufferTests.UnsafeCode_IsOnlyTheOwners` fails on a second place.
 - **S2245 (weak random) and S1215 (`GC.Collect`) in `tests/Archiver.Core.Litmus`** (T-F553): the
   fixtures' `Random` is seeded so every run writes the same bytes, nothing secret; the child collects
   before the measured run so T-F498's allocation and fault counters start from a collected heap.

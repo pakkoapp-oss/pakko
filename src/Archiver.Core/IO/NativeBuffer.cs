@@ -11,7 +11,7 @@ namespace Archiver.Core.IO;
 /// owner disposes only once nothing reads or writes the memory. There is no finalizer (CA2015: a span
 /// does not keep the buffer alive), so an owner must dispose. The bytes are not cleared when made.
 /// </summary>
-internal sealed unsafe class NativeBuffer : MemoryManager<byte>
+internal sealed unsafe class NativeBuffer : MemoryManager<byte> // NOSONAR: S6640 - the one owner of native memory; without a pointer nothing can free it
 {
     private readonly int _length;
     private void* _pointer;
@@ -37,6 +37,17 @@ internal sealed unsafe class NativeBuffer : MemoryManager<byte>
         // SAFETY: elementIndex is within the allocation; native memory never moves, so there is nothing to
         // unpin.
         return new MemoryHandle((byte*)_pointer + elementIndex, default, this);
+    }
+
+    /// <summary>A stream that writes into <paramref name="memory"/>, part of a <see cref="NativeBuffer"/>, and never
+    /// grows past it. The buffer must outlive the stream.</summary>
+    internal static UnmanagedMemoryStream OpenWrite(Memory<byte> memory)
+    {
+        if (!MemoryMarshal.TryGetMemoryManager<byte, NativeBuffer>(memory, out NativeBuffer? owner, out int start, out int length))
+            throw new ArgumentException("The memory is not a NativeBuffer's.", nameof(memory));
+        ObjectDisposedException.ThrowIf(owner._pointer is null, owner);
+        // SAFETY: start and length are a slice of the owner's own memory, checked when it was sliced.
+        return new UnmanagedMemoryStream((byte*)owner._pointer + start, length, length, FileAccess.Write);
     }
 
     public override void Unpin() { /* native memory never moves */ }

@@ -85,7 +85,7 @@ internal sealed class ChunkedCompressionStream : Stream
     /// <summary>A stream of <paramref name="codec"/> chunks at <paramref name="level"/>.</summary>
     internal static ChunkedCompressionStream Create(Stream output, ChunkCodec codec, int level, int window) => codec == ChunkCodec.Bzip2
         ? throw new ArgumentOutOfRangeException(nameof(codec), codec, "bzip2 chunks are compressed by the archive helper")
-        : new(output, ChunkBytes(codec), window, OutputBound(codec, ChunkBytes(codec)), (input, compressed) => Compress(codec, level, input, compressed.Span));
+        : new(output, ChunkBytes(codec), window, OutputBound(codec, ChunkBytes(codec)), (input, compressed) => Compress(codec, level, input, compressed));
 
     /// <summary>T-F624: a stream of bzip2 chunks, each compressed by <paramref name="compress"/> (the archive
     /// helper's runs, <see cref="Services.Sandbox.HelperBzip2Chunks"/>).</summary>
@@ -145,18 +145,9 @@ internal sealed class ChunkedCompressionStream : Stream
 
     // .NET's gzip header has no time and no name (T-F413's rule for a bare .gz). The output is the
     // stream's own buffer, of the codec's bound: a stream over it never grows.
-    private static unsafe int Compress(ChunkCodec codec, int level, ReadOnlyMemory<byte> input, Span<byte> output)
+    private static int Compress(ChunkCodec codec, int level, ReadOnlyMemory<byte> input, Memory<byte> output)
     {
-        // SAFETY: the stream writes within output's length, and is used only while output is fixed.
-        fixed (byte* start = output)
-        {
-            using var compressed = new UnmanagedMemoryStream(start, output.Length, output.Length, FileAccess.Write);
-            return Compress(codec, level, input, compressed);
-        }
-    }
-
-    private static int Compress(ChunkCodec codec, int level, ReadOnlyMemory<byte> input, UnmanagedMemoryStream compressed)
-    {
+        using UnmanagedMemoryStream compressed = NativeBuffer.OpenWrite(output);
         int chunkLevel = LevelFor(codec, level, input);
         using (Stream coder = codec == ChunkCodec.Gzip
             ? new GZipStream(compressed, new ZLibCompressionOptions { CompressionLevel = chunkLevel }, leaveOpen: true)

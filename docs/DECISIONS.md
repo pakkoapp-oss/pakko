@@ -10478,7 +10478,7 @@ last survived). Rejected: letting the last copy take the name for tar-family onl
 All 51 declarations in `Services/Sandbox/`, `TarListingDate.cs` and `DirectoryJunction.cs` moved
 from `[DllImport]` to source-generated `[LibraryImport]` (SYSLIB1054). The generated marshalling
 code uses pointers, so `Archiver.Core` now sets `AllowUnsafeBlocks` (SYSLIB1062 otherwise, no
-workaround); Core has no hand-written `unsafe` code, and no published doc claimed otherwise
+workaround); Core has no hand-written `unsafe` code (since T-F630 one class, `IO/NativeBuffer`), and no published doc claimed otherwise
 (checked `SECURITY.md`, `SPEC.md`, `README.md`, both `index.html`, `CONVENTIONS.md`).
 
 - `CharSet.Unicode` became `StringMarshalling.Utf16`. `LibraryImport` never probes for an A/W
@@ -15112,7 +15112,7 @@ password, verifying PAR2, CRC-32 and SHA-256. After it every operation ends at 8
 ISO, CAB and the other formats only read, which go through the helper, as 7z does.
 
 **Chosen:** `IO/NativeBuffer`, native memory its owner frees, behind `Memory<byte>`; a use after the
-free throws. Owners: `ChunkedCompressionStream` (once its workers ended), `ChunkBufferPool` (after the
+free throws. It is the one class of Core with hand-written `unsafe` code (T-F148). Owners: `ChunkedCompressionStream` (once its workers ended), `ChunkBufferPool` (after the
 ZIP pipeline, which waits for every task), the scan of one entry, `Par2SliceCombiner` (up to 384 MB).
 The scan reads in 1 MiB steps: a stream without a `Memory` read of its own rents an array as long as the
 read asked for.
