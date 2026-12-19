@@ -113,10 +113,42 @@ internal static partial class QuarantineAcl
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public static bool GiveBackIfOwned(string path)
     {
+        using var token = System.Security.Principal.WindowsIdentity.GetCurrent();
+        if (OwnerOf(path) is not { } owner || (owner != token.User && owner != token.Owner))
+            return false;
+        WritePrivateDacl(path);
+        return true;
+    }
+
+    /// <summary>
+    /// T-F628: writes the DACL of a private folder to <paramref name="path"/> when a principal that DACL names
+    /// owns it. Administrators count, unlike in <see cref="GiveBackIfOwned"/>: a folder an elevated Pakko made
+    /// is theirs, and the same user's next run is not elevated. False for any other owner;
+    /// <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> when the write fails.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public static bool MakePrivateIfTrusted(string path)
+    {
+        if (OwnerOf(path) is not { } owner || !IsTrustedOwner(owner))
+            return false;
+        WritePrivateDacl(path);
+        return true;
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal static bool IsTrustedOwner(System.Security.Principal.SecurityIdentifier owner)
+    {
+        using var token = System.Security.Principal.WindowsIdentity.GetCurrent();
+        return owner == token.User
+            || owner.IsWellKnown(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid)
+            || owner.IsWellKnown(System.Security.Principal.WellKnownSidType.LocalSystemSid);
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void WritePrivateDacl(string path)
+    {
         const uint DACL_SECURITY_INFORMATION = 0x00000004;
         const uint SddlRevision1 = 1;
-        if (!OwnedByTheUser(path))
-            return false;
         string ownersOnly;
         try
         {
@@ -137,7 +169,6 @@ internal static partial class QuarantineAcl
             // target's (measured).
             if (!NativeMethods.SetFileSecurityW(path, DACL_SECURITY_INFORMATION, descriptor))
                 throw ErrorFor(Marshal.GetLastPInvokeError(), path);
-            return true;
         }
         finally
         {
@@ -146,20 +177,18 @@ internal static partial class QuarantineAcl
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private static bool OwnedByTheUser(string path)
+    private static System.Security.Principal.SecurityIdentifier? OwnerOf(string path)
     {
         const int SE_FILE_OBJECT = 1;
         const uint OWNER_SECURITY_INFORMATION = 0x00000001;
         if (NativeMethods.GetNamedSecurityInfoW(path, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION,
                 IntPtr.Zero, IntPtr.Zero, out _, IntPtr.Zero, out IntPtr securityDescriptor) != 0)
-            return false;
+            return null;
         try
         {
             byte[] bytes = new byte[NativeMethods.GetSecurityDescriptorLength(securityDescriptor)];
             Marshal.Copy(securityDescriptor, bytes, 0, bytes.Length);
-            System.Security.Principal.SecurityIdentifier? owner = new System.Security.AccessControl.RawSecurityDescriptor(bytes, 0).Owner;
-            using var token = System.Security.Principal.WindowsIdentity.GetCurrent();
-            return owner is not null && (owner == token.User || owner == token.Owner);
+            return new System.Security.AccessControl.RawSecurityDescriptor(bytes, 0).Owner;
         }
         finally
         {
