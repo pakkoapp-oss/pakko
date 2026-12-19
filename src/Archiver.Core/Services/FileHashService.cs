@@ -378,7 +378,7 @@ public static class FileHashService
             using SafeFileHandle handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
 
             var options = new ParallelOptions { MaxDegreeOfParallelism = chunkCount, CancellationToken = ct };
-            Parallel.For(0, chunkCount, options, i =>
+            RunChunks(chunkCount, options, (i, loop) =>
             {
                 long start = i * baseChunkSize;
                 long end = i == chunkCount - 1 ? length : start + baseChunkSize; // last chunk absorbs the remainder
@@ -393,6 +393,11 @@ public static class FileHashService
                     long remaining = chunkLength;
                     while (remaining > 0)
                     {
+                        // T-F634: Parallel.For looks at the token between chunks only, and a chunk is
+                        // a whole core's share of the file.
+                        ct.ThrowIfCancellationRequested();
+                        if (loop.ShouldExitCurrentIteration)
+                            return; // another chunk's read failed, and the file has no CRC without it
                         int toRead = (int)Math.Min(buffer.Length, remaining);
                         int read = RandomAccess.Read(handle, buffer.AsSpan(0, toRead), offset);
                         // T-F251: the file shrank after its length was read. Crc32.Combine below
@@ -418,6 +423,20 @@ public static class FileHashService
 
             return LittleEndianBytes(combined);
         }, ct);
+    }
+
+    // T-F634: a chunk's failure as the read threw it, not the AggregateException Parallel.For wraps it in.
+    private static void RunChunks(int chunkCount, ParallelOptions options, Action<int, ParallelLoopState> chunk)
+    {
+        try
+        {
+            Parallel.For(0, chunkCount, options, chunk);
+        }
+        catch (AggregateException e)
+        {
+            options.CancellationToken.ThrowIfCancellationRequested();
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e.InnerExceptions[0]);
+        }
     }
 
     private static int _threadPoolWarmed;

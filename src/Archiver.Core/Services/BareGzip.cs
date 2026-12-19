@@ -412,7 +412,7 @@ internal static class BareGzip
     // A Zstandard stream has no time of its own, so ModifiedUtc is null.
     private static ReadResult InflateZstd(FileStream file, Stream? destination, long limit, CancellationToken cancellationToken)
     {
-        if (!ZstdFrames.EndWithTheFile(file))
+        if (!ZstdFrames.EndWithTheFile(file, cancellationToken))
             return new ReadResult(0, Damaged: true, null);
         file.Position = 0;
         long total = 0;

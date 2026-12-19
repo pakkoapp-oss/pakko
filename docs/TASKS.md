@@ -140,6 +140,21 @@ The user's 397 GB ZIP of 83,806 files: two minutes of an empty window at the sta
 - [ ] `BareGzipEngine.TestAsync` takes no progress and no pause gate, so the window of a Test of a large
   `.gz` stands empty until the end (Cancel works). Its extraction has both; the same for the Test.
 
+### T-F634 - Cancel stops a long read at once (P2, user, 2026-12-20)
+
+Cancelling the CRC-32 of a 397 GB file waited for the whole file; SHA-256 stopped at once.
+
+- [x] CRC-32 of a file of 8 MiB and more, alone or in a folder; a failed read in it is that file's error
+  line, not an `AggregateException` that ends the run (`FileHashServiceTests`, red before).
+- [x] The App's CRC column: a removed row stops its read (`FileItemTests`, red before).
+- [x] The walk over a large .zst's frames (`BareZstdTests`, red before).
+- [ ] On the device: OPW-007's CRC-32 of a large file.
+- [ ] An AES entry's first pass (HMAC over the whole entry, before any of it is decrypted): no Cancel, Pause
+  or progress, on Test and extraction. Needs the user's yes: it is in the decryption code.
+- [ ] The App's SHA-256 dialog: no window, progress or Cancel until the hash is ready. New UI.
+- [ ] One file's copy to another drive: the quarantine's `CopyOut`, and tar.exe's `Claim` for two sources of
+  one name. `File.Copy` takes no token; Cancel waits for that one file.
+
 ### T-F626 - no tar.exe (backlog, 2026-12-18)
 
 The user asked whether tar.exe can go; "not in this release" (2026-12-18). Today it runs only where

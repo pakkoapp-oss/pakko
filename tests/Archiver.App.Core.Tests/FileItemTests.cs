@@ -53,6 +53,23 @@ public sealed class FileItemTests : IDisposable
         item.Crc32Display.Should().Be("CBF53A1C");
     }
 
+    // T-F634: a removed row went on reading its file to the end, 40 minutes for 400 GB.
+    [Fact]
+    public async Task Dispose_WhileTheCrcIsRead_StopsReadingTheFile()
+    {
+        string path = Path.Combine(_dir, "large.bin");
+        using (FileStream file = File.Create(path))
+            file.SetLength(2L * 1024 * 1024 * 1024);
+        FileItem item = FileItem.TryCreate(path)!;
+        await Task.Delay(100); // into the read, which takes about a second
+
+        item.Dispose();
+        await item.Crc32Ready;
+
+        item.Crc32.Should().BeNull();
+        item.Crc32Display.Should().Be("...");
+    }
+
     [Fact]
     public void TryCreate_ExistingFolder_ReturnsFolderItem()
     {

@@ -15084,6 +15084,21 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
 
+## T-F634 - Cancel stops a long read at once (2026-12-20)
+
+The user cancelled the CRC-32 of a 397 GB ZIP; the window stood at "Cancelling..." while the process read on
+at about 160 MB/s. T-F128 splits a large file into one chunk a core, here tens of GB each, and `Parallel.For`
+looks at its token between chunks only. SHA-256 reads in one loop that takes the token.
+
+- **Chosen:** the token is asked before every read (256 KB at most). Not smaller chunks: their size was measured
+  for speed, and the check costs nothing beside a read.
+- **Found with it:** `Parallel.For` wraps a chunk's failure in an `AggregateException`, which the per-file catch
+  (`IOException`, `UnauthorizedAccessException`) lets through: a file that shrank, or a read error, ended the
+  whole run instead of being that file's line. The other chunks now stop at such a failure too.
+- **The same elsewhere:** every loop over a file's bytes in `src` was read. Fixed: the App's CRC column, the
+  walk over .zst frames. Open, in T-F634: the AES first pass, the App's SHA-256 dialog, two `File.Copy`.
+- **With T-F632:** a Test of ZIP and tar together continues the byte count, as an extraction does (T-F306).
+
 ## T-F632 - a ZIP's Test shows progress from the start (2026-12-20)
 
 The user tested a 397 GB ZIP of 83,806 files on a USB SSD: the window showed neither text nor a moving

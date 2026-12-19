@@ -44,6 +44,32 @@ public sealed class BareZstdTests : IDisposable
 
     public void Dispose() => _temp.Dispose();
 
+    // T-F634: the walk is one small read for every 128 KB at most, over the whole of a large file.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EndWithTheFile_CancelledDuringTheWalk_Stops(bool manyFrames)
+    {
+        byte[] data = manyFrames
+            ? [.. Enumerable.Repeat(Skippable, 1000).SelectMany(frame => frame)]
+            : Frame(new byte[16 * 1024 * 1024]);
+        using var cancel = new CancellationTokenSource();
+        using var file = new CancelOnReadStream(data, cancel);
+
+        Action walk = () => ZstdFrames.EndWithTheFile(file, cancel.Token);
+
+        walk.Should().Throw<OperationCanceledException>();
+    }
+
+    private sealed class CancelOnReadStream(byte[] data, CancellationTokenSource cancel) : MemoryStream(data)
+    {
+        public override int Read(Span<byte> buffer)
+        {
+            cancel.Cancel();
+            return base.Read(buffer);
+        }
+    }
+
     private string Destination => Path.Combine(_temp.Path, "out");
 
     // A frame that declares a window of 2^windowLog. The encoder is not asked for that window: at 2^31 it
