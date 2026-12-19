@@ -72,7 +72,6 @@ public sealed class ArchiveLimitsTests : IDisposable
         Refused(() => NamesOf(FileOf(zip, "billion.zip"), ArchiveLimits.MaxEntries), ArchiveLimits.MaxEntries);
         Refused(() => RawZipEntryLocator.LocateAll(zip), ArchiveLimits.MaxEntries);
         Refused(() => RawZipEntryLocator.HasAnyEncryptedEntry(zip), ArchiveLimits.MaxEntries);
-        Refused(() => RawZipEntryLocator.FindLocalHeaderMismatches(zip), ArchiveLimits.MaxEntries);
     }
 
     [Fact]

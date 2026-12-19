@@ -36,6 +36,10 @@ internal sealed record NamedZipEntry(ZipArchiveEntry Entry, string FullName, boo
     /// reader decodes its content.</summary>
     public bool HeadersDisagree { get; init; }
 
+    /// <summary>T-F280: its local header gives another name, CRC-32 or size than its central record,
+    /// or cannot be read; its content is still read, by the central record.</summary>
+    public bool HeaderMismatch { get; init; }
+
     /// <summary>T-F571: the facts to decrypt it by, when both headers say it is encrypted and they
     /// were read; the one place a reader learns that an entry is encrypted.</summary>
     public LocatedZipEntry? Encrypted => Located is { GeneralPurposeEncryptedBit: true } located && Entry.IsEncrypted ? located : null;
@@ -81,7 +85,7 @@ internal sealed class ZipCatalog : IDisposable
     internal const int BatchBytes = 1 << 20;
 
     private readonly FileStream _directory;
-    private readonly FileStream _data;
+    private readonly Stream _data;
     private readonly ZipNameCodePages _codePages;
     private readonly CentralDirectoryExtent _extent;
     private readonly Settings _settings;
@@ -89,7 +93,7 @@ internal sealed class ZipCatalog : IDisposable
     // The limits, the batch and the overlay's end records, as Open was given them.
     private sealed record Settings(int MaxEntries, int MaxNameChars, int BatchEntries, bool ForceZip64Overlay);
 
-    private ZipCatalog(FileStream directory, FileStream data, ZipNameCodePages codePages, CentralDirectoryExtent extent, Settings settings)
+    private ZipCatalog(FileStream directory, Stream data, ZipNameCodePages codePages, CentralDirectoryExtent extent, Settings settings)
     {
         _directory = directory;
         _data = data;
@@ -110,7 +114,7 @@ internal sealed class ZipCatalog : IDisposable
         foreach (CentralDirectoryRecord record in WalkCentralDirectory(_directory, _extent, resolveZip64: true, _settings.MaxEntries))
         {
             string name = Decode(record, names);
-            if (!HeadersDisagree(_data, record))
+            if (!CompareHeaders(_data, record).Disagree)
                 yield return (name, LocateAll(_data, [record])[0]);
         }
     }
@@ -123,19 +127,19 @@ internal sealed class ZipCatalog : IDisposable
     public static ZipCatalog Open(string path, ZipNameCodePages codePages) =>
         Open(path, codePages, ArchiveLimits.MaxEntries, DefaultBatchEntries, forceZip64Overlay: false);
 
-    // Test seams: the limits, the batch and the overlay's end records.
+    // Test seams: the limits, the batch, the overlay's end records and the stream entries are read from.
     internal static ZipCatalog Open(string path, ZipNameCodePages codePages, int maxEntries, int batchEntries, bool forceZip64Overlay,
-        int maxNameChars = ArchiveLimits.MaxCatalogNameChars)
+        int maxNameChars = ArchiveLimits.MaxCatalogNameChars, Func<string, Stream>? openData = null)
     {
         FileStream directory = File.OpenRead(path);
-        FileStream? data = null;
+        Stream? data = null;
         try
         {
             // A device (NUL, a pipe) is no ZIP: .NET's reader said so too, as damaged data.
             if (!directory.CanSeek)
                 throw new InvalidDataException("A ZIP archive is read from a file, not a device.");
             CentralDirectoryExtent extent = FindCentralDirectory(directory, maxEntries);
-            data = File.OpenRead(path);
+            data = openData?.Invoke(path) ?? File.OpenRead(path);
             return new ZipCatalog(directory, data, codePages, extent, new Settings(maxEntries, maxNameChars, batchEntries, forceZip64Overlay));
         }
         catch
@@ -171,6 +175,8 @@ internal sealed class ZipCatalog : IDisposable
     /// </summary>
     /// T-F571: each entry's local header is compared with its central record unless
     /// <paramref name="compareHeaders"/> is false (a walk that reads no content: a list, a count).
+    /// T-F632: one at a time, as the caller comes to the entry, so a caller that reads the entries
+    /// reads each header beside its data and can stop between two.
     /// T-F609: <paramref name="readsBatch"/>, asked with a batch's first index and count once the walk
     /// has its records, skips a batch whose entries the caller does not want (a Test's reader, which
     /// wants a few entries of the archive); its entries are then neither read nor given.
@@ -225,17 +231,7 @@ internal sealed class ZipCatalog : IDisposable
         _data.Seek(start, SeekOrigin.Begin);
         _data.ReadExactly(raw);
 
-        // T-F571 review: an entry whose headers disagree is never located - its local header may
-        // claim what no reader can read, and one entry is refused, not the whole archive.
-        bool[]? disagree = compareHeaders || locate == ZipLocate.Required
-            ? [.. records.Select(record => HeadersDisagree(_data, record))]
-            : null;
-        IReadOnlyList<LocatedZipEntry?>? located = locate switch
-        {
-            ZipLocate.Required => LocateAgreeing(records, disagree!),
-            ZipLocate.BestEffort => TryLocate(records),
-            _ => null,
-        };
+        List<LocatedZipEntry>? batchLocated = locate == ZipLocate.BestEffort ? TryLocate(records) : null;
         using var overlay = new CentralDirectoryOverlayStream(_data, raw, records.Count, _extent.DiskNumber, _settings.ForceZip64Overlay);
         using var archive = new ZipArchive(overlay, ZipArchiveMode.Read, leaveOpen: true);
         System.Collections.ObjectModel.ReadOnlyCollection<ZipArchiveEntry> entries = archive.Entries;
@@ -248,23 +244,21 @@ internal sealed class ZipCatalog : IDisposable
             CentralDirectoryRecord record = records[i];
             int index = firstIndex + i;
             string name = Decode(record, names);
+            HeaderComparison headers = compareHeaders || locate == ZipLocate.Required ? CompareHeaders(_data, record) : default;
+            // T-F571 review: an entry whose headers disagree is never located - its local header may
+            // claim what no reader can read, and one entry is refused, not the whole archive.
+            LocatedZipEntry? located = locate == ZipLocate.Required && !headers.Disagree
+                ? LocateAll(_data, [ResolveZip64(record)])[0]
+                : batchLocated?[i];
             yield return new NamedZipEntry(entries[i], name, Collides(firstRawByName, name, record.NameBytes),
-                ZipExtendedTime.TryReadModifiedUtc(record.Extra), located?[i]) { Index = index, BatchStart = firstIndex, HeadersDisagree = compareHeaders && disagree![i] };
+                ZipExtendedTime.TryReadModifiedUtc(record.Extra), located)
+            {
+                Index = index,
+                BatchStart = firstIndex,
+                HeadersDisagree = compareHeaders && headers.Disagree,
+                HeaderMismatch = compareHeaders && headers.Mismatch,
+            };
         }
-    }
-
-    private LocatedZipEntry?[] LocateAgreeing(List<CentralDirectoryRecord> records, bool[] disagree)
-    {
-        List<CentralDirectoryRecord> agreeing = [.. records.Where((_, i) => !disagree[i]).Select(ResolveZip64)];
-        List<LocatedZipEntry> found = LocateAll(_data, agreeing);
-        var located = new LocatedZipEntry?[records.Count];
-        int next = 0;
-        for (int i = 0; i < records.Count; i++)
-        {
-            if (!disagree[i])
-                located[i] = found[next++];
-        }
-        return located;
     }
 
     // T-F529: every walk counts the names it decodes - as decoded, since a 0x7075 extra field can

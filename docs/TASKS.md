@@ -125,6 +125,21 @@ batches 10 to 12. T-F10 and T-F144 stay open past it (batch 12: a signing provid
 
 ## Future Tasks
 
+### T-F632 - a ZIP's Test shows progress from the start and to the end (P2, user, 2026-12-20)
+
+The user's 397 GB ZIP of 83,806 files: two minutes of an empty window at the start, half a minute at 99 %.
+
+- [x] No pass over every local header before the first entry, nor after an extraction: the walk that
+  reads the entries compares each header (`ZipCatalogTests`, red before; DECISIONS, "T-F632").
+- [x] "Checking the archive" before the first byte; the bytes and the speed of a Test of one ZIP
+  (`ZipArchiveServicePauseTests`, red before).
+- [ ] On the device: OPW-007's Test of 50,000 small files.
+
+### T-F633 - Test of a single .gz or .zst file shows no progress (P3, found by T-F632, 2026-12-20)
+
+- [ ] `BareGzipEngine.TestAsync` takes no progress and no pause gate, so the window of a Test of a large
+  `.gz` stands empty until the end (Cancel works). Its extraction has both; the same for the Test.
+
 ### T-F626 - no tar.exe (backlog, 2026-12-18)
 
 The user asked whether tar.exe can go; "not in this release" (2026-12-18). Today it runs only where

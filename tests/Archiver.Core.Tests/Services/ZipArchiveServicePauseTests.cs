@@ -256,6 +256,61 @@ public sealed class ZipArchiveServicePauseTests : IDisposable
         }
     }
 
+    // T-F632: one percent of a 409 GB archive is 4 GB: with the percent alone the last one stood still.
+    [Fact]
+    public async Task TestAsync_OneArchive_ReportsItsBytes()
+    {
+        (string folder, _) = WriteSource();
+        string archive = Path.Combine(_temp.Path, "in.zip");
+        ZipFile.CreateFromDirectory(folder, archive);
+        long total = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
+        var reports = new List<ProgressReport>();
+
+        await _sut.TestAsync([archive], new SynchronousProgress(r => { lock (reports) reports.Add(r); }));
+
+        lock (reports)
+        {
+            List<ProgressReport> transferring = [.. reports.Where(r => r.Phase == ProgressPhase.Transferring)];
+            transferring.Should().OnlyContain(r => r.TotalBytes == total);
+            transferring.Select(r => r.BytesTransferred).Should().BeInAscendingOrder();
+            (transferring[^1].Percent, transferring[^1].BytesTransferred).Should().Be((100, total));
+        }
+    }
+
+    // The bytes of several archives have no common total before each one's directory is read.
+    [Fact]
+    public async Task TestAsync_SeveralArchives_ReportsNoByteTotal()
+    {
+        (string folder, _) = WriteSource();
+        string archive = Path.Combine(_temp.Path, "in.zip");
+        ZipFile.CreateFromDirectory(folder, archive);
+        var reports = new List<ProgressReport>();
+
+        await _sut.TestAsync([archive, archive], new SynchronousProgress(r => { lock (reports) reports.Add(r); }));
+
+        lock (reports)
+            reports.Should().OnlyContain(r => r.TotalBytes == 0 && r.BytesTransferred == 0);
+    }
+
+    // T-F632: until its first bytes were read a Test reported nothing, so the window showed nothing.
+    [Fact]
+    public async Task TestAsync_BeforeAnyEntryIsRead_SaysTheArchiveIsBeingChecked()
+    {
+        (string folder, _) = WriteSource();
+        string archive = Path.Combine(_temp.Path, "in.zip");
+        ZipFile.CreateFromDirectory(folder, archive);
+        var reports = new List<ProgressReport>();
+
+        await _sut.TestAsync([archive, archive], new SynchronousProgress(r => { lock (reports) reports.Add(r); }), pause: new PauseGate());
+
+        lock (reports)
+        {
+            (reports[0].Phase, reports[0].Percent, reports[0].CanPause).Should().Be((ProgressPhase.CheckingArchive, 0, false));
+            reports.Skip(1).Should().OnlyContain(r => r.Phase == ProgressPhase.Transferring,
+                "the time left starts over at each check, so several archives say it once");
+        }
+    }
+
     [Fact]
     public async Task ArchiveAsync_NoGate_ReportsNothingPausable()
     {

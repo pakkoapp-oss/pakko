@@ -99,63 +99,60 @@ internal static class RawZipEntryLocator
     public static bool HasAnyEncryptedEntry(Stream zipStream) =>
         ReadCentralDirectory(zipStream).Any(record => (record.GeneralPurposeFlag & 0x0001) != 0);
 
-    /// <summary>
-    /// T-F280: the central-directory indexes of entries whose local header disagrees with the
-    /// central directory — different raw name bytes, or, unless the entry uses a data descriptor
-    /// (bit 3, where the local CRC and sizes are legitimately zero), a different CRC-32 or size.
-    /// Other tools read the local header, so such an archive can extract differently elsewhere;
-    /// 7-Zip's Test calls this "Headers Error". A local header that cannot be read is itself a
-    /// mismatch, never an exception; a Zip64 field that cannot be resolved is not compared.
-    /// </summary>
-    /// T-F529: how many, and the first; the walk reads one record at a time.
-    public static (int Count, int First) FindLocalHeaderMismatches(Stream zipStream)
-    {
-        int count = 0, first = -1, index = 0;
-        foreach (CentralDirectoryRecord record in ReadCentralDirectory(zipStream, resolveZip64: false))
-        {
-            if (!LocalHeaderMatches(zipStream, record))
-                first = count++ == 0 ? index : first;
-            index++;
-        }
-        return (count, first);
-    }
-
     private const int LocalHeaderFixedLength = 30;
 
-    private static bool LocalHeaderMatches(Stream zipStream, CentralDirectoryRecord central)
+    /// <summary>What one entry's local header says against its central record; both false where the
+    /// header cannot be found (a Zip64 offset that cannot be resolved).</summary>
+    /// <param name="Disagree">
+    /// T-F571: another encryption (bits 0 and 6) or compression method. .NET reads an entry by its
+    /// central record and other programs by its local header, so the two would give different content;
+    /// 7-Zip (ZipIn.cpp, <c>AreItemsEqual</c>) reports it as a Headers Error and extracts nothing of it.
+    /// A local header that cannot be read is not decided here: .NET's reader fails it itself.
+    /// </param>
+    /// <param name="Mismatch">
+    /// T-F280: different raw name bytes, or, unless the entry uses a data descriptor (bit 3, where the
+    /// local CRC and sizes are legitimately zero), a different CRC-32 or size. Other tools read the
+    /// local header, so such an archive can extract differently elsewhere; 7-Zip's Test calls this
+    /// "Headers Error". A local header that cannot be read is itself a mismatch, never an exception; a
+    /// Zip64 field that cannot be resolved is not compared.
+    /// </param>
+    internal readonly record struct HeaderComparison(bool Disagree, bool Mismatch);
+
+    internal static HeaderComparison CompareHeaders(Stream zipStream, CentralDirectoryRecord central)
     {
         (long? centralUncompressed, long? centralCompressed, long? localOffset) =
             TryResolveCentralZip64(central.Extra, central.UncompressedSize, central.CompressedSize, central.LocalHeaderOffset);
         if (localOffset is not { } offset)
-            return true; // its local header cannot be found without the Zip64 offset: not compared
+            return new HeaderComparison(Disagree: false, Mismatch: false);
         if (offset > zipStream.Length - LocalHeaderFixedLength)
-            return false;
+            return new HeaderComparison(Disagree: false, Mismatch: true);
 
-        byte[] header = new byte[LocalHeaderFixedLength];
+        Span<byte> header = stackalloc byte[LocalHeaderFixedLength];
         zipStream.Seek(offset, SeekOrigin.Begin);
-        ReadExact(zipStream, header);
-        if (BitConverter.ToUInt32(header, 0) != LocalFileHeaderSignature)
-            return false;
-        ushort flags = BitConverter.ToUInt16(header, 6);
-        uint crc32 = BitConverter.ToUInt32(header, 14);
-        uint compressedField = BitConverter.ToUInt32(header, 18);
-        uint uncompressedField = BitConverter.ToUInt32(header, 22);
-        int nameLength = BitConverter.ToUInt16(header, 26);
-        int extraLength = BitConverter.ToUInt16(header, 28);
+        zipStream.ReadExactly(header);
+        if (BitConverter.ToUInt32(header) != LocalFileHeaderSignature)
+            return new HeaderComparison(Disagree: false, Mismatch: true);
+        ushort flags = BitConverter.ToUInt16(header[6..]);
+        ushort method = BitConverter.ToUInt16(header[8..]);
+        bool disagree = ((flags ^ central.GeneralPurposeFlag) & EncryptionFlags) != 0 || method != central.CompressionMethod;
+        uint crc32 = BitConverter.ToUInt32(header[14..]);
+        uint compressedField = BitConverter.ToUInt32(header[18..]);
+        uint uncompressedField = BitConverter.ToUInt32(header[22..]);
+        int nameLength = BitConverter.ToUInt16(header[26..]);
+        int extraLength = BitConverter.ToUInt16(header[28..]);
         if (nameLength + extraLength > zipStream.Length - zipStream.Position)
-            return false;
+            return new HeaderComparison(disagree, Mismatch: true);
         byte[] name = ReadBytes(zipStream, nameLength);
         byte[] extra = ReadBytes(zipStream, extraLength);
 
         if (!name.AsSpan().SequenceEqual(central.NameBytes))
-            return false;
+            return new HeaderComparison(disagree, Mismatch: true);
         if ((flags & DataDescriptorFlag) != 0)
-            return true;
-        if (crc32 != central.Crc32)
-            return false;
-
+            return new HeaderComparison(disagree, Mismatch: false);
         (long? localUncompressed, long? localCompressed) = TryResolveLocalZip64(extra, uncompressedField, compressedField);
-        return SameOrUnknown(localCompressed, centralCompressed) && SameOrUnknown(localUncompressed, centralUncompressed);
+        bool same = crc32 == central.Crc32
+            && SameOrUnknown(localCompressed, centralCompressed) && SameOrUnknown(localUncompressed, centralUncompressed);
+        return new HeaderComparison(disagree, !same);
     }
 
     private static bool SameOrUnknown(long? a, long? b) => a is null || b is null || a == b;
@@ -218,29 +215,6 @@ internal static class RawZipEntryLocator
 
     // Bit 0 (encrypted) and bit 6 (strong encryption).
     private const ushort EncryptionFlags = 0x0041;
-
-    /// <summary>
-    /// T-F571: whether the entry's local header disagrees with <paramref name="central"/> on
-    /// encryption (bits 0 and 6) or the compression method. .NET reads an entry by its central record
-    /// and other programs by its local header, so the two would give different content; 7-Zip
-    /// (ZipIn.cpp, <c>AreItemsEqual</c>) reports it as a Headers Error and extracts nothing of it. A
-    /// local header that cannot be found or read is not decided here: .NET's reader fails it itself,
-    /// and T-F280 counts it.
-    /// </summary>
-    internal static bool HeadersDisagree(Stream zipStream, CentralDirectoryRecord central)
-    {
-        (_, _, long? localOffset) = TryResolveCentralZip64(central.Extra, central.UncompressedSize, central.CompressedSize, central.LocalHeaderOffset);
-        if (localOffset is not { } offset || offset < 0 || offset > zipStream.Length - LocalHeaderFixedLength)
-            return false;
-        Span<byte> header = stackalloc byte[LocalHeaderFixedLength];
-        zipStream.Seek(offset, SeekOrigin.Begin);
-        zipStream.ReadExactly(header);
-        if (BitConverter.ToUInt32(header) != LocalFileHeaderSignature)
-            return false;
-        ushort flags = BitConverter.ToUInt16(header[6..]);
-        ushort method = BitConverter.ToUInt16(header[8..]);
-        return ((flags ^ central.GeneralPurposeFlag) & EncryptionFlags) != 0 || method != central.CompressionMethod;
-    }
 
     private static IEnumerable<CentralDirectoryRecord> ReadCentralDirectory(
         Stream zipStream, bool resolveZip64 = true, int maxEntries = ArchiveLimits.MaxEntries) =>

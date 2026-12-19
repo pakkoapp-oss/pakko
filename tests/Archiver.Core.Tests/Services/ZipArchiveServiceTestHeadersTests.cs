@@ -78,6 +78,30 @@ public sealed class ZipArchiveServiceTestHeadersTests : IDisposable
         error.Text!.Arguments.Select(a => a.ToString()).Should().Equal("2", "dir/a.txt");
     }
 
+    // T-F632: the headers are compared as the entries are read, and the archive-wide error still comes first.
+    [Fact]
+    public async Task TestAsync_HeaderMismatchInALaterFilteredEntryAndDamagedData_TheHeaderErrorComesFirst()
+    {
+        string path = Path.Combine(_temp.Path, "order.zip");
+        using (ZipArchive zip = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            foreach (string name in new[] { "a.txt", "b.txt" })
+            {
+                using Stream content = zip.CreateEntry(name, CompressionLevel.NoCompression).Open();
+                content.Write("0123456789"u8);
+            }
+        }
+        byte[] bytes = File.ReadAllBytes(path);
+        bytes[LocalHeaderOffset(bytes, "b.txt") + 30] = (byte)'x';
+        bytes[bytes.AsSpan().IndexOf("0123456789"u8)] ^= 0xFF;
+        File.WriteAllBytes(path, bytes);
+
+        ArchiveResult result = await _sut.TestAsync([path], entryFilter: (name, _) => name != "b.txt");
+
+        result.Errors.Select(e => e.Text?.Code).Should().Equal(MessageCode.LocalHeaderMismatch, MessageCode.EntryFailed);
+        result.Errors[0].Text!.Arguments.Select(a => a.ToString()).Should().Equal("1", "b.txt");
+    }
+
     [Fact]
     public async Task TestAsync_LocalCompressedSizeChanged_HeaderError()
     {

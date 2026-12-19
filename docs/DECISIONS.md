@@ -15084,8 +15084,33 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
 
+## T-F632 - a ZIP's Test shows progress from the start (2026-12-20)
+
+The user tested a 397 GB ZIP of 83,806 files on a USB SSD: the window showed neither text nor a moving
+bar for about two minutes (part of it beside a reading script of ours). T-F280's check read every local
+header in a pass of its own before the first entry, with no report, no pause and no cancel. After it,
+T-F571's comparison read the same headers again, 4,096 at a time before that batch's first entry. An
+extraction made the T-F280 pass too, after its last file.
+
+- **Chosen:** one comparison of both kinds (`RawZipEntryLocator.CompareHeaders`), made by the walk as it
+  comes to each entry. Both separate passes are gone; a header is read beside its entry's data, and the
+  walk's cancel, pause and progress hold there as for the data.
+- **Not chosen:** a percent for the pass: it would show two minutes of work that need not exist.
+- **Kept:** one archive-wide error, ahead of the entries' own, and entries a filter leaves out are
+  compared too. A Test that a failed read ends reports the mismatches met until then, not all.
+- Before any byte is read the directory is still walked (seconds at 100,000 files): a Test now says
+  "Checking the archive" there (`ProgressPhase.CheckingArchive`), once a run, as the time left starts
+  over at each such report.
+- The same Test stood at 99 % for its last half minute or so: one percent was 4 GB and only the percent was
+  reported. A Test of one ZIP now reports its bytes, so the window shows them and the speed, as a creation's.
+- **A hash of the whole archive in the ZIP's service data** (the user's question) was not taken: checking
+  it reads the whole archive as a Test does, and the disk is the cost; on a mismatch the Test would
+  still have to read everything to name the file; without a signature it proves nothing against a change.
+
 ## v1.14.1 - the release record (2026-12-19)
 
+- **Certified and published:** the public Store catalog lists 1.14.1.0 (x64, ARM64) above 1.13.1.0, updated
+  2026-12-19 20:08 UTC; the user saw the certification pass on 2026-12-20.
 - **The tag** `v1.14.1` is on `07d8f313` (#333: T-F631, with #332's two commits), with the user's OK given
   for "after the canary and the smoke". The canary on it (run 50515817145): every job success,
   `canary-failed-day` skipped. Main's build (run 50515812499) green; Sonar on #333: 0 issues.
