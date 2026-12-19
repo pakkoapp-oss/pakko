@@ -53,8 +53,8 @@ sent to the Store: its Store update is this one.
   own writer do: 300,000 small files made a 36.3 MB archive, now 535 KB in 73 s (7-Zip: 558 KB in 101 s).
 - **T-F628** - with the temporary folder moved to a drive that gives users only Modify (a second drive's
   root does), 7z, RAR and the other formats Windows' archive library extracts failed every file
-  ("SetNamedSecurityInfoW ... error 5"); their quarantine there is now private to the user, as one next
-  to the destination already was.
+  ("SetNamedSecurityInfoW ... error 5"); their quarantine there, and the folder that holds it, is now
+  private to the user, as one next to the destination already was.
 - **T-F619** - why tar.zst at `-mx=9` took 1.9 GB: zstd 19 costs about 150 MB a thread, and every
   core ran one; no leak.
 - **T-F617** - the release smoke and `scripts/Measure-Comparison.ps1` run on the Store's own bundle
