@@ -25,8 +25,8 @@ internal sealed class FakeAmsiScanner : IAmsiScanner
     public Dictionary<string, byte[]> ScannedContent { get; } = [with(StringComparer.Ordinal)];
     public bool Disposed { get; private set; }
 
-    // T-F506: the array itself, to see what the service does with it after the scan.
-    public Dictionary<string, byte[]> Buffers { get; } = [with(StringComparer.Ordinal)];
+    // T-F506: the buffer itself, to see what the service does with it after the scan.
+    public Dictionary<string, ReadOnlyMemory<byte>> Buffers { get; } = [with(StringComparer.Ordinal)];
 
     // T-F247: entries whose scan fails the way a real AmsiScanBuffer failure surfaces.
     public HashSet<string> FailingContentNames { get; } = [with(StringComparer.Ordinal)];
@@ -37,7 +37,7 @@ internal sealed class FakeAmsiScanner : IAmsiScanner
     // T-F427: AMSI stops being ready after this many scans, as it did on the dev machine.
     public int? NotReadyAfterCalls { get; init; }
 
-    public (ThreatVerdict Verdict, string? ThreatName) ScanBuffer(byte[] buffer, int length, string contentName)
+    public (ThreatVerdict Verdict, string? ThreatName) ScanBuffer(ReadOnlyMemory<byte> buffer, int length, string contentName)
     {
         // T-F247: the real AmsiScanBuffer rejects a zero-length buffer with E_INVALIDARG, which
         // AmsiScanner turns into this exception — the fake does the same.
@@ -46,7 +46,7 @@ internal sealed class FakeAmsiScanner : IAmsiScanner
         if (Calls.Count >= NotReadyAfterCalls)
             throw new InvalidOperationException("AmsiScanBuffer failed (HRESULT 0x80070015).");
         Calls.Add((contentName, length));
-        ScannedContent[contentName] = buffer.AsSpan(0, length).ToArray();
+        ScannedContent[contentName] = buffer[..length].ToArray();
         Buffers[contentName] = buffer;
         if (BlockedContentNames.Contains(contentName))
             return (ThreatVerdict.Inconclusive, null);
@@ -114,13 +114,13 @@ public sealed class AntivirusScanServiceTests : IDisposable
         await CreateService(scanner).ScanAsync(new AntivirusScanOptions { ArchivePaths = [zip] });
 
         scanner.ScannedContent["secret.txt"].Should().NotBeEmpty();
-        scanner.Buffers["secret.txt"].AsSpan(0, scanner.Calls.Single().Length).ToArray().Should().OnlyContain(b => b == 0);
+        scanner.Buffers["secret.txt"][..scanner.Calls.Single().Length].ToArray().Should().OnlyContain(b => b == 0);
     }
 
-    // T-F506: a large entry gets an array of its own size, not the shared pool's next power of two,
+    // T-F506: a large entry gets a buffer of its own size, not the shared pool's next power of two,
     // which the pool then kept (up to 256 MiB) after the scan.
     [Fact]
-    public async Task ScanAsync_LargeEntry_GetsAnArrayOfItsOwnSize()
+    public async Task ScanAsync_LargeEntry_GetsABufferOfItsOwnSize_FreedAfterItsScan()
     {
         const int size = 3 * 1024 * 1024 + 1;
         string zip = Path.Combine(_temp.Path, "large.zip");
@@ -132,6 +132,9 @@ public sealed class AntivirusScanServiceTests : IDisposable
         await CreateService(scanner).ScanAsync(new AntivirusScanOptions { ArchivePaths = [zip] });
 
         scanner.Buffers["large.bin"].Length.Should().Be(size);
+        // T-F630: left to the garbage collector, such buffers piled up scan after scan.
+        Action read = () => _ = scanner.Buffers["large.bin"].Span.Length;
+        read.Should().Throw<ObjectDisposedException>();
     }
 
     [Fact]

@@ -15084,6 +15084,50 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
 
+## T-F630 - an operation frees its own large buffers (2026-12-19)
+
+Found by `APP-046` before the v1.14.1 tag: a tar.zst at Best with "Use more memory", then the same
+unticked in the same window, peaked at 1,436 MB where one creation is held to 1 GB. Alone in a fresh
+window it took 807 MB. Not a leak: a full collection brought the process to about 10 MB. The chunk
+buffers were arrays (about 32 MB a chunk) in the large object heap, dead when the archive was done but
+collected only when .NET next ran a gen-2 collection, so the next archive's came on top.
+
+**Invariant:** a buffer an operation takes by the megabyte is freed as the operation ends.
+
+**Measured** (a process repeating one operation, private MB before > peak > after, each run; a 300 MB
+file, 3,000 small files for tar.zst, four 150 MB entries to read):
+
+| Operation | Before | After |
+|---|---|---|
+| tar.zst, Best | 6>648>195, 195>827>362, 362>829>377 | 7>645>14, 14>643>17, 17>645>17 |
+| ZIP, Best | 7>141>139, 139>262>259, 259>383>380, 380>503>496 | 7>140>18, 18>140>18, 18>140>14, 14>136>13 |
+| ZIP, no compression | up to 269, rising 65 an archive | 73 to 81, back to 11 |
+| Scan, tar.gz | 8>625>624, 624>1233>1232, 1232>1837>1836 | 8>171>19, 16>169>17, 17>169>15 |
+| Scan, ZIP | 8>621>621, 621>773>469 | 7>163>11, 11>162>11 |
+
+Level before and after: creating tar, tar.xz, tar.lzma, 7z, .xz (the helper's or tar.exe's memory);
+testing, extracting and listing ZIP, tar, tar.gz, tar.zst, tar.xz, tar.bz2, 7z; a ZIP with a password;
+verifying PAR2; CRC-32 and SHA-256. The same matrix after the fix: every operation ends at 8 to 48 MB.
+
+**Chosen:** `IO/NativeBuffer`, native memory its owner frees, behind `Memory<byte>`; a use after the
+free throws. Owners: `ChunkedCompressionStream` (once its workers ended), `ChunkBufferPool` (after the
+ZIP pipeline, which waits for every task), the scan of one entry, `Par2SliceCombiner` (up to 384 MB).
+The scan reads in 1 MiB steps: a stream without a `Memory` read of its own rents an array as long as the
+read asked for.
+
+**Rejected:** `GC.Collect` after each operation (Sonar S1215; it treats the symptom, pauses the App's UI
+and needs a call at every end); buffers kept for the next archive (held while the window idles); rewording
+the promise of 1 GB, which the App, README, changelog and the Store text make. No finalizer on
+`NativeBuffer`: CA2015, a span does not keep its owner alive.
+
+**Why it was missed:** every measurement ran one operation a process (`pakko`, `Measure-Comparison.ps1`), and the
+tests counted the buffers one run made, not what was left after it. `RepeatedOperationMemoryTests` repeats
+operations in one process: managed bytes allocated a run, and private memory kept after a full collection.
+
+Siblings: an operation's megabyte buffers freed as it ends; `new T[`, `MemoryStream`, `ArrayPool`,
+`GC.Allocate*`, `ReadAllBytes` in `src` = fixed 4, the rest hold at most a few MB each or are the pool's
+(at most 1 MiB an array).
+
 ## v1.14.1's creation table, before and after T-F623 to T-F629 (2026-12-18)
 
 The same sources on D: (documents, photos, code; 374 MB as a tar), one run each, creation

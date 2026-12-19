@@ -51,23 +51,18 @@ internal sealed partial class AmsiScanner : IAmsiScanner
         }
     }
 
-    public (ThreatVerdict Verdict, string? ThreatName) ScanBuffer(byte[] buffer, int length, string contentName)
+    public (ThreatVerdict Verdict, string? ThreatName) ScanBuffer(ReadOnlyMemory<byte> buffer, int length, string contentName)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        // GCHandle pinning (not `fixed`/unsafe) — this project doesn't otherwise enable
-        // AllowUnsafeBlocks, and a single pin per scanned entry is not a hot path worth the extra
-        // surface. Mirrors how other P/Invoke call sites in this codebase avoid unsafe blocks.
-        var handle = GCHandle.Alloc(buffer, GCHandleType.Pinned);
-        try
+        // SAFETY: the slice proves length is within the buffer, which stays pinned for the call.
+        unsafe
         {
-            int hr = NativeMethods.AmsiScanBuffer(
-                _context, handle.AddrOfPinnedObject(), (uint)length, contentName, _session, out int result);
-            return InterpretScanResult(hr, result);
-        }
-        finally
-        {
-            handle.Free();
+            fixed (byte* start = buffer.Span[..length])
+            {
+                int hr = NativeMethods.AmsiScanBuffer(_context, (IntPtr)start, (uint)length, contentName, _session, out int result);
+                return InterpretScanResult(hr, result);
+            }
         }
     }
 

@@ -35,7 +35,7 @@ internal static class DotNetTarWriter
     /// </summary>
     internal static async Task WriteAsync(
         string archivePath, ArchiveOptions options, int window, IEnumerable<HelperWriter.FeedItem> items, SourceReading reading,
-        Func<ReadOnlyMemory<byte>, byte[], CancellationToken, Task<int>>? bzip2, CancellationToken cancellationToken)
+        Func<ReadOnlyMemory<byte>, Memory<byte>, CancellationToken, Task<int>>? bzip2, CancellationToken cancellationToken)
     {
         await using var archive = new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16);
         await WriteToAsync(archive, options, window, items, reading, bzip2, cancellationToken).ConfigureAwait(false);
@@ -55,7 +55,7 @@ internal static class DotNetTarWriter
 
     private static async Task WriteToAsync(
         Stream archive, ArchiveOptions options, int window, IEnumerable<HelperWriter.FeedItem> items, SourceReading reading,
-        Func<ReadOnlyMemory<byte>, byte[], CancellationToken, Task<int>>? bzip2, CancellationToken cancellationToken)
+        Func<ReadOnlyMemory<byte>, Memory<byte>, CancellationToken, Task<int>>? bzip2, CancellationToken cancellationToken)
     {
         if (TarSandboxedService.ChunkChoice(options.Format, options.CompressionLevel) is not { } choice)
         {

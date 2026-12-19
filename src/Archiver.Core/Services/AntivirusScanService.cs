@@ -40,9 +40,14 @@ public sealed class AntivirusScanService : IAntivirusScanService
     // basis. See docs/DECISIONS.md's T-F151 entry for the full spike account.
     internal const long MaxScannableEntryBytes = 256L * 1024 * 1024;
 
-    // T-F506: larger entries get an array of their own size. The shared pool rounds up to a power of
+    // T-F506: larger entries get a buffer of their own size. The shared pool rounds up to a power of
     // two and keeps what is returned, so one scan of a 200 MiB entry held 256 MiB for the process's life.
+    // T-F630: that buffer is native memory, freed after the entry: as arrays left to the garbage
+    // collector, three scans of four 150 MiB entries held 1.8 GB.
     private const int PooledScanBufferMaxBytes = 1024 * 1024;
+
+    // A stream that does not override the Memory overload rents an array as long as the read asked for.
+    private const int ScanReadBytes = 1024 * 1024;
 
     private readonly Func<Task<TarCapabilities>> _tarCapabilities;
     private readonly GroupPolicyOptions _policy;
@@ -472,14 +477,16 @@ public sealed class AntivirusScanService : IAntivirusScanService
 
         int intLength = (int)length;
         bool pooled = intLength <= PooledScanBufferMaxBytes;
-        byte[] buffer = pooled ? ArrayPool<byte>.Shared.Rent(Math.Max(intLength, 1)) : GC.AllocateUninitializedArray<byte>(intLength);
+        byte[]? rented = pooled ? ArrayPool<byte>.Shared.Rent(Math.Max(intLength, 1)) : null;
+        using NativeBuffer? own = pooled ? null : new NativeBuffer(intLength);
+        Memory<byte> buffer = rented ?? own!.Memory;
         int totalRead = 0;
         try
         {
             using Stream stream = openStream();
             while (totalRead < intLength)
             {
-                int read = await stream.ReadAsync(buffer.AsMemory(totalRead, intLength - totalRead), cancellationToken)
+                int read = await stream.ReadAsync(buffer.Slice(totalRead, Math.Min(intLength - totalRead, ScanReadBytes)), cancellationToken)
                     .ConfigureAwait(false);
                 if (read == 0) break;
                 totalRead += read;
@@ -534,9 +541,9 @@ public sealed class AntivirusScanService : IAntivirusScanService
         finally
         {
             // T-F506: the plaintext of an encrypted entry does not outlive its scan.
-            CryptographicOperations.ZeroMemory(buffer.AsSpan(0, totalRead));
-            if (pooled)
-                ArrayPool<byte>.Shared.Return(buffer);
+            CryptographicOperations.ZeroMemory(buffer.Span[..totalRead]);
+            if (rented is not null)
+                ArrayPool<byte>.Shared.Return(rented);
         }
     }
 

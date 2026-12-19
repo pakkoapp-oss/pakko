@@ -238,7 +238,7 @@ internal static class ParallelSingleArchiveWriter
 
         var tracker = new ProgressTracker(progress, totalBytes);
 
-        // Both disposed only after RunPipelineAsync, which waits for every compression it started;
+        // All disposed only after RunPipelineAsync, which waits for every compression it started;
         // a shared pool is its run's to dispose.
         if (settings.Deflaters is { } shared && shared.Level != settings.Level)
             throw new ArgumentException($"A {shared.Level} pool for a {settings.Level} archive.", nameof(settings));
@@ -248,8 +248,9 @@ internal static class ParallelSingleArchiveWriter
         SemaphoreSlim? largeFileGate = settings.OneLargeFileAtATime ? settings.LargeFileGate ?? ownGate : null;
         // T-F598: at NoCompression every large file goes through the chunks, stored. T-F599: an
         // encrypted one too, encrypted by the merge as it appends the chunks.
+        using ChunkBufferPool? ownBuffers = settings.ChunkBuffers is null ? new ChunkBufferPool(settings.ChunkBytes) : null;
         var chunked = new ChunkedDeflate(
-            settings.ChunkBuffers ?? new ChunkBufferPool(settings.ChunkBytes), deflaters, settings.SourceShare,
+            settings.ChunkBuffers ?? ownBuffers!, deflaters, settings.SourceShare,
             (handle, length) => settings.Level == CompressionLevel.NoCompression || ZipStorePredictor.ShouldStore(handle, length, settings.Level),
             tracker.ReportBytes, settings.AfterChunkRead, settings.BeforeChunkDeflate, largeFileGate, settings.Password, settings.Pause,
             (item, read, ct) => CompressReadFileAsync(item, read, settings, deflaters, tracker, ct), settings.WhileSmallFileRead)
@@ -611,13 +612,13 @@ internal static class ParallelSingleArchiveWriter
             if (chunked.Pause is { } pause)
                 await pause.WaitAsync(cancellationToken).ConfigureAwait(false);
             await computeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            byte[] input = chunked.Buffers.Rent();
+            NativeBuffer input = chunked.Buffers.Rent();
             int wanted = (int)Math.Min(chunkBytes, size - offset);
             last = offset + wanted == size;
             WorkResult? failure = null;
             try
             {
-                source.ReadExactly(input.AsSpan(0, wanted));
+                source.ReadExactly(input.Memory.Span[..wanted]);
                 if (last)
                     source.ReadByte();
             }
@@ -648,7 +649,7 @@ internal static class ParallelSingleArchiveWriter
     }
 
     /// <summary>One chunk as the producer read it; <see cref="Source"/> is the file's handle on its last chunk only.</summary>
-    private sealed record ChunkPiece(FileWorkItem Item, long FileSize, long Index, byte[] Input, int Length, FileStream? Source)
+    private sealed record ChunkPiece(FileWorkItem Item, long FileSize, long Index, NativeBuffer Input, int Length, FileStream? Source)
     {
         public bool IsLast => Source is not null;
     }
@@ -668,15 +669,15 @@ internal static class ParallelSingleArchiveWriter
             WorkResult chunk = await Task.Run(() =>
             {
                 chunked.BeforeChunkDeflate?.Invoke(piece.Item.EntryName, (int)piece.Index);
-                ReadOnlySpan<byte> input = piece.Input.AsSpan(0, piece.Length);
+                ReadOnlySpan<byte> input = piece.Input.Memory.Span[..piece.Length];
                 var crc = new Crc32.Accumulator();
                 crc.Update(input);
-                byte[] output = chunked.Buffers.Rent();
+                NativeBuffer output = chunked.Buffers.Rent();
                 DeflateEncoderPool.Deflater deflater = chunked.Deflaters.Rent();
                 int written;
                 try
                 {
-                    written = deflater.CompressChunk(input, output, piece.IsLast);
+                    written = deflater.CompressChunk(input, output.Memory.Span, piece.IsLast);
                 }
                 catch
                 {
@@ -710,15 +711,15 @@ internal static class ParallelSingleArchiveWriter
             {
                 chunked.BeforeChunkDeflate?.Invoke(piece.Item.EntryName, (int)piece.Index);
                 var crc = new Crc32.Accumulator();
-                ReadOnlySpan<byte> input = piece.Input.AsSpan(0, piece.Length);
+                ReadOnlySpan<byte> input = piece.Input.Memory.Span[..piece.Length];
                 crc.Update(input);
                 if (!chunked.StoredAsDeflate)
                 {
                     return WorkResult.ForChunk(piece.Item, piece.FileSize, piece.Index, piece.Input, piece.Length, piece.Length, crc.Finish(),
                         ZipEntryWriter.StoredMethod, piece.Source);
                 }
-                byte[] output = chunked.Buffers.Rent();
-                int written = StoredDeflateBlocks.Write(input, output, piece.IsLast);
+                NativeBuffer output = chunked.Buffers.Rent();
+                int written = StoredDeflateBlocks.Write(input, output.Memory.Span, piece.IsLast);
                 chunked.Buffers.Return(piece.Input);
                 return WorkResult.ForChunk(piece.Item, piece.FileSize, piece.Index, output, written, piece.Length, crc.Finish(),
                     ZipEntryWriter.DeflateMethod, piece.Source);
@@ -766,8 +767,8 @@ internal static class ParallelSingleArchiveWriter
             streamed.NextIndex++;
         }
 
-        byte[] buffer = chunk.ChunkBuffer!;
-        await writer.AppendStreamedAsync(buffer.AsMemory(0, chunk.ChunkLength), cancellationToken).ConfigureAwait(false);
+        NativeBuffer buffer = chunk.ChunkBuffer!;
+        await writer.AppendStreamedAsync(buffer.Memory[..chunk.ChunkLength], cancellationToken).ConfigureAwait(false);
         chunked.Buffers.Return(buffer);
         streamed.Compressed += chunk.ChunkLength;
         if (!chunk.IsLastChunk)

@@ -1,3 +1,5 @@
+using Archiver.Core.IO;
+
 namespace Archiver.Core.Recovery;
 
 /// <summary>How many slice-sized inputs a combination reads and outputs it writes.</summary>
@@ -9,7 +11,8 @@ internal readonly record struct Par2CombineShape(long SliceSize, int InputCount,
 /// inputs the intact slices plus the chosen recovery blocks. Memory stays bounded whatever the
 /// slice size: the slice is processed in ranges, each range reading only its part of every input.
 /// T-F607: the next batch is read while the current one is computed, into a second set of input
-/// buffers, so a disk read no longer stops every core.
+/// buffers, so a disk read no longer stops every core. T-F630: the buffers, up to
+/// <see cref="MostBufferBytes"/>, are freed as the combination ends.
 /// </summary>
 internal static class Par2SliceCombiner
 {
@@ -39,8 +42,9 @@ internal static class Par2SliceCombiner
         int width = RangeWidth(Math.Min(shape.SliceSize, maxRangeWidth), shape.OutputCount);
         int batch = (int)Math.Clamp(InputBatchBudget / width, 1, MaxBatch);
         int inputs = Math.Min(batch, shape.InputCount);
-        byte[][][] inputSets = [NewBuffers(inputs, width), NewBuffers(inputs, width)];
-        var buffers = new Buffers(NewBuffers(shape.OutputCount, width), inputSets[0], new ushort[shape.OutputCount * batch]);
+        using var owned = new OwnedBuffers();
+        NativeBuffer[][] inputSets = [owned.Make(inputs, width), owned.Make(inputs, width)];
+        var buffers = new Buffers(owned.Make(shape.OutputCount, width), inputSets[0], new ushort[shape.OutputCount * batch]);
         var options = new ParallelOptions { CancellationToken = cancellationToken };
         Step[] steps = Steps(shape, width, batch);
 
@@ -55,8 +59,8 @@ internal static class Par2SliceCombiner
                 pending = s + 1 < steps.Length ? ReadAsync(steps[s + 1], inputSets[(s + 1) % 2], read, cancellationToken) : null;
                 if (step.First == 0)
                 {
-                    foreach (byte[] output in buffers.Outputs)
-                        Array.Clear(output);
+                    foreach (NativeBuffer output in buffers.Outputs)
+                        output.Memory.Span.Clear();
                 }
 
                 FillFactors(buffers.Factors, batch, step.First, step.Count, coefficient);
@@ -66,7 +70,7 @@ internal static class Par2SliceCombiner
                 if (step.First + step.Count >= shape.InputCount)
                 {
                     for (int o = 0; o < shape.OutputCount; o++)
-                        write(o, step.Start, buffers.Outputs[o].AsSpan(0, step.Width));
+                        write(o, step.Start, buffers.Outputs[o].Memory.Span[..step.Width]);
                 }
             }
         }
@@ -91,13 +95,13 @@ internal static class Par2SliceCombiner
         return [.. steps];
     }
 
-    private static Task ReadAsync(Step step, byte[][] inputs, InputReader read, CancellationToken cancellationToken) =>
+    private static Task ReadAsync(Step step, NativeBuffer[] inputs, InputReader read, CancellationToken cancellationToken) =>
         Task.Run(() =>
         {
             for (int g = 0; g < step.Count; g++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                read(step.First + g, step.Start, inputs[g].AsSpan(0, step.Width));
+                read(step.First + g, step.Start, inputs[g].Memory.Span[..step.Width]);
             }
         }, cancellationToken);
 
@@ -136,13 +140,13 @@ internal static class Par2SliceCombiner
             int o = task / chunks;
             int from = task % chunks * ChunkWidth;
             int length = Math.Min(ChunkWidth, rangeWidth - from);
-            Span<byte> destination = buffers.Outputs[o].AsSpan(from, length);
+            Span<byte> destination = buffers.Outputs[o].Memory.Span.Slice(from, length);
             for (int g = 0; g < count; g++)
-                Gf16Region.MulAdd(buffers.Factors[o * batch + g], buffers.Inputs[g].AsSpan(from, length), destination);
+                Gf16Region.MulAdd(buffers.Factors[o * batch + g], buffers.Inputs[g].Memory.Span.Slice(from, length), destination);
         });
     }
 
-    private sealed record Buffers(byte[][] Outputs, byte[][] Inputs, ushort[] Factors);
+    private sealed record Buffers(NativeBuffer[] Outputs, NativeBuffer[] Inputs, ushort[] Factors);
 
     /// <summary>The range of each slice one step processes: all outputs together fit the budget.
     /// A multiple of 4, as slice sizes are.</summary>
@@ -152,11 +156,28 @@ internal static class Par2SliceCombiner
         return (int)Math.Max(4, width & ~3L);
     }
 
-    private static byte[][] NewBuffers(int count, int length)
+    // Disposed after the last read and the last computation ended (WaitQuietly, Parallel.For), and when
+    // making one of the buffers fails: each is listed as it is made.
+    private sealed class OwnedBuffers : IDisposable
     {
-        byte[][] buffers = new byte[count][];
-        for (int i = 0; i < count; i++)
-            buffers[i] = new byte[length];
-        return buffers;
+        private readonly List<NativeBuffer> _made = [];
+
+        public NativeBuffer[] Make(int count, int length)
+        {
+            var buffers = new NativeBuffer[count];
+            for (int i = 0; i < count; i++)
+            {
+                buffers[i] = new NativeBuffer(length);
+                _made.Add(buffers[i]);
+            }
+            return buffers;
+        }
+
+        public void Dispose()
+        {
+            foreach (NativeBuffer buffer in _made)
+                ((IDisposable)buffer).Dispose();
+            _made.Clear();
+        }
     }
 }

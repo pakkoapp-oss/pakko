@@ -18,13 +18,13 @@ internal sealed class FakeAmsiScanner : IAmsiScanner
     public List<string> ScannedContentNames { get; } = [];
     public bool Disposed { get; private set; }
 
-    public (ThreatVerdict Verdict, string? ThreatName) ScanBuffer(byte[] buffer, int length, string contentName)
+    public (ThreatVerdict Verdict, string? ThreatName) ScanBuffer(ReadOnlyMemory<byte> buffer, int length, string contentName)
     {
         // T-F247: the real AmsiScanBuffer rejects a zero-length buffer (E_INVALIDARG).
         if (length == 0)
             throw new InvalidOperationException("AmsiScanBuffer failed (HRESULT 0x80070057).");
         ScannedContentNames.Add(contentName);
-        bool textMatch = DetectedText is not null && Encoding.ASCII.GetString(buffer, 0, length).Contains(DetectedText, StringComparison.Ordinal);
+        bool textMatch = DetectedText is not null && Encoding.ASCII.GetString(buffer.Span[..length]).Contains(DetectedText, StringComparison.Ordinal);
         return DetectedContentNames.Contains(contentName) || textMatch
             ? (ThreatVerdict.ThreatDetected, "Fake-Test-Threat")
             : (ThreatVerdict.Clean, null);

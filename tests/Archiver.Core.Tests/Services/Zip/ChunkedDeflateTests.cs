@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using Archiver.Core.IO;
 using Archiver.Core.Models;
 using Archiver.Core.Services.Zip;
 using Archiver.Core.Tests.Helpers;
@@ -421,6 +422,29 @@ public sealed class ChunkedDeflateTests : IDisposable
         errors.Should().BeEmpty();
         ReadBack(archive, "big.txt").Should().HaveCount(64 * Chunk);
         buffers.Created.Should().BeInRange(1, 2 * 4 + 2);
+        buffers.Dispose();
+    }
+
+    // T-F630: a run's buffers are freed with the pool, the ones never given back included: each
+    // archive of one window added its 120 MB to the last one's.
+    [Fact]
+    public void ADisposedPool_FreesEveryBufferItMade()
+    {
+        var buffers = new ChunkBufferPool(Chunk);
+        Memory<byte> returned, kept;
+        NativeBuffer first = buffers.Rent();
+        returned = first.Memory;
+        kept = buffers.Rent().Memory;
+        buffers.Return(first);
+
+        buffers.Dispose();
+
+        foreach (Memory<byte> freed in new[] { returned, kept })
+        {
+            Action read = () => _ = freed.Span.Length;
+            read.Should().Throw<ObjectDisposedException>();
+        }
+        buffers.Created.Should().Be(2);
     }
 
     // A worker that fails must fail the run: none of its chunk reaches the archive, and the caller
