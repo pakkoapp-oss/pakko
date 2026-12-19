@@ -67,6 +67,39 @@ public sealed class SandboxedProcessLauncherTests
         }
     }
 
+    // T-F630: what the writer writes may be memory its caller frees once the call is over, so no end of
+    // the call, a cancel or a failure, may come before the writer's own.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunAsync_CancelledOrFailed_ReturnsOnlyOnceTheStdInWriterEnded(bool cancelled)
+    {
+        using var cancel = new CancellationTokenSource();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool ended = false;
+
+        Task<(int, string, string)> run = SandboxedProcessLauncher.RunAsync(
+            @"C:\Windows\System32\cmd.exe", cancelled ? ["/c", "set /p x="] : ["/c", "echo x"],
+            new ProcessLaunchOptions(
+                OnStdOutBytes: cancelled ? null : _ => throw new InvalidDataException("not the output expected"),
+                StdInWriter: async (_, token) =>
+                {
+                    started.SetResult();
+                    try { await Task.Delay(Timeout.Infinite, token); }
+                    catch (OperationCanceledException) { /* the end of the run, as a writer between two writes sees it */ }
+                    await Task.Delay(300, CancellationToken.None);
+                    ended = true;
+                }),
+            cancel.Token);
+        await started.Task;
+        if (cancelled)
+            await cancel.CancelAsync();
+
+        await run.Invoking(r => r.WaitAsync(TimeSpan.FromSeconds(30))).Should().ThrowAsync<Exception>()
+            .Where(ex => cancelled ? ex is OperationCanceledException : ex is InvalidDataException);
+        ended.Should().BeTrue();
+    }
+
     [Fact]
     public async Task RunAsync_StdErrFile_TakesTheChildsStdErr()
     {

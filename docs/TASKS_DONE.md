@@ -18692,6 +18692,8 @@ archive types and checks above all.
   scan's large entries and `Par2SliceCombiner`; tests red with the frees removed
   (`Disposed_ItsBuffersAreFreedAtOnce`, `ADisposedPool_FreesEveryBufferItMade`,
   `ScanAsync_LargeEntry_GetsABufferOfItsOwnSize_FreedAfterItsScan`).
+- [x] No buffer is freed under a user: a helper run ends only after its stdin writer, on a cancel or a failure
+  too (found reviewing the frees before the tag; red without it).
 - [x] `RepeatedOperationMemoryTests` (every PR, about 10 s): creating ZIP, tar.gz and tar.zst, a scan and the
   PAR2 combination, each repeated in one process, keep no memory; red with each free removed (236 to 643 MB kept).
 - [x] Every creation format and, for seven formats, test, extract, scan and list, repeated in one process

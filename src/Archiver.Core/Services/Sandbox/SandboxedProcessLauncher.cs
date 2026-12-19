@@ -233,8 +233,28 @@ internal static partial class SandboxedProcessLauncher
         using CancellationTokenRegistration killOnCancel = cancellationToken.Register(
             () => _ = NativeMethods.TerminateProcess(processHandle, 1));
 
-        Task stdInTask = StartStdIn(stdInWrite, options, cancellationToken);
+        using var stdInStop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Task stdInTask = StartStdIn(stdInWrite, options, stdInStop.Token);
+        try
+        {
+            return await ReadUntilExitAsync(processHandle, options, stdInTask, stdOutRead, stdErrRead, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // T-F630: the writer may be writing memory its caller frees after this call. With the child
+            // gone its write fails, and its token ends whatever else it waits for.
+            TerminateAndWait(processHandle);
+            await stdInStop.CancelAsync().ConfigureAwait(false);
+            try { await stdInTask.ConfigureAwait(false); }
+            catch { /* the exception in flight is what the caller needs */ }
+            throw;
+        }
+    }
 
+    private static async Task<(int ExitCode, string StdOut, string StdErr)> ReadUntilExitAsync(
+        SafeProcessOrThreadHandle processHandle, ProcessLaunchOptions options, Task stdInTask,
+        SafeFileHandle stdOutRead, SafeFileHandle? stdErrRead, CancellationToken cancellationToken)
+    {
         using var stdOutFile = new FileStream(stdOutRead, FileAccess.Read);
         using Stream stdOutStream = options.StdOutLimit is { } limit
             ? new LimitedStdOut(stdOutFile, limit, () => _ = NativeMethods.TerminateProcess(processHandle, 1))
@@ -298,7 +318,8 @@ internal static partial class SandboxedProcessLauncher
     }
 
     // Written on its own thread and not awaited with the readers: a child that stops reading must
-    // not keep a cancel waiting. Terminating the child breaks the pipe, which ends the write.
+    // not keep a cancel waiting. Terminating the child breaks the pipe, which ends the write; only
+    // then is it awaited.
     private static Task WriteStdIn(SafeFileHandle stdInWrite, byte[] data)
     {
         FileStream stream = StdInStream(stdInWrite);
