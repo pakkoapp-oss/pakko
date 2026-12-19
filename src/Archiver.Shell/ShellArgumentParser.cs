@@ -27,7 +27,7 @@ public sealed record ParsedCommand
     public IReadOnlyList<string> Files { get; init; } = [];
     public string? ErrorMessage { get; init; }
 
-    // T-F105: only Archive uses this — set from an optional "--format zip|tar" pair right after
+    // T-F105: only Archive uses this — set from an optional "--format zip|tar|tar.gz|7z" pair right after
     // "--archive". Defaults to Zip, matching Archiver.ShellExtension.dll's BuildArchiveArgs,
     // which stays flag-less for the pre-existing zip one-click command.
     public ArchiveContainerFormat Format { get; init; } = ArchiveContainerFormat.Zip;
@@ -94,10 +94,10 @@ public static class ShellArgumentParser
     }
 
     // T-F105: "--archive" alone means ZIP (unchanged pre-existing behavior); an optional
-    // "--format zip|tar|7z" pair, consumed right after "--archive" and before the file paths,
+    // "--format zip|tar|tar.gz|7z" pair, consumed right after "--archive" and before the file paths,
     // selects another format. Only these values are accepted here — the one-click shell command
-    // never prompts the user, so it takes each format as its defaults make it (plain zip, plain
-    // tar, and since T-F342 a 7z with the default method); the Compress dialog's full selector
+    // never prompts the user, so it takes each format as its defaults make it (zip, tar, tar.gz
+    // since T-F631, and since T-F342 a 7z with the default method); the Compress dialog's full selector
     // goes through MainViewModel's IArchiveCreationRouter call directly, not this CLI path.
     private static ParsedCommand ParseArchive(string[] args)
     {
@@ -113,6 +113,7 @@ public static class ShellArgumentParser
             {
                 "zip" => ArchiveContainerFormat.Zip,
                 "tar" => ArchiveContainerFormat.Tar,
+                "tar.gz" => ArchiveContainerFormat.TarGz,
                 "7z"  => ArchiveContainerFormat.SevenZip,
                 _     => (ArchiveContainerFormat)(-1),
             };

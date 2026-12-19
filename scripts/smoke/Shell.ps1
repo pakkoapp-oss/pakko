@@ -69,12 +69,14 @@ Add-SmokeStep 'SHL-003' {
     $listed = Invoke-Pakko @('l', '-sccUTF-8', $zip)
     Assert-Smoke ($listed.Output.Contains("$name/sub/empty.dat")) "the entries lost their folder prefix: $($listed.Output)"
 
-    $run = Invoke-Shell -Arguments @('--archive', '--format', 'tar', $source) -TimeoutSeconds 30
-    Assert-Smoke ($run.Exited -and $run.ExitCode -eq 0) "--archive --format tar: exited=$($run.Exited) code=$($run.ExitCode) $($run.Text)"
-    $tar = Join-Path $folder "$name.tar"
-    Assert-Smoke (Test-Path -LiteralPath $tar) '--archive --format tar made no <name>.tar next to the source'
-    $entries = Invoke-Tool -Exe $Smoke.Tar -Arguments @('-tf', $tar)
-    Assert-Smoke ($entries.ExitCode -eq 0 -and @($entries.Output -split '\r?\n' | Where-Object { $_ -match 'empty\.dat$' }).Count -eq 1) "tar -tf does not list the tar's entries: $($entries.Text)"
+    foreach ($format in 'tar', 'tar.gz') {
+        $run = Invoke-Shell -Arguments @('--archive', '--format', $format, $source) -TimeoutSeconds 30
+        Assert-Smoke ($run.Exited -and $run.ExitCode -eq 0) "--archive --format ${format}: exited=$($run.Exited) code=$($run.ExitCode) $($run.Text)"
+        $tar = Join-Path $folder "$name.$format"
+        Assert-Smoke (Test-Path -LiteralPath $tar) "--archive --format $format made no <name>.$format next to the source"
+        $entries = Invoke-Tool -Exe $Smoke.Tar -Arguments @('-tf', $tar)
+        Assert-Smoke ($entries.ExitCode -eq 0 -and @($entries.Output -split '\r?\n' | Where-Object { $_ -match 'empty\.dat$' }).Count -eq 1) "tar -tf does not list the $format's entries: $($entries.Text)"
+    }
 }
 
 Add-SmokeStep 'SHL-004' {

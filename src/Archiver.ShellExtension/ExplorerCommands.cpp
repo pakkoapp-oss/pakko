@@ -362,7 +362,7 @@ STDMETHODIMP ArchiveCommand::EnumSubCommands(IEnumExplorerCommand** ppEnum) noex
 }
 
 // ---------------------------------------------------------------------------
-// TarArchiveCommand (T-F105) — "Add to <name>.tar", plain/uncompressed tar only
+// TarArchiveCommand — "Add to <name>.tar.gz" (T-F631; plain tar until then, T-F105)
 // ---------------------------------------------------------------------------
 
 STDMETHODIMP TarArchiveCommand::GetTitle(IShellItemArray* psia, LPWSTR* ppszName) noexcept
@@ -370,7 +370,7 @@ STDMETHODIMP TarArchiveCommand::GetTitle(IShellItemArray* psia, LPWSTR* ppszName
     if (!ppszName) return E_POINTER;
     try
     {
-        return SHStrDupW(BuildAddToArchiveTitle(GetPathsFromShellItemArray(psia), L".tar", GetCurrentUILanguageTag()).c_str(), ppszName);
+        return SHStrDupW(BuildAddToArchiveTitle(GetPathsFromShellItemArray(psia), L".tar.gz", GetCurrentUILanguageTag()).c_str(), ppszName);
     }
     catch (...) { return SHStrDupW(GetLocalizedString(StringId::ArchiveFallback).c_str(), ppszName); }
 }
@@ -399,8 +399,8 @@ STDMETHODIMP TarArchiveCommand::GetCanonicalName(GUID* pguidCommandName) noexcep
 STDMETHODIMP TarArchiveCommand::GetState(IShellItemArray* psia, BOOL, EXPCMDSTATE* pCmdState) noexcept
 {
     if (!pCmdState) return E_POINTER;
-    // T-F262: hidden under BlockedFormats=tar or DisableTarExtraction=1 (creation runs tar.exe too).
-    *pCmdState = (AllPathsAreZip(GetPathsFromShellItemArray(psia)) || !IsCreationFormatAllowed(L"tar", GetMenuPolicy())) ? ECS_HIDDEN : ECS_ENABLED;
+    // T-F262: hidden under BlockedFormats=gzip or DisableTarExtraction=1, as Core refuses both.
+    *pCmdState = (AllPathsAreZip(GetPathsFromShellItemArray(psia)) || !IsCreationFormatAllowed(L"gzip", GetMenuPolicy())) ? ECS_HIDDEN : ECS_ENABLED;
     return S_OK;
 }
 
@@ -408,7 +408,7 @@ STDMETHODIMP TarArchiveCommand::Invoke(IShellItemArray* psia, IBindCtx*) noexcep
 {
     try
     {
-        return RunShellCommand(psia, BuildArchiveArgs(L"tar"));
+        return RunShellCommand(psia, BuildArchiveArgs(L"tar.gz"));
     }
     catch (...) { return E_FAIL; }
 }
@@ -1190,9 +1190,9 @@ STDMETHODIMP PakkoRootCommand::EnumSubCommands(IEnumExplorerCommand** ppEnum) no
         // kCompress before kCompressToZip). Test archive is a diagnostic/verification action,
         // not a primary one — it goes last, after every Extract/Archive variant (deliberate
         // deviation from NanaZip's own Test-before-Compress grouping, per project direction:
-        // primary actions before Test, always). T-F105: "Add to X.tar" joins "Add to X.zip" —
+        // primary actions before Test, always). T-F105: "Add to X.tar" (T-F631: X.tar.gz) joins "Add to X.zip" —
         // both are one-click archive-creation commands, kept adjacent.
-        // T-F342: "Add to X.7z" sits between them: zip, 7z, tar, the order of the App's Format
+        // T-F342: "Add to X.7z" sits between them: zip, 7z, tar.gz, the order of the App's Format
         // list and of Windows' own "Compress to" submenu.
         // T-F115: the new flat "Extract here" sits between the dialog and the (renamed)
         // "...Intelligently" command, matching NanaZip's own three-way extract-verb layout.

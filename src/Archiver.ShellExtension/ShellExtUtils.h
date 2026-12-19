@@ -159,7 +159,7 @@ MenuPolicy GetMenuPolicy();
 std::wstring GetFormatRegistryName(const std::wstring& path);
 
 // Whether a one-click "Add to X.<format>" item may be shown: format is the policy's name for it,
-// "zip", "tar" or "sevenzip" (T-F342: tar.exe writes 7z too, so DisableTarExtraction hides it).
+// "zip", "gzip" for a tar.gz (T-F631) or "sevenzip"; DisableTarExtraction hides all but "zip".
 bool IsCreationFormatAllowed(const std::wstring& format, const MenuPolicy& policy);
 
 // Returns true iff all paths end with .zip (case-insensitive).
@@ -265,7 +265,7 @@ std::wstring BuildExtractHereArgs();
 std::wstring BuildExtractHereFlatArgs();
 std::wstring BuildExtractFolderArgs();
 // T-F105: format is "zip" (default, matches pre-T-F105 behavior — no --format flag emitted) or
-// "tar" (emits "--format tar", consumed by ShellArgumentParser.ParseArchive on the .NET side).
+// "tar.gz" or "7z" (emits "--format <it>", consumed by ShellArgumentParser.ParseArchive on the .NET side).
 std::wstring BuildArchiveArgs(const std::wstring& format = L"zip");
 std::wstring BuildTestArgs();
 // T-F275 step 3b: "Verify with PAR2".
@@ -288,7 +288,7 @@ std::wstring BuildOpenUiArchiveArgs();
 std::wstring BuildOpenUiBrowseArgs();
 
 // Builds the "Add to <name><ext>" context-menu title (ext defaults to ".zip"; T-F105's
-// TarArchiveCommand passes ".tar"). For a single selected path, <name> is that path's file name
+// TarArchiveCommand passes ".tar.gz"). For a single selected path, <name> is that path's file name
 // without extension; for multiple paths, <name> is their common containing folder's name instead
 // (mirrors ArchiveAsync's naming in Archiver.Shell/ShellCommands.cs). Returns the localized
 // "Add to archive..." fallback if paths is empty.

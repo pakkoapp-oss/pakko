@@ -138,7 +138,7 @@ Python's `bz2` read them whole. A program that stops after the first stream sees
 
 ### In Explorer
 
-- **Context menu** — Open, Extract here, Extract to folder, Add to `X.zip` / `X.7z` / `X.tar`,
+- **Context menu** — Open, Extract here, Extract to folder, Add to `X.zip` / `X.7z` / `X.tar.gz`,
   Compress…, Test archive, Scan for threats, Hash (CRC-32, SHA-256); in the Windows 11 menu and
   under "Show more options". Each command runs in a Pakko window with progress, a password prompt
   and a conflict dialog; its taskbar button shows the progress too (v1.10.0).

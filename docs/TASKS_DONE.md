@@ -18682,6 +18682,14 @@ the tar family's other chunked codecs.
   with the helper: tar.bz2 refused as before, tar.zst and tar.gz by .NET; `pakko i` said the helper made
   tar.bz2's bzip2 there, now only where it writes bzip2 (`CliTarWriterLine`, red when it ignores that).
 
+### T-F631 - Explorer's "Add to X.tar" becomes "Add to X.tar.gz" (2026-12-19)
+
+Why, and why not tar.zst: DECISIONS, "T-F631".
+
+- [x] The item's title, command line and policy name (`ShellExtUtilsTests`; the `DisableTarExtraction` test
+  red before), and `Archiver.Shell --archive --format tar.gz` (`ShellArgumentParserTests`, red before).
+- [x] Smoke rows SHL-003 (script), EXP-002, EXP-007, EXP-011, EXP-016 and POL-010 follow the item.
+
 ### T-F630 - an operation frees its own large buffers (2026-12-19)
 
 Found by `APP-046` on the release build: the second archive of one window peaked at 1,436 MB, above the

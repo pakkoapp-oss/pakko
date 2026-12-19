@@ -171,11 +171,9 @@ public:
 };
 
 // ---------------------------------------------------------------------------
-// Leaf command: "Add to <name>.tar" (T-F105) — plain/uncompressed tar only, mirroring
-// ArchiveCommand's ZIP one-click but with --format tar. Never tar.gz or any other compressed
-// tar variant: one-click commands never prompt the user for anything, so this is limited to the
-// one tar-family format with no filter/level choice to make. Compressed tar variants remain
-// reachable only through CompressDialogCommand's format selector.
+// Leaf command: "Add to <name>.tar.gz" (T-F631), mirroring ArchiveCommand's ZIP one-click but with
+// --format tar.gz, at the default level as ZIP and 7z. Plain tar and the other compressed tars are
+// reachable through CompressDialogCommand's format selector.
 // ---------------------------------------------------------------------------
 class TarArchiveCommand final :
     public RuntimeClass<RuntimeClassFlags<ClassicCom>, IExplorerCommand>

@@ -139,6 +139,25 @@ public sealed class ShellArgumentParserTests
         result.Files.Should().Equal("a.txt", "b.txt");
     }
 
+    // T-F631: what Explorer's "Add to X.tar.gz" sends.
+    [Fact]
+    public void Archive_FormatTarGz_ReturnsTarGzFormatAndFiles()
+    {
+        ParsedCommand result = ShellArgumentParser.Parse(["--archive", "--format", "tar.gz", "a.txt", "b.txt"]);
+
+        result.Type.Should().Be(CommandType.Archive);
+        result.Format.Should().Be(ArchiveContainerFormat.TarGz);
+        result.Files.Should().Equal("a.txt", "b.txt");
+    }
+
+    [Theory]
+    [InlineData("TAR.GZ")]
+    [InlineData("tgz")]
+    [InlineData("gzip")]
+    [InlineData(".tar.gz")]
+    public void Archive_AnotherSpellingOfTarGz_ReturnsInvalid(string value) =>
+        ShellArgumentParser.Parse(["--archive", "--format", value, "document.txt"]).Type.Should().Be(CommandType.Invalid);
+
     [Fact]
     public void Archive_FormatSevenZip_ReturnsArchiveCommandWithSevenZipFormat()
     {
@@ -163,7 +182,7 @@ public sealed class ShellArgumentParserTests
     [Fact]
     public void Archive_UnknownFormatValue_ReturnsInvalid()
     {
-        ParsedCommand result = ShellArgumentParser.Parse(["--archive", "--format", "tar.gz", "document.txt"]);
+        ParsedCommand result = ShellArgumentParser.Parse(["--archive", "--format", "tar.xz", "document.txt"]);
 
         result.Type.Should().Be(CommandType.Invalid);
         result.ErrorMessage.Should().NotBeNull();

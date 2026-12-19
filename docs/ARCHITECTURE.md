@@ -2064,16 +2064,15 @@ locale.
 
 **Phase C (2026-07-16):** a new `TarArchiveCommand` leaf `IExplorerCommand`
 (`Archiver.ShellExtension/ExplorerCommands.h`/`.cpp`, CLSID `5F440071-6288-4446-AE25-3F4EDA490DDC`)
-mirrors `ArchiveCommand` exactly but always passes `L".tar"`/`L"tar"` where `ArchiveCommand` passes
-the ZIP defaults — plain/uncompressed tar only, since one-click commands never prompt the user for
-a filter choice. Registered in `PakkoRootCommand::EnumSubCommands` right after `ArchiveCommand`
+mirrors `ArchiveCommand` exactly but always passes `L".tar.gz"`/`L"tar.gz"` (T-F631; plain tar until
+then) where `ArchiveCommand` passes the ZIP defaults, and is hidden by the policy's `gzip`. Registered in `PakkoRootCommand::EnumSubCommands` right after `ArchiveCommand`
 ("Add to X.zip"); needs no `Package.appxmanifest` entry — only the root command's CLSID is ever
 registered there, every leaf command is instantiated internally via `Make<T>()`. Two shared
 `ShellExtUtils` functions gained parameters instead of new twin functions:
 `BuildAddToArchiveTitle(paths, ext = L".zip")` and `BuildArchiveArgs(paths, format = L"zip")` (the
 latter only emits `--format <value>` for a non-`"zip"` value, so the pre-existing zip command line
 is unchanged). On the .NET side, `ShellArgumentParser.ParseArchive` consumes an optional
-`--format zip|tar` pair (and `7z` since T-F342) right after `--archive` into a new `ParsedCommand.Format`
+`--format zip|tar` pair (and `7z` since T-F342, `tar.gz` since T-F631) right after `--archive` into a new `ParsedCommand.Format`
 (`ArchiveContainerFormat`, default `Zip`); `Archiver.Shell`'s archive command (`ShellCommands.ArchiveAsync`
 since T-F268, via `ShellServices`) now constructs `new ArchiveCreationRouter(new ZipArchiveService(), new TarSandboxedService())` directly
 (no DI container in this console entry point) instead of calling `ZipArchiveService.ArchiveAsync`,
