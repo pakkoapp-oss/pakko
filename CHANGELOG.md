@@ -55,6 +55,8 @@ sent to the Store: its Store update is this one.
   root does), 7z, RAR and the other formats Windows' archive library extracts failed every file
   ("SetNamedSecurityInfoW ... error 5"); their quarantine there, and the folder that holds it, is now
   private to the user, as one next to the destination already was.
+- **T-F631** - Explorer's one-click "Add to X.tar" is now "Add to X.tar.gz", at the Normal level, hidden
+  where policy blocks `gzip`. Plain tar stays in "Compress..." and in `pakko`.
 - **T-F619** - why tar.zst at `-mx=9` took 1.9 GB: zstd 19 costs about 150 MB a thread, and every
   core ran one; no leak.
 - **T-F617** - the release smoke and `scripts/Measure-Comparison.ps1` run on the Store's own bundle

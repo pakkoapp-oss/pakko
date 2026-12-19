@@ -1111,7 +1111,7 @@ regression worth investigating, not the old expected noise.
   `CreateModeTextTests` (App.Core), `ShellCommandsSevenZipVerdictTests` (the Shell records after a
   7z creation, also a refused one, and for no other format), and in C++ `ShellExtUtilsTests`
   (`SevenZipWriterVerdict`, `PackageFamilyName`, `BuildSevenZipVerdictPath`, the policy rule for
-  `sevenzip`) with `ComLoadTests` pinning the item after "Add to X.tar" (fifteen leaves).
+  `sevenzip`) with `ComLoadTests` pinning the item after "Add to X.tar.gz" (fifteen leaves).
   T-F403, the capability matrix: `ArchiveFormatPolicyCreationTests` (the rule per format and 7z
   method on the measured Windows 10, Server 2022 and Windows 11 `--version` lines, and the exact
   refusal texts), `TarCreationCapabilityGateTests` (`CompressAsync` refuses before tar.exe starts:

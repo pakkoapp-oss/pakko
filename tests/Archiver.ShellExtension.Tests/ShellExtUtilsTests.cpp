@@ -255,6 +255,7 @@ TEST(MenuPolicy, NothingConfiguredRestrictsNothing)
     EXPECT_TRUE(AnyPathIsZip({ L"C:\\a.zip" }, policy));
     EXPECT_TRUE(IsCreationFormatAllowed(L"zip", policy));
     EXPECT_TRUE(IsCreationFormatAllowed(L"tar", policy));
+    EXPECT_TRUE(IsCreationFormatAllowed(L"gzip", policy));
     EXPECT_TRUE(IsCreationFormatAllowed(L"sevenzip", policy));
 }
 
@@ -273,6 +274,8 @@ TEST(MenuPolicy, DisableTarHidesEveryTarFamilyExtractionAndTarCreationOnly)
     EXPECT_TRUE(AnyPathIsZip({ L"C:\\a.zip" }, policy));
     EXPECT_TRUE(IsCreationFormatAllowed(L"zip", policy));
     EXPECT_FALSE(IsCreationFormatAllowed(L"tar", policy));
+    // T-F631: Core refuses every creation but ZIP's under it, though .NET writes the tar.gz.
+    EXPECT_FALSE(IsCreationFormatAllowed(L"gzip", policy));
     // T-F342: tar.exe writes 7z too.
     EXPECT_FALSE(IsCreationFormatAllowed(L"sevenzip", policy));
 }
@@ -297,6 +300,18 @@ TEST(MenuPolicy, BlockedSevenZipHidesOnlySevenZip)
     EXPECT_TRUE(IsCreationFormatAllowed(L"zip", policy));
     EXPECT_TRUE(IsCreationFormatAllowed(L"tar", policy));
     EXPECT_FALSE(IsCreationFormatAllowed(L"sevenzip", policy));
+}
+
+// T-F631: "Add to X.tar.gz" goes by gzip, as Core names a tar.gz, not by tar.
+TEST(MenuPolicy, BlockedGzipHidesTarGzCreationAndBlockedTarDoesNot)
+{
+    const MenuPolicy gzip = PolicyFrom(std::nullopt, std::vector<std::wstring>{ L"gzip" });
+    const MenuPolicy tar = PolicyFrom(std::nullopt, std::vector<std::wstring>{ L"tar" });
+
+    EXPECT_FALSE(IsCreationFormatAllowed(L"gzip", gzip));
+    EXPECT_TRUE(IsCreationFormatAllowed(L"zip", gzip));
+    EXPECT_TRUE(IsCreationFormatAllowed(L"sevenzip", gzip));
+    EXPECT_TRUE(IsCreationFormatAllowed(L"gzip", tar));
 }
 
 TEST(MenuPolicy, BlockedTarLeavesSevenZipCreation)
@@ -614,6 +629,12 @@ TEST(BuildArchiveArgs, DefaultFormatOmitsFormatFlag)
 TEST(BuildArchiveArgs, TarFormatEmitsFormatFlag)
 {
     EXPECT_EQ(BuildArchiveArgs(L"tar"), L"--archive --format tar");
+}
+
+// T-F631: the value ShellArgumentParser accepts is "tar.gz", not the policy's "gzip".
+TEST(BuildArchiveArgs, TarGzFormatEmitsFormatFlag)
+{
+    EXPECT_EQ(BuildArchiveArgs(L"tar.gz"), L"--archive --format tar.gz");
 }
 
 // T-F342: the value ShellArgumentParser accepts is "7z", not the policy's "sevenzip".
@@ -1026,7 +1047,15 @@ TEST(BuildAddToArchiveTitle, NameOverLimitIsTruncatedInTheMiddle)
     EXPECT_EQ(title, L"Add to \"My Very Long Project F\u202626 Final Report.zip\"");
 }
 
-// T-F105: TarArchiveCommand::GetTitle passes L".tar" explicitly \u2014 mirrors the default-.zip
+// T-F631: TarArchiveCommand::GetTitle passes L".tar.gz".
+TEST(BuildAddToArchiveTitle, TarGzExtensionNamesTheArchiveShellCreates)
+{
+    EXPECT_EQ(BuildAddToArchiveTitle({ L"C:\\Docs\\report.docx" }, L".tar.gz"), L"Add to \"report.tar.gz\"");
+    EXPECT_EQ(BuildAddToArchiveTitle({ L"C:\\Docs\\backup.tar.gz" }, L".tar.gz"), L"Add to \"backup.tar.gz\"");
+    EXPECT_EQ(BuildAddToArchiveTitle({ L"C:\\first.txt", L"C:\\second.txt" }, L".tar.gz"), L"Add to \"C.tar.gz\"");
+}
+
+// T-F105: TarArchiveCommand::GetTitle passed L".tar" explicitly until T-F631 \u2014 mirrors the default-.zip
 // cases above for the extension-parameterized paths (drive-root fallback, compound-extension
 // stripping, truncation), since those all run through the same shared code before the extension
 // is appended at the very end.

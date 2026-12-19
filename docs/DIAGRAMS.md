@@ -1282,7 +1282,7 @@ Updated 2026-12-18 for T-F629 from `Sandbox/SevenZipStreamWriter.cs` (`HeaderLev
 ```mermaid
 flowchart TD
     F1["App: Format combobox, SelectedArchiveMode,<br/>inline password when Encrypt applies (ZIP only),<br/>recovery data 5/10/20 % unless DisableRecoveryData"] --> R
-    F2["Shell: Add to X.zip or Add to X.tar<br/>SingleArchive, OnConflict=Rename, no password, no recovery data"] --> R
+    F2["Shell: Add to X.zip, X.7z or X.tar.gz<br/>SingleArchive, OnConflict=Rename, no password, no recovery data"] --> R
     F3["CLI a: -t zip / tar / tar.gz ... (default zip), -tgzip / -tbzip2 / -txz: one file without tar (T-F413), SingleArchive,<br/>-y → Overwrite else Skip, -p refused by the parser for tar-family,<br/>-rr N → RecoveryPercent, -rr with -so refused by the parser.<br/>CliArchiveSources (T-F414, T-F410): sources by 7-Zip's prefix rule → SourceNameParts,<br/>masks searched once per prefix, -x → EntryFilter; a missing name is a warning (exit 1),<br/>none left → exit 2 and Core is not called.<br/>T-F411: -mmt → MaxThreads, -stl, -ssw, -sse → their options; -sdel: a volume root or a source<br/>holding the current folder → exit 7, else CliSourceSnapshot lists the sources before Core runs"] --> R
     R{"ArchiveCreationRouter: format allowed by<br/>AllowedFormats/BlockedFormats?"} -- no --> RE1["Errors += CreationFormatBlocked"]
     R -- yes --> R2{"DisableTarExtraction and format is not Zip?"}

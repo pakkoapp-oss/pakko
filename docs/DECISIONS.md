@@ -15084,6 +15084,22 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
 
+## T-F631 - Explorer's "Add to X.tar" becomes "Add to X.tar.gz" (2026-12-19)
+
+The user's yes, 2026-12-19: first recorded for the next release, then taken into v1.14.1 the same day, as
+the release commit was still to be built and checked. tar.gz takes tar's place, so the menu does not grow; tar and
+tar.zst stay in the "Compress..." dialog. This reverses T-F105's decision 3 (compressed tar only through the
+dialog, as one click cannot ask for a level): "Add to X.7z" (T-F342) already compresses without asking.
+
+- **Why tar.gz:** the common reason not to take ZIP is a Linux or server recipient, and tar.gz opens nearly
+  everywhere. No usage statistics by format were found; NanaZip's users ask for a one-step tar.gz
+  (M2Team/NanaZip#138, #784), 7-Zip's since 2004 (feature request 243).
+- **Why not tar.zst:** the fastest (2.27 GB at Normal: 5.0 s, ZIP 10.5 s, tar.gz 11.5 s), but an older
+  Windows cannot open it, and one click should not make a file its recipient cannot read.
+- **Policy:** the item goes by `gzip`, Core's name for a tar.gz, not by `tar`. The menu's creation rule now is
+  Core's: under `DisableTarExtraction` only ZIP, where it used to list the formats to hide.
+- **`Archiver.Shell --format tar` stays:** Explorer may still hold the previous menu DLL after an update.
+
 ## T-F630 - an operation frees its own large buffers (2026-12-19)
 
 Found by `APP-046` before the v1.14.1 tag: a tar.zst at Best with "Use more memory", then the same

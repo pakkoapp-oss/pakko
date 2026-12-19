@@ -258,8 +258,8 @@ std::wstring GetFormatRegistryName(const std::wstring& path)
 bool IsCreationFormatAllowed(const std::wstring& format, const MenuPolicy& policy)
 {
     if (policy.IsFormatBlocked(format)) return false;
-    // Creating a tar or a 7z also runs tar.exe, which DisableTarExtraction turns off entirely.
-    return !((format == L"tar" || format == L"sevenzip") && policy.disableTar);
+    // Core's rule (ArchiveCreationRouter): under DisableTarExtraction only a ZIP may be created.
+    return format == L"zip" || !policy.disableTar;
 }
 
 bool AnyPathIsZip(const std::vector<std::wstring>& paths, const MenuPolicy& policy)
