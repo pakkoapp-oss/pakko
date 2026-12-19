@@ -15117,6 +15117,13 @@ ZIP pipeline, which waits for every task), the scan of one entry, `Par2SliceComb
 The scan reads in 1 MiB steps: a stream without a `Memory` read of its own rents an array as long as the
 read asked for.
 
+**Who may still use a buffer as it is freed** (checked before the tag, every owner, cancel and failure): the
+chunk stream awaits every chunk, the ZIP pipeline every task it dispatched, the PAR2 combiner its pending
+read, the scan its own read. One did not hold: a cancelled or failed helper run returned while its stdin
+writer could still be writing a bzip2 chunk's input, harmless while that was an array.
+`SandboxedProcessLauncher.RunAsync` now ends after its writer in every case (the child killed, the writer's
+token cancelled, then awaited): `RunAsync_CancelledOrFailed_ReturnsOnlyOnceTheStdInWriterEnded`.
+
 **Rejected:** `GC.Collect` after each operation (Sonar S1215; it treats the symptom, pauses the App's UI
 and needs a call at every end); buffers kept for the next archive (held while the window idles); rewording
 the promise of 1 GB, which the App, README, changelog and the Store text make. No finalizer on
