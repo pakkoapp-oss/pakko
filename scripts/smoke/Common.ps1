@@ -337,15 +337,22 @@ function Get-Fixture {
 }
 
 # Top-level windows of the Shell and of its operation window, with the text of everything in them.
+# A window that closes while it is read is left out, as one that closed just before: the next look
+# finds it gone, and a window that stays unreadable fails the step that waits for its text.
 function Get-ShellWindowText {
     $ids = @(Get-Process -Name 'Archiver.OperationUi', 'Archiver.Shell' -ErrorAction SilentlyContinue | ForEach-Object Id)
     if (-not $ids) { return @() }
     $all = [System.Windows.Automation.Condition]::TrueCondition
     foreach ($window in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $all)) {
-        if ($ids -notcontains $window.Current.ProcessId) { continue }
-        $names = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $all) |
-            ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique
-        [pscustomobject]@{ Title = $window.Current.Name; Text = ($names -join ' | '); Element = $window }
+        try {
+            if ($ids -notcontains $window.Current.ProcessId) { continue }
+            $names = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $all) |
+                ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique
+            [pscustomobject]@{ Title = $window.Current.Name; Text = ($names -join ' | '); Element = $window }
+        }
+        catch [System.Windows.Automation.ElementNotAvailableException], [System.Runtime.InteropServices.COMException] {
+            Write-Verbose "a Shell window closed while it was read: $($_.Exception.Message)"
+        }
     }
 }
 

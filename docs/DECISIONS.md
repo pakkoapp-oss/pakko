@@ -15084,6 +15084,36 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
 
+## v1.14.1 - the release record (2026-12-19)
+
+- **The tag** `v1.14.1` is on `07d8f313` (#333: T-F631, with #332's two commits), with the user's OK given
+  for "after the canary and the smoke". The canary on it (run 50515817145): every job success,
+  `canary-failed-day` skipped. Main's build (run 50515812499) green; Sonar on #333: 0 issues.
+- **The release tier ran in three parts** on the dev package 1.14.1.15, built from the same tree as the tag:
+  the whole tier 132 OK, 0 FAIL, 15 skipped, 85 manual (2,492 s); the 11 elevated rows on their own, as
+  the second elevation prompt was not answered: 11 OK (appcert PASS, its two known FAILs); `PKG-006..009`
+  with main's package 1.14.1.0 and v1.14.0's files: 4 OK. No skipped row is left unrun.
+- **Memory, `CLI-098`** (2.27 GB, bound 1 GB): zip 5/9 100/143 MB, tar.gz 5/9 128/128 MB, tar.zst 5/9
+  302/643 MB, 7z 5/9 515/689 MB; tar.zst 9 with `-mmemuse=p80` 1,498 MB. Those before 1.14.1.15 ran on .13 and .14.
+- **Threads, `CLI-072`:** tar.zst 9 296 s against 1,021 s with `-mmt=off`. tar.xz 9 within 1 GB fits one thread, so
+  it took 2,566 s against 2,482 s: the row predates T-F618's bound and now asks for `-mmemuse=p80`, which
+  took 756 s at 3,771 MB. That archive was not read back; one of 631 MB made the same way (212 s, four
+  blocks) passes `7za t`.
+- **`APP-046`** on 1.14.1.14: 1,552 MB with "Use more memory", 691 MB after it in the same window.
+- **T-F631 on the installed package** was checked by calling the menu's COM class, not by clicking in
+  Explorer: the titles and order, a folder, 300 files, and a hard-link pair (two files). `POL-010` for the new
+  item was not run; the rule is unit-tested, and `POL-003` now also holds `BlockedFormats` = `gzip`.
+- **The release:** the tag's build (run 50522269472) published it with twelve files; the Store bundle is dispatch
+  run 50522282981.
+- **`-Tier store -StoreBundle`** on that bundle, the release's files and v1.13.1's as the previous release
+  (the Store still serves 1.13.1, 1.14.0 never went there): 151 OK, 1 FAIL, 5 skipped, 95 manual, 2,349 s.
+  `STO-001..003`, `REL-001..008` and the elevated rows OK, `POL-003` with `gzip` too. `PKG-005` (no local
+  package of the bundle) had passed on 1.14.1.15; `PKG-006..009`, run without `-StoreBundle`: 4 OK, 1.13.1.0 to 1.14.1.0.
+- **The FAIL, `OPW-001`,** was the script: UI Automation threw while it read the operation window as that
+  closed, before any check of Pakko. Twice of two on the Store bundle, never on the dev package.
+  `Get-ShellWindowText` now leaves out a window that closes while it is read; then 3 of 3 on the Store
+  bundle, with no crash in the event log (`PKG-002`).
+
 ## T-F631 - Explorer's "Add to X.tar" becomes "Add to X.tar.gz" (2026-12-19)
 
 The user's yes, 2026-12-19: first recorded for the next release, then taken into v1.14.1 the same day, as

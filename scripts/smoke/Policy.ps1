@@ -158,6 +158,18 @@ Add-SmokeStep 'POL-003' {
         Assert-Smoke (-not (Test-Path -LiteralPath "$root\7z-blocked") -and -not (Test-Path -LiteralPath "$root\rar-blocked")) 'a blocked 7z or RAR was extracted'
         Assert-Smoke (-not (Test-Path -LiteralPath "$root\blocked.7z")) 'a blocked 7z was created'
     }
+
+    # T-F631: a tar.gz is gzip to the policy, so Explorer's "Add to X.tar.gz" goes by it and a plain tar does not.
+    Use-SmokePolicy -Values @{ BlockedFormats = @('gzip') } -Body {
+        Assert-PakkoCase -Under 'BlockedFormats=gzip' -Cases @(
+            @{ Run = @('l', $fixture.TarGz); Exit = 2; Says = 'gzip\) is blocked by Group Policy' }
+            @{ Run = @('a', '-ttar.gz', "$root\blocked.tar.gz", $fixture.Source); Exit = 2; Says = 'is blocked by Group Policy' }
+            @{ Run = @('a', '-ttar', "$root\plain.tar", $fixture.Source); Exit = 0 }
+        )
+        Assert-Smoke (-not (Test-Path -LiteralPath "$root\blocked.tar.gz")) 'a blocked tar.gz was created'
+        $created = Invoke-PolicyShell -Archive $fixture.Zip -Folder (Join-Path $root 'shell-tgz') -Arguments @('--archive', '--format', 'tar.gz')
+        Assert-Smoke ($created.Left.Count -eq 0) "Shell created a tar.gz under BlockedFormats=gzip: $($created.Left -join ', ')"
+    }
 }
 
 Add-SmokeStep 'POL-004' {
