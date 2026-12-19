@@ -253,7 +253,7 @@ public sealed class CatalogMemoryBudgetTests(ITestOutputHelper output) : IDispos
 
     private sealed class CleanScanner : Archiver.Core.Services.Antivirus.IAmsiScanner
     {
-        public (ThreatVerdict Verdict, string? ThreatName) ScanBuffer(byte[] buffer, int length, string contentName) => (ThreatVerdict.Clean, null);
+        public (ThreatVerdict Verdict, string? ThreatName) ScanBuffer(ReadOnlyMemory<byte> buffer, int length, string contentName) => (ThreatVerdict.Clean, null);
 
         public void Dispose()
         {

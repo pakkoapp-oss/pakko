@@ -20,5 +20,5 @@ internal interface IAmsiScanner : IDisposable
     /// failed scan throws <see cref="InvalidOperationException"/> instead; another reason for
     /// Inconclusive would need its own way to say so here.
     /// </summary>
-    (ThreatVerdict Verdict, string? ThreatName) ScanBuffer(byte[] buffer, int length, string contentName);
+    (ThreatVerdict Verdict, string? ThreatName) ScanBuffer(ReadOnlyMemory<byte> buffer, int length, string contentName);
 }

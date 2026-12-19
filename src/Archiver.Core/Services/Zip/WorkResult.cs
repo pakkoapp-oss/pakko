@@ -1,3 +1,4 @@
+using Archiver.Core.IO;
 using Archiver.Core.Models;
 
 namespace Archiver.Core.Services.Zip;
@@ -47,7 +48,7 @@ internal sealed record WorkResult
 
     /// <summary>T-F597: the deflated chunk, rented from the run's <see cref="ChunkBufferPool"/>,
     /// <see cref="ChunkLength"/> bytes of it; the merge gives it back once written.</summary>
-    public byte[]? ChunkBuffer { get; init; }
+    public NativeBuffer? ChunkBuffer { get; init; }
 
     public int ChunkLength { get; init; }
 
@@ -55,7 +56,7 @@ internal sealed record WorkResult
     public int ChunkSourceLength { get; init; }
 
     public static WorkResult ForChunk( // NOSONAR: S107 - independent fields of one chunk
-        FileWorkItem item, long fileSize, long index, byte[] buffer, int length, int sourceLength, uint crc32, ushort method, FileStream? lastChunkSource) => new()
+        FileWorkItem item, long fileSize, long index, NativeBuffer buffer, int length, int sourceLength, uint crc32, ushort method, FileStream? lastChunkSource) => new()
     {
         Kind = WorkResultKind.Chunk, EntryName = item.EntryName, SourcePath = item.SourcePath, LastWriteTime = item.LastWriteTime,
         UncompressedSize = fileSize, ChunkIndex = index, ChunkBuffer = buffer, ChunkLength = length,

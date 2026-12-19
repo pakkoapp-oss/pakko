@@ -30,7 +30,8 @@ internal enum ChunkCodec
 /// cancels it there and then and is kept: every later write or completion throws it again at once,
 /// waiting for no chunk and starting none (TarWriter writes its end blocks as it is disposed). A chunk's
 /// failure is seen when it is the oldest; disposing cancels the rest, so no chunk in flight outlives the
-/// archive it was writing.
+/// archive it was writing. T-F630: the buffers are native memory, freed as the stream is disposed, once
+/// every worker has ended: the next archive of the same process does not pay for this one's.
 /// </summary>
 internal sealed class ChunkedCompressionStream : Stream
 {
@@ -42,12 +43,13 @@ internal sealed class ChunkedCompressionStream : Stream
     private readonly int _chunkBytes;
     private readonly int _window;
     private readonly int _outputBytes;
-    private readonly Func<ReadOnlyMemory<byte>, byte[], CancellationToken, Task<int>> _compress;
+    private readonly Func<ReadOnlyMemory<byte>, Memory<byte>, CancellationToken, Task<int>> _compress;
     private readonly CancellationTokenSource _stop = new();
-    private readonly Queue<(Task<int> Work, byte[] Input, byte[] Output)> _inFlight = new();
-    private readonly Stack<byte[]> _idleInputs = new();
-    private readonly Stack<byte[]> _idleOutputs = new();
-    private byte[]? _chunk;
+    private readonly Queue<(Task<int> Work, NativeBuffer Input, NativeBuffer Output)> _inFlight = new();
+    private readonly Stack<NativeBuffer> _idleInputs = new();
+    private readonly Stack<NativeBuffer> _idleOutputs = new();
+    private readonly List<NativeBuffer> _buffers = [];
+    private NativeBuffer? _chunk;
     private int _filled;
     private bool _wroteAny;
     private bool _completed;
@@ -60,7 +62,7 @@ internal sealed class ChunkedCompressionStream : Stream
     /// <param name="outputBytes">The room one chunk's compressed bytes may take at most.</param>
     /// <param name="compress">One chunk's input compressed into the output buffer given, returning the
     /// bytes written; runs on the thread pool.</param>
-    internal ChunkedCompressionStream(Stream output, int chunkBytes, int window, int outputBytes, Func<ReadOnlyMemory<byte>, byte[], int> compress)
+    internal ChunkedCompressionStream(Stream output, int chunkBytes, int window, int outputBytes, Func<ReadOnlyMemory<byte>, Memory<byte>, int> compress)
         : this(output, chunkBytes, window, outputBytes, (input, compressed, _) => Task.FromResult(compress(input, compressed)))
     {
     }
@@ -68,7 +70,7 @@ internal sealed class ChunkedCompressionStream : Stream
     /// <summary>T-F624: as above, with a compressor that is awaited and stops on the token given,
     /// which the stream cancels when a write or the completion fails or is cancelled, or the stream is
     /// disposed before it completes.</summary>
-    internal ChunkedCompressionStream(Stream output, int chunkBytes, int window, int outputBytes, Func<ReadOnlyMemory<byte>, byte[], CancellationToken, Task<int>> compress)
+    internal ChunkedCompressionStream(Stream output, int chunkBytes, int window, int outputBytes, Func<ReadOnlyMemory<byte>, Memory<byte>, CancellationToken, Task<int>> compress)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(chunkBytes, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(window, 1);
@@ -83,11 +85,11 @@ internal sealed class ChunkedCompressionStream : Stream
     /// <summary>A stream of <paramref name="codec"/> chunks at <paramref name="level"/>.</summary>
     internal static ChunkedCompressionStream Create(Stream output, ChunkCodec codec, int level, int window) => codec == ChunkCodec.Bzip2
         ? throw new ArgumentOutOfRangeException(nameof(codec), codec, "bzip2 chunks are compressed by the archive helper")
-        : new(output, ChunkBytes(codec), window, OutputBound(codec, ChunkBytes(codec)), (input, compressed) => Compress(codec, level, input, compressed));
+        : new(output, ChunkBytes(codec), window, OutputBound(codec, ChunkBytes(codec)), (input, compressed) => Compress(codec, level, input, compressed.Span));
 
     /// <summary>T-F624: a stream of bzip2 chunks, each compressed by <paramref name="compress"/> (the archive
     /// helper's runs, <see cref="Services.Sandbox.HelperBzip2Chunks"/>).</summary>
-    internal static ChunkedCompressionStream CreateBzip2(Stream output, int window, Func<ReadOnlyMemory<byte>, byte[], CancellationToken, Task<int>> compress) =>
+    internal static ChunkedCompressionStream CreateBzip2(Stream output, int window, Func<ReadOnlyMemory<byte>, Memory<byte>, CancellationToken, Task<int>> compress) =>
         new(output, Bzip2ChunkBytes, window, OutputBound(ChunkCodec.Bzip2, Bzip2ChunkBytes), compress);
 
     /// <summary>T-F623: how many buffers this stream has made; a window's worth however many chunks.</summary>
@@ -142,10 +144,19 @@ internal sealed class ChunkedCompressionStream : Stream
     }
 
     // .NET's gzip header has no time and no name (T-F413's rule for a bare .gz). The output is the
-    // stream's own buffer, of the codec's bound: a MemoryStream over it never grows.
-    private static int Compress(ChunkCodec codec, int level, ReadOnlyMemory<byte> input, byte[] output)
+    // stream's own buffer, of the codec's bound: a stream over it never grows.
+    private static unsafe int Compress(ChunkCodec codec, int level, ReadOnlyMemory<byte> input, Span<byte> output)
     {
-        using var compressed = new MemoryStream(output, 0, output.Length, writable: true, publiclyVisible: false);
+        // SAFETY: the stream writes within output's length, and is used only while output is fixed.
+        fixed (byte* start = output)
+        {
+            using var compressed = new UnmanagedMemoryStream(start, output.Length, output.Length, FileAccess.Write);
+            return Compress(codec, level, input, compressed);
+        }
+    }
+
+    private static int Compress(ChunkCodec codec, int level, ReadOnlyMemory<byte> input, UnmanagedMemoryStream compressed)
+    {
         int chunkLevel = LevelFor(codec, level, input);
         using (Stream coder = codec == ChunkCodec.Gzip
             ? new GZipStream(compressed, new ZLibCompressionOptions { CompressionLevel = chunkLevel }, leaveOpen: true)
@@ -189,7 +200,7 @@ internal sealed class ChunkedCompressionStream : Stream
             {
                 _chunk ??= Take(_idleInputs, _chunkBytes);
                 int take = Math.Min(buffer.Length, _chunkBytes - _filled);
-                buffer.Span[..take].CopyTo(_chunk.AsSpan(_filled));
+                buffer.Span[..take].CopyTo(_chunk.Memory.Span[_filled..]);
                 _filled += take;
                 buffer = buffer[take..];
                 if (_filled == _chunkBytes)
@@ -235,33 +246,35 @@ internal sealed class ChunkedCompressionStream : Stream
     {
         if (_inFlight.Count >= _window)
             await WriteOldestAsync(cancellationToken).ConfigureAwait(false);
-        byte[] input = _chunk ?? Take(_idleInputs, _chunkBytes);
-        byte[] output = Take(_idleOutputs, _outputBytes);
+        NativeBuffer input = _chunk ?? Take(_idleInputs, _chunkBytes);
+        NativeBuffer output = Take(_idleOutputs, _outputBytes);
         int length = _filled;
         _chunk = null;
         _filled = 0;
         _wroteAny = true;
         CancellationToken stop = _stop.Token;
-        _inFlight.Enqueue((Task.Run(() => _compress(input.AsMemory(0, length), output, stop), stop), input, output));
+        _inFlight.Enqueue((Task.Run(() => _compress(input.Memory[..length], output.Memory, stop), stop), input, output));
     }
 
     private async Task WriteOldestAsync(CancellationToken cancellationToken)
     {
-        (Task<int> work, byte[] input, byte[] output) = _inFlight.Peek();
+        (Task<int> work, NativeBuffer input, NativeBuffer output) = _inFlight.Peek();
         int written = await work.WaitAsync(cancellationToken).ConfigureAwait(false);
         _inFlight.Dequeue();
         _idleInputs.Push(input);
-        await _output.WriteAsync(output.AsMemory(0, written), cancellationToken).ConfigureAwait(false);
+        await _output.WriteAsync(output.Memory[..written], cancellationToken).ConfigureAwait(false);
         _idleOutputs.Push(output);
     }
 
     // Only the writer's side takes and gives back buffers, so the stacks need no lock.
-    private byte[] Take(Stack<byte[]> idle, int length)
+    private NativeBuffer Take(Stack<NativeBuffer> idle, int length)
     {
-        if (idle.TryPop(out byte[]? buffer))
+        if (idle.TryPop(out NativeBuffer? buffer))
             return buffer;
+        NativeBuffer made = new(length);
+        _buffers.Add(made);
         BuffersMade++;
-        return new byte[length];
+        return made;
     }
 
     protected override void Dispose(bool disposing)
@@ -278,7 +291,7 @@ internal sealed class ChunkedCompressionStream : Stream
     {
         if (!_abandoned)
             await _stop.CancelAsync().ConfigureAwait(false);
-        while (_inFlight.TryDequeue(out (Task<int> Work, byte[] Input, byte[] Output) item))
+        while (_inFlight.TryDequeue(out (Task<int> Work, NativeBuffer Input, NativeBuffer Output) item))
         {
             try
             {
@@ -289,14 +302,14 @@ internal sealed class ChunkedCompressionStream : Stream
                 // the caller is abandoning the output; the failure that stopped it already reached it
             }
         }
-        DropBuffers();
+        FreeBuffers();
         await base.DisposeAsync().ConfigureAwait(false);
     }
 
     private void Abandon()
     {
         _stop.Cancel();
-        while (_inFlight.TryDequeue(out (Task<int> Work, byte[] Input, byte[] Output) item))
+        while (_inFlight.TryDequeue(out (Task<int> Work, NativeBuffer Input, NativeBuffer Output) item))
         {
             try
             {
@@ -307,13 +320,16 @@ internal sealed class ChunkedCompressionStream : Stream
                 // the caller is abandoning the output; the failure that stopped it already reached it
             }
         }
-        DropBuffers();
+        FreeBuffers();
         _abandoned = true;
     }
 
-    // Once every worker has ended, nothing holds a buffer but this stream: dropping them frees them.
-    private void DropBuffers()
+    // Every worker has ended, so nothing but this stream holds a buffer: they are freed here and now.
+    private void FreeBuffers()
     {
+        foreach (NativeBuffer buffer in _buffers)
+            ((IDisposable)buffer).Dispose();
+        _buffers.Clear();
         _idleInputs.Clear();
         _idleOutputs.Clear();
         _chunk = null;

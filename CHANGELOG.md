@@ -62,6 +62,10 @@ sent to the Store: its Store update is this one.
 
 ### Fixed
 
+- **T-F630** - a finished operation gives its memory back at once. Several archives made in one window
+  each left their buffers for later, so a tar.zst within the 1 GB bound could peak at 1.4 GB after another
+  one, a ZIP of large files added about 120 MB each time, and three virus scans of an archive with four
+  150 MB files held 1.8 GB; now each ends at 10 to 40 MB, and the scan peaks at about 170 MB.
 - **T-F620** - two files whose names differ only in Unicode form (`e` + U+0301 and `é`) in a 7z,
   RAR or tar.xz both come out, the second numbered: Windows' archive library reads both names as one,
   and with Overwrite one file replaced the other without a word. tar.exe, on Windows 10, keeps both

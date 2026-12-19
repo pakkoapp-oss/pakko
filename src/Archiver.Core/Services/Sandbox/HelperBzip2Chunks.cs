@@ -46,7 +46,7 @@ internal sealed class HelperBzip2Chunks : IDisposable
     /// (bzip2's own bound, so only a helper that misbehaves), throws <see cref="IOException"/>;
     /// <paramref name="cancellationToken"/> ends the run.
     /// </summary>
-    internal async Task<int> CompressAsync(ReadOnlyMemory<byte> input, byte[] output, CancellationToken cancellationToken)
+    internal async Task<int> CompressAsync(ReadOnlyMemory<byte> input, Memory<byte> output, CancellationToken cancellationToken)
     {
         await using var file = new FileStream(_newChunkFile(), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
         if (await HelperWriter.CreateAsync(_scope, _arguments, file.SafeFileHandle, _runMemoryBytes, (stdin, token) => FeedAsync(stdin, input, token), cancellationToken)
@@ -54,7 +54,7 @@ internal sealed class HelperBzip2Chunks : IDisposable
         {
             throw new IOException(failure);
         }
-        return ReadBack(file.SafeFileHandle, output);
+        return ReadBack(file.SafeFileHandle, output.Span);
     }
 
     // One file frame named "data", as raw takes it; raw writes only the data.
@@ -75,7 +75,7 @@ internal sealed class HelperBzip2Chunks : IDisposable
 
     /// <summary>The chunk's stream from <paramref name="file"/> into <paramref name="output"/>; a file
     /// longer than <paramref name="output"/> is refused before a byte of it is read.</summary>
-    internal static int ReadBack(SafeFileHandle file, byte[] output)
+    internal static int ReadBack(SafeFileHandle file, Span<byte> output)
     {
         long length = RandomAccess.GetLength(file);
         if (length > output.Length)
@@ -83,7 +83,7 @@ internal sealed class HelperBzip2Chunks : IDisposable
         int filled = 0;
         while (filled < length)
         {
-            int read = RandomAccess.Read(file, output.AsSpan(filled, (int)length - filled), filled);
+            int read = RandomAccess.Read(file, output.Slice(filled, (int)length - filled), filled);
             if (read == 0)
                 throw new IOException("the archive helper's bzip2 chunk ended before its length");
             filled += read;

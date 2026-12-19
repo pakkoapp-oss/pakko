@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Archiver.Core.IO;
 
 namespace Archiver.Core.Services.Zip;
 
@@ -6,12 +7,14 @@ namespace Archiver.Core.Services.Zip;
 /// T-F597: the buffers of one archive's chunked deflate, each large enough for a chunk read from a
 /// source or deflated from one. The compute gate and the pipeline's window bound how many are out
 /// at once (a chunk being read or compressed, a deflated one waiting to be written), so the pool
-/// holds at most about twice the window, whatever the size of the files.
+/// holds at most about twice the window, whatever the size of the files. T-F630: disposed once the
+/// pipeline has ended, it frees every buffer it made, so the next archive does not pay for them.
 /// </summary>
-internal sealed class ChunkBufferPool
+internal sealed class ChunkBufferPool : IDisposable
 {
-    private readonly ConcurrentBag<byte[]> _idle = [];
-    private int _created;
+    private readonly ConcurrentBag<NativeBuffer> _idle = [];
+    private readonly ConcurrentQueue<NativeBuffer> _made = [];
+    private int _freed;
 
     public ChunkBufferPool(int chunkBytes)
     {
@@ -27,15 +30,27 @@ internal sealed class ChunkBufferPool
     public int BufferSize { get; }
 
     /// <summary>How many buffers this pool has made.</summary>
-    internal int Created => Volatile.Read(ref _created);
+    internal int Created => _made.Count + _freed;
 
-    public byte[] Rent()
+    public NativeBuffer Rent()
     {
-        if (_idle.TryTake(out byte[]? idle))
+        if (_idle.TryTake(out NativeBuffer? idle))
             return idle;
-        Interlocked.Increment(ref _created);
-        return new byte[BufferSize];
+        NativeBuffer made = new(BufferSize);
+        _made.Enqueue(made);
+        return made;
     }
 
-    public void Return(byte[] buffer) => _idle.Add(buffer);
+    public void Return(NativeBuffer buffer) => _idle.Add(buffer);
+
+    /// <summary>Frees every buffer, returned or not: only once no worker and no merge uses one.</summary>
+    public void Dispose()
+    {
+        _idle.Clear();
+        while (_made.TryDequeue(out NativeBuffer? buffer))
+        {
+            ((IDisposable)buffer).Dispose();
+            _freed++;
+        }
+    }
 }

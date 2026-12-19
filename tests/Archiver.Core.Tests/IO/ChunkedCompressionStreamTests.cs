@@ -44,10 +44,10 @@ public sealed class ChunkedCompressionStreamTests
     }
 
     // A fake coder: the chunk's bytes, prefixed by its length, so the tests see each chunk.
-    private static int Framed(ReadOnlyMemory<byte> chunk, byte[] output)
+    private static int Framed(ReadOnlyMemory<byte> chunk, Memory<byte> output)
     {
-        BitConverter.TryWriteBytes(output, chunk.Length);
-        chunk.Span.CopyTo(output.AsSpan(4));
+        BitConverter.TryWriteBytes(output.Span, chunk.Length);
+        chunk.Span.CopyTo(output.Span[4..]);
         return 4 + chunk.Length;
     }
 
@@ -232,7 +232,7 @@ public sealed class ChunkedCompressionStreamTests
     {
         int inFlight = 0, most = 0;
         Lock gate = new();
-        int Slow(ReadOnlyMemory<byte> chunk, byte[] output)
+        int Slow(ReadOnlyMemory<byte> chunk, Memory<byte> output)
         {
             lock (gate)
                 most = Math.Max(most, ++inFlight);
@@ -257,7 +257,7 @@ public sealed class ChunkedCompressionStreamTests
     [Fact]
     public async Task Chunks_AreWrittenInOrder_WhenALaterOneFinishesFirst()
     {
-        int FirstSlow(ReadOnlyMemory<byte> chunk, byte[] output)
+        int FirstSlow(ReadOnlyMemory<byte> chunk, Memory<byte> output)
         {
             if (chunk.Span[0] == 0)
                 Busy(100); // the first chunk ends last
@@ -291,6 +291,40 @@ public sealed class ChunkedCompressionStreamTests
 
         chunked.BuffersMade.Should().BeLessThanOrEqualTo(2 * window + 1, "window inputs and outputs in flight, and the chunk being filled");
         ChunkLengths(output.ToArray()).Should().HaveCount(64);
+    }
+
+    // T-F630: disposed, the stream holds nothing for the garbage collector to find later: the second
+    // archive of a window took its memory on top of the first one's.
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task Disposed_ItsBuffersAreFreedAtOnce(bool completed, bool asynchronously)
+    {
+        ReadOnlyMemory<byte> seenInput = default;
+        Memory<byte> seenOutput = default;
+        int Keep(ReadOnlyMemory<byte> chunk, Memory<byte> output)
+        {
+            seenInput = chunk;
+            seenOutput = output;
+            return Framed(chunk, output);
+        }
+        using var written = new MemoryStream();
+        var chunked = new ChunkedCompressionStream(written, chunkBytes: 4, window: 1, FramedBound(4), Keep);
+        await chunked.WriteAsync(new byte[12]);
+        if (completed)
+            await chunked.CompleteAsync(CancellationToken.None);
+        seenOutput.Length.Should().Be(FramedBound(4), "a chunk was compressed");
+
+        if (asynchronously)
+            await chunked.DisposeAsync();
+        else
+            chunked.Dispose();
+
+        Action readInput = () => _ = seenInput.Span.Length;
+        Action readOutput = () => _ = seenOutput.Span.Length;
+        readInput.Should().Throw<ObjectDisposedException>();
+        readOutput.Should().Throw<ObjectDisposedException>();
     }
 
     // Real coders write into the stream's own buffer, sized to the codec's bound: a chunk that does
@@ -350,7 +384,7 @@ public sealed class ChunkedCompressionStreamTests
     [Fact]
     public async Task AWorkersFailure_SurfacesAndNothingFollowsIt()
     {
-        int FailsOnSecond(ReadOnlyMemory<byte> chunk, byte[] output) =>
+        int FailsOnSecond(ReadOnlyMemory<byte> chunk, Memory<byte> output) =>
             chunk.Span[0] == 1 ? throw new IOException("the coder failed") : Framed(chunk, output);
 
         using var output = new MemoryStream();
@@ -370,7 +404,7 @@ public sealed class ChunkedCompressionStreamTests
     public async Task DisposedWithoutComplete_WritesNoLastChunk_AndWaitsForItsWorkers()
     {
         int running = 0;
-        int Counted(ReadOnlyMemory<byte> chunk, byte[] output)
+        int Counted(ReadOnlyMemory<byte> chunk, Memory<byte> output)
         {
             Interlocked.Increment(ref running);
             Busy(30); // still running when the stream is disposed
@@ -396,7 +430,7 @@ public sealed class ChunkedCompressionStreamTests
     public async Task AnAsyncCompressor_ChunksAreWrittenInOrder_WhenALaterOneFinishesFirst()
     {
         var lastDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        async Task<int> FirstWaitsForLast(ReadOnlyMemory<byte> chunk, byte[] output, CancellationToken cancellationToken)
+        async Task<int> FirstWaitsForLast(ReadOnlyMemory<byte> chunk, Memory<byte> output, CancellationToken cancellationToken)
         {
             if (chunk.Span[0] == 0)
                 await lastDone.Task.WaitAsync(cancellationToken);
@@ -426,7 +460,7 @@ public sealed class ChunkedCompressionStreamTests
     public async Task Disposed_CancelsTheChunksInFlight(bool synchronously)
     {
         int started = 0, cancelled = 0;
-        async Task<int> Endless(ReadOnlyMemory<byte> chunk, byte[] output, CancellationToken cancellationToken)
+        async Task<int> Endless(ReadOnlyMemory<byte> chunk, Memory<byte> output, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref started);
             try
@@ -459,7 +493,7 @@ public sealed class ChunkedCompressionStreamTests
     public async Task AChunksFailure_CancelsTheOthersInFlight()
     {
         int started = 0, cancelled = 0;
-        async Task<int> SecondFails(ReadOnlyMemory<byte> chunk, byte[] output, CancellationToken cancellationToken)
+        async Task<int> SecondFails(ReadOnlyMemory<byte> chunk, Memory<byte> output, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref started);
             if (chunk.Span[0] == 0)
@@ -501,7 +535,7 @@ public sealed class ChunkedCompressionStreamTests
     public async Task ACancelledWrite_StopsTheChunksInFlight_AndLaterWritesFailAtOnce()
     {
         int started = 0, cancelled = 0;
-        async Task<int> Endless(ReadOnlyMemory<byte> chunk, byte[] output, CancellationToken cancellationToken)
+        async Task<int> Endless(ReadOnlyMemory<byte> chunk, Memory<byte> output, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref started);
             try
@@ -539,7 +573,7 @@ public sealed class ChunkedCompressionStreamTests
     public async Task AWriteCancelledBeforeItStarts_StopsTheChunksInFlight()
     {
         int started = 0, cancelled = 0;
-        async Task<int> Endless(ReadOnlyMemory<byte> chunk, byte[] output, CancellationToken cancellationToken)
+        async Task<int> Endless(ReadOnlyMemory<byte> chunk, Memory<byte> output, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref started);
             try
@@ -578,7 +612,7 @@ public sealed class ChunkedCompressionStreamTests
     public async Task AFailedChunk_StopsTheOthersAtOnce_AndIsRethrownByLaterWrites()
     {
         int started = 0, cancelled = 0;
-        async Task<int> FirstFails(ReadOnlyMemory<byte> chunk, byte[] output, CancellationToken cancellationToken)
+        async Task<int> FirstFails(ReadOnlyMemory<byte> chunk, Memory<byte> output, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref started);
             if (chunk.Span[0] == 0)

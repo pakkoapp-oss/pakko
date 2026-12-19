@@ -18682,6 +18682,21 @@ the tar family's other chunked codecs.
   with the helper: tar.bz2 refused as before, tar.zst and tar.gz by .NET; `pakko i` said the helper made
   tar.bz2's bzip2 there, now only where it writes bzip2 (`CliTarWriterLine`, red when it ignores that).
 
+### T-F630 - an operation frees its own large buffers (2026-12-19)
+
+Found by `APP-046` on the release build: the second archive of one window peaked at 1,436 MB, above the
+1 GB one creation is held to. The user: check that no other place has the same problem, the other
+archive types and checks above all.
+
+- [x] `IO/NativeBuffer` owns the buffers of `ChunkedCompressionStream`, `ChunkBufferPool`, the antivirus
+  scan's large entries and `Par2SliceCombiner`; tests red with the frees removed
+  (`Disposed_ItsBuffersAreFreedAtOnce`, `ADisposedPool_FreesEveryBufferItMade`,
+  `ScanAsync_LargeEntry_GetsABufferOfItsOwnSize_FreedAfterItsScan`).
+- [x] `RepeatedOperationMemoryTests` (every PR, about 10 s): creating ZIP, tar.gz and tar.zst, a scan and the
+  PAR2 combination, each repeated in one process, keep no memory; red with each free removed (236 to 643 MB kept).
+- [x] Every creation format and, for seven formats, test, extract, scan and list, repeated in one process
+  before and after (DECISIONS, "T-F630").
+
 ### T-F629 - Pakko's 7z header is compressed (2026-12-18)
 
 Found measuring the opus review's first finding: T-F616's writer kept the 7z header plain, so 300,000
