@@ -18695,7 +18695,7 @@ archive types and checks above all.
 - [x] `RepeatedOperationMemoryTests` (every PR, about 10 s): creating ZIP, tar.gz and tar.zst, a scan and the
   PAR2 combination, each repeated in one process, keep no memory; red with each free removed (236 to 643 MB kept).
 - [x] Every creation format and, for seven formats, test, extract, scan and list, repeated in one process
-  before and after (DECISIONS, "T-F630").
+  after the fix, most of them before it too (DECISIONS, "T-F630").
 
 ### T-F629 - Pakko's 7z header is compressed (2026-12-18)
 

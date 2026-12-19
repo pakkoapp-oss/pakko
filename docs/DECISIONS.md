@@ -15106,8 +15106,10 @@ file, 3,000 small files for tar.zst, four 150 MB entries to read):
 | Scan, ZIP | 8>621>621, 621>773>469 | 7>163>11, 11>162>11 |
 
 Level before and after: creating tar, tar.xz, tar.lzma, 7z, .xz (the helper's or tar.exe's memory);
-testing, extracting and listing ZIP, tar, tar.gz, tar.zst, tar.xz, tar.bz2, 7z; a ZIP with a password;
-verifying PAR2; CRC-32 and SHA-256. The same matrix after the fix: every operation ends at 8 to 48 MB.
+testing and extracting ZIP, tar, tar.gz, tar.zst and tar.bz2, and listing the first four. Measured only
+after the fix: tar.xz and 7z read, the scan of tar.xz, tar.bz2 and 7z, listing tar.bz2, testing a ZIP with a
+password, verifying PAR2, CRC-32 and SHA-256. After it every operation ends at 8 to 50 MB. Not measured: RAR,
+ISO, CAB and the other formats only read, which go through the helper, as 7z does.
 
 **Chosen:** `IO/NativeBuffer`, native memory its owner frees, behind `Memory<byte>`; a use after the
 free throws. Owners: `ChunkedCompressionStream` (once its workers ended), `ChunkBufferPool` (after the
