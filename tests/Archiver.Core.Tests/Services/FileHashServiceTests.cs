@@ -266,6 +266,41 @@ public sealed class FileHashServiceTests : IDisposable
         result.Entries.Should().Contain(e => e.Hash == expectedLargeCrc.ToString("X8"));
     }
 
+    // T-F634: each core's part of a 397 GB file was 33 GB, and Cancel was looked at only between parts.
+    [Fact]
+    public async Task ComputeAsync_LargeFileCancelledWhileRead_StopsReadingIt()
+    {
+        const long size = 128 * 1024 * 1024;
+        string path = System.IO.Path.Combine(_temp.Path, "cancel.dat");
+        using (FileStream file = File.Create(path))
+            file.SetLength(size);
+        using var cts = new CancellationTokenSource();
+        long read = 0;
+        var progress = new SynchronousProgress<ProgressReport>(r =>
+        {
+            Volatile.Write(ref read, r.BytesTransferred);
+            cts.Cancel();
+        });
+
+        Func<Task<HashResult>> act = () => FileHashService.ComputeAsync([path], HashAlgorithmKind.Crc32, progress, cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        Volatile.Read(ref read).Should().BeLessThan(size / 2);
+    }
+
+    // T-F634: a failed read inside the parallel part came out as an AggregateException nobody catches.
+    [Fact]
+    public async Task ComputeFileCrc32Parallel_FileShorterThanItsLength_ThrowsTheReadsOwnError()
+    {
+        string path = System.IO.Path.Combine(_temp.Path, "shrank.dat");
+        File.WriteAllBytes(path, new byte[9 * 1024 * 1024]);
+
+        Func<Task<byte[]>> act = () => FileHashService.ComputeFileCrc32ParallelAsync(
+            path, 64 * 1024 * 1024, tracker: null, "shrank.dat", CancellationToken.None);
+
+        (await act.Should().ThrowAsync<CoreTextIOException>()).Which.Text.Code.Should().Be(MessageCode.HashFileChanged);
+    }
+
     [Fact]
     public async Task ComputeAsync_LargeFile_ProgressReportsReachFullSize()
     {

@@ -52,13 +52,16 @@ public static class Crc32
     internal static uint UpdateByte(uint crc, byte b) => Tables[(int)((crc ^ b) & 0xFF)] ^ (crc >> 8);
 
     /// <summary>Computes the CRC-32 of all remaining bytes in <paramref name="stream"/>.</summary>
-    public static uint Compute(Stream stream)
+    public static uint Compute(Stream stream, CancellationToken cancellationToken = default)
     {
         var acc = new Accumulator();
         Span<byte> buffer = stackalloc byte[8192];
         int read;
         while ((read = stream.Read(buffer)) > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             acc.Update(buffer[..read]);
+        }
         return acc.Finish();
     }
 

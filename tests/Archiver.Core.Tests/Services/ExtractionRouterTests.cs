@@ -41,6 +41,7 @@ file sealed class FakeArchiveService : IArchiveService
     public int TestCallCount;
     public Func<PasswordPromptInfo, Task<PasswordDecision>>? LastTestResolver;
     public ArchiveResult TestResult = new();
+    public IReadOnlyList<ProgressReport> TestProgressScript = [];
 
     public Task<ArchiveResult> TestAsync(IReadOnlyList<string> archivePaths, IProgress<ProgressReport>? progress = null, Func<PasswordPromptInfo, Task<PasswordDecision>>? resolvePasswordAsync = null, Func<string, bool, bool>? entryFilter = null, PauseGate? pause = null, CancellationToken cancellationToken = default)
     {
@@ -48,6 +49,8 @@ file sealed class FakeArchiveService : IArchiveService
         TestCallCount++;
         LastTestedPaths = archivePaths;
         LastTestResolver = resolvePasswordAsync;
+        foreach (ProgressReport report in TestProgressScript)
+            progress?.Report(report);
         return Task.FromResult(TestResult);
     }
 
@@ -649,6 +652,22 @@ public sealed class ExtractionRouterTests : IDisposable
         seen.Should().BeInAscendingOrder();
         seen[^1].Should().Be(100);
         seen.Should().Contain(p => p > 0 && p < 100, "the tar part has its own share of the climb");
+    }
+
+    // T-F632: a ZIP's Test reports its bytes, so the tar's go on from them, as on extraction.
+    [Fact]
+    public async Task TestAsync_ZipAndTar_TheBytesNeverGoBack()
+    {
+        string zip = WriteBytes("a.zip", [0x50, 0x4B, 0x03, 0x04, .. new byte[1532]]); // 75%
+        string tar = WriteTar("b.tar");
+        var zipService = new FakeArchiveService { TestProgressScript = [new ProgressReport { Percent = 100, BytesTransferred = 300, TotalBytes = 300 }] };
+        var tarService = new FakeTarService { TestProgressScript = [new ProgressReport { Percent = 100, BytesTransferred = 80, TotalBytes = 80 }] };
+        var router = new ExtractionRouter(zipService, tarService, AllSupported, new GroupPolicyOptions());
+        var reports = new List<ProgressReport>();
+
+        await router.TestAsync([zip, tar], new SynchronousProgress(reports.Add));
+
+        reports.Select(r => (r.Percent, r.BytesTransferred, r.TotalBytes)).Should().Equal((75, 300L, 300L), (100, 380L, 380L));
     }
 
     [Fact]

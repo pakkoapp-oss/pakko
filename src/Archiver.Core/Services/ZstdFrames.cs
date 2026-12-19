@@ -41,13 +41,14 @@ internal static class ZstdFrames
     /// that is not a frame's, a reserved bit or block type, or a frame that runs past the file.
     /// Every step moves forward at least three bytes, so the walk is bounded by the file's length.
     /// </summary>
-    internal static bool EndWithTheFile(Stream file)
+    internal static bool EndWithTheFile(Stream file, CancellationToken cancellationToken)
     {
         long length = file.Length;
         long position = 0;
         Span<byte> field = stackalloc byte[MagicLength];
         while (position < length)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             file.Position = position;
             if (file.ReadAtLeast(field, MagicLength, throwOnEndOfStream: false) < MagicLength)
                 return false;
@@ -59,7 +60,7 @@ internal static class ZstdFrames
                 position += 2 * MagicLength + BinaryPrimitives.ReadUInt32LittleEndian(field);
                 continue;
             }
-            if (magic != FrameMagic || FrameEnd(file, position, length) is not { } end)
+            if (magic != FrameMagic || FrameEnd(file, position, length, cancellationToken) is not { } end)
                 return false;
             position = end;
         }
@@ -67,12 +68,12 @@ internal static class ZstdFrames
     }
 
     // The end of the frame at start (RFC 8878, 3.1.1): its header, its blocks to the last, its checksum.
-    private static long? FrameEnd(Stream file, long start, long length)
+    private static long? FrameEnd(Stream file, long start, long length, CancellationToken cancellationToken)
     {
         int descriptor = file.ReadByte();
         if (descriptor < 0 || (descriptor & ReservedBit) != 0)
             return null;
-        if (BlocksEnd(file, start + HeaderLength(descriptor), length) is not { } position)
+        if (BlocksEnd(file, start + HeaderLength(descriptor), length, cancellationToken) is not { } position)
             return null;
         if ((descriptor & ChecksumFlag) != 0)
             position += ChecksumLength;
@@ -89,12 +90,13 @@ internal static class ZstdFrames
     }
 
     // Past the frame's last block, its blocks starting at position; null when one is reserved or runs past the file.
-    private static long? BlocksEnd(Stream file, long position, long length)
+    private static long? BlocksEnd(Stream file, long position, long length, CancellationToken cancellationToken)
     {
         Span<byte> header = stackalloc byte[BlockHeaderLength];
         bool last;
         do
         {
+            cancellationToken.ThrowIfCancellationRequested();
             file.Position = position;
             if (file.ReadAtLeast(header, BlockHeaderLength, throwOnEndOfStream: false) < BlockHeaderLength)
                 return null;

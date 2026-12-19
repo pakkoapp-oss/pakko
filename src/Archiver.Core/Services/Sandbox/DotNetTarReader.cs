@@ -632,7 +632,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     private bool? EveryCheckRead(WholeStreamCrc? whole, CancellationToken cancellationToken) => _codec switch
     {
         ArchiveFormat.GZip when whole is not null => BareGzip.EveryTrailerHolds(_archive, whole.Crc, whole.Length, whole.Tail(), cancellationToken),
-        ArchiveFormat.Zstd => ZstdFrames.EndWithTheFile(_archive) ? null : false,
+        ArchiveFormat.Zstd => ZstdFrames.EndWithTheFile(_archive, cancellationToken) ? null : false,
         _ => null,
     };
 

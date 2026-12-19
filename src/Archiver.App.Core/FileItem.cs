@@ -103,7 +103,7 @@ public sealed partial class FileItem : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Stops the size walk and a CRC-32 read that has not started yet.</summary>
+    /// <summary>Stops the size walk and the CRC-32 read.</summary>
     public void Dispose()
     {
         _cts.Cancel();
@@ -134,8 +134,8 @@ public sealed partial class FileItem : ObservableObject, IDisposable
 
     // Async and throttled, not lazy — starts immediately for every file but never more than
     // _crc32Throttle's limit run concurrently, so queuing many/large files can't turn into an
-    // unbounded disk-I/O storm. A removed item gives up its place in the queue; a read already
-    // running finishes.
+    // unbounded disk-I/O storm. A removed item gives up its place in the queue, and a read already
+    // running stops (T-F634).
     private async Task LoadCrc32Async(string path, CancellationToken cancellationToken)
     {
         try
@@ -153,16 +153,16 @@ public sealed partial class FileItem : ObservableObject, IDisposable
                 try
                 {
                     using FileStream stream = File.OpenRead(path);
-                    return (uint?)Archiver.Core.IO.Crc32.Compute(stream);
+                    return (uint?)Archiver.Core.IO.Crc32.Compute(stream, cancellationToken);
                 }
-                catch { return null; }
+                catch (Exception ex) when (ex is not OperationCanceledException) { return null; }
             }, cancellationToken);
             Crc32 = crc;
             Crc32Display = crc is { } value ? $"{value:X8}" : "?";
         }
         catch (OperationCanceledException)
         {
-            // the row is gone before its read started
+            // the row is gone
         }
         finally
         {
