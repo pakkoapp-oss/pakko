@@ -1388,7 +1388,7 @@ public sealed partial class MainViewModel : ObservableObject
             else
             {
                 _operationStopwatch?.Start();
-                _speedSampler = new ProgressSpeedSampler();
+                _speedSampler = _speedSampler?.AfterPause();
                 StatusMessage = _operationStatusPrefix;
             }
             _indicator.SetPaused(paused);

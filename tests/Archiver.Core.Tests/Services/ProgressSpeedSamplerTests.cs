@@ -17,6 +17,21 @@ public sealed class ProgressSpeedSamplerTests
     }
 
     [Fact]
+    public void AfterPause_CountsOnlyTheBytesReadSince()
+    {
+        DateTime start = DateTime.UtcNow;
+        var before = new ProgressSpeedSampler(start);
+        before.Sample(500_000_000, start.AddSeconds(5));
+        before.Sample(510_000_000, start.AddSeconds(5.1)); // too soon to fold in, still read before the pause
+
+        DateTime resumed = start.AddSeconds(60);
+        ProgressSpeedSampler sut = before.AfterPause(resumed);
+
+        sut.Sample(510_000_000, resumed.AddSeconds(0.5)).Should().Be(0, "nothing was read since the pause");
+        sut.Sample(610_000_000, resumed.AddSeconds(1)).Should().Be(100_000_000);
+    }
+
+    [Fact]
     public void Sample_ElapsedTimeBelowMinInterval_IsIgnored()
     {
         DateTime start = DateTime.UtcNow;

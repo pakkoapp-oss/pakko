@@ -125,41 +125,6 @@ batches 10 to 12. T-F10 and T-F144 stay open past it (batch 12: a signing provid
 
 ## Future Tasks
 
-### T-F632 - a ZIP's Test shows progress from the start and to the end (P2, user, 2026-12-20)
-
-The user's 397 GB ZIP of 83,806 files: two minutes of an empty window at the start, half a minute at 99 %.
-
-- [x] No pass over every local header before the first entry, nor after an extraction: the walk that
-  reads the entries compares each header (`ZipCatalogTests`, red before; DECISIONS, "T-F632").
-- [x] "Checking the archive" before the first byte; the bytes and the speed of a Test of one ZIP
-  (`ZipArchiveServicePauseTests`, red before).
-- [ ] On the device: OPW-007's Test of 50,000 small files.
-
-### T-F633 - Test of a single .gz or .zst file shows no progress (P3, found by T-F632, 2026-12-20)
-
-- [x] The Test, and the extraction too, which reported only at each file's end and had no Pause either:
-  a percent, the bytes of the archive read, and Pause (`LongReadProgressTests`, red before).
-- [ ] On the device: a Test and an extraction of one `.gz` of several GB from Explorer (OPW-007).
-
-### T-F634 - Cancel stops a long read at once (P2, user, 2026-12-20)
-
-Cancelling the CRC-32 of a 397 GB file waited for the whole file; SHA-256 stopped at once.
-
-- [x] CRC-32 of a file of 8 MiB and more, alone or in a folder; a failed read in it is that file's error
-  line, not an `AggregateException` that ends the run (`FileHashServiceTests`, red before).
-- [x] The App's CRC column: a removed row stops its read (`FileItemTests`, red before).
-- [x] The walk over a large .zst's frames (`BareZstdTests`, red before).
-- [ ] On the device: OPW-007's CRC-32 of a large file.
-- [x] An AES entry's first pass (HMAC over the whole entry, before any of it is decrypted): Cancel, Pause
-  and progress, on Test and extraction (`LongReadProgressTests`, red before; the user's yes, 2026-12-20).
-- [x] One file's copy to another drive (the quarantine's `CopyOut`, tar.exe's `Claim` for two sources of one
-  name): `IO/FileCopy`, `CopyFileEx` with its cancel flag (`FileCopyTests`).
-- [x] Several files' checksums climb once over all their bytes; each ran its own 0 to 100 % at the same time.
-- [x] `CancelDuringWorkTests`: every long operation is cancelled inside one large file (`Category=Slow`); a new
-  operation with a token fails the default run until it has a row or a reason.
-- [x] The App's SHA-256 button: a dialog with a bar, the bytes and Cancel once the hash takes over half a second.
-- [ ] On the device: that dialog (APP-047).
-
 ### T-F626 - no tar.exe (backlog, 2026-12-18)
 
 The user asked whether tar.exe can go; "not in this release" (2026-12-18). Today it runs only where
