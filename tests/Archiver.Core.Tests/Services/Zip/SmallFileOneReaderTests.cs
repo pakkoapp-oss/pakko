@@ -42,7 +42,7 @@ public sealed class SmallFileOneReaderTests : IDisposable
     public async Task NoSeekPenalty_SmallFilesAreReadSideBySide()
     {
         string source = SmallFiles("many", 24);
-        using var reads = new ReadCounter();
+        using var reads = new ReadCounter(waitForCompany: true);
 
         (_, List<ArchiveError> errors) = await WriteAsync(source, oneLargeFileAtATime: false, reads.During);
 
@@ -125,11 +125,12 @@ public sealed class SmallFileOneReaderTests : IDisposable
         await run.Should().ThrowAsync<OperationCanceledException>();
     }
 
-    private sealed class ReadCounter(Action<string>? onRead = null) : IDisposable
+    private sealed class ReadCounter(Action<string>? onRead = null, bool waitForCompany = false) : IDisposable
     {
         private int _now;
         private int _most;
         private int _started;
+        private int _waited;
         private readonly SemaphoreSlim _dwell = new(0, 1);
 
         public int MostAtOnce => Volatile.Read(ref _most);
@@ -146,6 +147,10 @@ public sealed class SmallFileOneReaderTests : IDisposable
             }
             onRead?.Invoke(path);
             _dwell.Wait(20); // a read that lasts a moment, so reads side by side meet
+            // On a busy pool the next worker may start only after the pool adds a thread, half a second or more.
+            // One read waits, so a writer that reads one at a time fails in 5 s, not in 24 times that.
+            if (waitForCompany && Interlocked.Exchange(ref _waited, 1) == 0)
+                SpinWait.SpinUntil(() => Volatile.Read(ref _most) > 1, TimeSpan.FromSeconds(5));
             Interlocked.Decrement(ref _now);
         }
 
