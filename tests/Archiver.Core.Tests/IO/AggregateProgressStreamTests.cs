@@ -16,8 +16,8 @@ public sealed class AggregateProgressStreamTests
         public void Report(T value) => onReport(value);
     }
 
-    private static AggregateProgressTracker MakeTracker(long totalBytes, List<ProgressReport> reports) =>
-        new(totalBytes, new SynchronousProgress<ProgressReport>(r => reports.Add(r)));
+    private static WorkMeter MakeTracker(long totalBytes, List<ProgressReport> reports) =>
+        new(new SynchronousProgress<ProgressReport>(r => reports.Add(r)), null, done => WorkStep.Of(done, totalBytes), CancellationToken.None);
 
     // On a 409 GB folder one percent is 4 GB: bytes that stay within it still reach the dialog,
     // once the throttle window has passed (on-device, 2026-12-04).
@@ -25,7 +25,7 @@ public sealed class AggregateProgressStreamTests
     public async Task Tracker_SamePercentAfterTheThrottleWindow_ReportsTheNewBytesAndFile()
     {
         var reports = new List<ProgressReport>();
-        AggregateProgressTracker tracker = MakeTracker(1_000_000, reports);
+        WorkMeter tracker = MakeTracker(1_000_000, reports);
 
         tracker.Report(1, "first");
         await Task.Delay(250);
@@ -163,7 +163,7 @@ public sealed class AggregateProgressStreamTests
     public void MultipleStreams_ShareOneTrackerAcrossFiles()
     {
         var reports = new List<ProgressReport>();
-        AggregateProgressTracker tracker = MakeTracker(8, reports);
+        WorkMeter tracker = MakeTracker(8, reports);
 
         using (var s1 = new AggregateProgressStream(new MemoryStream([1, 2, 3, 4]), tracker, "a.bin"))
         {

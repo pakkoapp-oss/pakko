@@ -23,9 +23,8 @@ Moved out of the root `CLAUDE.md` (T-F369); loads when a file matching the paths
   `Archiver.Core/Services/Sandbox/` for the pattern (T-F136).
 - **A `private` nested class cannot be a parameter type on an `internal` (or more accessible)
   method — `CS0051` "Inconsistent accessibility."** Bump the nested class to `internal` instead
-  (still invisible outside the assembly without `InternalsVisibleTo`). Hit adding
-  `ParallelSingleArchiveWriter.ProgressTracker` as a parameter on the existing `internal static
-  CompressToTempFileAsync` (T-F140).
+  (still invisible outside the assembly without `InternalsVisibleTo`). Hit by a
+  nested class that became a parameter of an existing `internal static` method (T-F140).
 - **`Microsoft.Win32.Registry` (`RegistryKey`) is usable from `Archiver.Core` (plain `net11.0`,
   not `net11.0-windows`) with zero new NuGet package reference** — confirmed via a throwaway probe
   build; it's already part of the Windows runtime pack pulled in transitively, not something this

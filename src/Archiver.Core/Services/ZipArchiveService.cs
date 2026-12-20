@@ -425,6 +425,7 @@ public sealed class ZipArchiveService : IArchiveService
         {
             using ZipArchive archive = ZipFile.Open(tempPath, ZipArchiveMode.Create); // NOSONAR: S6966 — on a pool thread already; synchronous I/O on purpose (docs/CONVENTIONS.md)
             int total = sortedSourcePaths.Count;
+            WorkMeter? meter = CreationMeter(progress, totalSourceBytes, cancellationToken);
             long byteOffset = 0;
             // T-F30: multiple top-level SourcePaths can share a basename (e.g. two selected
             // files both named "report.txt" from different folders) — track names already
@@ -438,7 +439,7 @@ public sealed class ZipArchiveService : IArchiveService
 
                 byteOffset += await AddOneSourcePathToArchiveAsync(
                     archive, sortedSourcePaths[i], settings,
-                    new EntryWriteProgress(totalSourceBytes, byteOffset, progress, settings.Pause),
+                    new EntryWriteProgress(meter, byteOffset, settings.Pause),
                     usedEntryNames, sink, cancellationToken).ConfigureAwait(false);
             }
         }, cancellationToken).ConfigureAwait(false);
@@ -470,7 +471,7 @@ public sealed class ZipArchiveService : IArchiveService
             {
                 string entryName = GetUniqueEntryName(usedEntryNames, ownName);
                 var context = new DirectoryArchiveContext(
-                    sourcePath, entryName, compressionLevel, sink.SkippedFiles.Add, sink.Errors.Add, progressInfo.TotalBytes, progressInfo.Progress)
+                    sourcePath, entryName, compressionLevel, sink.SkippedFiles.Add, sink.Errors.Add, progressInfo.Meter)
                 {
                     Names = settings.Names,
                     SourceShare = settings.SourceShare,
@@ -798,7 +799,8 @@ public sealed class ZipArchiveService : IArchiveService
             {
                 using ZipArchive archive = ZipFile.Open(separateTempPath, ZipArchiveMode.Create); // NOSONAR: S6966 — on a pool thread already; synchronous I/O on purpose (docs/CONVENTIONS.md)
                 var context = new DirectoryArchiveContext(
-                    sourcePath, settings.NameOf(sourcePath), compressionLevel, AddSkipped, AddError, totalSourceBytes, progress)
+                    sourcePath, settings.NameOf(sourcePath), compressionLevel, AddSkipped, AddError,
+                    CreationMeter(progress, totalSourceBytes, cancellationToken))
                 {
                     Names = settings.Names,
                     SourceShare = settings.SourceShare,
@@ -812,7 +814,7 @@ public sealed class ZipArchiveService : IArchiveService
             {
                 using ZipArchive archive = ZipFile.Open(separateTempPath, ZipArchiveMode.Create); // NOSONAR: S6966 — on a pool thread already; synchronous I/O on purpose (docs/CONVENTIONS.md)
                 await AddEntryFromFileAsync(archive, sourcePath, settings.NameOf(sourcePath),
-                    compressionLevel, new EntryWriteProgress(totalSourceBytes, baseOffset, progress, settings.Pause), settings.SourceShare, cancellationToken)
+                    compressionLevel, new EntryWriteProgress(CreationMeter(progress, totalSourceBytes, cancellationToken), baseOffset, settings.Pause), settings.SourceShare, cancellationToken)
                     .ConfigureAwait(false);
                 hasEntries = true; // any failure of the one entry throws before the commit
             }
@@ -1295,16 +1297,20 @@ public sealed class ZipArchiveService : IArchiveService
         var passwordResolver = new PasswordResolver(resolvePasswordAsync, maxAttempts: 3);
 
         int total = archivePaths.Count;
-        var meter = new TestMeter(PausableProgress.For(pause, progress), pause, total, cancellationToken);
+        var meter = new ArchiveRunMeter(progress, pause, total, cancellationToken);
         for (int i = 0; i < total; i++)
         {
             // T-F268: was `break`, which returned Success = true for a cancelled Test (T-F260 contract).
             cancellationToken.ThrowIfCancellationRequested();
 
-            meter.StartArchive(i);
+            // T-F632: the first archive's directory is walked before any byte is read, seconds at 100,000
+            // files: the window says so. Once a run: the time left starts over at each such report.
+            if (i == 0)
+                progress?.Report(new ProgressReport { Percent = 0, Phase = ProgressPhase.CheckingArchive });
+            meter.Start(i);
             await TestOneArchiveAsync(archivePaths[i], passwordResolver, entryFilter, errors, skippedFiles, sources, meter)
                 .ConfigureAwait(false);
-            meter.EndArchive();
+            meter.End();
         }
 
         return new ArchiveResult
@@ -1347,7 +1353,7 @@ public sealed class ZipArchiveService : IArchiveService
     // One archive of TestAsync's loop.
     private async Task TestOneArchiveAsync(
         string archivePath, PasswordResolver passwordResolver, Func<string, bool, bool>? entryFilter, List<ArchiveError> errors,
-        List<SkippedFile> skippedFiles, List<SourceResult> sources, TestMeter meter)
+        List<SkippedFile> skippedFiles, List<SourceResult> sources, ArchiveRunMeter meter)
     {
         CancellationToken cancellationToken = meter.Token;
         if (RefusedBeforeEntries(archivePath, errors, skippedFiles))
@@ -1556,7 +1562,7 @@ public sealed class ZipArchiveService : IArchiveService
 
     // One archive's Test, as each entry's reader needs it.
     private sealed record EntryTestRun(
-        string ArchivePath, ResolvedZipPassword? Password, ZipNameCodePages CodePages, Func<string, bool, bool>? EntryFilter, TestMeter Meter,
+        string ArchivePath, ResolvedZipPassword? Password, ZipNameCodePages CodePages, Func<string, bool, bool>? EntryFilter, ArchiveRunMeter Meter,
         long RunBytes)
     {
         public ZipLocate Locate => Password is not null ? ZipLocate.Required : ZipLocate.None;
@@ -1827,7 +1833,7 @@ public sealed class ZipArchiveService : IArchiveService
     // T-F246/T-F231: the same wrapper extraction uses, so Test and Extract agree (a stored entry
     // longer than declared fails both).
     private static void TestPlainEntry(
-        string archivePath, string name, ZipArchiveEntry entry, List<ArchiveError> errors, TestMeter meter)
+        string archivePath, string name, ZipArchiveEntry entry, List<ArchiveError> errors, ArchiveRunMeter meter)
     {
         try
         {
@@ -1861,77 +1867,10 @@ public sealed class ZipArchiveService : IArchiveService
         return total;
     }
 
-    /// <summary>
-    /// T-F578: a Test's bar inside each archive and its pause. The bytes come from the entries'
-    /// streams read synchronously (T-F279), on one pool thread or, since T-F609, on each reader's own
-    /// thread, so the gate is waited for there without await. The
-    /// percent climbs across the archives and reaches 100 only at the last one's end.
-    /// </summary>
-    private sealed class TestMeter(IProgress<ProgressReport>? progress, PauseGate? pause, int archiveCount, CancellationToken token)
-    {
-        private const long ReportIntervalMs = 100;
-        private readonly Lock _reportLock = new();
-        private int _archive;
-        private long _total;
-        private long _read;
-        private long? _lastReportMs;
-
-        public CancellationToken Token => token;
-
-        /// <summary>T-F632: the first archive's directory is walked before any byte is read, seconds at
-        /// 100,000 files: the window says so. Once a run: the time left starts over at each such report.</summary>
-        public void StartArchive(int index)
-        {
-            (_archive, _total, _read, _lastReportMs) = (index, 0, 0, null);
-            if (index == 0)
-                progress?.Report(new ProgressReport { Percent = 0, Phase = ProgressPhase.CheckingArchive });
-        }
-
-        public void SetTotal(long total) => _total = total;
-
-        /// <summary>For an entry with no data to wait in: a folder, an empty file, one refused or left out. An entry with data
-        /// waits where it is read, so that the walk goes on filling the readers' queue.</summary>
-        public void WithoutData() => pause?.Wait(token);
-
-        /// <summary>After each buffer: stops on cancel, waits while paused, reports at most every 100 ms.
-        /// T-F609: called by every reader of a Test at once; a report is made under the lock, so the
-        /// percent never goes back.</summary>
-        public void Read(long bytes)
-        {
-            token.ThrowIfCancellationRequested();
-            Interlocked.Add(ref _read, bytes);
-            pause?.Wait(token);
-            if (progress is null)
-                return;
-            long now = Environment.TickCount64;
-            lock (_reportLock)
-            {
-                if (now - _lastReportMs < ReportIntervalMs)
-                    return;
-                _lastReportMs = now;
-                double fraction = _total > 0 ? Math.Clamp((double)Interlocked.Read(ref _read) / _total, 0, 1) : 0;
-                progress.Report(Moved(Math.Min(99, (int)((_archive + fraction) * 100 / archiveCount))));
-            }
-        }
-
-        /// <summary>All the bytes too: those of entries refused or left out were never read.</summary>
-        public void EndArchive()
-        {
-            Interlocked.Exchange(ref _read, _total);
-            progress?.Report(Moved((_archive + 1) * 100 / archiveCount));
-        }
-
-        // T-F632: the bytes too, as one percent of a 409 GB archive is 4 GB. One archive only: several
-        // have no common total before each one's directory is read.
-        private ProgressReport Moved(int percent) => archiveCount > 1
-            ? new ProgressReport { Percent = percent }
-            : new ProgressReport { Percent = percent, BytesTransferred = Math.Min(Interlocked.Read(ref _read), _total), TotalBytes = _total };
-    }
-
     // T-F279: reads an entry to the end, as CopyTo(Stream.Null) did, but stops on cancel instead of
     // finishing a multi-gigabyte entry first. T-F578: and waits while paused.
     // T-F634: passes as ProgressStream's: how many times the entry is read in all, each a share of its bytes.
-    private static void DrainForTest(Stream stream, TestMeter meter, int passes = 1)
+    private static void DrainForTest(Stream stream, ArchiveRunMeter meter, int passes = 1)
     {
         // Pooled, as CopyTo's own buffer: called once per entry of an archive with many small files.
         byte[] buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(81920);
@@ -1963,7 +1902,7 @@ public sealed class ZipArchiveService : IArchiveService
     private static void TestEncryptedEntry(
         EntryTestRun run, NamedZipEntry named, LocatedZipEntry located, Stream rawArchiveStream, List<ArchiveError> errors)
     {
-        (string archivePath, string entryName, TestMeter meter) = (run.ArchivePath, named.FullName, run.Meter);
+        (string archivePath, string entryName, ArchiveRunMeter meter) = (run.ArchivePath, named.FullName, run.Meter);
         ResolvedZipPassword password = run.Password!;
         int passes = PassesOver(located);
         (EncryptedZipReadResult result, Stream? stream) = EncryptedZipEntryReader.TryOpen(
@@ -2180,6 +2119,7 @@ public sealed class ZipArchiveService : IArchiveService
             rawArchiveStream)
         {
             Motw = ArchiveEntrySecurity.ReadMotw(archivePath, context.MotwMode),
+            Meter = new WorkMeter(context.Progress, context.Pause, done => WorkStep.Of(done, totalUncompressedBytes), cancellationToken),
         };
 
         // T-F216: what this archive's loop adds, to tell "the user skipped everything" apart.
@@ -2198,8 +2138,9 @@ public sealed class ZipArchiveService : IArchiveService
             if (!passing[entry.Index])
                 continue;
 
+            plan.Meter.MoveTo(bytesRead);
             (bool extracted, long bytesConsumed) = await TryExtractSingleEntryAsync(
-                entry, archivePath, bytesRead, plan, context, cancellationToken)
+                entry, archivePath, plan, context, cancellationToken)
                 .ConfigureAwait(false);
 
             if (extracted)
@@ -2350,6 +2291,9 @@ public sealed class ZipArchiveService : IArchiveService
         // T-F358: the archive's Zone.Identifier, read once; null when there is none to write.
         public byte[]? Motw { get; init; }
 
+        // T-F636: one for all the archive's entries: one each reported every small file at once.
+        public required WorkMeter Meter { get; init; }
+
         // T-F570: this archive's damaged entries held for PlaceKeptFiles.
         public List<KeptDamaged> Kept { get; } = [];
     }
@@ -2361,7 +2305,7 @@ public sealed class ZipArchiveService : IArchiveService
     // `bytesRead += entry.Length`) — kept as an explicit return rather than a ref/out parameter so
     // the caller's accumulation stays visibly in its own hands.
     private static async Task<(bool Extracted, long BytesConsumed)> TryExtractSingleEntryAsync(
-        NamedZipEntry named, string archivePath, long bytesReadSoFar, ExtractionPlan plan,
+        NamedZipEntry named, string archivePath, ExtractionPlan plan,
         ZipExtractionContext context, CancellationToken cancellationToken)
     {
         // T-F234: two different raw names that decode to one name would overwrite each other.
@@ -2408,7 +2352,7 @@ public sealed class ZipArchiveService : IArchiveService
         {
             if (isFolder)
                 return (TryCreateFolderEntry(named, relativePath, plan, context), named.Entry.Length);
-            return await WriteEntryAsync(named, relativePath, archivePath, bytesReadSoFar, plan, context, cancellationToken)
+            return await WriteEntryAsync(named, relativePath, archivePath, plan, context, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidDataException
@@ -2467,7 +2411,7 @@ public sealed class ZipArchiveService : IArchiveService
     // The write half of one entry: staging path, reparse-point check, conflict resolution, copy.
     // Every I/O failure in here is per entry (see the caller's catch).
     private static async Task<(bool Extracted, long BytesConsumed)> WriteEntryAsync(
-        NamedZipEntry named, string relativePath, string archivePath, long bytesReadSoFar, ExtractionPlan plan,
+        NamedZipEntry named, string relativePath, string archivePath, ExtractionPlan plan,
         ZipExtractionContext context, CancellationToken cancellationToken)
     {
         string fullTempDest = plan.FullTempDest;
@@ -2528,7 +2472,7 @@ public sealed class ZipArchiveService : IArchiveService
         // this point — decryption plugs in only here, exactly where entry.Open() used to be
         // called directly. See the ZIP Password Support design's "no second extraction path"
         // invariant in docs/TASKS.md's T-F189 entry.
-        (bool opened, Stream? entryStream, CoreText? decryptError) = OpenEntryContentStream(named, plan, bytesReadSoFar, context, cancellationToken);
+        (bool opened, Stream? entryStream, CoreText? decryptError) = OpenEntryContentStream(named, plan, context, cancellationToken);
         if (!opened)
         {
             context.Errors.Add(CoreMessages.Error(archivePath, decryptError!));
@@ -2536,7 +2480,7 @@ public sealed class ZipArchiveService : IArchiveService
         }
 
         InvalidDataException? damage = await CopyEntryToDestinationAsync(named, entryStream!, destFilePath, plan,
-            bytesReadSoFar, context, cancellationToken).ConfigureAwait(false);
+            context, cancellationToken).ConfigureAwait(false);
         KeepIfDamaged(damage, named, relativePath, destFilePath, entryFinalPath, plan);
 
         return (true, named.Entry.Length);
@@ -2601,7 +2545,7 @@ public sealed class ZipArchiveService : IArchiveService
     // overwhelming majority of entries (NamedZipEntry.Located is null whenever no password was
     // resolved for the archive).
     private static (bool Success, Stream? Stream, CoreText? Error) OpenEntryContentStream(
-        NamedZipEntry named, ExtractionPlan plan, long bytesReadSoFar, ZipExtractionContext context, CancellationToken cancellationToken)
+        NamedZipEntry named, ExtractionPlan plan, ZipExtractionContext context, CancellationToken cancellationToken)
     {
         if (named.Encrypted is { } located)
         {
@@ -2610,7 +2554,7 @@ public sealed class ZipArchiveService : IArchiveService
                 ?? throw new InvalidOperationException("An entry was located without a resolved password.");
             (EncryptedZipReadResult result, Stream? stream) = EncryptedZipEntryReader.TryOpen(
                 plan.RawArchiveStream!, located, password.Text, password.Encoding,
-                FirstPassOnExtraction(named, plan, bytesReadSoFar, context, cancellationToken));
+                FirstPassOnExtraction(named, plan.Meter));
             return result switch
             {
                 EncryptedZipReadResult.Success => (true, stream, null),
@@ -2627,18 +2571,10 @@ public sealed class ZipArchiveService : IArchiveService
         return (true, VerifyingReadStream.OpenEntry(named.Entry), null);
     }
 
-    private static PassProgress FirstPassOnExtraction(
-        NamedZipEntry named, ExtractionPlan plan, long bytesReadSoFar, ZipExtractionContext context, CancellationToken cancellationToken)
+    private static PassProgress FirstPassOnExtraction(NamedZipEntry named, WorkMeter meter)
     {
-        ProgressStream? reported = context.Progress is { } progress && plan.TotalUncompressedBytes > 0
-            ? new ProgressStream(Stream.Null, plan.TotalUncompressedBytes, bytesReadSoFar, progress, Path.GetFileName(named.FullName))
-            : null;
-        return CountFirstPass(named.Entry.Length, PassesOver(named.Encrypted), bytes =>
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            context.Pause?.Wait(cancellationToken);
-            reported?.Report(bytes);
-        });
+        string fileName = Path.GetFileName(named.FullName);
+        return CountFirstPass(named.Entry.Length, PassesOver(named.Encrypted), bytes => meter.Read(bytes, fileName));
     }
 
     private static CoreText CollisionMessage(string entryName) => CoreMessages.Text(MessageCode.EntryNameCollision, entryName);
@@ -2661,11 +2597,11 @@ public sealed class ZipArchiveService : IArchiveService
     // T-F496: null when the entry was written whole; with keepFrom, the damage its kept bytes carry.
     private static async Task<InvalidDataException?> CopyEntryToDestinationAsync(
         NamedZipEntry named, Stream entryStream, string destFilePath, ExtractionPlan plan,
-        long bytesReadSoFar, ZipExtractionContext context, CancellationToken cancellationToken)
+        ZipExtractionContext context, CancellationToken cancellationToken)
     {
         try
         {
-            return await CopyEntryStreamAsync(named, entryStream, destFilePath, plan, bytesReadSoFar, context, cancellationToken)
+            return await CopyEntryStreamAsync(named, entryStream, destFilePath, plan, context, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch
@@ -2678,18 +2614,15 @@ public sealed class ZipArchiveService : IArchiveService
 
     private static async Task<InvalidDataException?> CopyEntryStreamAsync(
         NamedZipEntry named, Stream entryStream, string destFilePath, ExtractionPlan plan,
-        long bytesReadSoFar, ZipExtractionContext context, CancellationToken cancellationToken)
+        ZipExtractionContext context, CancellationToken cancellationToken)
     {
         // T-F496: only a plain entry's damage can keep a file: an encrypted one's cannot be told
         // from a wrong password that passed the check value.
         bool plain = named.IsPlain;
         VerifyingReadStream? keepFrom = context.KeepDamaged && plain ? entryStream as VerifyingReadStream : null;
-        long totalUncompressedBytes = plan.TotalUncompressedBytes;
-        if (context.Progress != null && totalUncompressedBytes > 0)
+        if (context.Progress != null && plan.TotalUncompressedBytes > 0)
         {
-            int passes = PassesOver(named.Encrypted);
-            await using var ps = new ProgressStream(entryStream, totalUncompressedBytes, bytesReadSoFar + FirstPassShare(named.Entry.Length, passes),
-                context.Progress, Path.GetFileName(named.FullName), passes);
+            await using var ps = new ProgressStream(entryStream, plan.Meter, Path.GetFileName(named.FullName), PassesOver(named.Encrypted));
             using var fileStream = new FileStream(
                 destFilePath,
                 FileMode.Create,
@@ -2751,9 +2684,12 @@ public sealed class ZipArchiveService : IArchiveService
         FileTimes.TrySetFile(fileStream.SafeFileHandle, modifiedUtc);
     }
 
+    private static WorkMeter? CreationMeter(IProgress<ProgressReport>? progress, long totalBytes, CancellationToken cancellationToken) =>
+        progress is null || totalBytes <= 0 ? null : new WorkMeter(progress, null, done => WorkStep.Of(done, totalBytes), cancellationToken);
+
     // The progress-tracking values and the pause gate AddEntryFromFileAsync's 3 call sites all pass —
     // bundled to cut S107's parameter count.
-    private sealed record EntryWriteProgress(long TotalBytes, long StartOffset, IProgress<ProgressReport>? Progress, PauseGate? Pause);
+    private sealed record EntryWriteProgress(WorkMeter? Meter, long StartOffset, PauseGate? Pause);
 
     private static async Task AddEntryFromFileAsync(
         ZipArchive archive,
@@ -2787,10 +2723,11 @@ public sealed class ZipArchiveService : IArchiveService
         // which makes the archive non-deterministic.
         try { entry.LastWriteTime = File.GetLastWriteTime(sourcePath); } catch { /* best-effort */ }
 
-        if (progressInfo.Progress != null && progressInfo.TotalBytes > 0)
+        if (progressInfo.Meter is { } meter)
         {
+            meter.MoveTo(progressInfo.StartOffset);
             Stream entryStream = entry.Open(); // NOSONAR: S6966 — on a pool thread already; synchronous I/O on purpose (docs/CONVENTIONS.md)
-            await using var ps = new ProgressStream(entryStream, progressInfo.TotalBytes, progressInfo.StartOffset, progressInfo.Progress, entryName);
+            await using var ps = new ProgressStream(entryStream, meter, entryName);
             await PausableCopy.CopyAsync(fileStream, ps, CopyBufferSize, progressInfo.Pause, cancellationToken).ConfigureAwait(false);
         }
         else
@@ -2808,8 +2745,7 @@ public sealed class ZipArchiveService : IArchiveService
         CompressionLevel CompressionLevel,
         Action<SkippedFile> ReportSkipped,
         Action<ArchiveError> ReportError,
-        long TotalBytes,
-        IProgress<ProgressReport>? Progress)
+        WorkMeter? Meter)
     {
         /// <summary>T-F410: which entries below <see cref="RootDir"/> are kept.</summary>
         public SourceEntryNames Names { get; init; } = SourceEntryNames.OwnNames;
@@ -2910,7 +2846,7 @@ public sealed class ZipArchiveService : IArchiveService
         try
         {
             await AddEntryFromFileAsync(archive, filePath, entryName, context.CompressionLevel,
-                new EntryWriteProgress(context.TotalBytes, startOffset, context.Progress, context.Pause), context.SourceShare, cancellationToken);
+                new EntryWriteProgress(context.Meter, startOffset, context.Pause), context.SourceShare, cancellationToken);
         }
         catch (IOException ex)
         {

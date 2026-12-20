@@ -653,8 +653,12 @@ public sealed partial class TarSandboxedService : ITarService
         // Uses the same expandedSelection-vs-whole-archive distinction as progressTotalBytes above
         // — a subset selection only ever moves its own subset of files, not fileNames.Count.
         int totalFileEntries = quarantine.ExpectedMoves;
-        var moveReportStopwatch = System.Diagnostics.Stopwatch.StartNew();
-        long lastMoveReportMs = -MoveReportThrottleMs;
+        // Files, not bytes: the bytes were all read by the extraction itself.
+        WorkMeter? moved = progress is null || totalFileEntries == 0 ? null : new WorkMeter(progress, null,
+            files => new WorkStep(
+                Math.Min(split.MoveEnd, split.ExtractionEnd + 1 + (int)(files * (split.MoveEnd - split.ExtractionEnd - 1) / totalFileEntries)),
+                progressTotalBytes, progressTotalBytes),
+            cancellationToken);
 
         foreach (QuarantinedFile entry in quarantine.Files())
         {
@@ -668,21 +672,7 @@ public sealed partial class TarSandboxedService : ITarService
 
             extractedCount++;
 
-            if (progress != null && totalFileEntries > 0 &&
-                (moveReportStopwatch.ElapsedMilliseconds - lastMoveReportMs >= MoveReportThrottleMs
-                    || extractedCount == totalFileEntries))
-            {
-                lastMoveReportMs = moveReportStopwatch.ElapsedMilliseconds;
-                int movePercent = split.ExtractionEnd + 1
-                    + (int)(extractedCount * (long)(split.MoveEnd - split.ExtractionEnd - 1) / totalFileEntries);
-                progress.Report(new ProgressReport
-                {
-                    Percent = Math.Min(split.MoveEnd, movePercent),
-                    BytesTransferred = progressTotalBytes,
-                    TotalBytes = progressTotalBytes,
-                    CurrentFile = relativePath,
-                });
-            }
+            moved?.Count(1, relativePath);
         }
         quarantine.EnsureNoneMissing();
 
@@ -694,22 +684,14 @@ public sealed partial class TarSandboxedService : ITarService
         if (progress != null && totalFileEntries > 0)
         {
             // T-F395: merging into an existing folder is one move per file, seconds for thousands.
-            int committedCount = 0;
-            long lastCommitReportMs = moveReportStopwatch.ElapsedMilliseconds;
+            var commit = new WorkMeter(progress, null,
+                files => new WorkStep(Math.Min(99, split.MoveEnd + (int)(files * (99 - split.MoveEnd) / totalFileEntries)), progressTotalBytes, progressTotalBytes),
+                cancellationToken);
             committed = landedPath =>
             {
                 context.OnItemExtracted?.Invoke(landedPath);
-                committedCount++;
-                if (moveReportStopwatch.ElapsedMilliseconds - lastCommitReportMs < MoveReportThrottleMs)
-                    return;
-                lastCommitReportMs = moveReportStopwatch.ElapsedMilliseconds;
-                progress.Report(new ProgressReport
-                {
-                    Percent = Math.Min(99, split.MoveEnd + (int)(committedCount * (long)(99 - split.MoveEnd) / totalFileEntries)),
-                    BytesTransferred = progressTotalBytes,
-                    TotalBytes = progressTotalBytes,
-                    CurrentFile = Path.GetRelativePath(actualDest, landedPath),
-                });
+                // Never stops here: a cancel in the middle would leave the user's folder half merged.
+                commit.Report(1, Path.GetRelativePath(actualDest, landedPath));
             };
         }
         foreach (string relativePath in staging.CommitInto(actualDest, committed: committed))
@@ -947,13 +929,6 @@ public sealed partial class TarSandboxedService : ITarService
             return false;
         }
     }
-
-    // T-F142: how often the move-phase loop is allowed to report progress — same ~100ms throttle
-    // convention T-F140's ProgressTracker already uses for the (much higher-frequency) ZIP
-    // parallel-pipeline case. This loop is single-threaded/sequential (one archive extracted at a
-    // time, never concurrent workers), so a plain Stopwatch is enough — no Interlocked/thread-
-    // safety needed here, unlike ProgressTracker.
-    private const long MoveReportThrottleMs = 100;
 
     // T-F395: what one file costs after tar.exe exits, in bytes of tar.exe's own output that take as
     // long. Measured 2026-10-29 on a 6000 x 256 KiB tar.gz: tar.exe 11.7 s for 1.5 GiB (~7.8 ms per
@@ -1274,24 +1249,10 @@ public sealed partial class TarSandboxedService : ITarService
     // 409 GB archive a percent is 4 GB).
     internal static Action<int> ContentProgress(IProgress<ProgressReport>? progress, long declaredSize)
     {
-        long throttleTicks = Stopwatch.Frequency / 10;
-        long read = 0;
-        int lastPercent = -1;
-        long lastTimestamp = 0;
-        return count =>
-        {
-            // T-F479 review: never past the declared size, and the percent in double, so a helper's
-            // forged counts cannot wrap the product into a negative or oversized percent.
-            read += Math.Min(Math.Max(count, 0), Math.Max(declaredSize - read, 0));
-            // 99 at most: 100 is said once tar.exe has exited with no error.
-            int percent = declaredSize > 0 ? (int)Math.Min(99, read * 100.0 / declaredSize) : 0;
-            long now = Stopwatch.GetTimestamp();
-            if (percent == lastPercent && now - lastTimestamp < throttleTicks)
-                return;
-            lastPercent = percent;
-            lastTimestamp = now;
-            progress?.Report(new ProgressReport { Percent = percent, BytesTransferred = Math.Min(read, declaredSize), TotalBytes = declaredSize });
-        };
+        // 99 at most: 100 is said once tar.exe has exited with no error. Counts only: a cancel ends the process.
+        var meter = new WorkMeter(progress, null, read => WorkStep.Of(read, declaredSize, maxPercent: 99) ?? new WorkStep(0), CancellationToken.None);
+        // T-F479 review: a helper's forged counts take nothing back, and a step never passes the declared size.
+        return count => meter.Report(Math.Max(count, 0));
     }
 
     private static bool IsHeaderEncryptedRar(string archivePath) =>

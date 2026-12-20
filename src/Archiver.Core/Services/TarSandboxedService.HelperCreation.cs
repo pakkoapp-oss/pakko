@@ -179,26 +179,16 @@ public sealed partial class TarSandboxedService
         if (PlanFeed(options, names, lists, ownPaths) is not var (sources, totalBytes))
             return null;
 
-        IProgress<ProgressReport>? reports = PausableProgress.For(options.Pause, progress);
-        long sent = 0;
-        void OnBytes(long bytes, string entryName)
-        {
-            sent += bytes;
-            reports?.Report(new ProgressReport
-            {
-                Percent = totalBytes > 0 ? (int)Math.Min(99, sent * 100 / totalBytes) : 0,
-                BytesTransferred = Math.Min(sent, totalBytes),
-                TotalBytes = totalBytes,
-                CurrentFile = entryName,
-            });
-        }
+        // Counts only: the feed waits for the gate and stops on the token itself.
+        var sent = new WorkMeter(PausableProgress.For(options.Pause, progress), null,
+            done => WorkStep.Of(done, totalBytes, maxPercent: 99) ?? new WorkStep(0), CancellationToken.None);
 
         var fed = new FedCount();
         List<ArchiveError> errors = lists.Errors;
         var reading = new DotNetTarWriter.SourceReading(
             options.Pause,
             options.ReadFilesOpenForWriting ? FileShare.ReadWrite : FileShare.Read,
-            OnBytes,
+            sent.Report,
             (item, ex) => { fed.Unopened++; errors.Add(UnopenedFileError(item.FilePath!, ex)); });
         return (sources, totalBytes, reading, fed);
     }

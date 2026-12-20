@@ -15084,6 +15084,36 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
 
+## T-F636 - one owner of a long read's progress, pause and cancel (2026-12-20)
+
+**Why a class and not an interface for the engines.** The user asked whether every compression and extraction should
+implement one interface. What failed in T-F632 to T-F634 was never the shape of a method: a loop that had the token
+did not look at it. ZIP reads at random and in parallel, tar in order, 7z in another process, AES twice. What they
+share is one step, "N bytes moved", so that step has an owner.
+
+**Four ways to say it.** `Read` waits at the gate and blocks its thread, right for a synchronous loop only; `Count` is for an
+asynchronous one, which awaits the gate itself. `Report` neither stops nor waits: in the commit into the user's folder
+an exception would leave it half merged, and in the reader of a process's output it would be lost, as a cancel there ends the process.
+No path got a new place to stop where it had none on purpose.
+
+**A report on a new percent or after 100 ms, not only after 100 ms.** The second rule alone is simpler, but the counters it
+replaces reported each new percent, and their tests say so. With one counter for a run that is at most 100 reports more.
+
+**Cost**, `pakko` built by Native AOT before and after, with the percentage shown, medians of 5 runs in turn on drive D, the
+archives equal to the byte (seconds):
+
+| Path | Before | After |
+|---|---|---|
+| Test: ZIP of 2 GB / of 60,000 files | 1.08 / 1.83 | 1.10 / 1.68 |
+| Test: .gz of a 307 MB file | 4.78 | 4.91 |
+| Extraction: ZIP of 2 GB / of 3,000 files | 9.87 / 7.07 | 9.81 / 6.64 |
+| Extraction: tar.gz of 3,000 files / .gz | 14.13 / 10.32 | 14.16 / 10.08 |
+| CRC-32 / SHA-256 of 2 GB | 0.89 / 0.77 | 0.89 / 0.77 |
+| Creation: ZIP of 3,000 files / one file / 2 GB | 2.36 / 2.09 / 6.45 | 2.35 / 2.12 / 6.32 |
+
+The .gz Test was 3 % slower in two further runs too. Its processor time was 1.5 % higher (4.73 and 4.80 s, 4.42 to 4.88
+and 4.48 to 5.06), the meter is called about 10,000 times in it, and the extraction that reads the same file twice is not slower.
+
 ## T-F634 - Cancel stops a long read at once (2026-12-20)
 
 The user cancelled the CRC-32 of a 397 GB ZIP; the window stood at "Cancelling..." while the process read on
