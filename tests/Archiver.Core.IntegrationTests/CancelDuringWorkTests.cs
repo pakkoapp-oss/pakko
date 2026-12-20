@@ -13,8 +13,8 @@ namespace Archiver.Core.IntegrationTests;
 /// T-F634: Cancel ends an operation in the middle of one large file, not after it. A test that cancels before
 /// the start, or a file of a few megabytes, sees nothing: a 397 GB file's CRC-32 read on for 40 minutes
 /// after Cancel, with such tests green. Each operation runs once whole for its time, then is cancelled a
-/// tenth of the way in: one that reads on to the end needs nine tenths more. A pass shorter than a quarter of
-/// the run (an AES entry's HMAC) is not seen here; LongReadProgressTests cancels inside those.
+/// tenth of the way in: one that reads on to the end needs nine tenths more. A pass shorter than about
+/// three tenths of the run is not seen here (an AES entry's HMAC is, by little); LongReadProgressTests cancels in it.
 /// </summary>
 [SupportedOSPlatform("windows")]
 [Collection("TarSandbox")]
@@ -70,7 +70,7 @@ public sealed class CancelDuringWorkTests : IDisposable
         await cancel.CancelAsync();
         await run.Invoking(r => r).Should().ThrowAsync<OperationCanceledException>();
 
-        clock.Elapsed.Should().BeLessThan(TimeSpan.FromMilliseconds(Math.Max(whole.TotalMilliseconds / 4, 100)), $"the whole run takes {whole.TotalSeconds:N2} s");
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromMilliseconds(Math.Max(whole.TotalMilliseconds / 5, 100)), $"the whole run takes {whole.TotalSeconds:N2} s");
     }
 
     // Random, so every codec's time follows the bytes read.

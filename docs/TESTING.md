@@ -1177,7 +1177,7 @@ unhandled throw.
 ### Cancel Inside a Large File (T-F634, 2026-12-20)
 
 - `CancelDuringWorkTests` (IntegrationTests): each long operation runs whole on 512 MB for its time, then
-  is cancelled a tenth of the way in and must end within a quarter of that time (`Category=Slow`). In the
+  is cancelled a tenth of the way in and must end within a fifth of that time (`Category=Slow`). In the
   default run a reflection check fails when a public Core operation with a token has no row or reason.
 - `LongReadProgressTests`, `FileCopyTests` (Core.Tests): progress, Pause and Cancel inside an AES entry's first
   pass and a .gz or .zst of one file; a cancelled copy leaves no file.
