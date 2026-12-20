@@ -16,7 +16,6 @@ internal sealed class ProgressStream : Stream
     private readonly long _startOffset;
     private readonly int _passes;
     private long _counted;
-    private long _bytesTransferred;
     private int _lastReported;
     private long _lastReportTimestamp;
 
@@ -33,7 +32,6 @@ internal sealed class ProgressStream : Stream
         _passes = passes;
         _inner = inner;
         _totalBytes = totalBytes;
-        _bytesTransferred = startOffset;
         _progress = progress;
         _currentFile = currentFile;
         _lastReported = startOffset > 0 ? (int)Math.Min(100, startOffset * 100L / totalBytes) : -1;
@@ -97,8 +95,8 @@ internal sealed class ProgressStream : Stream
     {
         if (bytes <= 0 || _totalBytes <= 0) return;
         _counted += bytes;
-        _bytesTransferred = _startOffset + _counted / _passes;
-        int pct = (int)Math.Min(100, _bytesTransferred * 100L / _totalBytes);
+        long transferred = _startOffset + _counted / _passes;
+        int pct = (int)Math.Min(100, transferred * 100L / _totalBytes);
         // A new percent, or new bytes once the window passed: on a 409 GB total a percent is 4 GB.
         long now = Stopwatch.GetTimestamp();
         if (pct != _lastReported || now - _lastReportTimestamp >= ThrottleTicks)
@@ -108,7 +106,7 @@ internal sealed class ProgressStream : Stream
             _progress.Report(new ProgressReport
             {
                 Percent          = pct,
-                BytesTransferred = _bytesTransferred,
+                BytesTransferred = transferred,
                 TotalBytes       = _totalBytes,
                 CurrentFile      = _currentFile
             });

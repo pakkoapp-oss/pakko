@@ -538,7 +538,7 @@ Won't-fix categories recorded so far:
   be placed at a chosen entry from outside, as a progress report names no entry.
 - **S2589 ("always false") on `errors.Count > 0` after `ArchiveToStreamAsync`** (T-F606): the method
   fills `errors` through the tuple it takes, which Sonar's flow analysis does not follow. Marked
-  `// NOSONAR: S2589`.
+  `// NOSONAR: S2589`, as are the counts after `BareGzipEngine.ExtractOneAsync` (T-F633).
 - **S6640 ("avoid this unsafe code block") on `IO/NativeBuffer`** (T-F630): memory an operation frees
   itself is a pointer, and this is the one class of `Archiver.Core` that holds one; everything else takes
   its `Memory<byte>` or its `OpenWrite` stream, both checked. Marked `// NOSONAR: S6640` on the class;

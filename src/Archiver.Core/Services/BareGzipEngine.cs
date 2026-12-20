@@ -51,7 +51,7 @@ internal sealed class BareGzipEngine(GroupPolicyOptions policy)
                 }
                 // T-F265: a subset (the App's selection, a name filter) never makes the archive deletable.
                 sources.Add(SourceOutcomeRules.Classify(archivePath, produced: landed is not null,
-                    clean: errors.Count == errorsBefore && skipped.Count == skippedBefore
+                    clean: errors.Count == errorsBefore && skipped.Count == skippedBefore // NOSONAR: S2589 - ExtractOneAsync adds to both
                         && options.SelectedEntryPaths is null && options.EntryFilter is null));
                 meter.End();
             }
