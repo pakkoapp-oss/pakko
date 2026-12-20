@@ -732,9 +732,11 @@ public sealed class DialogService : IDialogService
         try
         {
             // A small file's hash comes before a dialog could be read.
-            if (await Task.WhenAny(hashing, Task.Delay(500, cancel.Token)) != hashing
-                && _dialogs.TryShow(() => Open(dialog)) is { } closed)
+            if (await Task.WhenAny(hashing, Task.Delay(500, cancel.Token)) != hashing)
             {
+                // Another dialog came first: without this one nothing would show the reading or stop it.
+                if (_dialogs.TryShow(() => Open(dialog)) is not { } closed)
+                    return null;
                 if (await Task.WhenAny(hashing, closed) == hashing)
                     dialog.Hide();
                 else

@@ -102,3 +102,58 @@ Add-SmokeStep 'APP-037' {
     Assert-Smoke ($found.Value -match 'tar-family reader: archive helper; archiveint\.dll: libarchive 3\.[5-8]\.\d+.*; the probe passed$') "the App's reader line: $($found.Value)"
     $found.Value.Substring(20)
 }
+
+# T-F637: WinUI refuses a second dialog. With About open, a compression that ends with a problem must
+# still show its summary once About is closed, and give the buttons back.
+Add-SmokeStep 'APP-048' {
+    if (Get-Process -Name 'Archiver.App' -ErrorAction SilentlyContinue) { Skip-Smoke 'the App is already open: close it and run the row again' }
+    $strings = Join-Path $PSScriptRoot "..\..\src\Archiver.App\Strings\$PSUICulture\Resources.resw"
+    if (-not (Test-Path -LiteralPath $strings)) { Skip-Smoke "no strings of the App for $PSUICulture to find its buttons by" }
+    $label = { param($key) (Select-Xml -LiteralPath $strings -XPath "//data[@name='$key']/value").Node.InnerText }
+    $aboutName = & $label 'AboutButton.Content'
+    $compressName = (& $label 'ArchiveButtonLabel').Replace('{0}', '*')
+
+    $folder = Join-Path (Get-StepFolder 'app048') 'set'
+    $null = New-Item -ItemType Directory -Path $folder
+    1..2 | ForEach-Object { Write-RandomFile (Join-Path $folder "big$_.bin") 1GB -Seed $_ }
+    $locked = Join-Path $folder 'locked.txt'
+    Set-Content -LiteralPath $locked -Value 'held by another program'
+
+    $automation = [System.Windows.Automation.AutomationElement]
+    $window = [ref]$null
+    $find = { param($property, $value)
+        @($window.Value.FindAll('Descendants', [System.Windows.Automation.PropertyCondition]::new($automation::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)) |
+            Where-Object { $_.Current.$property -like $value }) | Select-Object -First 1 }
+    $press = { param($button) $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+    $shows = { param($text) $null -ne $window.Value.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, $text)) }
+
+    $hold = [System.IO.File]::Open($locked, 'Open', 'ReadWrite', 'None')
+    try {
+        (Start-ShellProcess -Arguments @('--open-ui', '--archive', $folder)).Dispose()
+        Wait-Smoke -What 'the window of the App' -TimeoutSeconds 60 -Condition {
+            $app = Get-Process -Name 'Archiver.App' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+            if ($app) { $window.Value = $automation::FromHandle($app.MainWindowHandle) }
+            $null -ne $window.Value
+        }
+        Wait-Smoke { (& $find Name $compressName)?.Current.IsEnabled } 'the Compress button'
+        & $press (& $find Name $compressName)
+        Start-Sleep -Milliseconds 300
+        & $press (& $find Name $aboutName)
+        Wait-Smoke { & $find AutomationId 'CloseButton' } 'About'
+        Assert-Smoke (-not (Test-Path -LiteralPath "$folder.zip")) 'the compression ended before About was open: the row needs larger files'
+
+        Wait-Smoke -What 'the archive' -TimeoutSeconds 120 -Condition { Test-Path -LiteralPath "$folder.zip" }
+        Start-Sleep -Seconds 2
+        Assert-Smoke (-not (& $shows 'locked.txt')) 'the summary is open beside About'
+        & $press (& $find AutomationId 'CloseButton')
+        Wait-Smoke { & $shows 'locked.txt' } 'the summary that names the locked file'
+        & $press (& $find AutomationId 'CloseButton')
+        Wait-Smoke { (& $find Name $compressName)?.Current.IsEnabled } 'the Compress button after the summary'
+        Assert-Smoke (& $find Name $aboutName).Current.IsEnabled 'About is off after the summary'
+    }
+    finally {
+        $hold.Dispose()
+        Get-Process -Name 'Archiver.App' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    }
+    'the summary opened after About, and the buttons came back'
+}
