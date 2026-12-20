@@ -129,11 +129,12 @@ batches 10 to 12. T-F10 and T-F144 stay open past it (batch 12: a signing provid
 
 In this release (the user), last, once what it holds is settled. Not longer: shorter where it can be.
 
-- [ ] `README.md` and `README.uk.md`: the tar row of "Formats" and the paragraphs under the table are a history by version; say what works today, and
+- [x] `README.md` and `README.uk.md`: the tar row of "Formats" and the paragraphs under the table are a history by version; say what works today, and
   leave the history to `CHANGELOG.md`. Pause and Cancel are not named at all.
-- [ ] `docs/index.html` and `docs/uk/index.html`, the same in both: the first paragraph and the 7-Zip line still name `tar.exe` as the one that
+- [x] `docs/index.html` and `docs/uk/index.html`, the same in both: the first paragraph and the 7-Zip line still name `tar.exe` as the one that
   reads and writes; the helper over `archiveint.dll` does, `tar.exe` is the last resort.
-- [ ] `CONTRIBUTING.md`, `docs/CLI.md` and the Store's "What's new": only what the release changes.
+- [x] `CONTRIBUTING.md`: nothing this release changes. `docs/CLI.md`: `x` and a file that comes during the run (T-F641).
+- [ ] The Store's "What's new", 37 locales: with the version bump.
 
 ### T-F642 - one window for every running operation (P2, user, 2026-12-20)
 
@@ -146,6 +147,16 @@ dialog: one window, one row per operation with its percent, speed, Pause and Can
 - [ ] The taskbar shows one progress over all rows, red when any of them failed.
 - [ ] The window crashed or was killed: each operation goes on in its own Win32 dialog, as now (T-F268); one crash never stops the others.
 - [ ] Tests: T-F639's random orders over one shared window; a smoke row as OPW-010 that checks there is one window.
+
+### T-F643 - a "./" entry is called unsafe (P3, found by T-F641's device check, 2026-12-21)
+
+Next release. Windows' own `tar -a -cf x.zip -C folder .` writes a `./` entry before the files; extracting it
+ends with "Entry './' has an unsafe path and was not extracted", an error the Explorer window waits on, though
+every file came out. The entry names the destination itself: nothing to create, no error.
+
+- [ ] Find the one owner that judges an entry's path and every reader that asks it (ZIP, tar, the helper's list); `./` and `.`
+  resolve to the destination and are skipped silently, while `../`, `./../` and the rest stay refused.
+- [ ] Tests red first: ZIP and tar.gz made by tar.exe that way, at every level; `./../x` still refused.
 
 ### T-F626 - no tar.exe (backlog, 2026-12-18)
 

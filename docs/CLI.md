@@ -308,6 +308,9 @@ Never silently ignore an unrecognized token or switch and proceed as if it wasn'
   under `-aos` too: no file that was there was kept, an entry of the archive was lost (7-Zip
   exits 0). Any other skip, warning or error keeps its code. A file the user skipped at the
   interactive prompt is not reported (T-F216).
+- `x` and a file that comes to the destination while the run extracts (T-F641): it is replaced only where
+  `-aoa` or the answer for that name decided so; otherwise it stays, and the archive's file is written beside
+  it as `name (1).ext`.
 - A gzip of one file (not a tar inside; T-F413): `x`, `t` and `l` read it in process, as
   `tar.exe` cannot. The file is named from the archive's name as 7-Zip's default name is
   (`notes.txt.gz` -> `notes.txt`, `x.tgz` -> `x.tar`, `noext` -> `noext~`), never from the

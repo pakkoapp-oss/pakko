@@ -4,7 +4,7 @@
 
 <h1 align="center">Pakko — Windows Archiver</h1>
 
-<p align="center">ZIP through .NET's own <code>System.IO.Compression</code>; tar, 7z, RAR and the rest through Windows' own <code>archiveint.dll</code> and <code>tar.exe</code>, in a sandbox; tar, tar.gz and tar.zst through .NET's <code>System.Formats.Tar</code> (v1.13.0).</p>
+<p align="center">ZIP through .NET's own <code>System.IO.Compression</code>, tar, tar.gz and tar.zst through .NET's <code>System.Formats.Tar</code>; 7z, RAR and the rest through Windows' own <code>archiveint.dll</code>, in a sandbox.</p>
 
 <p align="center"><strong>No 7-Zip. No WinRAR. No third-party compression code.</strong></p>
 
@@ -65,36 +65,26 @@ fixed upstream.
 |--------|--------|---------|
 | ZIP | ✅ read and create | `System.IO.Compression` (.NET) |
 | Password-protected ZIP | ✅ read (ZipCrypto, WinZip AES) and create (AES-256 only; file names inside stay visible) | `System.IO.Compression` + .NET cryptography |
-| tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lzma | ✅ read and create; a single `.gz`, `.bz2` or `.xz` file is created too (v1.9.0), a single `.zst` since v1.14.0, and a single `.gz` or `.zst` read; since v1.13.0 a single `.bz2`, `.xz` or `.lz` read where the archive helper reads | `System.Formats.Tar` (.NET, v1.13.0: read tar, tar.gz, tar.zst, create tar, tar.gz, a single `.gz` and `.zst`; v1.14.1: read the tar in tar.xz, tar.bz2, tar.lzma, tar.lz and tar.Z that `archiveint.dll` decompressed in its sandbox, names as stored), `archiveint.dll` (read the rest; create where the helper may, v1.13.0), `tar.exe` (create elsewhere) |
-| 7z | ✅ read; create without a password, through the helper or where `tar.exe` has the 7z writer | `archiveint.dll` (read; create where the helper may, v1.13.0), `tar.exe` (create elsewhere) |
+| tar, tar.gz, tar.bz2, tar.xz, tar.zst, tar.lzma | ✅ read and create; a single `.gz`, `.bz2`, `.xz` or `.zst` file too | `System.Formats.Tar` (.NET): tar, tar.gz, tar.zst, a single `.gz` or `.zst`, and the tar inside the others once `archiveint.dll` has decompressed it; `archiveint.dll`: the rest |
+| 7z | ✅ read; create without a password | `archiveint.dll` |
 | RAR | ✅ read only — libarchive has no RAR writer | `archiveint.dll` |
 | Encrypted 7z/RAR | ❌ recognized and refused with a clear message | — |
-| ISO 9660, CAB, cpio, ar (`.deb`, `.a`), `.Z`, lzip | Since v1.10.0: read only, where this Windows reads each; a UDF image (most Windows install ISOs) refused with the reason; a single file in `.Z` or `.lzma` refused, as neither format has a checksum | `archiveint.dll` |
+| ISO 9660, CAB, cpio, ar (`.deb`, `.a`), `.Z`, lzip | ✅ read only, where this Windows reads each; a UDF image (most Windows install ISOs) refused with the reason; a single file in `.Z` or `.lzma` refused, as neither format has a checksum | `archiveint.dll` |
 
-`tar.exe` and `archiveint.dll`, the libarchive build behind it, are part of Windows, and which
-formats they handle depends on the Windows build (since v1.13.0, not for tar, tar.gz and tar.zst,
-which .NET reads). A current Windows 11 reads all of the above;
-Windows 10's build has zlib only. It reads tar, tar.gz and the read-only formats except lzip.
-Since v1.13.0 it also reads RAR and a 7z without LZMA, and creates tar, tar.gz and a 7z
-with Deflate or no compression.
-Since v1.10.0 Pakko reads through a small helper over `archiveint.dll` (checked for Microsoft's
-signature, as `tar.exe` is), so file names arrive exactly as stored; where the helper cannot run
-(an x64 Pakko emulated on ARM64, or when its startup check fails) it reads with `tar.exe` as before. Since
-v1.13.0 the same helper also creates tar, its compressed forms and 7z wherever it reads, Windows 10 too,
-so a name in any language goes into the archive as it is; elsewhere archives are created with
-`tar.exe`, which takes only names the system's code page can write. Pakko asks the installed `tar.exe` and offers only what it can do
-(`pakko i` lists it and names the reader). Reading through the helper or `tar.exe` runs inside an
-AppContainer sandbox with no network access.
-Since v1.13.0 tar, tar.gz and tar.zst are read, and tar, tar.gz and a single `.gz` created, by
-.NET's own `System.Formats.Tar` in Pakko's process, as ZIP is, on every Windows: no longer dependent on
-the Windows build, and tar.gz is created several times faster on several cores. Since v1.14.1 tar.zst
-is created by .NET too, on every Windows: faster (353 MB of mixed files at `-mx=9`, 115 s to 64 s), up
-to 3 % larger on binaries at the same level, as each 16 MiB piece is compressed on its own.
+ZIP, tar, tar.gz and tar.zst are read and created in Pakko's own process by .NET, the same on every
+Windows. Everything else goes through a small helper over `archiveint.dll`, the libarchive build that
+is part of Windows (checked for Microsoft's signature), inside an AppContainer sandbox with no network
+access; names go in and come out exactly as stored, in any language. Which of those formats work
+depends on the Windows build: a current Windows 11 handles everything in the table. Windows 10's
+build has zlib only: it reads RAR, a 7z without LZMA and the read-only formats except lzip, and
+creates a 7z with Deflate or no compression. Where the helper cannot run (an x64 Pakko emulated on
+ARM64, Group Policy, a failed startup check) Windows' `tar.exe` does its work, and takes only names the
+system's code page can write. `pakko i` lists what this Windows can do and names the reader.
 
 ### Compression levels
 
 Pakko has four levels. Each one means, for every codec, the level that codec's own tool is known for:
-Normal is what `gzip`, `bzip2`, `xz` and `zstd` do when given no level (v1.14.1, T-F627). `pakko`
+Normal is what `gzip`, `bzip2`, `xz` and `zstd` do when given no level. `pakko`
 takes 7-Zip's `-mx` scale: `-mx=0` is No compression, 1-2 Fast, 3-6 Normal, 7-9 Best (7-Zip's Maximum
 and Ultra are one step here). The same level is used whichever writer makes the archive (.NET, the
 archive helper or `tar.exe`).
@@ -116,8 +106,8 @@ Zstandard have none below 1). bzip2's
 level only sets its block size (100 to 900 KB) at about the same speed, and `bzip2`'s own default is
 its top, so Normal and Best are the same for it. Reasons and measurements: `docs/DECISIONS.md`, "T-F627".
 
-**Data that does not compress is copied, not compressed** (T-F592, T-F600), at Fast and Normal, in the
-formats .NET writes. Best always compresses everything (v1.14.1), so it can still find repeats the
+**Data that does not compress is copied, not compressed** at Fast and Normal, in the
+formats .NET writes. Best always compresses everything, so it can still find repeats the
 samples cannot see, at the codec's full cost on photos and video; a ZIP file over 1 MiB that does not
 compress is then a few bytes per 64 KiB larger than a copy:
 - **ZIP:** a file over 1 MiB is sampled first (8 to 256 pieces of 16 KiB from inside it, deflated at the
@@ -133,15 +123,16 @@ archive helper or `tar.exe` writes (7z, tar.xz, tar.bz2, tar.lzma) have no such 
 compresses everything, and LZMA2 only keeps a block that did not shrink as it was.
 
 **Where Windows' archive library writes bzip2 (Windows 11), a tar.bz2 or .bz2 is several bzip2 streams
-one after another** (v1.14.1, T-F624), one per 16 MiB piece, so that every core compresses one, as `pbzip2` writes them; `bzip2 -d`, 7-Zip, tar.exe and
+one after another**, one per 16 MiB piece, so that every core compresses one, as `pbzip2` writes them; `bzip2 -d`, 7-Zip, tar.exe and
 Python's `bz2` read them whole. A program that stops after the first stream sees only 16 MiB.
 
 ### In Explorer
 
 - **Context menu** — Open, Extract here, Extract to folder, Add to `X.zip` / `X.7z` / `X.tar.gz`,
   Compress…, Test archive, Scan for threats, Hash (CRC-32, SHA-256); in the Windows 11 menu and
-  under "Show more options". Each command runs in a Pakko window with progress, a password prompt
-  and a conflict dialog; its taskbar button shows the progress too (v1.10.0).
+  under "Show more options". Each command runs in a Pakko window with progress, Pause and Cancel,
+  a password prompt and a conflict dialog; its taskbar button shows the progress too. A cancelled
+  command leaves nothing behind.
 - **File types** — double-clicking any archive Pakko reads opens it in the Archive Browser.
 - **Mark of the Web** — files extracted from a downloaded archive keep its `Zone.Identifier` by
   default, so Office opens an extracted document in Protected View instead of running its macros,
@@ -152,7 +143,8 @@ Python's `bz2` read them whole. A program that stops after the first stream sees
 
 - **Archive** — one archive or one per item, ZIP, 7z or any tar format, with a compression level.
 - **Extract** — smart folder logic, Ask / Overwrite / Rename / Skip per conflict; the dates stored
-  in the archive are kept.
+  in the archive are kept. A file that appears in the folder while Pakko extracts is never replaced
+  unasked: the archive's copy takes a free name beside it.
 - **Archive Browser** — browse an archive's folders, extract a selection or everything, preview an
   image or text file without extracting by hand, climb past the archive root into the real
   filesystem.
