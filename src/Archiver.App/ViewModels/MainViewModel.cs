@@ -1213,17 +1213,17 @@ public sealed partial class MainViewModel : ObservableObject
             EndPause();
             IsProgressIndeterminate = false;
             ClearEncryptionPassword();
+            // T-F70: IsBusy stays true for as long as something transient is still on screen — a
+            // modal dialog for success/issues/error (awaited above, inside the try), or this delay
+            // for cancel — so a new operation can never start while the previous outcome is still
+            // being shown. Keeping this consistent across all four outcomes was a deliberate choice;
+            // see DECISIONS.md.
+            if (wasCancelled)
+            {
+                await Task.Delay(2000);
+            }
+            IsBusy = false;
         }
-        // T-F70: IsBusy stays true for as long as something transient is still on screen — a
-        // modal dialog for success/issues/error (awaited above, inside the try), or this delay
-        // for cancel — so a new operation can never start while the previous outcome is still
-        // being shown. Keeping this consistent across all four outcomes was a deliberate choice;
-        // see DECISIONS.md.
-        if (wasCancelled)
-        {
-            await Task.Delay(2000);
-        }
-        IsBusy = false;
         StatusMessage = _res.GetString("StatusReady");
         if (outcomeText is not null)
             SetOutcome(outcomeText, outcomeLine, outcomeResult, "Archive");
@@ -1340,14 +1340,14 @@ public sealed partial class MainViewModel : ObservableObject
         {
             EndRun();
             EndPause();
+            // T-F70: see the matching comment in ArchiveAsync — IsBusy stays true until whatever
+            // transient thing is on screen (dialog or this delay) is gone, for all four outcomes.
+            if (wasCancelled)
+            {
+                await Task.Delay(2000);
+            }
+            IsBusy = false;
         }
-        // T-F70: see the matching comment in ArchiveAsync — IsBusy stays true until whatever
-        // transient thing is on screen (dialog or this delay) is gone, for all four outcomes.
-        if (wasCancelled)
-        {
-            await Task.Delay(2000);
-        }
-        IsBusy = false;
         StatusMessage = _res.GetString("StatusReady");
         if (closeBrowser)
             CloseArchiveCore();
@@ -2080,11 +2080,11 @@ public sealed partial class MainViewModel : ObservableObject
         {
             EndRun();
             EndPause();
+            // T-F70: busy until the cancelled line has been seen.
+            if (wasCancelled)
+                await Task.Delay(2000);
+            IsBusy = false;
         }
-        // T-F70: busy until the cancelled line has been seen.
-        if (wasCancelled)
-            await Task.Delay(2000);
-        IsBusy = false;
         StatusMessage = _res.GetString("StatusReady");
         // T-F277: kept as the footer result, as a cancelled Compress/Extract is (T-F211).
         if (wasCancelled)
@@ -2127,10 +2127,10 @@ public sealed partial class MainViewModel : ObservableObject
         finally
         {
             EndRun();
+            if (wasCancelled)
+                await Task.Delay(2000);
+            IsBusy = false;
         }
-        if (wasCancelled)
-            await Task.Delay(2000);
-        IsBusy = false;
         StatusMessage = _res.GetString("StatusReady");
         if (wasCancelled)
             SetOutcome(_res.GetString("StatusCancelled"), null, null, "Repair");
@@ -2246,11 +2246,11 @@ public sealed partial class MainViewModel : ObservableObject
         finally
         {
             EndRun();
+            // T-F277: the same cancel path as Test.
+            if (wasCancelled)
+                await Task.Delay(2000);
+            IsBusy = false;
         }
-        // T-F277: the same cancel path as Test.
-        if (wasCancelled)
-            await Task.Delay(2000);
-        IsBusy = false;
         StatusMessage = _res.GetString("StatusReady");
         if (wasCancelled)
             SetOutcome(_res.GetString("StatusCancelled"), null, null, "Scan");
