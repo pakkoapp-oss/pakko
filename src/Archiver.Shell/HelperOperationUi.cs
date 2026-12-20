@@ -420,7 +420,7 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
         {
             if (wasPaused && !_pause.IsPaused)
             {
-                _speed = new ProgressSpeedSampler();
+                _speed = _speed.AfterPause();
                 _timeLeft = new ProgressTimeEstimate();
             }
             _queue.Enqueue(new PauseState(_pause.IsAvailable, _pause.IsPaused));

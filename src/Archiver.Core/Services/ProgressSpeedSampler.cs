@@ -21,6 +21,7 @@ public sealed class ProgressSpeedSampler
     private const double MinSampleIntervalSeconds = 0.25;
 
     private long _lastBytesTransferred;
+    private long _seenBytesTransferred;
     private DateTime _lastSampleTimeUtc;
     private double _smoothedBytesPerSecond;
 
@@ -29,6 +30,13 @@ public sealed class ProgressSpeedSampler
     {
         _lastSampleTimeUtc = startTimeUtc ?? DateTime.UtcNow;
     }
+
+    /// <summary>
+    /// T-F635: the sampler for the same operation after a pause: the paused time and the bytes read before it
+    /// count for nothing. A new sampler would divide all those bytes by the first moment after the resume.
+    /// </summary>
+    public ProgressSpeedSampler AfterPause(DateTime? nowUtc = null) =>
+        new(nowUtc) { _lastBytesTransferred = _seenBytesTransferred, _seenBytesTransferred = _seenBytesTransferred };
 
     /// <summary>
     /// Updates the running EMA from a new (bytesTransferred, nowUtc) sample and returns the
@@ -41,6 +49,7 @@ public sealed class ProgressSpeedSampler
     /// </summary>
     public double Sample(long bytesTransferred, DateTime nowUtc)
     {
+        _seenBytesTransferred = Math.Max(_seenBytesTransferred, bytesTransferred);
         long bytesDelta = bytesTransferred - _lastBytesTransferred;
         double timeDelta = (nowUtc - _lastSampleTimeUtc).TotalSeconds;
 

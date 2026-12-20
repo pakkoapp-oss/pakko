@@ -18740,3 +18740,45 @@ choice for tar.zst creation. On mixed data (photos, random bytes) tar.zst `-mx=9
 the helper against 54 s through .NET at the same size (T-F600 writes an incompressible chunk at level 1).
 
 - [x] .NET writes tar.zst ahead of the helper and tar.exe, after T-F623's margin (DECISIONS, "T-F625").
+
+### T-F632 - a ZIP's Test shows progress from the start and to the end (P2, user, 2026-12-20)
+
+The user's 397 GB ZIP of 83,806 files: two minutes of an empty window at the start, half a minute at 99 %.
+
+- [x] No pass over every local header before the first entry, nor after an extraction: the walk that
+  reads the entries compares each header (`ZipCatalogTests`, red before; DECISIONS, "T-F632").
+- [x] "Checking the archive" before the first byte; the bytes and the speed of a Test of one ZIP
+  (`ZipArchiveServicePauseTests`, red before).
+- [x] On the device (2026-12-20): a Test of a ZIP of 60,000 files: percent, bytes and speed at once, Pause, Cancel in 0.3 s (1.14.1.16).
+
+### T-F633 - Test of a single .gz or .zst file shows no progress (P3, found by T-F632, 2026-12-20)
+
+- [x] The Test, and the extraction too, which reported only at each file's end and had no Pause either:
+  a percent, the bytes of the archive read, and Pause (`LongReadProgressTests`, red before).
+- [x] On the device (2026-12-20): a Test and an extraction of a 4.2 GB `.gz` from Explorer: percent, bytes, Pause and Resume in the Test, Cancel in 0.3 s (1.14.1.16).
+
+### T-F634 - Cancel stops a long read at once (P2, user, 2026-12-20)
+
+Cancelling the CRC-32 of a 397 GB file waited for the whole file; SHA-256 stopped at once.
+
+- [x] CRC-32 of a file of 8 MiB and more, alone or in a folder; a failed read in it is that file's error
+  line, not an `AggregateException` that ends the run (`FileHashServiceTests`, red before).
+- [x] The App's CRC column: a removed row stops its read (`FileItemTests`, red before).
+- [x] The walk over a large .zst's frames (`BareZstdTests`, red before).
+- [x] On the device (2026-12-20): CRC-32 of a 100 GB file, cancelled at 61 %: ended in 0.4 s; an AES entry of 4 GB: the bar moves in the first pass, Pause holds it, Cancel in 0.3 s (1.14.1.16).
+- [x] An AES entry's first pass (HMAC over the whole entry, before any of it is decrypted): Cancel, Pause
+  and progress, on Test and extraction (`LongReadProgressTests`, red before; the user's yes, 2026-12-20).
+- [x] One file's copy to another drive (the quarantine's `CopyOut`, tar.exe's `Claim` for two sources of one
+  name): `IO/FileCopy`, `CopyFileEx` with its cancel flag (`FileCopyTests`).
+- [x] Several files' checksums climb once over all their bytes; each ran its own 0 to 100 % at the same time.
+- [x] `CancelDuringWorkTests`: every long operation is cancelled inside one large file (`Category=Slow`); a new
+  operation with a token fails the default run until it has a row or a reason.
+- [x] The App's SHA-256 button: a dialog with a bar, the bytes and Cancel once the hash takes over half a second.
+- [x] On the device (2026-12-20): APP-047, 100 GB cancelled in 0.3 s, 4 GB to its end (the sum equals Windows' own), a small file with no dialog (1.14.1.17).
+
+### T-F635 - The speed right after Resume is not real (P3, found by T-F634's device check, 2026-12-20)
+
+- [x] The window showed 1.1 GB/s for a moment after a pause of a 90 MB/s Test: the new speed sampler counted
+  every byte read before the pause as read since it. `ProgressSpeedSampler.AfterPause` starts from them, in
+  Explorer's window and the App (`ProgressSpeedSamplerTests`, red before).
+- [x] On the device (2026-12-20): 90 MB/s before a pause, 130 MB/s after it (1.14.1.17).
