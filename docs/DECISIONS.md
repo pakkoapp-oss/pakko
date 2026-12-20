@@ -15117,7 +15117,9 @@ each row alternate (seconds):
 | CRC-32 / SHA-256 of 2 GB | 0.92 / 0.79 | 0.91 / 0.81 |
 | Creation: ZIP of 3,000 files / one file / 2 GB | 4.08 / 3.34 / 7.12 | 3.77 / 3.01 / 6.96 |
 
-Every difference is inside the spread of its row.
+Every difference is inside the spread of its row. Two rows are the second run: the first, 5 runs each, gave 9.91 and 12.36 for the
+tar.gz extraction and 4.81 and 5.65 for the creation of 2 GB, with spreads of 9.5 to 19.6 and 4.6 to 6.7. They were repeated with 11
+and 13 runs, and so were the two checksums (1.06 and 1.13, 0.89 and 0.96 at first).
 
 ## T-F634 - Cancel stops a long read at once (2026-12-20)
 

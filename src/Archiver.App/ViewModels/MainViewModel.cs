@@ -1129,7 +1129,7 @@ public sealed partial class MainViewModel : ObservableObject
                 RecoveryPercent = RecoveryPercent,
                 TestArchive = TestArchiveOption.Requested(_policy, TestArchiveAfterCreation),
                 MemoryLimitBytes = MoreMemoryOption.LimitBytes(UseMoreMemory),
-                ResolveConflictAsync = conflict => _dialogService.ShowConflictDialogAsync(conflict, Cancel),
+                ResolveConflictAsync = conflict => _dialogService.ShowConflictDialogAsync(conflict, () => CancelCommand.Execute(null)),
                 Pause = StartPause().Gate,
             };
 
@@ -1265,7 +1265,7 @@ public sealed partial class MainViewModel : ObservableObject
                 OnConflict = OnConflict,
                 OpenDestinationFolder = OpenDestinationFolder,
                 ConfirmCompressionBombExtraction = _dialogService.ShowCompressionBombConfirmAsync,
-                ResolveConflictAsync = conflict => _dialogService.ShowConflictDialogAsync(conflict, Cancel),
+                ResolveConflictAsync = conflict => _dialogService.ShowConflictDialogAsync(conflict, () => CancelCommand.Execute(null)),
                 ResolvePasswordAsync = fromBrowser
                     ? BrowsePasswordResolver(archivePaths[0])
                     : info => _dialogService.ShowPasswordPromptAsync(info, archivePaths.Count > 1),
@@ -1448,7 +1448,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(CanCancel))]
-    private void Cancel()
+    private async Task CancelAsync()
     {
         // T-F432: a cancel clears the taskbar button at once, as Explorer's does.
         if (_cts is null || IsCancelling)
@@ -1458,7 +1458,7 @@ public sealed partial class MainViewModel : ObservableObject
         IsProgressIndeterminate = true;
         StatusMessage = _res.GetString("StatusCancelling");
         // T-F638: not Cancel: the run's clean-up would go on in it, on the UI thread.
-        _ = _cts.CancelAsync();
+        await _cts.CancelAsync();
     }
 
     // ── Archive Browser (T-F05) ──────────────────────────────────────────────────

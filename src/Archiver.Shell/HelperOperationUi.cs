@@ -622,6 +622,7 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
             try
             {
                 // T-F638: not Cancel: the run would go on in it, on the thread that reads the window, and wait for that thread.
+                // Not awaited for the same reason; the run itself reports how it ended.
                 _ = _cts.CancelAsync();
             }
             catch (ObjectDisposedException)

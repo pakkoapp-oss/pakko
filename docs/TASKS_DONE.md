@@ -18797,10 +18797,11 @@ engines: the formats differ, and a loop that ignores its token passes any interf
   (`LongReadProgressTests.ExtractingManySmallFiles_...`, red before).
 - [x] The time of twelve paths before and after: no difference outside the spread (DECISIONS, "T-F636").
 - [x] A row in ARCHITECTURE's "Single Owners"; `WorkMeterOwnerTests` finds a clock beside it.
-- [x] On the device (2026-12-20, 1.14.1.20): OPW-007 in full. Percent, bytes and speed, Pause holds them, Resume, Cancel while
-  paused: the Tests of a ZIP of 9 GB, an AES ZIP of 9 GB (in its first pass), a ZIP of 400,000 files and a tar.gz, the
-  extractions of the first two and of a .gz, and the creation of a ZIP and a 7z; the CRC-32 of 9 GB, Cancel only. Nothing was
-  left behind. APP-047's checksum cancelled and, run to its end, equal to `sha256sum`. It found T-F638.
+- [x] On the device (2026-12-20), OPW-007: percent, bytes and speed, Pause holds them, Resume, Cancel while paused, nothing left
+  behind. 1.14.1.20: the Tests of a ZIP of 9 GB, an AES ZIP of 9 GB (in its first pass) and a ZIP of 400,000 files, the extraction of
+  the AES ZIP; the CRC-32 of 9 GB, Cancel only. 1.14.1.21: the extractions of the ZIP and of a .gz, the creation of a ZIP and
+  a 7z. 1.14.1.22: the Tests of a tar.gz and a .gz, the work over 0.03 s after Cancel. 1.14.1.19: APP-047's checksum cancelled and, run
+  to its end, equal to `sha256sum`. Not looked at: the taskbar's colour. It found T-F638.
 
 ### T-F637 - two dialogs at once leave the App busy (P2, found by PR #335's review, 2026-12-20)
 
