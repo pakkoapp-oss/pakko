@@ -422,7 +422,7 @@ public sealed class CliArchiveSourcesTests : IAsyncLifetime
         {
             CliArchiveSourceList list = Search([Mask("tw"), Mask("*.txt", CliRecursion.Recursive)]);
 
-            list.Sources.Select(s => s.FullPath).Where(path => path.Contains("tw", StringComparison.Ordinal)).Should().Equal(Full("tw"));
+            list.Sources.Select(s => s.FullPath).Where(path => path.StartsWith(Full("tw"), StringComparison.Ordinal)).Should().Equal(Full("tw"));
         }
         finally
         {
