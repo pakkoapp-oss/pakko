@@ -4,6 +4,7 @@ using Archiver.Core.Models;
 using Archiver.Core.Services;
 using Archiver.Core.Services.Antivirus;
 using Archiver.Core.Services.Sandbox;
+using Archiver.Core.Tests.Helpers;
 using FluentAssertions;
 
 namespace Archiver.Core.IntegrationTests;
@@ -864,7 +865,13 @@ public sealed class HelperReaderTests : IDisposable
             ? [new TarBuilder.Entry { Name = "big.bin", Content = new byte[16 << 20], ModifiedUnixSeconds = 1700000000 }]
             : Enumerable.Range(0, 20).Select(i => new TarBuilder.Entry { Name = $"f{i:D2}.bin", Content = new byte[64 << 10], ModifiedUnixSeconds = 1700000000 }));
         var percents = new List<int>();
-        var progress = new SyncProgress(r => { lock (percents) percents.Add(r.Percent); });
+        bool between = false;
+        var progress = new PacedProgress(r =>
+        {
+            lock (percents)
+                percents.Add(r.Percent);
+            between |= r.Percent is > 0 and < 99;
+        }, () => between);
 
         ArchiveResult result = operation == "Test"
             ? await Service(backend).TestAsync([archive], progress)

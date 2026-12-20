@@ -442,6 +442,7 @@ public sealed class ZipArchiveService : IArchiveService
                     new EntryWriteProgress(meter, byteOffset, settings.Pause),
                     usedEntryNames, sink, cancellationToken).ConfigureAwait(false);
             }
+            meter?.Finish();
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -808,14 +809,17 @@ public sealed class ZipArchiveService : IArchiveService
                 };
                 await AddDirectoryToArchiveAsync(archive, sourcePath, context, baseOffset, cancellationToken)
                     .ConfigureAwait(false);
+                context.Meter?.Finish();
                 hasEntries = null; // a file that failed below the folder is reported, not thrown
             }
             else if (File.Exists(sourcePath))
             {
                 using ZipArchive archive = ZipFile.Open(separateTempPath, ZipArchiveMode.Create); // NOSONAR: S6966 — on a pool thread already; synchronous I/O on purpose (docs/CONVENTIONS.md)
+                WorkMeter? meter = CreationMeter(progress, totalSourceBytes, cancellationToken);
                 await AddEntryFromFileAsync(archive, sourcePath, settings.NameOf(sourcePath),
-                    compressionLevel, new EntryWriteProgress(CreationMeter(progress, totalSourceBytes, cancellationToken), baseOffset, settings.Pause), settings.SourceShare, cancellationToken)
+                    compressionLevel, new EntryWriteProgress(meter, baseOffset, settings.Pause), settings.SourceShare, cancellationToken)
                     .ConfigureAwait(false);
+                meter?.Finish();
                 hasEntries = true; // any failure of the one entry throws before the commit
             }
             else
@@ -2147,6 +2151,7 @@ public sealed class ZipArchiveService : IArchiveService
                 extractedCount++;
             bytesRead += bytesConsumed;
         }
+        plan.Meter.Finish();
         PlaceKeptFiles(plan, context, archivePath);
 
         foreach (string relativePath in staging.CommitInto(actualDest, committed: context.OnItemExtracted))

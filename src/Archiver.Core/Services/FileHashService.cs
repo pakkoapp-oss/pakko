@@ -114,6 +114,7 @@ public static class FileHashService
                 ? CoreMessages.HashError(paths[i], error!)
                 : new HashEntry(paths[i], FormatDigest(algorithm, digest), null);
         }).ConfigureAwait(false);
+        meter?.Finish();
 
         return new HashResult { Entries = ordered! };
     }
@@ -191,6 +192,7 @@ public static class FileHashService
                     namesSum.Add(namesSumItem);
                 }
             }).ConfigureAwait(false);
+        meter?.Finish();
 
         return new HashResult
         {

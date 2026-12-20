@@ -19,8 +19,9 @@ internal readonly record struct WorkStep(int Percent, long BytesTransferred = 0,
 
 /// <summary>
 /// T-F636: the one owner of progress, pause and cancel inside a long read. A loop says how many bytes it
-/// moved; the paths differ only in <c>describe</c>, what those bytes mean for the run's bar. A report is made on
-/// a new percent or once 100 ms passed, one at a time and never backwards, from any number of threads.
+/// moved; the paths differ only in <c>describe</c>, what those bytes mean for the run's bar. A report is made once
+/// in 100 ms, the first at once, one at a time and never backwards, from any number of threads;
+/// <see cref="Finish"/> says the end.
 /// </summary>
 internal sealed class WorkMeter
 {
@@ -34,7 +35,6 @@ internal sealed class WorkMeter
     private long _done;
     private string? _currentFile;
     private WorkStep _last = new(-1);
-    private int _lastPercent = -1;
     private long _lastTimestamp;
 
     public WorkMeter(IProgress<ProgressReport>? progress, PauseGate? pause, Func<long, WorkStep?> describe, CancellationToken token)
@@ -93,21 +93,21 @@ internal sealed class WorkMeter
         Send(currentFile);
     }
 
-    private void Send(string? currentFile)
+    /// <summary>Reports where the run got to, however soon after the last report: at the end of a part or of the run.</summary>
+    public void Finish() => Send(null, always: true);
+
+    // Called at every buffer, so all it does between two reports is look at the clock.
+    private void Send(string? currentFile, bool always = false)
     {
         if (currentFile is not null)
             _currentFile = currentFile; // whichever of several workers was last: the name is only shown
-        if (_progress is null)
-            return;
-        // Before the lock, so that sixteen workers do not queue for it at every buffer.
-        if (_describe(Interlocked.Read(ref _done)) is not { } seen || !IsDue(seen.Percent))
+        if (_progress is null || !(always || WindowPassed()))
             return;
         lock (_reporting)
         {
-            if (_describe(Interlocked.Read(ref _done)) is not { } step || !IsDue(step.Percent) || IsBehind(step))
+            if (!(always || WindowPassed()) || _describe(Interlocked.Read(ref _done)) is not { } step || IsBehind(step) || (always && step == _last))
                 return;
             _last = step;
-            Volatile.Write(ref _lastPercent, step.Percent);
             Volatile.Write(ref _lastTimestamp, Stopwatch.GetTimestamp());
             _progress.Report(new ProgressReport
             {
@@ -119,8 +119,7 @@ internal sealed class WorkMeter
         }
     }
 
-    private bool IsDue(int percent) =>
-        percent > Volatile.Read(ref _lastPercent) || Stopwatch.GetTimestamp() - Volatile.Read(ref _lastTimestamp) >= Window;
+    private bool WindowPassed() => Stopwatch.GetTimestamp() - Volatile.Read(ref _lastTimestamp) >= Window;
 
     // Bytes are compared within one total only: a run of several archives starts them over at each.
     private bool IsBehind(WorkStep step) =>

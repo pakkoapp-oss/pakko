@@ -19,28 +19,29 @@ public sealed class WorkMeterTests
         new(new Sink(reports.Add), pause, done => WorkStep.Of(done, total), token);
 
     [Fact]
-    public void Read_ReportsTheFirstBytes_EachNewPercent_AndTheEnd()
+    public void Read_ReportsTheFirstBytes_AndFinishTheEnd()
     {
         var reports = new List<ProgressReport>();
         WorkMeter meter = Meter(reports, total: 4);
 
         for (int i = 0; i < 4; i++)
             meter.Read(1, "f");
+        meter.Finish();
 
-        reports.Select(r => r.Percent).Should().Equal(25, 50, 75, 100);
+        reports.Select(r => r.Percent).Should().Equal(25, 100);
         reports.Should().OnlyContain(r => r.TotalBytes == 4 && r.CurrentFile == "f");
     }
 
     [Fact]
-    public void Read_WithinOnePercent_IsThrottled()
+    public void Read_OfManyBuffers_IsThrottled()
     {
         var reports = new List<ProgressReport>();
-        WorkMeter meter = Meter(reports, total: long.MaxValue);
+        WorkMeter meter = Meter(reports, total: 100_000);
 
         for (int i = 0; i < 100_000; i++)
             meter.Read(1);
 
-        reports.Count.Should().BeLessThan(1000, "one report in 100 ms, not one per buffer");
+        reports.Count.Should().BeLessThan(50, "one report in 100 ms, not one per buffer");
     }
 
     [Fact]
@@ -102,7 +103,9 @@ public sealed class WorkMeterTests
         before = 50;
         meter.Restart();
         meter.Read(1);
+        meter.Finish();
         meter.Read(99);
+        meter.Finish();
 
         reports.Select(r => (r.Percent, r.BytesTransferred)).Should().Equal((50, 100), (50, 1), (100, 100));
     }
@@ -208,6 +211,7 @@ public sealed class WorkMeterTests
             for (int i = 0; i < reads; i++)
                 meter.Read(1);
         }, TaskCreationOptions.LongRunning))).WaitAsync(Limit);
+        meter.Finish();
 
         mostInside.Should().Be(1);
         reports.Select(r => r.BytesTransferred).Should().BeInAscendingOrder().And.OnlyHaveUniqueItems();

@@ -48,7 +48,7 @@ public sealed class ProgressStreamTests
         using ProgressStream stream = Counting(inner, totalBytes: 10, startOffset: 5,
             new SynchronousProgress<ProgressReport>(r => reports.Add(r)), currentFile: "resumed.bin");
 
-        // Writing 1 more byte crosses from the 50% starting point to 60% -- a new percent, so it reports.
+        // Writing 1 more byte goes from the 50% starting point to 60%; the first bytes are reported at once.
         stream.Write([9], 0, 1);
 
         reports.Should().ContainSingle();
@@ -224,7 +224,7 @@ public sealed class ProgressStreamTests
         stream.Write([1], 0, 1);
         stream.Write([2], 0, 1);
 
-        // The first write still reports once (0% is a new percent vs. the -1 initial sentinel);
+        // The first write still reports once (the first bytes are reported at once);
         // the second write stays at 0% too, so it must not report again.
         reports.Should().ContainSingle();
     }

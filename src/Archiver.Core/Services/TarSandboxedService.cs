@@ -1578,6 +1578,7 @@ public sealed partial class TarSandboxedService : ITarService
             void OnVerboseLine(string line)
             {
                 // T-F429: stderr carries tar.exe's errors too; only an "a <name>" line is an entry.
+                // Each is reported, not one in 100 ms: the line names the file just begun, and no other comes until its end.
                 if (ParseTarVerboseEntryName(line) is not { } entryName)
                     return;
                 reportedFiles++;
