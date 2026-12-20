@@ -282,6 +282,11 @@ public sealed class ZipArchiveServicePasswordTests : IDisposable
         File.ReadAllBytes(extracted + ":Zone.Identifier").Should().Equal(zoneBytes);
     }
 
+    private sealed class InOrderProgress(List<ProgressReport> reports) : IProgress<ProgressReport>
+    {
+        public void Report(ProgressReport value) => reports.Add(value);
+    }
+
     [Fact]
     public async Task ExtractAsync_EncryptedEntry_ReportsRealByteAccurateFinalProgress()
     {
@@ -289,8 +294,9 @@ public sealed class ZipArchiveServicePasswordTests : IDisposable
         // is wrapped by ProgressStream exactly like entry.Open() — proves it by checking the FINAL
         // report's byte total, not report count (a single ~40 KB entry against an 80 KB copy
         // buffer can legitimately produce just one report).
+        // In order: Progress<T> hands its reports to the pool, where two may swap (T-F634: the HMAC's comes first).
         var reports = new List<ProgressReport>();
-        var progress = new Progress<ProgressReport>(reports.Add);
+        var progress = new InOrderProgress(reports);
         string destDir = Path.Combine(_temp.Path, "out");
 
         ArchiveResult result = await _sut.ExtractAsync(new ExtractOptions
@@ -300,9 +306,6 @@ public sealed class ZipArchiveServicePasswordTests : IDisposable
             Mode = ExtractMode.SingleFolder,
             ResolvePasswordAsync = FixedPassword(RealPassword),
         }, progress);
-
-        // Progress<T> marshals via the SynchronizationContext/ThreadPool — give it a moment.
-        await Task.Delay(50);
 
         result.Success.Should().BeTrue();
         reports.Should().NotBeEmpty();

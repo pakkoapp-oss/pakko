@@ -72,8 +72,17 @@ public sealed partial class MainWindow : Window
         // T-F386: Arabic, Hebrew and Urdu strings in a left-to-right window.
         RootGrid.FlowDirection = CoreMessageText.FlowDirection;
         ViewModel = App.Services.GetRequiredService<MainViewModel>();
-        HashFilesCommand = new AsyncRelayCommand(async () =>
-            await App.Services.GetRequiredService<IDialogService>().ShowFileHashAsync((string[])[.. ViewModel.FileItems.Select(x => x.FullPath)]));
+        // Not while an operation runs: WinUI shows one dialog at a time, and the hash's, open for as long as
+        // the files are read, would keep the operation's questions and its summary from opening (T-F634).
+        var hashFiles = new AsyncRelayCommand(async () =>
+            await App.Services.GetRequiredService<IDialogService>().ShowFileHashAsync((string[])[.. ViewModel.FileItems.Select(x => x.FullPath)]),
+            () => !ViewModel.IsBusy);
+        ViewModel.PropertyChanged += (_, changed) =>
+        {
+            if (changed.PropertyName == nameof(MainViewModel.IsBusy))
+                hashFiles.NotifyCanExecuteChanged();
+        };
+        HashFilesCommand = hashFiles;
         // Widened from the original 800x700 (design review 2026-07-13): a file/archive listing
         // is inherently tabular — the Name column needs width far more than the window needs
         // height, matching every reference file manager (Explorer, NanaZip, 7-Zip all default to

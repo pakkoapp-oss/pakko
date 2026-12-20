@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Archiver.Core.IO;
 using Archiver.Core.Tests.Helpers;
 using FluentAssertions;
@@ -24,7 +25,8 @@ public sealed class FileCopyTests : IDisposable
             .Where(f => !Path.GetRelativePath(core, f).StartsWith("obj", StringComparison.Ordinal))];
 
         sources.Should().Contain(f => f.EndsWith("FileCopy.cs", StringComparison.Ordinal), "the scan must not pass vacuously");
-        sources.Where(f => File.ReadLines(f).Any(line => line.Contains(" File.Copy(", StringComparison.Ordinal)))
+        sources.Where(f => File.ReadLines(f).Any(line => line.Contains("File.Copy(", StringComparison.Ordinal)
+                && !line.TrimStart().StartsWith("//", StringComparison.Ordinal)))
             .Should().BeEmpty("FileCopy.Copy stops on cancel inside the file");
     }
 
@@ -55,21 +57,42 @@ public sealed class FileCopyTests : IDisposable
         File.ReadAllText(At("b")).Should().Be("new");
     }
 
-    // The copy's own file appears first, so the cancel comes inside it.
+    // The copy's own file appears first, so the cancel comes inside it. A busy machine may finish the copy
+    // before the cancel (a CI run did): such a try says nothing and is made again. A volume that clones
+    // blocks has nothing to stop: a copy it makes at once passes.
     [Fact]
-    public async Task Copy_CancelledInsideTheFile_StopsAndLeavesNoCopy()
+    public void Copy_CancelledInsideTheFile_StopsAndLeavesNoCopy()
     {
         using (FileStream source = File.Create(At("a")))
             source.SetLength(1024L * 1024 * 1024);
-        using var cancel = new CancellationTokenSource();
+        TimeSpan fastest = TimeSpan.MaxValue;
+        for (int i = 0; i < 8; i++)
+        {
+            using var cancel = new CancellationTokenSource();
+            Exception? thrown = null;
+            TimeSpan took = default;
+            var copy = new Thread(() =>
+            {
+                var clock = Stopwatch.StartNew();
+                thrown = Record.Exception(() => FileCopy.Copy(At("a"), At("b"), overwrite: false, cancel.Token));
+                took = clock.Elapsed;
+            });
+            copy.Start();
+            while (!File.Exists(At("b")) && copy.IsAlive)
+                Thread.Yield();
+            cancel.Cancel();
+            copy.Join();
 
-        var copy = Task.Run(() => FileCopy.Copy(At("a"), At("b"), overwrite: false, cancel.Token));
-        while (!File.Exists(At("b")) && !copy.IsCompleted)
-            await Task.Yield();
-        await cancel.CancelAsync();
-
-        await copy.Invoking(c => c).Should().ThrowAsync<OperationCanceledException>();
-        File.Exists(At("b")).Should().BeFalse();
+            if (thrown is not null)
+            {
+                thrown.Should().BeAssignableTo<OperationCanceledException>();
+                File.Exists(At("b")).Should().BeFalse();
+                return;
+            }
+            fastest = took < fastest ? took : fastest;
+            File.Delete(At("b"));
+        }
+        fastest.Should().BeLessThan(TimeSpan.FromMilliseconds(100), "no cancel stopped any of the copies");
     }
 
     [Fact]

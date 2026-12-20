@@ -115,7 +115,87 @@ public sealed class LongReadProgressTests : IDisposable
         reports.Where(r => r.TotalBytes > 0).Should().OnlyContain(r => r.TotalBytes == Bytes);
     }
 
+    // --- A ZIP's entries without data ---
+
+    private string WriteEmptyEntries(string ending)
+    {
+        string path = Path.Combine(_temp.Path, "empty.zip");
+        using ZipArchive zip = ZipFile.Open(path, ZipArchiveMode.Create);
+        for (int i = 0; i < 200; i++)
+            zip.CreateEntry($"d{i}{ending}");
+        return path;
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData(".txt")]
+    public async Task ZipOfEmptyEntries_Paused_WaitsThenFinishes(string ending)
+    {
+        string archive = WriteEmptyEntries(ending);
+        var gate = new PauseGate();
+        gate.Pause();
+
+        Task<ArchiveResult> run = _zip.TestAsync([archive], progress: null, resolvePasswordAsync: null, entryFilter: null, gate, CancellationToken.None);
+        await PauseGateTests.WaitForWaitersAsync(gate, 1);
+        gate.Resume();
+
+        (await run).Errors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ZipTest_WithAnEntryLeftOut_EndsAtAllItsBytes()
+    {
+        string archive = Path.Combine(_temp.Path, "two.zip");
+        using (ZipArchive zip = ZipFile.Open(archive, ZipArchiveMode.Create))
+        {
+            foreach (string name in (string[])["a.bin", "b.bin"])
+            {
+                using Stream entry = zip.CreateEntry(name).Open();
+                entry.Write(RandomBytes());
+            }
+        }
+        var reports = new List<ProgressReport>();
+
+        await _zip.TestAsync([archive], new SynchronousProgress(reports.Add), resolvePasswordAsync: null, (name, _) => name == "a.bin", pause: null, CancellationToken.None);
+
+        reports[^1].Percent.Should().Be(100);
+        reports[^1].BytesTransferred.Should().Be(reports[^1].TotalBytes);
+    }
+
     // --- A .gz or .zst of one file ---
+
+    [Fact]
+    public async Task GzipOfEmptyMembers_Paused_WaitsThenFinishes()
+    {
+        string archive = Path.Combine(_temp.Path, "members.gz");
+        byte[] member = [0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        File.WriteAllBytes(archive, [.. Enumerable.Repeat(member, 50).SelectMany(m => m)]);
+        var gate = new PauseGate();
+        gate.Pause();
+
+        Task<ArchiveResult> run = RunStreamAsync(extract: false, archive, progress: null, gate, CancellationToken.None);
+        await PauseGateTests.WaitForWaitersAsync(gate, 1);
+        gate.Resume();
+
+        (await run).Errors.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(0x08)]
+    [InlineData(0x10)]
+    public void GzipNameWithoutAnEnd_CancelledWhileSkipped_Throws(byte flag)
+    {
+        string archive = Path.Combine(_temp.Path, "name.gz");
+        byte[] bytes = new byte[Bytes];
+        bytes.AsSpan().Fill((byte)'a');
+        ((byte[])[0x1F, 0x8B, 8, flag, 0, 0, 0, 0, 0, 0]).CopyTo(bytes, 0);
+        File.WriteAllBytes(archive, bytes);
+        using var cancel = new CancellationTokenSource();
+
+        Action read = () => BareGzip.Inflate(archive, null, cancel.Token, onRead: (_, _) => cancel.Cancel());
+
+        read.Should().Throw<OperationCanceledException>();
+    }
 
     private string WriteStream(bool zstd)
     {
