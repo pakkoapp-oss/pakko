@@ -161,6 +161,56 @@ public sealed class SourceOutcomeTests : IDisposable
         Directory.GetDirectories(dest, ".pakko-*").Should().BeEmpty();
     }
 
+    // T-F638: a window that is closed answers its open question with Skip, and the run is cancelled: that answer is no go-ahead.
+    [Fact]
+    public async Task ExtractAsync_CancelledWhileTheLastEntrysConflictIsAnsweredSkip_ThrowsAndCommitsNothing()
+    {
+        string zip = WriteZip("last.zip", "0.txt", "a.txt");
+        string dest = Dest("out");
+        Directory.CreateDirectory(dest);
+        File.WriteAllText(Path.Combine(dest, "a.txt"), "old");
+        using var cts = new CancellationTokenSource();
+
+        Func<Task<ArchiveResult>> act = () => _sut.ExtractAsync(new ExtractOptions
+        {
+            ArchivePaths = [zip],
+            DestinationFolder = dest,
+            Mode = ExtractMode.SingleFolder,
+            OnConflict = ConflictBehavior.Ask,
+            ResolveConflictAsync = _ =>
+            {
+                cts.Cancel();
+                return Task.FromResult(new ConflictDecision { Resolution = ConflictResolution.Skip });
+            },
+        }, null, cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        File.Exists(Path.Combine(dest, "0.txt")).Should().BeFalse();
+        File.ReadAllText(Path.Combine(dest, "a.txt")).Should().Be("old");
+        Directory.GetDirectories(dest, ".pakko-*").Should().BeEmpty();
+    }
+
+    // T-F636: each source has its own counter; one with no file to read still says where the run is.
+    [Fact]
+    public async Task ArchiveAsync_SeparateArchives_AnEmptyFolderAfterAFile_TakesNothingBack()
+    {
+        string file = _temp.CreateFile("a.txt", new string('a', 100_000));
+        string last = _temp.CreateFile("z.txt", new string('z', 100_000));
+        string empty = Directory.CreateDirectory(Path.Combine(_temp.Path, "empty")).FullName;
+        var percents = new List<int>();
+
+        await _sut.ArchiveAsync(new ArchiveOptions
+        {
+            SourcePaths = [file, empty, last],
+            DestinationFolder = Dest("out"),
+            Mode = ArchiveMode.SeparateArchives,
+            CompressionLevel = System.IO.Compression.CompressionLevel.NoCompression,
+            MaxThreads = 1,
+        }, new RecordingProgress(r => { lock (percents) percents.Add(r.Percent); }));
+
+        percents.Should().Contain(p => p >= 50).And.BeInAscendingOrder();
+    }
+
     [Fact]
     public async Task ArchiveAsync_SingleArchive_CancelledBetweenSources_ThrowsAndCommitsNothing()
     {

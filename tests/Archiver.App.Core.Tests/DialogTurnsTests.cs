@@ -63,14 +63,13 @@ public sealed partial class DialogTurnsTests
     {
         var turns = new DialogTurns();
         var open = new TaskCompletionSource<int>();
-        Task<int> first = turns.TryShow(() => open.Task)!;
+        turns.TryShow(() => open.Task, out Task<int>? first).Should().BeTrue();
 
-        turns.TryShow(() => Task.FromResult(0)).Should().BeNull();
+        turns.TryShow(() => Task.FromResult(0), out _).Should().BeFalse();
         open.SetResult(1);
-        await first.WaitAsync(Limit);
+        await first!.WaitAsync(Limit);
 
-        Task<int>? later = turns.TryShow(() => Task.FromResult(2));
-        later.Should().NotBeNull();
+        turns.TryShow(() => Task.FromResult(2), out Task<int>? later).Should().BeTrue();
         (await later!.WaitAsync(Limit)).Should().Be(2);
     }
 
@@ -105,8 +104,8 @@ public sealed partial class DialogTurnsTests
         calls.Should().Equal(["DialogService.cs"], "a dialog opened beside the queue throws while another one is open (T-F637)");
     }
 
-    // Without arguments: the queue's own takes what to open.
-    [GeneratedRegex(@"\.ShowAsync\(\)")]
+    // Nothing or a placement: the queue's own takes what to open.
+    [GeneratedRegex(@"\.ShowAsync\((\)|ContentDialogPlacement)")]
     private static partial Regex RawShow();
 
     private static string FindRepoRoot()

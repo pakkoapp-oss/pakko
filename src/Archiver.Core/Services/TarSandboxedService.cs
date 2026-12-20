@@ -674,6 +674,7 @@ public sealed partial class TarSandboxedService : ITarService
 
             moved?.Count(1, relativePath);
         }
+        moved?.Finish();
         quarantine.EnsureNoneMissing();
 
         foreach (string folder in quarantine.FolderEntryPaths(placement))
@@ -1245,8 +1246,7 @@ public sealed partial class TarSandboxedService : ITarService
     }
 
     // TestOneArchiveAsync's counter of the bytes tar.exe writes to stdout, as percents of the
-    // entries' declared sizes; reports a changed percent, or new bytes once ~100 ms passed (on a
-    // 409 GB archive a percent is 4 GB).
+    // entries' declared sizes.
     internal static Action<int> ContentProgress(IProgress<ProgressReport>? progress, long declaredSize)
     {
         // 99 at most: 100 is said once tar.exe has exited with no error. Counts only: a cancel ends the process.

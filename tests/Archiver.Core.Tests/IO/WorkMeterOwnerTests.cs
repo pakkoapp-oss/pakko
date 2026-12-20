@@ -12,6 +12,8 @@ public sealed partial class WorkMeterOwnerTests
 
     private static readonly (string File, int Count, string Why)[] Allowed =
     [
+        ("IO/TempOwner.cs", 2, "the age of a left temporary file"),
+        ("Services/ProgressSpeedSampler.cs", 1, "the speed a frontend shows, from reports it was given"),
         ("Services/TarSandboxedService.cs", 1, "how long one look at tar.exe's output folder took, to wait longer before the next"),
     ];
 
@@ -32,7 +34,7 @@ public sealed partial class WorkMeterOwnerTests
     public void TheScan_SeesTheOwner() =>
         Clock().IsMatch(Code(Owner)).Should().BeTrue("the scan above must not pass vacuously");
 
-    [GeneratedRegex(@"Stopwatch\.(GetTimestamp|StartNew)\(|new Stopwatch\(|\.TickCount(64)?\b")]
+    [GeneratedRegex(@"Stopwatch\.(GetTimestamp|StartNew)\(|new Stopwatch\(|\.TickCount(64)?\b|\.UtcNow\b|\bTimeProvider\b|\bPeriodicTimer\b")]
     private static partial Regex Clock();
 
     private static IEnumerable<string> SourceFiles() =>

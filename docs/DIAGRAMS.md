@@ -1207,7 +1207,7 @@ sequenceDiagram
                 H-->>HUI: ConflictAnswer / PasswordAnswer / ConfirmAnswer(id) — an unknown id or the wrong kind is ignored
             else user presses Cancel or X during the prompt
                 H-->>HUI: CancelRequested - the prompt goes, the window says Cancelling as above
-                HUI->>Cmd: the prompt returns Skip / no password / no without asking, the operation is cancelled
+                HUI->>Cmd: the operation is cancelled, then the prompt returns Skip / no password / no without asking (T-F638)
             else pipe ends without WindowClosed
                 HUI->>W: Begin(title, style) + BeginItem, then the same prompt asked again — never decided for the user
             end

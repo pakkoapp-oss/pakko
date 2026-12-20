@@ -807,6 +807,7 @@ public sealed class ZipArchiveService : IArchiveService
                     SourceShare = settings.SourceShare,
                     Pause = settings.Pause,
                 };
+                context.Meter?.MoveTo(baseOffset); // a folder with no file to read never moves it
                 await AddDirectoryToArchiveAsync(archive, sourcePath, context, baseOffset, cancellationToken)
                     .ConfigureAwait(false);
                 context.Meter?.Finish();
@@ -2152,6 +2153,8 @@ public sealed class ZipArchiveService : IArchiveService
             bytesRead += bytesConsumed;
         }
         plan.Meter.Finish();
+        // As for tar: the last entry's question may have been answered by a cancel.
+        cancellationToken.ThrowIfCancellationRequested();
         PlaceKeptFiles(plan, context, archivePath);
 
         foreach (string relativePath in staging.CommitInto(actualDest, committed: context.OnItemExtracted))
@@ -2477,7 +2480,7 @@ public sealed class ZipArchiveService : IArchiveService
         // this point — decryption plugs in only here, exactly where entry.Open() used to be
         // called directly. See the ZIP Password Support design's "no second extraction path"
         // invariant in docs/TASKS.md's T-F189 entry.
-        (bool opened, Stream? entryStream, CoreText? decryptError) = OpenEntryContentStream(named, plan, context, cancellationToken);
+        (bool opened, Stream? entryStream, CoreText? decryptError) = OpenEntryContentStream(named, plan, context);
         if (!opened)
         {
             context.Errors.Add(CoreMessages.Error(archivePath, decryptError!));
@@ -2550,7 +2553,7 @@ public sealed class ZipArchiveService : IArchiveService
     // overwhelming majority of entries (NamedZipEntry.Located is null whenever no password was
     // resolved for the archive).
     private static (bool Success, Stream? Stream, CoreText? Error) OpenEntryContentStream(
-        NamedZipEntry named, ExtractionPlan plan, ZipExtractionContext context, CancellationToken cancellationToken)
+        NamedZipEntry named, ExtractionPlan plan, ZipExtractionContext context)
     {
         if (named.Encrypted is { } located)
         {
