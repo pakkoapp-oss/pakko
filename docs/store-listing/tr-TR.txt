@@ -35,10 +35,8 @@ parolalı zip
 açık kaynak
 
 [What's new in this version]
-• Büyük ZIP arşivleri birkaç kat daha hızlı oluşturulur: büyük dosyalar işlemcinin tüm çekirdeklerinde sıkıştırılır.
-• 7-Zip arşivleri birkaç işlemci çekirdeğinde birkaç kat daha hızlı oluşturulur; bir arşiv en fazla 1 GB bellek kullanır, en yüksek düzeyler ise yalnızca "Daha fazla bellek kullan" ile daha çok çekirdek kullanır.
-• Yeni seçenek "Arşivi saklamadan önce test et": testten geçemeyen bir arşiv saklanmaz.
-• ZIP, TAR, TAR.GZ ve TAR.ZST arşivlerini test etmek birkaç kat daha hızlıdır ve büyük bir TAR.GZ iki kat daha hızlı açılır.
-• TAR.BZ2 arşivleri birkaç işlemci çekirdeğinde birkaç kat daha hızlı, TAR.ZST arşivleri ise yaklaşık iki kat daha hızlı oluşturulur.
-• Kalan süre yuvarlanır ve saat ve dakika olarak gösterilir.
-• Düzeltildi: bir arşiv hâlâ açılırken, listesi tamamlanana kadar komutları kapalı kalır.
+• "İptal", süren bir işlemi duraklatılmış olsa bile hemen durdurur.
+• Bir ZIP arşivini ya da tek bir .gz veya .zst dosyasını test etmek, ilerlemeyi baştan sona gösterir.
+• "Sürdür" sonrasında gösterilen hız ilk saniyeden itibaren gerçektir.
+• Düzeltildi: ayıklama sırasında klasörde beliren bir dosya artık değiştirilmiyor; ayıklanan kopya yanında boş bir ad alıyor.
+• Düzeltildi: "Pakko Hakkında" gibi başka bir pencere açıkken bir işlem bittiğinde uygulama meşgul kalıyordu.

@@ -35,10 +35,8 @@ tar gz
 zip met wachtwoord
 
 [What's new in this version]
-• Grote ZIP-archieven worden meerdere keren sneller gemaakt: grote bestanden worden op alle processorkernen gecomprimeerd.
-• 7-Zip-archieven worden op meerdere processorkernen meerdere keren sneller gemaakt; één archief gebruikt hoogstens 1 GB geheugen, en de hoogste niveaus gebruiken alleen meer kernen met "Meer geheugen gebruiken".
-• Nieuwe optie "Archief testen voordat het wordt bewaard": een archief dat de test niet doorstaat, wordt niet bewaard.
-• Het testen van ZIP-, TAR-, TAR.GZ- en TAR.ZST-archieven is meerdere keren sneller, en een groot TAR.GZ-bestand opent twee keer zo snel.
-• TAR.BZ2-archieven worden op meerdere processorkernen meerdere keren sneller gemaakt, en TAR.ZST-archieven ongeveer twee keer zo snel.
-• De resterende tijd wordt afgerond en in uren en minuten getoond.
-• Opgelost: zolang een archief nog wordt geopend, blijven de opdrachten uit tot de lijst compleet is.
+• "Annuleren" stopt een lopende bewerking meteen, ook als die onderbroken is.
+• Het testen van een ZIP-archief, of een los .gz- of .zst-bestand, toont de voortgang van begin tot eind.
+• De snelheid direct na "Hervatten" klopt vanaf de eerste seconde.
+• Opgelost: een bestand dat tijdens het uitpakken in de map verschijnt, wordt niet meer vervangen; de uitgepakte kopie krijgt een vrije naam ernaast.
+• Opgelost: als een bewerking eindigde terwijl een ander venster zoals "Over Pakko" open was, bleef de app bezet.

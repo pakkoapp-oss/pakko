@@ -35,10 +35,8 @@ zip med adgangskode
 open source
 
 [What's new in this version]
-• Store ZIP-arkiver oprettes flere gange hurtigere: store filer komprimeres på alle processorkerner.
-• 7-Zip-arkiver oprettes flere gange hurtigere på flere processorkerner; ét arkiv bruger højst 1 GB hukommelse, og de højeste niveauer bruger kun flere kerner med "Brug mere hukommelse".
-• Ny indstilling "Test arkivet, før det beholdes": et arkiv, der ikke består testen, beholdes ikke.
-• Test af ZIP-, TAR-, TAR.GZ- og TAR.ZST-arkiver er flere gange hurtigere, og en stor TAR.GZ åbnes dobbelt så hurtigt.
-• TAR.BZ2-arkiver oprettes flere gange hurtigere på flere processorkerner, og TAR.ZST-arkiver omkring dobbelt så hurtigt.
-• Den resterende tid afrundes og vises i timer og minutter.
-• Rettet: mens et arkiv stadig åbnes, er dets kommandoer slået fra, indtil listen er færdig.
+• "Annuller" stopper en igangværende handling med det samme, også mens den er sat på pause.
+• Test af et ZIP-arkiv eller en enkelt .gz- eller .zst-fil viser fremskridtet fra start til slut.
+• Hastigheden lige efter "Genoptag" er reel fra første sekund.
+• Rettet: en fil, der dukker op i mappen under udpakning, erstattes ikke længere; den udpakkede kopi får et ledigt navn ved siden af.
+• Rettet: når en handling sluttede, mens et andet vindue som "Om Pakko" var åbent, forblev appen optaget.

@@ -18859,3 +18859,14 @@ a file saved by the user, by another program or by a second extraction into the 
   own takes a free name, "x (1).txt", as a new archive does (`FileAppearedDuringExtractionTests`, ZIP and tar.gz, red before).
 - [x] On the device (1.14.1.24): two "Extract here" of one ZIP of six 48 MB files, the second 0.7 s after the first: twelve files, each
   source's content twice, none lost.
+
+### T-F640 - the public pages say what is true, and a person can read them (P2, user, 2026-12-20)
+
+In this release (the user), last, once what it holds is settled. Not longer: shorter where it can be.
+
+- [x] `README.md` and `README.uk.md`: the tar row of "Formats" and the paragraphs under the table are a history by version; say what works today, and
+  leave the history to `CHANGELOG.md`. Pause and Cancel are not named at all.
+- [x] `docs/index.html` and `docs/uk/index.html`, the same in both: the first paragraph and the 7-Zip line still name `tar.exe` as the one that
+  reads and writes; the helper over `archiveint.dll` does, `tar.exe` is the last resort.
+- [x] `CONTRIBUTING.md`: nothing this release changes. `docs/CLI.md`: `x` and a file that comes during the run (T-F641).
+- [x] The Store's "What's new", 37 locales: five lines on v1.14.2, the buttons named as each App names them.

@@ -35,10 +35,8 @@ ZIP s heslom
 otvorený zdrojový kód
 
 [What's new in this version]
-• Veľké archívy ZIP sa vytvárajú niekoľkonásobne rýchlejšie: veľké súbory sa komprimujú na všetkých jadrách procesora.
-• Archívy 7-Zip sa vytvárajú niekoľkonásobne rýchlejšie na viacerých jadrách procesora; jeden archív využije najviac 1 GB pamäte a najvyššie úrovne využijú viac jadier len s voľbou „Použiť viac pamäte“.
-• Nová možnosť „Otestovať archív pred jeho ponechaním“: archív, ktorý neprejde testom, sa neponechá.
-• Testovanie archívov ZIP, TAR, TAR.GZ a TAR.ZST je niekoľkonásobne rýchlejšie a veľký TAR.GZ sa otvorí dvakrát rýchlejšie.
-• Archívy TAR.BZ2 sa na viacerých jadrách procesora vytvárajú niekoľkonásobne rýchlejšie a archívy TAR.ZST približne dvakrát rýchlejšie.
-• Zostávajúci čas sa zaokrúhľuje a zobrazuje v hodinách a minútach.
-• Opravené: kým sa archív ešte otvára, jeho príkazy zostávajú vypnuté, kým sa jeho zoznam nedokončí.
+• „Zrušiť“ okamžite zastaví prebiehajúcu operáciu, aj keď je pozastavená.
+• Test archívu ZIP alebo samostatného súboru .gz či .zst ukazuje priebeh od začiatku do konca.
+• Rýchlosť hneď po „Pokračovať“ je skutočná od prvej sekundy.
+• Opravené: súbor, ktorý sa v priečinku objaví počas extrahovania, sa už nenahrádza; extrahovaná kópia dostane voľný názov vedľa neho.
+• Opravené: keď operácia skončila, kým bolo otvorené iné okno, napríklad „O aplikácii Pakko“, aplikácia zostala zaneprázdnená.

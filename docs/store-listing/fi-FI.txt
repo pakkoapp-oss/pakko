@@ -35,10 +35,8 @@ zip salasanalla
 avoin lähdekoodi
 
 [What's new in this version]
-• Suuret ZIP-arkistot luodaan moninkertaisesti nopeammin: suuret tiedostot pakataan kaikilla suoritinytimillä.
-• 7-Zip-arkistot luodaan moninkertaisesti nopeammin usealla suoritinytimellä; yksi arkisto käyttää enintään 1 Gt muistia, ja korkeimmat tasot käyttävät useampaa ydintä vain valinnalla ”Käytä enemmän muistia”.
-• Uusi asetus ”Testaa arkisto ennen sen säilyttämistä”: arkistoa, joka ei läpäise testiä, ei säilytetä.
-• ZIP-, TAR-, TAR.GZ- ja TAR.ZST-arkistojen testaus on moninkertaisesti nopeampaa, ja suuri TAR.GZ avautuu kaksi kertaa nopeammin.
-• TAR.BZ2-arkistot luodaan usealla suoritinytimellä moninkertaisesti nopeammin ja TAR.ZST-arkistot noin kaksi kertaa nopeammin.
-• Jäljellä oleva aika pyöristetään ja näytetään tunteina ja minuutteina.
-• Korjattu: kun arkisto vielä avautuu, sen komennot pysyvät pois käytöstä, kunnes sen luettelo on valmis.
+• ”Peruuta” pysäyttää käynnissä olevan toiminnon heti, myös kun se on keskeytetty.
+• ZIP-arkiston tai yksittäisen .gz- tai .zst-tiedoston testaus näyttää edistymisen alusta loppuun.
+• Nopeus heti ”Jatka”-painalluksen jälkeen on todellinen ensimmäisestä sekunnista.
+• Korjattu: purun aikana kansioon ilmestyvää tiedostoa ei enää korvata; purettu kopio saa vapaan nimen sen viereen.
+• Korjattu: kun toiminto päättyi toisen ikkunan, kuten ”Tietoja Pakko-sovelluksesta”, ollessa auki, sovellus jäi varatuksi.

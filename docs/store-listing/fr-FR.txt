@@ -35,10 +35,8 @@ extraction fichiers sécurisée
 open source
 
 [What's new in this version]
-• Les grandes archives ZIP sont créées plusieurs fois plus vite : les gros fichiers sont compressés sur tous les cœurs du processeur.
-• Les archives 7-Zip sont créées plusieurs fois plus vite sur plusieurs cœurs du processeur ; une archive utilise au plus 1 Go de mémoire, et les niveaux les plus élevés n’utilisent plus de cœurs qu’avec « Utiliser plus de mémoire ».
-• Nouvelle option « Tester l’archive avant de la conserver » : une archive qui échoue à son test n’est pas conservée.
-• Le test des archives ZIP, TAR, TAR.GZ et TAR.ZST est plusieurs fois plus rapide, et une grande archive TAR.GZ s’ouvre deux fois plus vite.
-• Les archives TAR.BZ2 sont créées plusieurs fois plus vite sur plusieurs cœurs du processeur, et les archives TAR.ZST environ deux fois plus vite.
-• Le temps restant est arrondi et affiché en heures et minutes.
-• Corrigé : tant qu’une archive s’ouvre encore, ses commandes restent désactivées jusqu’à ce que sa liste soit complète.
+• « Annuler » arrête une opération en cours immédiatement, même pendant une pause.
+• Le test d’une archive ZIP, ou d’un fichier .gz ou .zst seul, affiche sa progression du début à la fin.
+• La vitesse juste après « Reprendre » est réelle dès la première seconde.
+• Corrigé : un fichier qui apparaît dans le dossier pendant l’extraction n’est plus remplacé ; la copie extraite reçoit un nom libre à côté.
+• Corrigé : quand une opération se terminait alors qu’une autre fenêtre comme « À propos de Pakko » était ouverte, l’application restait occupée.

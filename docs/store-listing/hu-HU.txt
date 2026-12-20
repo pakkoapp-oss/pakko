@@ -35,10 +35,8 @@ tar gz
 jelszavas zip
 
 [What's new in this version]
-• A nagy ZIP-archívumok többszörösen gyorsabban készülnek: a nagy fájlok tömörítése a processzor összes magján fut.
-• A 7-Zip archívumok többszörösen gyorsabban készülnek a processzor több magján; egy archívum legfeljebb 1 GB memóriát használ, a legmagasabb szintek pedig csak ezzel használnak több magot: „Több memória használata”.
-• Új beállítás: „Archívum tesztelése a megtartása előtt”: a tesztet nem teljesítő archívum nem marad meg.
-• A ZIP-, TAR-, TAR.GZ- és TAR.ZST-archívumok tesztelése többszörösen gyorsabb, egy nagy TAR.GZ pedig kétszer gyorsabban nyílik meg.
-• A TAR.BZ2-archívumok a processzor több magján többszörösen gyorsabban készülnek, a TAR.ZST-archívumok nagyjából kétszer gyorsabban.
-• A hátralévő idő kerekítve, órában és percben jelenik meg.
-• Javítva: amíg egy archívum még nyílik, a parancsai kikapcsolva maradnak, amíg a listája el nem készül.
+• A „Mégse” azonnal leállítja a futó műveletet, szüneteltetés közben is.
+• Egy ZIP-archívum vagy egy különálló .gz- vagy .zst-fájl tesztelése az elejétől a végéig mutatja a folyamatot.
+• A „Folytatás” utáni sebesség az első másodperctől valós.
+• Javítva: a kibontás közben a mappában megjelenő fájlt a program már nem cseréli le; a kibontott másolat szabad nevet kap mellette.
+• Javítva: ha egy művelet akkor ért véget, amikor egy másik ablak, például „A Pakko névjegye” nyitva volt, az alkalmazás foglalt maradt.

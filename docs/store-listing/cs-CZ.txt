@@ -35,10 +35,8 @@ ZIP s heslem
 ZIP kompresní nástroj
 
 [What's new in this version]
-• Velké archivy ZIP se vytvářejí několikanásobně rychleji: velké soubory se komprimují na všech jádrech procesoru.
-• Archivy 7-Zip se vytvářejí několikrát rychleji na více jádrech procesoru; jeden archiv využije nejvýše 1 GB paměti a nejvyšší úrovně využijí více jader jen s volbou „Použít více paměti“.
-• Nová možnost „Otestovat archiv před jeho ponecháním“: archiv, který neprojde testem, se neponechá.
-• Testování archivů ZIP, TAR, TAR.GZ a TAR.ZST je několikanásobně rychlejší a velký TAR.GZ se otevře dvakrát rychleji.
-• Archivy TAR.BZ2 se na více jádrech procesoru vytvářejí několikanásobně rychleji a TAR.ZST zhruba dvakrát rychleji.
-• Zbývající čas se zaokrouhluje a zobrazuje v hodinách a minutách.
-• Opraveno: dokud se archiv otevírá, jeho příkazy zůstávají vypnuté, než se jeho seznam dokončí.
+• „Zrušit“ zastaví běžící operaci okamžitě, i když je pozastavená.
+• Test archivu ZIP nebo samostatného souboru .gz či .zst ukazuje průběh od začátku do konce.
+• Rychlost hned po „Pokračovat“ je skutečná od první sekundy.
+• Opraveno: soubor, který se ve složce objeví během extrakce, se už nenahrazuje; extrahovaná kopie dostane volný název vedle něj.
+• Opraveno: když operace skončila, zatímco bylo otevřené jiné okno, například „O aplikaci Pakko“, aplikace zůstala zaneprázdněná.

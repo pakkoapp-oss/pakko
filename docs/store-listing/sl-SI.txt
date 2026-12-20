@@ -35,10 +35,8 @@ zip z geslom
 odprta koda
 
 [What's new in this version]
-• Veliki arhivi ZIP se ustvarijo nekajkrat hitreje: velike datoteke se stisnejo na vseh jedrih procesorja.
-• Arhivi 7-Zip se ustvarijo nekajkrat hitreje na več jedrih procesorja; en arhiv porabi največ 1 GB pomnilnika, najvišje ravni pa uporabijo več jeder le z možnostjo »Uporabi več pomnilnika«.
-• Nova možnost »Preizkusi arhiv, preden se ohrani«: arhiv, ki ne prestane preizkusa, se ne ohrani.
-• Preizkus arhivov ZIP, TAR, TAR.GZ in TAR.ZST je nekajkrat hitrejši, velik TAR.GZ pa se odpre dvakrat hitreje.
-• Arhivi TAR.BZ2 se na več jedrih procesorja ustvarijo nekajkrat hitreje, arhivi TAR.ZST pa približno dvakrat hitreje.
-• Preostali čas se zaokroži in prikaže v urah in minutah.
-• Popravljeno: dokler se arhiv še odpira, so njegovi ukazi izklopljeni, dokler njegov seznam ni dokončan.
+• »Prekliči« takoj ustavi potekajočo operacijo, tudi ko je začasno ustavljena.
+• Preizkus arhiva ZIP ali posamezne datoteke .gz ali .zst prikaže napredek od začetka do konca.
+• Hitrost takoj po »Nadaljuj« je resnična že od prve sekunde.
+• Popravljeno: datoteka, ki se med razširjanjem pojavi v mapi, se ne zamenja več; razširjena kopija dobi prosto ime poleg nje.
+• Popravljeno: ko se je operacija končala, medtem ko je bilo odprto drugo okno, na primer »O programu Pakko«, je aplikacija ostala zasedena.

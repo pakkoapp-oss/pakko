@@ -35,10 +35,8 @@ tar gz
 zip su slaptažodžiu
 
 [What's new in this version]
-• Dideli ZIP archyvai kuriami kelis kartus greičiau: dideli failai suspaudžiami visuose procesoriaus branduoliuose.
-• 7-Zip archyvai kuriami kelis kartus greičiau keliuose procesoriaus branduoliuose; vienas archyvas naudoja ne daugiau kaip 1 GB atminties, o aukščiausi lygiai naudoja daugiau branduolių tik su „Naudoti daugiau atminties“.
-• Nauja parinktis „Testuoti archyvą prieš jį išsaugant“: testo neišlaikęs archyvas neišsaugomas.
-• ZIP, TAR, TAR.GZ ir TAR.ZST archyvų testavimas kelis kartus greitesnis, o didelis TAR.GZ atsidaro dvigubai greičiau.
-• TAR.BZ2 archyvai keliuose procesoriaus branduoliuose kuriami kelis kartus greičiau, o TAR.ZST archyvai – maždaug dvigubai greičiau.
-• Likęs laikas suapvalinamas ir rodomas valandomis ir minutėmis.
-• Pataisyta: kol archyvas dar atidaromas, jo komandos lieka išjungtos, kol jo sąrašas bus baigtas.
+• „Atšaukti“ iškart sustabdo vykdomą operaciją, net kai ji pristabdyta.
+• Testuojant ZIP archyvą arba atskirą .gz ar .zst failą, eiga rodoma nuo pradžios iki galo.
+• Greitis iškart po „Tęsti“ tikras nuo pirmos sekundės.
+• Pataisyta: failas, atsiradęs aplanke išskleidžiant, nebepakeičiamas; išskleista kopija gauna laisvą pavadinimą šalia jo.
+• Pataisyta: kai operacija baigdavosi esant atidarytam kitam langui, pvz., „Apie Pakko“, programa likdavo užimta.
