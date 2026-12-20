@@ -151,6 +151,46 @@ public sealed class PauseGateTests
         gate.WaitingCount.Should().Be(0);
     }
 
+    // T-F638: Explorer's window is read on the thread that cancels, and the App cancels on the UI thread: the
+    // run's whole clean-up ran there, and in Explorer it waited for that same thread.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WaitAsync_TheRunGoesOn_OffTheThreadThatCancelsOrResumes(bool cancel)
+    {
+        var gate = new PauseGate();
+        gate.Pause();
+        using var cts = new CancellationTokenSource();
+        int wentOnOn = 0;
+        async Task RunAsync()
+        {
+            try
+            {
+                await gate.WaitAsync(cts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancel)
+            {
+                // the cancelled run's clean-up starts here
+            }
+            wentOnOn = Environment.CurrentManagedThreadId;
+        }
+        Task run = RunAsync();
+        int caller = 0;
+
+        // A thread of its own: no pool thread can have its number while it lives.
+        await Task.Factory.StartNew(() =>
+        {
+            caller = Environment.CurrentManagedThreadId;
+            if (cancel)
+                cts.Cancel();
+            else
+                gate.Resume();
+            run.Wait(TimeSpan.FromSeconds(30)).Should().BeTrue();
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+        wentOnOn.Should().NotBe(0).And.NotBe(caller);
+    }
+
     [Fact]
     public void Wait_NotPaused_ReturnsAtOnce()
     {

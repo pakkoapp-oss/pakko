@@ -1457,7 +1457,8 @@ public sealed partial class MainViewModel : ObservableObject
         IsCancelling = true;
         IsProgressIndeterminate = true;
         StatusMessage = _res.GetString("StatusCancelling");
-        _cts.Cancel();
+        // T-F638: not Cancel: the run's clean-up would go on in it, on the UI thread.
+        _ = _cts.CancelAsync();
     }
 
     // ── Archive Browser (T-F05) ──────────────────────────────────────────────────
