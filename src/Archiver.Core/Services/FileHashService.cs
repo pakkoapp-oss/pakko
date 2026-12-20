@@ -354,6 +354,39 @@ public static class FileHashService
         }
     }
 
+    private readonly record struct FileChunk(SafeFileHandle Handle, string Path, long Start, long Length);
+
+    // T-F634: Parallel.For looks at the token between chunks only, and a chunk is a whole core's share of
+    // the file, so it is asked before every read.
+    private static uint? ChunkCrc(FileChunk chunk, ParallelLoopState loop, Action<int> onRead, CancellationToken ct)
+    {
+        var acc = new Crc32.Accumulator();
+        byte[] buffer = ArrayPool<byte>.Shared.Rent((int)Math.Min(FileStreamBufferSize, chunk.Length));
+        try
+        {
+            for (long done = 0; done < chunk.Length;)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (loop.ShouldExitCurrentIteration)
+                    return null;
+                int toRead = (int)Math.Min(buffer.Length, chunk.Length - done);
+                int read = RandomAccess.Read(chunk.Handle, buffer.AsSpan(0, toRead), chunk.Start + done);
+                // T-F251: the file shrank after its length was read. Crc32.Combine uses the planned
+                // chunk length, so a CRC here would be wrong yet look fine.
+                if (read <= 0)
+                    throw new CoreTextIOException(CoreMessages.Text(MessageCode.HashFileChanged, chunk.Path));
+                acc.Update(buffer.AsSpan(0, read));
+                onRead(read);
+                done += read;
+            }
+            return acc.Finish();
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
     /// <summary>
     /// T-F128 follow-up: hashes one large file's CRC-32 in parallel — splits it into fixed-size
     /// chunks, hashes each chunk independently (fresh <see cref="Crc32.Accumulator"/> per chunk,
@@ -400,36 +433,9 @@ public static class FileHashService
                 long chunkLength = end - start;
                 chunkLengths[i] = chunkLength;
 
-                var acc = new Crc32.Accumulator();
-                byte[] buffer = ArrayPool<byte>.Shared.Rent((int)Math.Min(FileStreamBufferSize, chunkLength));
-                try
-                {
-                    long offset = start;
-                    long remaining = chunkLength;
-                    while (remaining > 0)
-                    {
-                        // T-F634: Parallel.For looks at the token between chunks only, and a chunk is
-                        // a whole core's share of the file.
-                        ct.ThrowIfCancellationRequested();
-                        if (loop.ShouldExitCurrentIteration)
-                            return; // another chunk's read failed, and the file has no CRC without it
-                        int toRead = (int)Math.Min(buffer.Length, remaining);
-                        int read = RandomAccess.Read(handle, buffer.AsSpan(0, toRead), offset);
-                        // T-F251: the file shrank after its length was read. Crc32.Combine below
-                        // uses the planned chunk length, so a CRC here would be wrong yet look fine.
-                        if (read <= 0)
-                            throw new CoreTextIOException(CoreMessages.Text(MessageCode.HashFileChanged, path));
-                        acc.Update(buffer.AsSpan(0, read));
-                        tracker?.Report(read, currentFileName);
-                        offset += read;
-                        remaining -= read;
-                    }
-                }
-                finally
-                {
-                    ArrayPool<byte>.Shared.Return(buffer);
-                }
-                chunkCrcs[i] = acc.Finish();
+                // Null: another chunk's read failed, and the file has no CRC without it.
+                if (ChunkCrc(new FileChunk(handle, path, start, chunkLength), loop, read => tracker?.Report(read, currentFileName), ct) is { } crc)
+                    chunkCrcs[i] = crc;
             });
 
             uint combined = chunkCrcs[0];
