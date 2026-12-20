@@ -372,7 +372,15 @@ public sealed class StackedOperationsTests : IDisposable
 
         private async Task<Complete?> RunAsync()
         {
-            await _helper.SendReadyAsync();
+            try
+            {
+                await _helper.SendReadyAsync();
+            }
+            catch (Exception e) when (e is ObjectDisposedException or IOException)
+            {
+                // T-F351: an operation with nothing to show that ends before its window is ready ends that window unasked.
+                return null;
+            }
             Task pressing = PressAsync();
             Complete? complete = null;
             while (complete is null && await _helper.ReadAsync() is { } message)
