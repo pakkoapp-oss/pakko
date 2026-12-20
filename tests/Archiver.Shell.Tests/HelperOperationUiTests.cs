@@ -395,8 +395,8 @@ public sealed partial class HelperOperationUiTests : IDisposable
         Task<bool> cancelledAtTheAnswer = asking.ContinueWith(
             _ => session.Cancellation.IsCancellationRequested, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         await _helper.ReadUntilAsync<AskConflict>();
-        // Runs before the deferred session's own, registered earlier: the cancel takes its time to arrive there.
-        using CancellationTokenRegistration slow = window.Cancellation.Register(() => Thread.Sleep(300));
+        // Runs before the deferred session's own, registered earlier: an answer given too soon arrives while the cancel waits here.
+        using CancellationTokenRegistration slow = window.Cancellation.Register(() => cancelledAtTheAnswer.Wait(300));
 
         await _helper.SendAsync(new CancelRequested());
 
