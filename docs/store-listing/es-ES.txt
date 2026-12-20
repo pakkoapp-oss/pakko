@@ -35,10 +35,8 @@ zip con contraseña
 código abierto
 
 [What's new in this version]
-• Los archivos comprimidos ZIP grandes se crean varias veces más rápido: los archivos grandes se comprimen en todos los núcleos del procesador.
-• Los archivos 7-Zip se crean varias veces más rápido en varios núcleos del procesador; un archivo usa como máximo 1 GB de memoria, y los niveles más altos solo usan más núcleos con «Usar más memoria».
-• Nueva opción «Probar el archivo comprimido antes de conservarlo»: un archivo comprimido que no supera la prueba no se conserva.
-• Probar archivos comprimidos ZIP, TAR, TAR.GZ y TAR.ZST es varias veces más rápido, y un TAR.GZ grande se abre el doble de rápido.
-• Los archivos comprimidos TAR.BZ2 se crean varias veces más rápido en varios núcleos del procesador, y los TAR.ZST aproximadamente el doble de rápido.
-• El tiempo restante se redondea y se muestra en horas y minutos.
-• Corregido: mientras un archivo comprimido aún se abre, sus comandos permanecen desactivados hasta que su lista está completa.
+• «Cancelar» detiene una operación en curso al instante, también mientras está en pausa.
+• Probar un archivo ZIP, o un archivo .gz o .zst suelto, muestra el progreso de principio a fin.
+• La velocidad justo después de «Reanudar» es real desde el primer segundo.
+• Corregido: un archivo que aparece en la carpeta mientras Pakko extrae ya no se reemplaza; la copia extraída recibe un nombre libre a su lado.
+• Corregido: si una operación terminaba mientras otra ventana como «Acerca de Pakko» estaba abierta, la aplicación se quedaba ocupada.

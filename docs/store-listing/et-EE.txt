@@ -35,10 +35,8 @@ parooliga zip
 avatud lähtekood
 
 [What's new in this version]
-• Suured ZIP-arhiivid luuakse mitu korda kiiremini: suured failid tihendatakse kõigil protsessorituumadel.
-• 7-Zipi arhiivid luuakse mitmel protsessorituumal mitu korda kiiremini; üks arhiiv kasutab kõige rohkem 1 GB mälu ja kõrgeimad tasemed kasutavad rohkem tuumu ainult valikuga „Kasuta rohkem mälu“.
-• Uus valik „Testi arhiivi enne selle säilitamist“: arhiivi, mis testi ei läbi, ei säilitata.
-• ZIP-, TAR-, TAR.GZ- ja TAR.ZST-arhiivide testimine on mitu korda kiirem ning suur TAR.GZ avaneb kaks korda kiiremini.
-• TAR.BZ2-arhiivid luuakse mitmel protsessorituumal mitu korda kiiremini ja TAR.ZST-arhiivid umbes kaks korda kiiremini.
-• Järelejäänud aeg ümardatakse ja seda näidatakse tundides ja minutites.
-• Parandatud: kuni arhiiv alles avaneb, on selle käsud välja lülitatud, kuni loend on valmis.
+• „Tühista“ peatab käimasoleva toimingu kohe, ka siis, kui see on peatatud.
+• ZIP-arhiivi või üksiku .gz- või .zst-faili testimine näitab edenemist algusest lõpuni.
+• Kiirus kohe pärast nuppu „Jätka“ on tõeline esimesest sekundist.
+• Parandatud: faili, mis ilmub kausta lahtipakkimise ajal, enam ei asendata; lahtipakitud koopia saab selle kõrvale vaba nime.
+• Parandatud: kui toiming lõppes ajal, mil oli avatud mõni muu aken, nt „Teave Pakko kohta“, jäi rakendus hõivatuks.

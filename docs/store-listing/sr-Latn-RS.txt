@@ -35,10 +35,8 @@ zip sa lozinkom
 otvoreni kod
 
 [What's new in this version]
-• Velike ZIP arhive se prave nekoliko puta brže: velike datoteke se kompresuju na svim jezgrima procesora.
-• Arhive 7-Zip prave se nekoliko puta brže na više jezgara procesora; jedna arhiva zauzima najviše 1 GB memorije, a najviši nivoi koriste više jezgara samo uz „Koristi više memorije”.
-• Nova opcija „Testiraj arhivu pre nego što se zadrži”: arhiva koja ne prođe test ne zadržava se.
-• Testiranje ZIP, TAR, TAR.GZ i TAR.ZST arhiva je nekoliko puta brže, a velika TAR.GZ arhiva se otvara dvostruko brže.
-• TAR.BZ2 arhive se na više jezgara procesora prave nekoliko puta brže, a TAR.ZST arhive otprilike dvostruko brže.
-• Preostalo vreme se zaokružuje i prikazuje u satima i minutima.
-• Ispravljeno: dok se arhiva još otvara, njene komande ostaju isključene dok se spisak ne završi.
+• „Otkaži” odmah zaustavlja operaciju koja je u toku, i dok je pauzirana.
+• Testiranje ZIP arhive ili zasebne datoteke .gz ili .zst prikazuje napredak od početka do kraja.
+• Brzina odmah posle „Nastavi” stvarna je od prve sekunde.
+• Ispravljeno: datoteka koja se pojavi u fascikli tokom raspakivanja više se ne zamenjuje; raspakovana kopija dobija slobodno ime pored nje.
+• Ispravljeno: kada se operacija završavala dok je bio otvoren drugi prozor poput „O programu Pakko”, aplikacija je ostajala zauzeta.

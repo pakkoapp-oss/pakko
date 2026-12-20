@@ -35,10 +35,8 @@ zip mật khẩu
 mã nguồn mở
 
 [What's new in this version]
-• Tệp nén ZIP lớn được tạo nhanh hơn nhiều lần: tệp lớn được nén trên mọi lõi của bộ xử lý.
-• Tệp nén 7-Zip được tạo nhanh hơn nhiều lần trên nhiều lõi bộ xử lý; một tệp nén dùng tối đa 1 GB bộ nhớ, và các mức cao nhất chỉ dùng thêm lõi khi bật "Dùng nhiều bộ nhớ hơn".
-• Tùy chọn mới "Kiểm tra tệp nén trước khi giữ lại": tệp nén không vượt qua kiểm tra sẽ không được giữ lại.
-• Kiểm tra tệp nén ZIP, TAR, TAR.GZ và TAR.ZST nhanh hơn nhiều lần, và một tệp TAR.GZ lớn mở nhanh gấp đôi.
-• Tệp nén TAR.BZ2 được tạo nhanh hơn nhiều lần trên nhiều lõi bộ xử lý, và tệp nén TAR.ZST nhanh hơn khoảng gấp đôi.
-• Thời gian còn lại được làm tròn và hiển thị theo giờ và phút.
-• Đã sửa: khi tệp nén vẫn đang mở, các lệnh của nó bị tắt cho đến khi danh sách hoàn tất.
+• "Hủy" dừng thao tác đang chạy ngay lập tức, kể cả khi đang tạm dừng.
+• Kiểm tra tệp nén ZIP, hoặc một tệp .gz hay .zst riêng lẻ, hiển thị tiến độ từ đầu đến cuối.
+• Tốc độ ngay sau khi "Tiếp tục" là thực ngay từ giây đầu tiên.
+• Đã sửa: tệp xuất hiện trong thư mục khi Pakko đang giải nén không còn bị thay thế; bản giải nén nhận một tên còn trống bên cạnh.
+• Đã sửa: khi một thao tác kết thúc trong lúc cửa sổ khác như "Giới thiệu về Pakko" đang mở, ứng dụng vẫn ở trạng thái bận.

@@ -125,17 +125,6 @@ batches 10 to 12. T-F10 and T-F144 stay open past it (batch 12: a signing provid
 
 ## Future Tasks
 
-### T-F640 - the public pages say what is true, and a person can read them (P2, user, 2026-12-20)
-
-In this release (the user), last, once what it holds is settled. Not longer: shorter where it can be.
-
-- [x] `README.md` and `README.uk.md`: the tar row of "Formats" and the paragraphs under the table are a history by version; say what works today, and
-  leave the history to `CHANGELOG.md`. Pause and Cancel are not named at all.
-- [x] `docs/index.html` and `docs/uk/index.html`, the same in both: the first paragraph and the 7-Zip line still name `tar.exe` as the one that
-  reads and writes; the helper over `archiveint.dll` does, `tar.exe` is the last resort.
-- [x] `CONTRIBUTING.md`: nothing this release changes. `docs/CLI.md`: `x` and a file that comes during the run (T-F641).
-- [ ] The Store's "What's new", 37 locales: with the version bump.
-
 ### T-F642 - one window for every running operation (P2, user, 2026-12-20)
 
 Next release (the user). Each command from Explorer opens its own window, so five at once are five windows. As Explorer's own copy

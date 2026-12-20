@@ -35,10 +35,8 @@ zip med lösenord
 gratis zip-program
 
 [What's new in this version]
-• Stora ZIP-arkiv skapas flera gånger snabbare: stora filer komprimeras på alla processorkärnor.
-• 7-Zip-arkiv skapas flera gånger snabbare på flera processorkärnor; ett arkiv använder högst 1 GB minne, och de högsta nivåerna använder fler kärnor bara med ”Använd mer minne”.
-• Nytt alternativ ”Testa arkivet innan det behålls”: ett arkiv som inte klarar testet behålls inte.
-• Test av ZIP-, TAR-, TAR.GZ- och TAR.ZST-arkiv går flera gånger snabbare, och en stor TAR.GZ öppnas dubbelt så snabbt.
-• TAR.BZ2-arkiv skapas flera gånger snabbare på flera processorkärnor, och TAR.ZST-arkiv ungefär dubbelt så snabbt.
-• Återstående tid avrundas och visas i timmar och minuter.
-• Åtgärdat: medan ett arkiv fortfarande öppnas är dess kommandon avstängda tills listan är klar.
+• ”Avbryt” stoppar en pågående åtgärd direkt, även när den är pausad.
+• Test av ett ZIP-arkiv, eller en enskild .gz- eller .zst-fil, visar förloppet från början till slut.
+• Hastigheten direkt efter ”Återuppta” är verklig från första sekunden.
+• Åtgärdat: en fil som dyker upp i mappen medan Pakko extraherar ersätts inte längre; den extraherade kopian får ett ledigt namn bredvid.
+• Åtgärdat: när en åtgärd avslutades medan ett annat fönster som ”Om Pakko” var öppet förblev appen upptagen.

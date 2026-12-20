@@ -1,6 +1,6 @@
 # SPEC.md — Project Specification
 
-**Status:** released through v1.14.1 (`CHANGELOG.md` per release)  
+**Status:** released through v1.14.2 (`CHANGELOG.md` per release)  
 **License:** Apache 2.0  
 **Distribution:** GitHub source + Microsoft Store (MSIX)
 
@@ -262,7 +262,7 @@ truncated copy are the realistic damage.
 | v1.11 | .NET 11 and C# 15 (T-F492), the deflate encoder reused per ZIP worker (T-F318), ZIP encryption measured against the BCL's, kept Pakko's, compatible both ways (T-F493), the bugs left after v1.10.0: the v1.11.0 wave of `docs/TASKS.md` — **released as v1.11.0** |
 | v1.12 | tar.exe's sandbox made fast: where the time goes measured, extraction and creation sped up, creation through .NET spiked and rejected, tar.exe stays (T-F565, T-F514), and the open tasks: the v1.12.0 wave of `docs/TASKS.md` — **released as v1.12.0** |
 | v1.13 | Pause and resume (T-F578, T-F583), progress that follows the bytes (T-F577), tar, tar.gz and tar.zst through .NET 11 (T-F579), creation and ISO/ar/single-stream reading through the archive helper (T-F576), signed-only images in the sandbox (T-F580): the wave after v1.12.0 of `docs/TASKS.md` — **released as v1.13.0**; v1.13.1: a visible cancelling state (T-F591), Test of a tar.gz with its end unread (T-F587) |
-| v1.14 | Every archive written through .NET on one block pipeline with large files compressed on every core (T-F597, T-F602), Test before the archive is kept (T-F603), Test and List of tar-family archives in one pass and ZIP's Test on every core (T-F609, T-F610, T-F614), the time left in words (T-F601): the wave after v1.13.1 of `docs/TASKS.md` — **released as v1.14.0**; v1.14.1: 7z on every core (T-F616), one creation within 1 GB of memory unless lifted (T-F618) |
+| v1.14 | Every archive written through .NET on one block pipeline with large files compressed on every core (T-F597, T-F602), Test before the archive is kept (T-F603), Test and List of tar-family archives in one pass and ZIP's Test on every core (T-F609, T-F610, T-F614), the time left in words (T-F601): the wave after v1.13.1 of `docs/TASKS.md` — **released as v1.14.0**; v1.14.1: 7z on every core (T-F616), one creation within 1 GB of memory unless lifted (T-F618); v1.14.2: one owner of progress, Pause and Cancel (T-F636), a file that appears during an extraction kept (T-F641) |
 | v2.0 | `pakko` measured as a stand-in for 7-Zip's console program, gaps closed where they fit Pakko's rules (T-F343; T-F412, T-F413 and T-F415 moved to v1.9) |
 
 Package version (`Package.appxmanifest`'s `Identity Version`) tracks MSIX packaging, not this

@@ -35,10 +35,8 @@ zip yenye nenosiri
 chanzo huria
 
 [What's new in this version]
-• Kumbukumbu kubwa za ZIP zinaundwa haraka mara kadhaa: faili kubwa zinabanwa kwenye viini vyote vya kichakataji.
-• Kumbukumbu za 7-Zip huundwa haraka mara kadhaa kwenye kori kadhaa za kichakataji; kumbukumbu moja hutumia RAM isiyozidi GB 1, na viwango vya juu kabisa hutumia kori zaidi tu ukichagua "Tumia RAM zaidi".
-• Chaguo jipya "Jaribu kumbukumbu kabla ya kuihifadhi": kumbukumbu isiyofaulu jaribio haihifadhiwi.
-• Kujaribu kumbukumbu za ZIP, TAR, TAR.GZ na TAR.ZST ni haraka mara kadhaa, na TAR.GZ kubwa inafunguka haraka mara mbili.
-• Kumbukumbu za TAR.BZ2 zinaundwa haraka mara kadhaa kwenye kori kadhaa za kichakataji, na kumbukumbu za TAR.ZST takriban haraka mara mbili.
-• Muda uliobaki unakadiriwa na kuonyeshwa kwa saa na dakika.
-• Imerekebishwa: wakati kumbukumbu bado inafunguka, amri zake hubaki zimezimwa hadi orodha yake ikamilike.
+• "Ghairi" husimamisha operesheni inayoendelea mara moja, hata ikiwa imesitishwa.
+• Kujaribu kumbukumbu ya ZIP, au faili moja ya .gz au .zst, huonyesha maendeleo kuanzia mwanzo hadi mwisho.
+• Kasi inayoonyeshwa mara baada ya "Endelea" ni halisi tangu sekunde ya kwanza.
+• Imerekebishwa: faili inayotokea kwenye folda wakati Pakko inatoa haibadilishwi tena; nakala iliyotolewa hupata jina huru kando yake.
+• Imerekebishwa: operesheni ilipoisha wakati dirisha jingine kama "Kuhusu Pakko" lilikuwa wazi, programu ilibaki ikiwa na shughuli.

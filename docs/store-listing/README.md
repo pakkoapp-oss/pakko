@@ -31,8 +31,8 @@ tar-family archives, tar.zst at Optimal, the time left in hours and minutes, the
 Partner Center's sv-SE column still held the v1.12.0 text at the v1.14.0 export. v1.14.0 never went to the Store; for
 v1.14.1 (2026-12-17) a seventh line goes second: 7z on several cores, the 1 GB bound, the highest levels lifted, the option named as the App
 names "Use more memory" (T-F616, T-F618), and the tar.zst line also names tar.bz2 on several cores (T-F624; seven
-lines are the limit). What is live in the Store can be read
-without signing in:
+lines are the limit). For v1.14.2 (2026-12-21) "What's new" is replaced by five lines: Cancel at once and while paused, a Test's progress for ZIP and a single .gz or .zst, the speed after Resume, a file that appears during an extraction, and the App left busy by another window (T-F632 to T-F641; the buttons named as each App names them).
+What is live in the Store can be read without signing in:
 `https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=9P5MW010D8PR&market=CZ&languages=cs-CZ`
 (`ProductDescription`, `ShortDescription`, `SearchTitles`, and `Features` under the SKU).
 

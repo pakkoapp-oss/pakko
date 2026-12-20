@@ -35,10 +35,8 @@ zip con password
 open source
 
 [What's new in this version]
-• I grandi archivi ZIP vengono creati molte volte più velocemente: i file grandi sono compressi su tutti i core del processore.
-• Gli archivi 7-Zip vengono creati molte volte più velocemente su più core del processore; un archivio usa al massimo 1 GB di memoria, e i livelli più alti usano più core solo con «Usa più memoria».
-• Nuova opzione «Testa l’archivio prima di conservarlo»: un archivio che non supera il test non viene conservato.
-• Il test degli archivi ZIP, TAR, TAR.GZ e TAR.ZST è molte volte più veloce e un TAR.GZ grande si apre due volte più in fretta.
-• Gli archivi TAR.BZ2 vengono creati molte volte più velocemente su più core del processore e gli archivi TAR.ZST circa due volte più velocemente.
-• Il tempo rimanente è arrotondato e mostrato in ore e minuti.
-• Corretto: mentre un archivio si sta ancora aprendo, i suoi comandi restano disattivati finché il suo elenco non è completo.
+• «Annulla» interrompe subito un’operazione in corso, anche mentre è sospesa.
+• Il test di un archivio ZIP, o di un singolo file .gz o .zst, mostra l’avanzamento dall’inizio alla fine.
+• La velocità subito dopo «Riprendi» è reale fin dal primo secondo.
+• Corretto: un file che compare nella cartella durante l’estrazione non viene più sostituito; la copia estratta riceve un nome libero accanto.
+• Corretto: se un’operazione terminava mentre era aperta un’altra finestra come «Informazioni su Pakko», l’app restava occupata.

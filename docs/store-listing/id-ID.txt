@@ -35,10 +35,8 @@ zip dengan kata sandi
 sumber terbuka
 
 [What's new in this version]
-• Arsip ZIP besar dibuat beberapa kali lebih cepat: file besar dikompres di semua inti prosesor.
-• Arsip 7-Zip dibuat beberapa kali lebih cepat di beberapa inti prosesor; satu arsip memakai paling banyak 1 GB memori, dan tingkat tertinggi hanya memakai lebih banyak inti dengan "Gunakan lebih banyak memori".
-• Opsi baru "Uji arsip sebelum menyimpannya": arsip yang gagal dalam uji tidak disimpan.
-• Uji arsip ZIP, TAR, TAR.GZ, dan TAR.ZST beberapa kali lebih cepat, dan TAR.GZ besar terbuka dua kali lebih cepat.
-• Arsip TAR.BZ2 dibuat beberapa kali lebih cepat pada beberapa inti prosesor, dan arsip TAR.ZST sekitar dua kali lebih cepat.
-• Sisa waktu dibulatkan dan ditampilkan dalam jam dan menit.
-• Diperbaiki: selama arsip masih dibuka, perintahnya tetap nonaktif hingga daftarnya selesai.
+• "Batal" menghentikan operasi yang berjalan seketika, juga saat sedang dijeda.
+• Menguji arsip ZIP, atau satu file .gz atau .zst, menampilkan kemajuannya dari awal sampai akhir.
+• Kecepatan tepat setelah "Lanjutkan" sudah nyata sejak detik pertama.
+• Diperbaiki: file yang muncul di folder saat Pakko mengekstrak tidak lagi diganti; salinan yang diekstrak mendapat nama bebas di sebelahnya.
+• Diperbaiki: saat operasi selesai ketika jendela lain seperti "Tentang Pakko" terbuka, aplikasi tetap sibuk.

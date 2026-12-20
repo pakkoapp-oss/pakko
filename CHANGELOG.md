@@ -10,6 +10,43 @@ the technical account of any task named here.
 
 ---
 
+## v1.14.2 — 2026-12-21
+
+Progress, Pause and Cancel behave the same in every long operation, and a file that appears in the
+folder during an extraction is no longer replaced.
+
+### Changed
+
+- **T-F636** - every long read reports its progress, waits while paused and sees Cancel through one
+  owner, once in 100 ms and never backwards: ZIP's Test, extraction and creation, the bare .gz and .zst,
+  the checksums and the tar paths each had their own clock, and each failed in its own way (T-F632 to
+  T-F634). The time of twelve paths is the same as before.
+- **T-F632** - a ZIP's Test shows its progress from the start to the end: a 397 GB ZIP of 83,806 files
+  showed an empty window for two minutes and stood at 99 % for half a minute.
+- **T-F633** - the Test and extraction of a single .gz or .zst file show a percent and the bytes read,
+  and can be paused.
+- **T-F634** - Cancel stops a long read at once: the CRC-32 of a 100 GB file in 0.4 s (it waited for the
+  whole file), an AES entry's first pass, a large .zst, one file copied to another drive. Several files'
+  checksums climb once over all their bytes. The App's SHA-256 button shows a dialog with a bar and Cancel
+  when the hash takes over half a second.
+- **T-F639** - a test runs five Explorer commands at once and presses Pause, Resume and Cancel in a random
+  order, and a release smoke row does it with five real windows. It found T-F641.
+
+### Fixed
+
+- **T-F641** - a file that came to the destination while an extraction ran (saved by the user, by
+  another program or by a second extraction into the same folder) was replaced at the end without a
+  question. It now stays, unless that name was decided as an overwrite, and the archive's file takes a
+  free name beside it, as a new archive does.
+- **T-F638** - Cancel while paused: Explorer's window closed, and the operation went on 3 s more to
+  clean up; a cancel at an open question could still write the files after it.
+- **T-F637** - an operation that ended while another dialog (About) was open left the App busy with
+  every button off until a restart; the App's dialogs now open one after another.
+- **T-F635** - the speed right after Resume counted the bytes read before the pause (1.1 GB/s for a
+  moment on a 90 MB/s Test).
+
+---
+
 ## v1.14.1 — 2026-12-19
 
 7-Zip archives are created on several cores, one archive's creation takes at most 1 GB of memory
