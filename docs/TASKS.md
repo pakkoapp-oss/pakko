@@ -125,21 +125,6 @@ batches 10 to 12. T-F10 and T-F144 stay open past it (batch 12: a signing provid
 
 ## Future Tasks
 
-### T-F639 - pause, resume and cancel in every order, and several operations at once (P2, user, 2026-12-20)
-
-In this release (the user), as the pull request after T-F636 to T-F638. Each action has its tests; their combinations have none,
-and several Explorer windows at once are looked at by hand only, without a pause or a cancel (OPW-006). T-F638, a cancel while
-paused, was found by hand for that reason.
-
-- [ ] An automatic test: random sequences of pause, resume and cancel over creation, extraction and Test of ZIP, tar.gz and 7z, with the
-  real engines, the real Shell session and its pipe, and a fake window. The seed is in the failure's text and replays it; a short
-  run in the default suite, a long one in `Category=Slow`.
-- [ ] A `scripts/smoke` row: 4 to 6 real operations at once through `Archiver.Shell.exe`, their windows' buttons pressed in a mixed order, some of them
-  on the same archive or into the same folder, one cancelled while the others go on.
-- [ ] After each run, in both: it ended in time, no process is left, the result is whole or absent, no temporary file or folder is left, the sources are
-  unchanged and not locked, and the operations not cancelled ended as they would alone.
-- [ ] A defect it finds gets its own fix and a test of its own, red first.
-
 ### T-F640 - the public pages say what is true, and a person can read them (P2, user, 2026-12-20)
 
 In this release (the user), last, once what it holds is settled. Not longer: shorter where it can be.
@@ -149,6 +134,18 @@ In this release (the user), last, once what it holds is settled. Not longer: sho
 - [ ] `docs/index.html` and `docs/uk/index.html`, the same in both: the first paragraph and the 7-Zip line still name `tar.exe` as the one that
   reads and writes; the helper over `archiveint.dll` does, `tar.exe` is the last resort.
 - [ ] `CONTRIBUTING.md`, `docs/CLI.md` and the Store's "What's new": only what the release changes.
+
+### T-F642 - one window for every running operation (P2, user, 2026-12-20)
+
+Next release (the user). Each command from Explorer opens its own window, so five at once are five windows. As Explorer's own copy
+dialog: one window, one row per operation with its percent, speed, Pause and Cancel, a scroll bar when they do not fit.
+
+- [ ] The first `Archiver.Shell.exe` starts the window, a later one adds its row: a named pipe open only to the same user in the same
+  session, in place of one anonymous pipe per window.
+- [ ] A question (conflict, password, bomb) and a result are shown in their operation's row; a finished row folds or shows its result.
+- [ ] The taskbar shows one progress over all rows, red when any of them failed.
+- [ ] The window crashed or was killed: each operation goes on in its own Win32 dialog, as now (T-F268); one crash never stops the others.
+- [ ] Tests: T-F639's random orders over one shared window; a smoke row as OPW-010 that checks there is one window.
 
 ### T-F626 - no tar.exe (backlog, 2026-12-18)
 

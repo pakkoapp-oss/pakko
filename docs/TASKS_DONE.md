@@ -18832,3 +18832,30 @@ In the App it would be the UI thread. Present since Pause came (T-F578).
 - [x] On the device (2026-12-20): the same cancel of a 9 GB ZIP's extraction at 2 GB: 3.5 s before, 1.2 s after, the
   time to delete the 2 GB (1.14.1.21). The App, creation of a ZIP of 8.4 GB: Pause, Resume, Cancel while paused, the buttons
   back, nothing left (1.14.1.22). A small ZIP's question closed with X, three times: none of its files written (1.14.1.23).
+
+### T-F639 - pause, resume and cancel in every order, and several operations at once (P2, user, 2026-12-20)
+
+Each action had its tests; their combinations had none, and several Explorer windows at once were looked at by hand only.
+
+- [x] `StackedOperationsTests` (Shell tests): five Explorer commands at once (creation, Test and the three extractions of ZIP, tar.gz and,
+  where this Windows writes it, 7z), two of them into one folder; real engines, sessions and pipes, a played window that presses Pause,
+  Resume and Cancel in a random order and answers every question. 4 rounds in the default run, 40 in `Category=Slow`; a failure names
+  `PAKKO_FUZZ_SEED` and `PAKKO_FUZZ_ONLY_ITERATION`, which run the same presses again, though not at the same instant.
+- [x] After each round: every operation ended, with no window lost; files counted by content: each extraction and each new archive whole or
+  absent; no `.pakko` entry and nothing of the process under %TEMP%; the sources unchanged and openable alone. The test fails when no
+  pause or cancel reached a running operation. Caught when put back: an overwrite of any file at the commit, a pause deaf to the
+  cancel, a staging folder left behind.
+- [x] OPW-010 (`scripts/smoke`): five `Archiver.Shell.exe` at once, buttons found by AutomationId (added to the window's Pause,
+  Cancel, Close, Rename). Three runs of three passed on 1.14.1.24, 9 or 10 presses each. The first run, with half the work, ended
+  with one extraction not done in 3 minutes; the script logged nothing then, and it was not seen again.
+- [x] It found T-F641.
+
+### T-F641 - a file that came during an extraction was overwritten without a question (P1, found by T-F639's test, 2026-12-20)
+
+The conflict is decided as each entry is read, the files arrive at the end, and that move replaced whatever was there by then:
+a file saved by the user, by another program or by a second extraction into the same folder. For a large archive the time between is minutes.
+
+- [x] The commit replaces only what was decided as an overwrite ("for all" and `-aoa` included); any other file stays, and the archive's
+  own takes a free name, "x (1).txt", as a new archive does (`FileAppearedDuringExtractionTests`, ZIP and tar.gz, red before).
+- [x] On the device (1.14.1.24): two "Extract here" of one ZIP of six 48 MB files, the second 0.7 s after the first: twelve files, each
+  source's content twice, none lost.

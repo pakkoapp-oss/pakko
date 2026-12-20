@@ -935,6 +935,13 @@ ignored, `Dispose` not cancelling. The queued CRC-32 read's cancel is enforced b
   mutations with the packet MD5 recomputed; reader, verifier and repairer must not throw or write
   anything but the output they are given.
 
+### Several operations at once (T-F639)
+
+`Archiver.Shell.Tests/StackedOperationsTests`: five Explorer commands at once over one folder and one set of archives, each
+window played over a real pipe and pressed in a random order. 4 rounds by default, 40 in `Category=Slow`. Knobs as Fuzz:
+`PAKKO_FUZZ_ITERATIONS`, `PAKKO_FUZZ_SEED`, `PAKKO_FUZZ_ONLY_ITERATION` (the failure names them). A replay runs the same
+operations and presses, not at the same instant of the work. The smoke row OPW-010 is the same on the installed package.
+
 ### Slow and VeryLarge
 
 `ZipArchiveServiceZip64Tests.cs` (T-F20) creates 65,600 real files (the `Slow`-tagged tests) and a

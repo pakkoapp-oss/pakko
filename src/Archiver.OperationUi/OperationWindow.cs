@@ -417,6 +417,11 @@ internal sealed partial class OperationWindow : IDisposable
         _decline.Style = WinRT.CastExtensions.As<Style>(Application.Current.Resources["AccentButtonStyle"]);
         foreach (Button button in new[] { _overwrite, _rename, _skip, _passwordOk, _skipArchive, _confirm, _decline, _pause, _cancel, _close })
             buttons.Children.Add(button);
+        // T-F639: a script finds them in any language.
+        AutomationProperties.SetAutomationId(_pause, "Pause");
+        AutomationProperties.SetAutomationId(_cancel, "Cancel");
+        AutomationProperties.SetAutomationId(_close, "Close");
+        AutomationProperties.SetAutomationId(_rename, "Rename");
 
         var body = new StackPanel { Padding = new Thickness(24, 8, 24, 24), Spacing = 10 };
         foreach (UIElement element in new UIElement[] { heading, _itemLine, _bar, _file, _status, _conflictPanel, _passwordPanel, _confirmMessage, _resultScroll, buttons })
