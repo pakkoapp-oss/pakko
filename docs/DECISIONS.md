@@ -15084,6 +15084,26 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
 
+## T-F641 - a file that came during an extraction (2026-12-20)
+
+**Found by:** T-F639's random test: two "Extract to folder" of the same ZIP at once chose one folder, and the second commit
+replaced the first one's files.
+
+**Root cause:** the conflict was decided when each entry was read, against what was in the destination then; the commit at the
+end moved every staged file with `File.Move(overwrite: true)`. Anything that came in between, minutes for a large archive, was
+replaced without a question: the user's own file, another program's, another extraction's.
+
+**Chosen:** the commit replaces a file only where the conflict was decided as an overwrite (`ExtractionStaging.ReplaceOnCommit`,
+set by `ExtractionNameRegistry.PlaceAsync`), or where the run overwrites everything without asking (`-aoa`, "Overwrite" for all).
+Anything else stays, and the staged file takes a free name beside it, retried if the name is taken again, as
+`ArchiveTempFile` lands a new archive.
+
+**Rejected:** asking at the commit. A question there comes after the work, may come many times, and the commit must not stop
+halfway (T-F638's reason for `Report` only). Leaving the file out as locked would lose the archive's file.
+
+**Left:** two extractions into one folder still merge, numbering the second one's files; one window per operation set, T-F642,
+can show it. A bare .gz looks again just before its move, which leaves microseconds, not minutes.
+
 ## T-F636 - one owner of a long read's progress, pause and cancel (2026-12-20)
 
 **Why a class and not an interface for the engines.** The user asked whether every compression and extraction should

@@ -422,7 +422,7 @@ flowchart TD
     J0 -- "Rename" --> K2["a numbered name from the registry, past files on disk<br/>and every file and folder this run claimed (T-F570)"]
     J0 -- "RenameExisting (T-F411, -aot)" --> J1{"finalFilePath already claimed in this run?"}
     J1 -- yes --> K2
-    J1 -- "no: the file is on disk" --> J2["staging.RenameExistingOnCommit(finalFilePath, claimed):<br/>the commit renames the existing file (a name neither on disk nor claimed),<br/>moves the new one in without overwrite, gives the old name back on failure"]
+    J1 -- "no: the file is on disk" --> J2["staging.RenameExistingOnCommit(finalFilePath):<br/>the commit renames the existing file (a name neither on disk nor claimed),<br/>moves the new one in without overwrite, gives the old name back on failure"]
     J2 --> K
     J0 -- "Overwrite" --> K
     K0["T-F420: the registry claims finalFilePath - a path already claimed marks the archive<br/>that claimed it not wholly on disk (Partial after the loop, also across archives).<br/>T-F570: and its parent folders, which only a new name avoids, never a conflict"]
@@ -438,7 +438,7 @@ flowchart TD
     E0 & EH & E1 & S1 & S4 & S6 & E2 & KD & Z --> M{"More entries?"}
     L --> M
     M -- yes --> A
-    M -- no --> PK["T-F570: PlaceKeptFiles - each held file named EntryDiskName.Damaged(entry name),<br/>numbered past files, folders, claimed names and staged names, claimed as named apart,<br/>moved into its staged folder. Errors += EntryKeptDamaged, or CannotExtractEntry if the move fails"] --> N["staging.CommitInto(actualDest): if actualDest is new and no existing file is to be renamed (T-F411), clear Hidden<br/>then Directory.Move (T-F161). An overwrite clears a read-only target first (T-F419). Otherwise, or on IOException, merge:<br/>folders first (T-F197) - a folder not there yet moves whole by one rename<br/>when no file to rename is below it, no link is on its way and its parent passes down<br/>what its staging parent did (T-F565), else it is created -<br/>then the other files with File.Move overwrite —<br/>a locked target becomes a per-item ArchiveError (T-F170),<br/>a file left out through a link = SkippedFiles (EntryThroughReparsePoint),<br/>or AccessDenied under a folder whose attributes cannot be read (T-F522),<br/>a folder in a file's place = ArchiveError (DestinationIsAFolder).<br/>Last, recorded folder-entry times on the folders the commit created (T-F298).<br/>T-F408: options.OnItemExtracted gets each folder and file that arrived,<br/>after the rename or after each file's own move, never a locked one"]
+    M -- no --> PK["T-F570: PlaceKeptFiles - each held file named EntryDiskName.Damaged(entry name),<br/>numbered past files, folders, claimed names and staged names, claimed as named apart,<br/>moved into its staged folder. Errors += EntryKeptDamaged, or CannotExtractEntry if the move fails"] --> N["staging.CommitInto(actualDest): if actualDest is new and no existing file is to be renamed (T-F411), clear Hidden<br/>then Directory.Move (T-F161). An overwrite clears a read-only target first (T-F419). Otherwise, or on IOException, merge:<br/>folders first (T-F197) - a folder not there yet moves whole by one rename<br/>when no file to rename is below it, no link is on its way and its parent passes down<br/>what its staging parent did (T-F565), else it is created -<br/>then the other files: File.Move overwrites only where the conflict was decided so,<br/>else a file that came since stays and the new one takes a free name (T-F641) —<br/>a locked target becomes a per-item ArchiveError (T-F170),<br/>a file left out through a link = SkippedFiles (EntryThroughReparsePoint),<br/>or AccessDenied under a folder whose attributes cannot be read (T-F522),<br/>a folder in a file's place = ArchiveError (DestinationIsAFolder).<br/>Last, recorded folder-entry times on the folders the commit created (T-F298).<br/>T-F408: options.OnItemExtracted gets each folder and file that arrived,<br/>after the rename or after each file's own move, never a locked one"]
     N --> N2{"extractedCount == 0?"}
     N2 -- yes --> NU{"every skip in this archive was the user's own<br/>conflict answer, no other skip or error? (T-F216)"}
     NU -- yes --> N4["no warning — archive still not in CreatedFiles"]
@@ -538,8 +538,8 @@ entry for the two options considered and why widening the trigger (not `Success`
 **Corrected in this redraw:** the `OnConflict` gate is not three parallel branches for three enum
 values. The code is two sequential `if`s with no `else` — `Skip` and `Rename` are handled
 explicitly; `Overwrite` has no branch at all and simply falls through to extraction with the
-original path, with the actual overwrite deferred to the final merge step's
-`File.Move(overwrite: true)`. Drawing this as three clean branches in the previous version hid
+original path, with the actual overwrite deferred to the final merge step, which replaces
+only a path named by `ReplaceOnCommit` (T-F641). Drawing this as three clean branches in the previous version hid
 that a new `ConflictBehavior` value added later would silently get "extract unchanged" behavior
 unless a branch is added for it explicitly.
 
@@ -715,7 +715,7 @@ flowchart TD
     O4 -- yes --> O2
     O4 -- "no" --> O5["plan.Staging.RenameExistingOnCommit — the same commit step as diagram 3's J2"]
     O5 --> O
-    N0 -- "resolvedConflict==Overwrite" --> O3["NO explicit branch — falls through to O<br/>with the ORIGINAL finalFilePath;<br/>the commit's File.Move(overwrite:true) does the actual overwrite<br/>(same asymmetry as diagram 3's ZIP OnConflict gate)"]
+    N0 -- "resolvedConflict==Overwrite" --> O3["NO explicit branch — falls through to O<br/>with the ORIGINAL finalFilePath;<br/>staging.ReplaceOnCommit lets the commit overwrite that file (T-F641)<br/>(same asymmetry as diagram 3's ZIP OnConflict gate)"]
     O2 --> O
     O3 --> O
     O["claim finalFilePath (T-F420: a claimed path marks its archive not wholly on disk);<br/>QuarantineFiles.TakeOut(the quarantined file by its literal name, staging\relative path of finalFilePath):<br/>one handle shared for reading only - no link, one name, one stream, no AppContainer entry,<br/>then a rename by handle (another volume: CopyFile by path, the path checked against the handle before and after), asked again after (T-F470, T-F474)<br/>refused = the whole archive fails<br/>a failed move = one ArchiveError for that file (T-F170)<br/>T-F389: the staged file takes the destination's permissions, or is not delivered<br/>ArchiveEntrySecurity.TryPropagateMotw(archivePath, stagedFile)<br/>in EffectiveMotwMode (T-F360)<br/>— from the archive the user chose; the stream moves with the file;<br/>the file keeps the time tar.exe set (T-F298)"] --> Mloop
@@ -723,7 +723,7 @@ flowchart TD
     Mloop -- yes --> I
     Mloop -- no --> ACC{"T-F462: files found (filter drops included) + first copies kept<br/>+ copies reported not extracted &lt; FileEntriesInScope?"}
     ACC -- yes --> ACCX["throw CoreTextIOException(TarFilesMissing)<br/>before the commit - the archive fails, nothing written"]
-    ACC -- no --> CF["T-F197: the same FolderEntryPaths — every folder entry from the pre-scanned<br/>names (or the expanded selection), same root strip, created under<br/>staging, so empty folders arrive too"] --> CM["staging.CommitInto(actualDest) — the same commit as ZIP (diagram 3):<br/>rename when actualDest is new and nothing is to be renamed (T-F411), else a merge<br/>(new folders moved whole where permissions match, T-F565, the rest per file)<br/>(an overwrite clears a read-only target first, T-F419);<br/>each locked destination file = one ArchiveError, a file left out through a link =<br/>SkippedFiles (EntryThroughReparsePoint),<br/>or AccessDenied under a folder whose attributes cannot be read (T-F522), a folder in a file's place = ArchiveError<br/>(DestinationIsAFolder), then the recorded<br/>folder times (T-F298). A cancel before this point leaves nothing at the destination.<br/>T-F408: OnItemExtracted as in diagram 3"]
+    ACC -- no --> CF["T-F197: the same FolderEntryPaths — every folder entry from the pre-scanned<br/>names (or the expanded selection), same root strip, created under<br/>staging, so empty folders arrive too"] --> CM["staging.CommitInto(actualDest) — the same commit as ZIP (diagram 3):<br/>rename when actualDest is new and nothing is to be renamed (T-F411), else a merge<br/>(new folders moved whole where permissions match, T-F565, the rest per file)<br/>(only a file decided as an overwrite is replaced, T-F641; it clears a read-only target first, T-F419);<br/>each locked destination file = one ArchiveError, a file left out through a link =<br/>SkippedFiles (EntryThroughReparsePoint),<br/>or AccessDenied under a folder whose attributes cannot be read (T-F522), a folder in a file's place = ArchiveError<br/>(DestinationIsAFolder), then the recorded<br/>folder times (T-F298). A cancel before this point leaves nothing at the destination.<br/>T-F408: OnItemExtracted as in diagram 3"]
     CM --> Q2{"totalFiles &gt; 0 &&<br/>extractedCount == 0?<br/>(T-F87 - every file hit P, nothing moved)"}
     Q2 -- yes --> Q3["SkippedFiles += whole-archive entry (AllEntriesSkipped),<br/>unless every skip was the user's own Skip answer (T-F216)<br/>(Path == archivePath); caller does NOT<br/>add this archive to CreatedFiles"]
     Q2 -- no --> Q
@@ -772,7 +772,7 @@ flowchart TD
   currently dead code, not a live gap — worth a one-line `SkippedFiles` addition if gate G's
   guarantees are ever loosened.
 - **Same `OnConflict` asymmetry as diagram 3:** `Overwrite` has no explicit branch and falls
-  through to the unconditional `File.Move(overwrite: true)` — identical shape to
+  through to the commit, which `ReplaceOnCommit` lets overwrite (T-F641) — identical shape to
   `ZipArchiveService`'s gate, confirmed by reading `TarSandboxedService.cs` directly rather than
   assuming parity with diagram 3.
 - **T-F06 (2026-07-14): `Ask` resolved the same way as diagram 3's node J0** (node N0 above) — a

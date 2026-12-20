@@ -11,6 +11,8 @@ namespace Archiver.Core.Services;
 /// </summary>
 internal sealed class ExtractionStaging : IDisposable
 {
+    private const int MaxFreeNameAttempts = 100;
+
     private readonly WorkRoot _work;
 
     private ExtractionStaging(WorkRoot work, string path)
@@ -58,12 +60,22 @@ internal sealed class ExtractionStaging : IDisposable
 
     /// <summary>T-F411: <see cref="Models.ConflictBehavior.RenameExisting"/> - the file at
     /// <paramref name="finalPath"/> is renamed in the commit, just before the staged one takes its
-    /// name. <paramref name="names"/> holds every path this run writes, so the new name is never one
-    /// the archive is still to write (T-F570: its <see cref="ExtractionNameRegistry.IsTaken"/>).</summary>
-    public void RenameExistingOnCommit(string finalPath, ExtractionNameRegistry names)
+    /// name.</summary>
+    public void RenameExistingOnCommit(string finalPath) => _renameExisting.Add(System.IO.Path.GetFullPath(finalPath));
+
+    private readonly HashSet<string> _replace = [with(StringComparer.OrdinalIgnoreCase)];
+    private bool _replacesAll;
+
+    /// <summary>T-F641: the conflict at <paramref name="finalPath"/> was decided as an overwrite. The commit replaces
+    /// no other file: one that came since the conflicts were decided stays, and the staged one takes a free name.</summary>
+    public void ReplaceOnCommit(string finalPath) => _replace.Add(System.IO.Path.GetFullPath(finalPath));
+
+    /// <summary>T-F641: every item is placed by <paramref name="names"/>, whose paths a free name avoids;
+    /// <paramref name="replacesAll"/>: the run overwrites whatever is there, without asking.</summary>
+    public void PlacedBy(ExtractionNameRegistry names, bool replacesAll)
     {
-        _renameExisting.Add(System.IO.Path.GetFullPath(finalPath));
         _names = names;
+        _replacesAll = replacesAll;
     }
 
     /// <summary>T-F570: moves <paramref name="stagedFile"/> out of the staging tree into the work root
@@ -307,10 +319,11 @@ internal sealed class ExtractionStaging : IDisposable
         {
             string relative = System.IO.Path.GetRelativePath(Path, file);
             string finalFile = System.IO.Path.Combine(actualDest, relative);
+            string full = System.IO.Path.GetFullPath(finalFile);
             if (LeftOut(System.IO.Path.GetDirectoryName(finalFile)!, actualDest, relative))
                 continue;
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(finalFile)!);
-            if (_renameExisting.Contains(System.IO.Path.GetFullPath(finalFile)))
+            if (_renameExisting.Contains(full))
             {
                 if (!TryMoveInRenamingExisting(file, finalFile))
                 {
@@ -318,7 +331,7 @@ internal sealed class ExtractionStaging : IDisposable
                     continue;
                 }
             }
-            else if (!TryMoveOverwriting(file, finalFile))
+            else if (!(_replacesAll || _replace.Contains(full) ? TryMoveOverwriting(file, finalFile) : TryMoveToFreeName(file, ref finalFile)))
             {
                 // T-F419: a folder of that name is in the way, which is not a lock.
                 (Directory.Exists(finalFile) ? _blockedByFolder : lockedRelativePaths).Add(relative);
@@ -368,6 +381,30 @@ internal sealed class ExtractionStaging : IDisposable
         {
             return false;
         }
+    }
+
+    // T-F641: as a new archive lands (ArchiveTempFile). The name may be taken again between the look and the move.
+    private bool TryMoveToFreeName(string staged, ref string finalFile)
+    {
+        string target = finalFile;
+        for (int attempt = 0; attempt < MaxFreeNameAttempts; attempt++)
+        {
+            try
+            {
+                File.Move(staged, target, overwrite: false);
+                finalFile = target;
+                return true;
+            }
+            catch (IOException ex) when (CoreMessages.IsAlreadyExists(ex) && File.Exists(target))
+            {
+                target = FreeNameBeside(finalFile);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+        return false;
     }
 
     // T-F419: the conflict was decided as an overwrite; 7-Zip replaces a read-only file too. On a

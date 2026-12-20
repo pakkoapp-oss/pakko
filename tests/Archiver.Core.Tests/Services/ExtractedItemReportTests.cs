@@ -71,6 +71,7 @@ public sealed class ExtractedItemReportTests : IDisposable
         Directory.CreateDirectory(actualDest);
         string locked = Path.Combine(actualDest, "loose1.txt");
         File.WriteAllText(locked, "old");
+        staging.ReplaceOnCommit(locked);
         var named = new List<string>();
 
         using (File.Open(locked, FileMode.Open, FileAccess.Read, FileShare.Read))
