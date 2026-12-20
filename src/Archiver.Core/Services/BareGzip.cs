@@ -360,8 +360,11 @@ internal static class BareGzip
         byte[] buffer = new byte[CopyBuffer];
         do
         {
+            // Here too, not only inside a member: one without data, or a header without an end, reads no block.
+            cancellationToken.ThrowIfCancellationRequested();
+            onRead?.Invoke(2 * position, 2 * file.Length);
             file.Position = position;
-            if (ReadHeader(file) is not { } mtime)
+            if (ReadHeader(file, cancellationToken) is not { } mtime)
                 return new ReadResult(total, Damaged: true, modified);
             if (first && mtime != 0)
                 modified = DateTime.UnixEpoch.AddSeconds(mtime);
@@ -445,7 +448,7 @@ internal static class BareGzip
 
     // The fixed header and its optional fields (RFC 1952, 2.3); null when it is not a gzip
     // member header or ends early. Returns the member's MTIME.
-    private static uint? ReadHeader(FileStream file)
+    private static uint? ReadHeader(FileStream file, CancellationToken cancellationToken = default)
     {
         long headerStart = file.Position;
         Span<byte> fixedPart = stackalloc byte[10];
@@ -462,17 +465,17 @@ internal static class BareGzip
                 return null;
             file.Position += BinaryPrimitives.ReadUInt16LittleEndian(size);
         }
-        if ((flags & FlagName) != 0 && !SkipZeroTerminated(file))
+        if ((flags & FlagName) != 0 && !SkipZeroTerminated(file, cancellationToken))
             return null;
-        if ((flags & FlagComment) != 0 && !SkipZeroTerminated(file))
+        if ((flags & FlagComment) != 0 && !SkipZeroTerminated(file, cancellationToken))
             return null;
-        if ((flags & FlagHeaderCrc) != 0 && !HeaderCrcHolds(file, headerStart))
+        if ((flags & FlagHeaderCrc) != 0 && !HeaderCrcHolds(file, headerStart, cancellationToken))
             return null;
         return file.Position <= file.Length ? BinaryPrimitives.ReadUInt32LittleEndian(fixedPart[4..8]) : null;
     }
 
     // FHCRC: the low 16 bits of the CRC-32 of every header byte before it (RFC 1952, 2.3.1).
-    private static bool HeaderCrcHolds(FileStream file, long headerStart)
+    private static bool HeaderCrcHolds(FileStream file, long headerStart, CancellationToken cancellationToken)
     {
         long crcAt = file.Position;
         if (crcAt + 2 > file.Length)
@@ -482,6 +485,7 @@ internal static class BareGzip
         file.Position = headerStart;
         for (long left = crcAt - headerStart; left > 0;)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             int read = file.Read(chunk, 0, (int)Math.Min(chunk.Length, left));
             if (read <= 0)
                 return false;
@@ -493,12 +497,12 @@ internal static class BareGzip
         return BinaryPrimitives.ReadUInt16LittleEndian(stored) == (ushort)crc.Finish();
     }
 
-    private static bool SkipZeroTerminated(FileStream file)
+    private static bool SkipZeroTerminated(FileStream file, CancellationToken cancellationToken)
     {
         int b;
         while ((b = file.ReadByte()) > 0)
         {
-            // only skipping: FNAME and FCOMMENT are never shown or used
+            cancellationToken.ThrowIfCancellationRequested(); // FNAME and FCOMMENT are only skipped, at any length
         }
         return b == 0;
     }

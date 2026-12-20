@@ -1577,8 +1577,12 @@ public sealed class ZipArchiveService : IArchiveService
             run.Headers.Note(named);
             if (ReadsData(run, named, out ArchiveError? refusal))
                 TestEntryData(run, named, rawArchiveStream, errors);
-            else if (refusal is not null)
-                errors.Add(refusal);
+            else
+            {
+                run.Meter.WithoutData();
+                if (refusal is not null)
+                    errors.Add(refusal);
+            }
         }
     }
 
@@ -1687,7 +1691,10 @@ public sealed class ZipArchiveService : IArchiveService
                 run.Meter.Token.ThrowIfCancellationRequested();
                 run.Headers.Note(named);
                 if (!ReadsData(run, named, refusals))
+                {
+                    run.Meter.WithoutData();
                     continue;
+                }
                 if (pending.Count > 0 && (named.BatchStart != pendingBatch || pendingBytes >= run.RunBytes))
                     Send();
                 pending.Add(named.Index);
@@ -1882,6 +1889,10 @@ public sealed class ZipArchiveService : IArchiveService
 
         public void SetTotal(long total) => _total = total;
 
+        /// <summary>For an entry with no data to wait in: a folder, an empty file, one refused or left out. An entry with data
+        /// waits where it is read, so that the walk goes on filling the readers' queue.</summary>
+        public void WithoutData() => pause?.Wait(token);
+
         /// <summary>After each buffer: stops on cancel, waits while paused, reports at most every 100 ms.
         /// T-F609: called by every reader of a Test at once; a report is made under the lock, so the
         /// percent never goes back.</summary>
@@ -1903,7 +1914,12 @@ public sealed class ZipArchiveService : IArchiveService
             }
         }
 
-        public void EndArchive() => progress?.Report(Moved((_archive + 1) * 100 / archiveCount));
+        /// <summary>All the bytes too: those of entries refused or left out were never read.</summary>
+        public void EndArchive()
+        {
+            Interlocked.Exchange(ref _read, _total);
+            progress?.Report(Moved((_archive + 1) * 100 / archiveCount));
+        }
 
         // T-F632: the bytes too, as one percent of a 409 GB archive is 4 GB. One archive only: several
         // have no common total before each one's directory is read.
@@ -1929,6 +1945,8 @@ public sealed class ZipArchiveService : IArchiveService
                 meter.Read(total / passes - counted);
                 counted = total / passes;
             }
+            if (total == 0)
+                meter.WithoutData();
         }
         finally
         {

@@ -736,7 +736,8 @@ public sealed class DialogService : IDialogService
                     await cancel.CancelAsync();
                 await closed;
             }
-            return await hashing;
+            HashResult result = await hashing;
+            return cancel.IsCancellationRequested ? null : result; // cancelled just as the hash was ready
         }
         catch (OperationCanceledException)
         {
