@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Pakko — архіватор для Windows з відкритим кодом (ZIP, TAR, RAR, 7-Zip)</title>
-<meta name="description" content="Pakko — безкоштовний архіватор для Windows з відкритим кодом на основі власних API стиснення .NET та вбудованого, ізольованого в пісочниці tar.exe — без 7-Zip, WinRAR і стороннього коду стиснення. ZIP, TAR і 7-Zip читання/запис, RAR читання, інтеграція з Провідником і окремий CLI.">
+<meta name="description" content="Pakko — безкоштовний архіватор для Windows з відкритим кодом на основі власних API стиснення .NET та вбудованої у Windows бібліотеки архівів, ізольованої в пісочниці — без 7-Zip, WinRAR і стороннього коду стиснення. ZIP, TAR і 7-Zip читання/запис, RAR читання, інтеграція з Провідником і окремий CLI.">
 <link rel="canonical" href="https://pakkoapp-oss.github.io/pakko/uk/">
 <link rel="alternate" hreflang="en" href="https://pakkoapp-oss.github.io/pakko/">
 <link rel="alternate" hreflang="uk" href="https://pakkoapp-oss.github.io/pakko/uk/">
@@ -19,14 +19,14 @@
 <meta property="og:locale" content="uk_UA">
 <meta property="og:locale:alternate" content="en_US">
 <meta property="og:title" content="Pakko — архіватор для Windows з відкритим кодом">
-<meta property="og:description" content="Без 7-Zip. Без WinRAR. Без стороннього коду стиснення. ZIP, TAR, RAR і 7-Zip через власні API Windows та ізольований у пісочниці tar.exe.">
+<meta property="og:description" content="Без 7-Zip. Без WinRAR. Без стороннього коду стиснення. ZIP, TAR, RAR і 7-Zip через .NET і вбудовану у Windows бібліотеку архівів, ізольовану в пісочниці.">
 <meta property="og:url" content="https://pakkoapp-oss.github.io/pakko/uk/">
 <meta property="og:image" content="https://pakkoapp-oss.github.io/pakko/assets/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Pakko — архіватор для Windows з відкритим кодом">
-<meta name="twitter:description" content="Без 7-Zip. Без WinRAR. Без стороннього коду стиснення. ZIP, TAR, RAR і 7-Zip через власні API Windows та ізольований у пісочниці tar.exe.">
+<meta name="twitter:description" content="Без 7-Zip. Без WinRAR. Без стороннього коду стиснення. ZIP, TAR, RAR і 7-Zip через .NET і вбудовану у Windows бібліотеку архівів, ізольовану в пісочниці.">
 <meta name="twitter:image" content="https://pakkoapp-oss.github.io/pakko/assets/og-image.png">
 
 <script type="application/ld+json">
@@ -37,7 +37,7 @@
   "inLanguage": "uk",
   "url": "https://pakkoapp-oss.github.io/pakko/uk/",
   "image": "https://pakkoapp-oss.github.io/pakko/assets/og-image.png",
-  "description": "Архіватор для Windows з відкритим кодом для ZIP, TAR, RAR і 7-Zip, побудований на власних API стиснення .NET та ізольованій копії вбудованого tar.exe.",
+  "description": "Архіватор для Windows з відкритим кодом для ZIP, TAR, RAR і 7-Zip, побудований на власних API стиснення .NET та вбудованій у Windows бібліотеці архівів у пісочниці.",
   "applicationCategory": "UtilitiesApplication",
   "operatingSystem": "Windows 10 version 2004+, Windows 11",
   "license": "https://github.com/pakkoapp-oss/pakko/blob/main/LICENSE",
@@ -77,7 +77,7 @@
         <h1>ZIP-інструмент, якому нічого приховувати.</h1>
         <p class="lede">
           Pakko створює й видобуває архіви ZIP, TAR і 7-Zip та читає RAR, використовуючи лише
-          власні API стиснення .NET і вбудований у Windows, ізольований у пісочниці <code>tar.exe</code> —
+          власні API стиснення .NET і вбудовану у Windows, ізольовану в пісочниці <code>archiveint.dll</code> —
           жодного 7-Zip, WinRAR чи стороннього коду стиснення в застосунку.
         </p>
         <div class="cta-row">
@@ -170,18 +170,19 @@
           <h3>Формати</h3>
           <ul class="manifest-list">
             <li><span class="check">✓</span><span>ZIP — читання й запис, через <code>System.IO.Compression</code></span></li>
-            <li><span class="check">✓</span><span>TAR / GZ / BZ2 / XZ / ZST / LZMA — читання й запис (tar, tar.gz і tar.zst читає й записує, а окремі .gz записує .NET на будь-якій Windows; решту читає й записує <code>archiveint.dll</code> у помічнику, <code>tar.exe</code> — в останню чергу); окремі файли .gz / .bz2 / .xz / .lz теж</span></li>
+<li><span class="check">✓</span><span>TAR / GZ / BZ2 / XZ / ZST / LZMA — читання й запис (tar, tar.gz і tar.zst — засобами .NET на будь-якій Windows, решта — через <code>archiveint.dll</code>); окремі файли .gz / .bz2 / .xz / .zst теж</span></li>
             <li><span class="check">✓</span><span>RAR — лише читання, через <code>archiveint.dll</code></span></li>
-            <li><span class="check">✓</span><span>7-Zip — читання й запис (без пароля); запис через <code>tar.exe</code>, де він уміє записувати 7z</span></li>
+<li><span class="check">✓</span><span>7-Zip — читання й запис (без пароля), через <code>archiveint.dll</code></span></li>
             <li><span class="check">✓</span><span>ZIP із паролем — читання (ZipCrypto, WinZip AES), зокрема антивірусна перевірка розшифрованого вмісту, і створення (AES-256; імена файлів лишаються видимими)</span></li>
             <li><span class="check">✓</span><span>Зашифровані 7z і RAR — розпізнаються й відхиляються зі зрозумілим повідомленням</span></li>
           </ul>
-          <p class="note">Які формати tar читає Windows, залежить від її збірки (крім tar, tar.gz і tar.zst, які .NET читає на будь-якій збірці): актуальна Windows 11 читає всі, Windows 10 — tar і tar.gz, RAR і 7z без LZMA (а також ISO, CAB, cpio, ar і .Z). Pakko пропонує те, що вміють встановлені <code>archiveint.dll</code> і <code>tar.exe</code>. З v1.10.0: ISO, CAB, cpio, ar (.deb), .Z і lzip, лише читання; імена приходять точно такими, як записані, бо їх читає <code>archiveint.dll</code>.</p>
+          <p class="note">Які формати поза .NET працюють, залежить від збірки Windows: актуальна Windows 11 уміє всі; Windows 10 читає RAR, 7z без LZMA, ISO, CAB, cpio, ar і .Z, а записує 7z зі стисненням Deflate. Pakko пропонує лише те, що вміє ця Windows; там, де його помічник у пісочниці не запускається, роботу виконує <code>tar.exe</code> з Windows.</p>
         </div>
         <div class="manifest-group">
           <h3>Інтеграція з Windows</h3>
           <ul class="manifest-list">
             <li><span class="check">✓</span><span>Нативне контекстне меню — Відкрити, Видобути, Стиснути, Тестувати архів, Перевірити на загрози, Хеш-суми</span></li>
+            <li><span class="check">✓</span><span>Кожна операція показує поступ, має «Паузу» і «Скасувати»; скасована нічого по собі не лишає</span></li>
             <li><span class="check">✓</span><span>Прив'язка типів файлів — одразу відкриває переглядач архівів</span></li>
             <li><span class="check">✓</span><span>Переглядач архівів — навігація, видобування вибраного, перегляд файлів</span></li>
             <li><span class="check">✓</span><span>Перевірка на загрози — вміст архіву перевіряє встановлений у вас антивірус</span></li>

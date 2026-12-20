@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Pakko — Open-Source Windows Archiver (ZIP, TAR, RAR, 7-Zip)</title>
-<meta name="description" content="Pakko is a free, open-source Windows archiver built on .NET's own compression APIs and the built-in, sandboxed tar.exe — no 7-Zip, no WinRAR, no third-party compression code. ZIP, TAR and 7-Zip read/write, RAR read, Explorer integration, and a standalone CLI.">
+<meta name="description" content="Pakko is a free, open-source Windows archiver built on .NET's own compression APIs and Windows' own archive library in a sandbox — no 7-Zip, no WinRAR, no third-party compression code. ZIP, TAR and 7-Zip read/write, RAR read, Explorer integration, and a standalone CLI.">
 <link rel="canonical" href="https://pakkoapp-oss.github.io/pakko/">
 <link rel="alternate" hreflang="en" href="https://pakkoapp-oss.github.io/pakko/">
 <link rel="alternate" hreflang="uk" href="https://pakkoapp-oss.github.io/pakko/uk/">
@@ -19,14 +19,14 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="uk_UA">
 <meta property="og:title" content="Pakko — Open-Source Windows Archiver">
-<meta property="og:description" content="No 7-Zip. No WinRAR. No third-party compression code. ZIP, TAR, RAR, and 7-Zip through Windows' own APIs and a sandboxed tar.exe.">
+<meta property="og:description" content="No 7-Zip. No WinRAR. No third-party compression code. ZIP, TAR, RAR, and 7-Zip through .NET and Windows' own archive library in a sandbox.">
 <meta property="og:url" content="https://pakkoapp-oss.github.io/pakko/">
 <meta property="og:image" content="https://pakkoapp-oss.github.io/pakko/assets/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Pakko — Open-Source Windows Archiver">
-<meta name="twitter:description" content="No 7-Zip. No WinRAR. No third-party compression code. ZIP, TAR, RAR, and 7-Zip through Windows' own APIs and a sandboxed tar.exe.">
+<meta name="twitter:description" content="No 7-Zip. No WinRAR. No third-party compression code. ZIP, TAR, RAR, and 7-Zip through .NET and Windows' own archive library in a sandbox.">
 <meta name="twitter:image" content="https://pakkoapp-oss.github.io/pakko/assets/og-image.png">
 
 <script type="application/ld+json">
@@ -36,7 +36,7 @@
   "name": "Pakko",
   "url": "https://pakkoapp-oss.github.io/pakko/",
   "image": "https://pakkoapp-oss.github.io/pakko/assets/og-image.png",
-  "description": "Open-source Windows archiver for ZIP, TAR, RAR, and 7-Zip archives, built on .NET's own compression APIs and a sandboxed copy of Windows' built-in tar.exe.",
+  "description": "Open-source Windows archiver for ZIP, TAR, RAR, and 7-Zip archives, built on .NET's own compression APIs and Windows' own archive library in a sandbox.",
   "applicationCategory": "UtilitiesApplication",
   "operatingSystem": "Windows 10 version 2004+, Windows 11",
   "license": "https://github.com/pakkoapp-oss/pakko/blob/main/LICENSE",
@@ -76,7 +76,7 @@
         <h1>A ZIP tool with nothing to hide.</h1>
         <p class="lede">
           Pakko creates and extracts ZIP, TAR and 7-Zip archives and reads RAR, using only .NET's
-          own compression APIs and Windows' built-in, sandboxed <code>tar.exe</code> — no 7-Zip,
+          own compression APIs and Windows' own, sandboxed <code>archiveint.dll</code> — no 7-Zip,
           no WinRAR, no third-party compression code anywhere in the app.
         </p>
         <div class="cta-row">
@@ -169,18 +169,19 @@
           <h3>Formats</h3>
           <ul class="manifest-list">
             <li><span class="check">✓</span><span>ZIP — read &amp; write, via <code>System.IO.Compression</code></span></li>
-            <li><span class="check">✓</span><span>TAR / GZ / BZ2 / XZ / ZST / LZMA — read &amp; write (tar, tar.gz and tar.zst read and written, and single .gz written, by .NET on every Windows; the rest read and written through <code>archiveint.dll</code> in the helper, <code>tar.exe</code> as the last resort); single .gz / .bz2 / .xz / .lz files too</span></li>
+<li><span class="check">✓</span><span>TAR / GZ / BZ2 / XZ / ZST / LZMA — read &amp; write (tar, tar.gz and tar.zst by .NET on every Windows, the rest through <code>archiveint.dll</code>); single .gz / .bz2 / .xz / .zst files too</span></li>
             <li><span class="check">✓</span><span>RAR — read only, via <code>archiveint.dll</code></span></li>
-            <li><span class="check">✓</span><span>7-Zip — read &amp; write (no password); written via <code>tar.exe</code> where it has the 7z writer</span></li>
+<li><span class="check">✓</span><span>7-Zip — read &amp; write (no password), via <code>archiveint.dll</code></span></li>
             <li><span class="check">✓</span><span>Password-protected ZIP — read (ZipCrypto, WinZip AES), including antivirus scan of the decrypted contents, and create (AES-256; file names stay visible)</span></li>
             <li><span class="check">✓</span><span>Encrypted 7z and RAR — recognized and refused with a clear message</span></li>
           </ul>
-          <p class="note">Which tar formats Windows reads depends on its build (not tar, tar.gz and tar.zst, which .NET reads on every build): a current Windows 11 reads all of them, Windows 10's tar and tar.gz, RAR and a 7z without LZMA (plus ISO, CAB, cpio, ar and .Z). Pakko offers what the installed <code>archiveint.dll</code> and <code>tar.exe</code> can do. Since v1.10.0: ISO, CAB, cpio, ar (.deb), .Z and lzip, read only; names arrive exactly as stored, read through <code>archiveint.dll</code>.</p>
+          <p class="note">Which formats outside .NET work depends on the Windows build: a current Windows 11 handles all of them; Windows 10 reads RAR, a 7z without LZMA, ISO, CAB, cpio, ar and .Z, and writes a 7z with Deflate. Pakko offers only what this Windows can do; where its sandboxed helper cannot run, Windows' <code>tar.exe</code> does the work.</p>
         </div>
         <div class="manifest-group">
           <h3>Windows integration</h3>
           <ul class="manifest-list">
             <li><span class="check">✓</span><span>Native right-click menu — Open, Extract, Compress, Test archive, Scan for threats, Hash</span></li>
+            <li><span class="check">✓</span><span>Every operation shows its progress, with Pause and Cancel; a cancelled one leaves nothing behind</span></li>
             <li><span class="check">✓</span><span>File-type association — opens straight into the Archive Browser</span></li>
             <li><span class="check">✓</span><span>Archive Browser — navigate, extract a selection, preview files</span></li>
             <li><span class="check">✓</span><span>Scan for threats — the archive's contents are checked by your installed antivirus</span></li>
