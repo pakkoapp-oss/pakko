@@ -8,7 +8,7 @@ namespace Archiver.Shell.Tests;
 // HelperOperationUi is tested on the same stream type and EOF behavior as the real helper process.
 internal sealed class FakeHelper : IHelperLauncher, IDisposable
 {
-    private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(10);
+    public TimeSpan ReadTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
     private AnonymousPipeServerStream? _toHelperServer;
     private AnonymousPipeServerStream? _fromHelperServer;

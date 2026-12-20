@@ -151,3 +151,98 @@ Add-SmokeStep 'OPW-004' {
         Remove-Item -LiteralPath $zip -ErrorAction SilentlyContinue
     }
 }
+
+# T-F639: five Explorer commands at once, two of them on one archive into one folder, their windows' Pause, Resume
+# and Cancel pressed in a mixed order. Each window is found by its Shell's process id, its buttons by AutomationId.
+Add-SmokeStep 'OPW-010' {
+    $folder = Get-StepFolder 'opw010'
+    $source = Join-Path $folder 'content'
+    $null = [System.IO.Directory]::CreateDirectory($source)
+    foreach ($i in 1..8) { New-Item -ItemType HardLink -Path (Join-Path $source "big-$i.txt") -Target (Get-Fixture BigDeflatable) | Out-Null }
+    $hashes = @{}
+    foreach ($file in Get-ChildItem -LiteralPath $source -File) { $hashes[$file.Name] = Get-Sha256 $file.FullName }
+    $inbox = Join-Path $folder 'inbox'
+    $null = [System.IO.Directory]::CreateDirectory($inbox)
+    $zip = Join-Path $inbox 'packed.zip'
+    $made = Invoke-Pakko @('a', '-mx=1', $zip, $source)
+    Assert-Smoke ($made.ExitCode -eq 0) "the fixture ZIP: exit $($made.ExitCode) $($made.Text)"
+
+    # What each one is, and the presses, each a few hundred milliseconds after the one before.
+    $runs = @(
+        @{ Name = 'zip, cancelled while paused'; Arguments = @('--archive', $source); Presses = 'Pause', 'Pause', 'Pause', 'Cancel' }
+        @{ Name = 'tar.gz to the end'; Arguments = @('--archive', '--format', 'tar.gz', $source); Presses = 'Pause', 'Pause' }
+        @{ Name = 'extract to the end'; Arguments = @('--extract-folder', $zip); Presses = 'Pause', 'Pause' }
+        @{ Name = 'extract, cancelled'; Arguments = @('--extract-folder', $zip); Presses = @('Cancel') }
+        @{ Name = 'test to the end'; Arguments = @('--test', $zip); Presses = 'Pause', 'Pause', 'Pause', 'Pause' }
+    )
+    Stop-ShellProcess
+    foreach ($run in $runs) { $run.Process = Start-ShellProcess -Arguments $run.Arguments }
+    try {
+        function Find-RunButton($Run, [string]$Id) {
+            $windows = @(Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId = $($Run.Process.Id) AND Name = 'Archiver.OperationUi.exe'" | ForEach-Object ProcessId)
+            foreach ($window in Get-ShellWindowText | Where-Object { $windows -contains $_.Element.Current.ProcessId }) {
+                $button = $window.Element.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
+                    [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $Id))
+                if ($button -and $button.Current.IsEnabled -and -not $button.Current.IsOffscreen) { return $button }
+            }
+        }
+        function Get-RunText($Run) {
+            $windows = @(Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId = $($Run.Process.Id) AND Name = 'Archiver.OperationUi.exe'" | ForEach-Object ProcessId)
+            (Get-ShellWindowText | Where-Object { $windows -contains $_.Element.Current.ProcessId }).Text
+        }
+        $log = [System.Collections.Generic.List[string]]::new()
+        # Round by round over the windows, so the presses of one fall between those of the others.
+        $pressed = 0
+        for ($step = 0; $step -lt 4; $step++) {
+            foreach ($run in $runs | Where-Object { $_.Presses.Count -gt $step -and -not $_.Process.HasExited }) {
+                $id = $run.Presses[$step]
+                $found = [ref]$null
+                # A window that shows its result has ended its work, as one whose process exited.
+                Wait-Smoke { $found.Value = Find-RunButton $run $id; $found.Value -or $run.Process.HasExited -or (Find-RunButton $run 'Close') } "the $id button of '$($run.Name)'" 30
+                if ($found.Value -and -not $run.Process.HasExited) {
+                    $found.Value.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                    $pressed++
+                    Start-Sleep -Milliseconds 150
+                    $log.Add("$($run.Name): $id -> $(Get-RunText $run)")
+                }
+                Start-Sleep -Milliseconds 300
+            }
+        }
+        Assert-Smoke ($pressed -ge 8) "only $pressed presses reached a window: the operations ended too soon to check anything: $($log -join ' || ')"
+
+        # A Test ends with its result, which stays until it is closed.
+        $tester = $runs[4]
+        Wait-Smoke { (Find-RunButton $tester 'Close') -or $tester.Process.HasExited } 'the result of the Test' 180
+        if (-not $tester.Process.HasExited) { (Find-RunButton $tester 'Close').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+        foreach ($run in $runs) {
+            Assert-Smoke ($run.Process.WaitForExit(180000)) "'$($run.Name)' did not end within three minutes; it shows: $(Get-RunText $run); the presses: $($log -join ' || ')"
+            Assert-Smoke ($run.Process.ExitCode -eq 0) "'$($run.Name)': exit $($run.Process.ExitCode)"
+        }
+        # A window closes a moment after its Shell has ended.
+        Wait-Smoke { -not (Get-Process -Name 'Archiver.OperationUi', 'Archiver.Shell', 'Archiver.ArchiveHelper' -ErrorAction SilentlyContinue) } 'the end of every process of the operations' 10
+
+        Assert-Smoke (-not (Test-Path -LiteralPath (Join-Path $folder 'content.zip'))) 'the cancelled ZIP was kept'
+        $tar = Join-Path $folder 'content.tar.gz'
+        $listed = Invoke-Tool -Exe $Smoke.Tar -Arguments @('-tf', $tar)
+        Assert-Smoke ($listed.ExitCode -eq 0 -and @($listed.Output -split '\r?\n' | Where-Object { $_ -match 'big-\d\.txt$' }).Count -eq 8) "the tar.gz is not whole: $($listed.Text)"
+        $extracted = @(Get-ChildItem -LiteralPath $inbox -Directory)
+        Assert-Smoke ($extracted.Count -eq 1) "expected the one extraction that went on to its end, found $($extracted.Name -join ', ')"
+        foreach ($name in $hashes.Keys) {
+            $copy = @(Get-ChildItem -LiteralPath $extracted[0].FullName -Recurse -File -Filter $name)
+            Assert-Smoke ($copy.Count -eq 1 -and (Get-Sha256 $copy[0].FullName) -eq $hashes[$name]) "$name is not extracted whole"
+        }
+        foreach ($name in $hashes.Keys) {
+            $path = Join-Path $source $name
+            $exclusive = [System.IO.File]::Open($path, 'Open', 'Read', 'None')
+            $exclusive.Dispose()
+            Assert-Smoke ((Get-Sha256 $path) -eq $hashes[$name]) "the source $name changed"
+        }
+        $left = @(Get-ChildItem -LiteralPath $folder -Recurse -Force -Filter '.pakko*')
+        Assert-Smoke ($left.Count -eq 0) "left behind: $($left.FullName -join ', ')"
+        "$pressed presses over five operations"
+    }
+    finally {
+        Stop-ShellProcess
+        foreach ($run in $runs) { $run.Process.Dispose() }
+    }
+}
