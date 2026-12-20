@@ -319,22 +319,13 @@ internal sealed class ExtractionStaging : IDisposable
         {
             string relative = System.IO.Path.GetRelativePath(Path, file);
             string finalFile = System.IO.Path.Combine(actualDest, relative);
-            string full = System.IO.Path.GetFullPath(finalFile);
             if (LeftOut(System.IO.Path.GetDirectoryName(finalFile)!, actualDest, relative))
                 continue;
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(finalFile)!);
-            if (_renameExisting.Contains(full))
-            {
-                if (!TryMoveInRenamingExisting(file, finalFile))
-                {
-                    lockedRelativePaths.Add(relative);
-                    continue;
-                }
-            }
-            else if (!(_replacesAll || _replace.Contains(full) ? TryMoveOverwriting(file, finalFile) : TryMoveToFreeName(file, ref finalFile)))
+            if (!TryPlace(file, ref finalFile, out bool renamingExisting))
             {
                 // T-F419: a folder of that name is in the way, which is not a lock.
-                (Directory.Exists(finalFile) ? _blockedByFolder : lockedRelativePaths).Add(relative);
+                (!renamingExisting && Directory.Exists(finalFile) ? _blockedByFolder : lockedRelativePaths).Add(relative);
                 continue;
             }
             if (entries.Differ(System.IO.Path.GetDirectoryName(finalFile)!) && !TryInheritOnly(InputPaths.Literal(finalFile), entries.GivesNothing))
@@ -342,6 +333,16 @@ internal sealed class ExtractionStaging : IDisposable
             committed?.Invoke(finalFile);
         }
         return lockedRelativePaths;
+    }
+
+    // T-F641: a file already there is replaced only where that was decided; anything else keeps its place.
+    private bool TryPlace(string staged, ref string finalFile, out bool renamingExisting)
+    {
+        string full = System.IO.Path.GetFullPath(finalFile);
+        renamingExisting = _renameExisting.Contains(full);
+        if (renamingExisting)
+            return TryMoveInRenamingExisting(staged, finalFile);
+        return _replacesAll || _replace.Contains(full) ? TryMoveOverwriting(staged, finalFile) : TryMoveToFreeName(staged, ref finalFile);
     }
 
     // T-F532: whether a folder passes down other entries to its files than staging does; the last
