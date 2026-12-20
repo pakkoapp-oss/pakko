@@ -18825,5 +18825,10 @@ In the App it would be the UI thread. Present since Pause came (T-F578).
 - [x] `PauseGate.WaitAsync` goes on off the thread that cancels, as it did for Resume (`PauseGateTests`, red before).
 - [x] Any other wait on the token was open to it too, as the one for a chunk of a 7z or tar.gz: the window's session and the App cancel
   with `CancelAsync` (`HelperOperationUiTests`, red before).
+- [x] PR #336's review: with a question open, the run got the answer Skip before it saw the cancel, and could go on to write. In the window's
+  session the cancel now comes first, then the answer, both off that thread (`HelperOperationUiTests`, red before).
+- [x] Older, found with it: a ZIP did not look at the token after its last entry, so a cancel at that entry's question
+  still wrote the other files. It does now, as tar did (`SourceOutcomeTests`, red before).
 - [x] On the device (2026-12-20): the same cancel of a 9 GB ZIP's extraction at 2 GB: 3.5 s before, 1.2 s after, the
-  time to delete the 2 GB (1.14.1.21).
+  time to delete the 2 GB (1.14.1.21). The App, creation of a ZIP of 8.4 GB: Pause, Resume, Cancel while paused, the buttons
+  back, nothing left (1.14.1.22). A small ZIP's question closed with X, three times: none of its files written (1.14.1.23).

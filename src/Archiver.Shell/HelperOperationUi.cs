@@ -396,8 +396,19 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
                 _cancelRequested = true;
                 open = TakePromptsLocked();
             }
-            AnswerSafely(open);
-            CancelOperation();
+            // T-F638: not here: the run would go on in Cancel, on the thread that reads the window, and wait for that thread.
+            // The cancel first: a run that gets the answer before it goes on to write.
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    CancelOperation();
+                }
+                finally
+                {
+                    AnswerSafely(open);
+                }
+            }, CancellationToken.None);
         }
 
         // The window asks for a state; it is told the state the run is in, taken or not.
@@ -621,9 +632,7 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
         {
             try
             {
-                // T-F638: not Cancel: the run would go on in it, on the thread that reads the window, and wait for that thread.
-                // Not awaited for the same reason; the run itself reports how it ended.
-                _ = _cts.CancelAsync();
+                _cts.Cancel();
             }
             catch (ObjectDisposedException)
             {

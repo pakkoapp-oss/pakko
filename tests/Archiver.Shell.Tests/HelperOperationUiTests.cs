@@ -381,7 +381,26 @@ public sealed partial class HelperOperationUiTests : IDisposable
         await _helper.ReadUntilAsync<Complete>();
         await _helper.SendAsync(new WindowClosed());
 
-        await run.WaitAsync(WaitLimit);
+        Func<Task> ended = () => run.WaitAsync(WaitLimit);
+        await ended.Should().NotThrowAsync();
+    }
+
+    // T-F638: the answer lets the run go on, so the token Explorer's commands hold, the deferred session's, comes first.
+    [Fact]
+    public async Task CancelWhileAQuestionIsOpen_TheRunIsCancelledBeforeItGetsTheAnswer()
+    {
+        IOperationSession window = await BeginReadyAsync();
+        using var session = new DeferredOperationSession((_, _) => window, TimeSpan.FromMinutes(10));
+        Task<ConflictDecision> asking = session.AskConflictAsync(new ConflictInfo { ExistingPath = Path.Combine(_temp.FullName, "a.txt") });
+        Task<bool> cancelledAtTheAnswer = asking.ContinueWith(
+            _ => session.Cancellation.IsCancellationRequested, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        await _helper.ReadUntilAsync<AskConflict>();
+        // Runs before the deferred session's own, registered earlier: the cancel takes its time to arrive there.
+        using CancellationTokenRegistration slow = window.Cancellation.Register(() => Thread.Sleep(300));
+
+        await _helper.SendAsync(new CancelRequested());
+
+        (await cancelledAtTheAnswer.WaitAsync(WaitLimit)).Should().BeTrue("a run that sees the answer first goes on to write");
     }
 
     // The window gone while the run winds down: the run was cancelled, so no fallback dialog shows it.

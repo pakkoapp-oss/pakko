@@ -65,7 +65,7 @@ internal sealed partial class Win32OperationUi : IOperationUi
                 lock (_dialogLock)
                 {
                     if (_dialog is not null && _dialog.HasUserCancelled())
-                        _ = _cts.CancelAsync(); // T-F638: not Cancel: the run would go on in it, under this lock
+                        _cts.CancelAsync(); // T-F638: not Cancel: the run would go on in it, under this lock
                 }
             }, null, TimeSpan.Zero, TimeSpan.FromMilliseconds(250));
 

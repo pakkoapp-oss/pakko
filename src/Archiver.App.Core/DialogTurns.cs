@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Archiver.App.Core;
 
 /// <summary>
@@ -23,17 +25,21 @@ public sealed class DialogTurns
         return ShowAfterAsync(before, closed, show);
     }
 
-    /// <summary>Null, and nothing opens, while another dialog is open or waits: for what the user can simply ask for again.</summary>
-    public Task<T>? TryShow<T>(Func<Task<T>> show)
+    /// <summary>False, and nothing opens, while another dialog is open or waits: for what the user can simply ask for again.</summary>
+    public bool TryShow<T>(Func<Task<T>> show, [NotNullWhen(true)] out Task<T>? shown)
     {
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_sync)
         {
             if (!_last.IsCompleted)
-                return null;
+            {
+                shown = null;
+                return false;
+            }
             _last = closed.Task;
         }
-        return ShowAfterAsync(Task.CompletedTask, closed, show);
+        shown = ShowAfterAsync(Task.CompletedTask, closed, show);
+        return true;
     }
 
     private static async Task<T> ShowAfterAsync<T>(Task before, TaskCompletionSource closed, Func<Task<T>> show)

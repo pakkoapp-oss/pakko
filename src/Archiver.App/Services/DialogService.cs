@@ -735,7 +735,7 @@ public sealed class DialogService : IDialogService
             if (await Task.WhenAny(hashing, Task.Delay(500, cancel.Token)) != hashing)
             {
                 // Another dialog came first: without this one nothing would show the reading or stop it.
-                if (_dialogs.TryShow(() => Open(dialog)) is not { } closed)
+                if (!_dialogs.TryShow(() => Open(dialog), out Task<ContentDialogResult>? closed))
                     return null;
                 if (await Task.WhenAny(hashing, closed) == hashing)
                     dialog.Hide();
@@ -817,7 +817,7 @@ public sealed class DialogService : IDialogService
             FlowDirection = CoreMessageText.FlowDirection
         };
         // Asked for again by a click: one that waited would open by itself later.
-        if (_dialogs.TryShow(() => Open(dialog)) is { } closed)
+        if (_dialogs.TryShow(() => Open(dialog), out Task<ContentDialogResult>? closed))
             await closed;
     }
 }
