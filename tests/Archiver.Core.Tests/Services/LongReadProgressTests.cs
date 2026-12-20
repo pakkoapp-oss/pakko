@@ -115,6 +115,60 @@ public sealed class LongReadProgressTests : IDisposable
         reports.Where(r => r.TotalBytes > 0).Should().OnlyContain(r => r.TotalBytes == Bytes);
     }
 
+    // T-F636: each entry's two passes are halves rounded to whole bytes; their sum must not drift from the total.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AesEntriesOfOddLength_EndExactlyAtTheirSum(bool extract)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(_temp.Path, "odd")).FullName;
+        long total = 0;
+        for (int i = 0; i < 60; i++)
+        {
+            int length = 1 + (2 * i * 997);
+            total += length;
+            File.WriteAllBytes(Path.Combine(folder, $"{i}.bin"), new byte[length]);
+        }
+        ArchiveResult created = await _zip.ArchiveAsync(new ArchiveOptions
+        {
+            SourcePaths = [folder], DestinationFolder = _temp.Path, ArchiveName = "odd", ResolvePasswordAsync = GivePassword,
+        });
+        var reports = new List<ProgressReport>();
+
+        ArchiveResult result = await RunAesAsync(extract, created.CreatedFiles.Single(), new SynchronousProgress(reports.Add), pause: null,
+            CancellationToken.None);
+
+        result.Errors.Should().BeEmpty();
+        reports.Select(r => r.BytesTransferred).Should().BeInAscendingOrder();
+        reports[^1].Should().BeEquivalentTo(new { Percent = 100, BytesTransferred = total, TotalBytes = total });
+    }
+
+    // T-F636: a counter per entry had its own 100 ms, so every small file reported at once.
+    [Fact]
+    public async Task ExtractingManySmallFiles_DoesNotReportEachOne()
+    {
+        const int files = 1500;
+        string path = Path.Combine(_temp.Path, "small.zip");
+        using (ZipArchive zip = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            for (int i = 0; i < files; i++)
+            {
+                using Stream entry = zip.CreateEntry($"{i}.txt").Open();
+                entry.Write("some text"u8);
+            }
+        }
+        var reports = new List<ProgressReport>();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        ArchiveResult result = await _zip.ExtractAsync(
+            new ExtractOptions { ArchivePaths = [path], DestinationFolder = Path.Combine(_temp.Path, "small") }, new SynchronousProgress(reports.Add));
+
+        result.Errors.Should().BeEmpty();
+        reports[^1].Percent.Should().Be(100);
+        // Each percent once, and one more in every 100 ms.
+        reports.Count.Should().BeLessThanOrEqualTo(110 + (int)(clock.ElapsedMilliseconds / 100));
+    }
+
     // --- A ZIP's entries without data ---
 
     private string WriteEmptyEntries(string ending)

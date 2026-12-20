@@ -125,30 +125,6 @@ batches 10 to 12. T-F10 and T-F144 stay open past it (batch 12: a signing provid
 
 ## Future Tasks
 
-### T-F636 - one owner for progress, pause and cancel inside a long read (P2, user, 2026-12-20)
-
-The next wave after PR #335, in the same release (the user). Each long loop does this itself today, and each failed
-in its own way (T-F632 to T-F634). Not a common interface for all engines: the formats differ (ZIP at random
-and in parallel, tar in order, 7z in a sandboxed process, AES read twice), and a loop that ignores its token
-passes any interface.
-
-- [ ] One internal class in Core that a loop tells "N bytes read": it checks the token, waits while paused
-  and reports at most every 100 ms, never backwards. `PausableProgress`, `PauseGate` and `ProgressReport` stay.
-- [ ] Moved one path at a time: ZIP's `TestMeter`, `BareGzipEngine.RunMeter`, `ProgressStream`,
-  `AggregateProgressTracker`, `ParallelSingleArchiveWriter.ProgressTracker`; `Par2Progress` and the relays only
-  if they fit. The time of each path before and after, at equal archive size; no path gets slower.
-- [ ] A row in ARCHITECTURE's "Single Owners" and a guard test against a new meter beside it.
-- [ ] `CancelDuringWorkTests` and `LongReadProgressTests` pass unchanged; OPW-007 and APP-047 on the device.
-
-### T-F637 - two dialogs at once leave the App busy (P2, found by PR #335's review, 2026-12-20)
-
-WinUI shows one `ContentDialog` per window and `DialogService` has no gate. About (toolbar or tray) open while an
-operation ends: its summary cannot open, `ShowErrorAsync` after it neither, and `IsBusy = false` is never
-reached: the App stays busy until a restart. Found by reading, not reproduced yet. In this release.
-
-- [ ] Reproduce it on the device: About open, a short operation ends.
-- [ ] One owner in `DialogService` opens every dialog, one after another; `IsBusy` ends in a `finally`.
-
 ### T-F626 - no tar.exe (backlog, 2026-12-18)
 
 The user asked whether tar.exe can go; "not in this release" (2026-12-18). Today it runs only where

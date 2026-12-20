@@ -17,7 +17,7 @@ namespace Archiver.Core.Services.Zip;
 /// worker and appended by the merge (T-F597..T-F599). Nothing is written beside the archive. The merge
 /// writes results strictly in the order they were queued, not as they finish, so T-F31/T-F32
 /// determinism holds whatever the thread count. Progress (T-F140) is reported as bytes are read, not
-/// as entries are written: see <see cref="ProgressTracker"/>.
+/// as entries are written: see <see cref="WorkMeter"/>.
 /// </summary>
 internal static class ParallelSingleArchiveWriter
 {
@@ -127,81 +127,6 @@ internal static class ParallelSingleArchiveWriter
         public string NameOf(string sourcePath) => Names.For(sourcePath);
     }
 
-    /// <summary>
-    /// T-F140: thread-safe, time-throttled, monotonic byte-progress reporting shared across every
-    /// concurrent compression worker. Workers call <see cref="ReportBytes"/> as they read chunks
-    /// (or once, for a small in-memory file compressed in a single shot) — this is what makes the
-    /// dialog move DURING compression of a large file instead of only once it's fully done. Reports
-    /// are throttled to roughly every 100ms (not every chunk) to avoid flooding
-    /// <c>IProgressDialog</c>'s COM/UI-thread marshaling under up to 16 concurrent workers, and are
-    /// clamped to 99% here — the single writer thread can still be appending the last chunks
-    /// (or a skipped/errored source can leave a permanent byte-count gap) after every worker
-    /// has finished, so the real 100% is only ever reported once, directly via
-    /// <c>IProgress&lt;ProgressReport&gt;.Report</c>, after the whole pipeline actually finishes
-    /// draining.
-    /// </summary>
-    internal sealed class ProgressTracker
-    {
-        private static readonly long ThrottleTicks = Stopwatch.Frequency / 10;
-
-        private readonly IProgress<ProgressReport>? _progress;
-        private readonly long _totalBytes;
-        // T-F586: the bytes last reported and the report itself, one at a time: a worker that won the
-        // right to report could still be on its way to Report while a later one reported more.
-        private readonly Lock _reporting = new();
-        private long _processedBytes;
-        private long _lastReportedBytes;
-
-        // Backdated by a full throttle window so the very first ReportBytes call is never
-        // swallowed just because it happens quickly after the tracker was constructed — an
-        // operation dominated by small/fast files could otherwise complete inside the first
-        // throttle window and emit no worker-side report at all (only the terminal 100%).
-        private long _lastReportTimestamp = Stopwatch.GetTimestamp() - ThrottleTicks;
-        private string? _currentFile;
-
-        public ProgressTracker(IProgress<ProgressReport>? progress, long totalBytes)
-        {
-            _progress = progress;
-            _totalBytes = totalBytes;
-        }
-
-        // currentFile is whichever entry the calling worker is compressing — with up to 16 workers
-        // reporting concurrently, the name shown in a given throttled report is simply whichever one
-        // last called this before the throttle window elapsed (a plain, non-Interlocked reference
-        // write is fine here: string reference assignment is already atomic, and which of several
-        // simultaneously-compressing files' names appears is cosmetic, not a correctness concern —
-        // unlike Percent/BytesTransferred, which must be exact and monotonic).
-        public void ReportBytes(long delta, string? currentFile = null)
-        {
-            if (currentFile != null) _currentFile = currentFile;
-            if (_progress == null || _totalBytes <= 0 || delta == 0) return;
-
-            Interlocked.Add(ref _processedBytes, delta);
-
-            long now = Stopwatch.GetTimestamp();
-            long lastReport = Volatile.Read(ref _lastReportTimestamp);
-            if (now - lastReport < ThrottleTicks) return;
-            if (Interlocked.CompareExchange(ref _lastReportTimestamp, now, lastReport) != lastReport) return;
-
-            // Gated on new bytes, not a new percent: on a 409 GB source one percent is 4 GB of work.
-            // At most one report per throttle window reaches the lock, so it is rarely contended.
-            lock (_reporting)
-            {
-                long processed = Volatile.Read(ref _processedBytes);
-                if (processed <= _lastReportedBytes)
-                    return;
-                _lastReportedBytes = processed;
-                _progress.Report(new ProgressReport
-                {
-                    Percent = (int)Math.Min(99, processed * 100L / _totalBytes),
-                    BytesTransferred = Math.Min(processed, _totalBytes),
-                    TotalBytes = _totalBytes,
-                    CurrentFile = _currentFile,
-                });
-            }
-        }
-    }
-
     // The two report-sink callbacks WriteAsync's caller (ZipArchiveService) provides — bundled to
     // cut S107's parameter count on this public entry point.
     public sealed record ReportCallbacks(Action<SkippedFile> ReportSkipped, Action<ArchiveError> ReportError);
@@ -236,7 +161,10 @@ internal static class ParallelSingleArchiveWriter
         void ReportError(ArchiveError error) { lock (reporting) callbacks.ReportError(error); }
         IEnumerable<FileWorkItem> items = WorkItemEnumerator.Enumerate(sortedSourcePaths, settings.Names, ReportSkipped, ReportError);
 
-        var tracker = new ProgressTracker(progress, totalBytes);
+        // T-F140: the workers report as they read, so the bar moves during a large file. 99 at most: the writer
+        // may still be appending after every worker has finished, so RunPipelineAsync alone says 100.
+        // The workers stop on the token themselves.
+        var meter = new WorkMeter(progress, null, done => WorkStep.Of(done, totalBytes, maxPercent: 99), cancellationToken);
 
         // All disposed only after RunPipelineAsync, which waits for every compression it started;
         // a shared pool is its run's to dispose.
@@ -252,14 +180,14 @@ internal static class ParallelSingleArchiveWriter
         var chunked = new ChunkedDeflate(
             settings.ChunkBuffers ?? ownBuffers!, deflaters, settings.SourceShare,
             (handle, length) => settings.Level == CompressionLevel.NoCompression || ZipStorePredictor.ShouldStore(handle, length, settings.Level),
-            tracker.ReportBytes, settings.AfterChunkRead, settings.BeforeChunkDeflate, largeFileGate, settings.Password, settings.Pause,
-            (item, read, ct) => CompressReadFileAsync(item, read, settings, deflaters, tracker, ct), settings.WhileSmallFileRead)
+            meter.Report, settings.AfterChunkRead, settings.BeforeChunkDeflate, largeFileGate, settings.Password, settings.Pause,
+            (item, read, ct) => CompressReadFileAsync(item, read, settings, deflaters, meter, ct), settings.WhileSmallFileRead)
         {
             StoredAsDeflate = settings.Output is not null,
         };
         return await RunPipelineAsync(
                 new ArchiveTarget(tempPath, settings.Output), items,
-                (item, ct) => CompressEligibleFileAsync(item, settings, deflaters, tracker, ct),
+                (item, ct) => CompressEligibleFileAsync(item, settings, deflaters, meter, ct),
                 settings.WindowCapacity, totalBytes, progress, ReportError, cancellationToken,
                 pause: settings.Pause, chunked: chunked)
             .ConfigureAwait(false);
@@ -406,7 +334,7 @@ internal static class ParallelSingleArchiveWriter
                 await writer.FinishArchiveAsync(cancellationToken).ConfigureAwait(false);
             entries = writer.EntryCount;
 
-            // Real progress (see ProgressTracker) is reported live by the compression workers
+            // Real progress (see WriteAsync's WorkMeter) is reported live by the compression workers
             // themselves and clamped to 99% there — this is the only place that ever reports 100%,
             // once every entry has actually been drained and written, not merely once accumulated
             // compressed bytes reach totalBytes (a skipped/errored source file would otherwise leave
@@ -820,21 +748,21 @@ internal static class ParallelSingleArchiveWriter
     }
 
     internal static Task<WorkResult> CompressEligibleFileAsync(
-        FileWorkItem item, CompressionSettings settings, DeflateEncoderPool deflaters, ProgressTracker? tracker,
+        FileWorkItem item, CompressionSettings settings, DeflateEncoderPool deflaters, WorkMeter? meter,
         CancellationToken cancellationToken) =>
-        Task.Run(() => CompressInMemory(item, tracker, () => CompressSmallFile(item.SourcePath, settings, deflaters), cancellationToken), cancellationToken);
+        Task.Run(() => CompressInMemory(item, meter, () => CompressSmallFile(item.SourcePath, settings, deflaters), cancellationToken), cancellationToken);
 
     // T-F595: a small file the producer already read.
     private static Task<WorkResult> CompressReadFileAsync(
-        FileWorkItem item, ArraySegment<byte> read, CompressionSettings settings, DeflateEncoderPool deflaters, ProgressTracker? tracker,
+        FileWorkItem item, ArraySegment<byte> read, CompressionSettings settings, DeflateEncoderPool deflaters, WorkMeter? meter,
         CancellationToken cancellationToken) =>
-        Task.Run(() => CompressInMemory(item, tracker, () =>
+        Task.Run(() => CompressInMemory(item, meter, () =>
         {
             using var stream = new MemoryStream(read.Array!, read.Offset, read.Count, writable: false); // ! - CompressHeldAsync builds it over its buffer
             return CompressStream(stream, settings, deflaters);
         }, cancellationToken), cancellationToken);
 
-    private static WorkResult CompressInMemory(FileWorkItem item, ProgressTracker? tracker, Func<CompressedEntryData> compress, CancellationToken cancellationToken)
+    private static WorkResult CompressInMemory(FileWorkItem item, WorkMeter? meter, Func<CompressedEntryData> compress, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         try
@@ -843,7 +771,7 @@ internal static class ParallelSingleArchiveWriter
             // In-memory files are small (<= InMemoryCompressByteThreshold) and compressed in one
             // shot, not chunked — a single report on completion is enough; they never cause the
             // "frozen mid-file" symptom the chunks' per-chunk reporting fixes.
-            tracker?.ReportBytes(compressed.UncompressedLength, item.EntryName);
+            meter?.Report(compressed.UncompressedLength, item.EntryName);
             return WorkResult.ForCompressed(item.EntryName, compressed, item.LastWriteTime);
         }
         catch (IOException ex)

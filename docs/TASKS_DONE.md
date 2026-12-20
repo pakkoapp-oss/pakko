@@ -18782,3 +18782,33 @@ Cancelling the CRC-32 of a 397 GB file waited for the whole file; SHA-256 stoppe
   every byte read before the pause as read since it. `ProgressSpeedSampler.AfterPause` starts from them, in
   Explorer's window and the App (`ProgressSpeedSamplerTests`, red before).
 - [x] On the device (2026-12-20): 90 MB/s before a pause, 130 MB/s after it (1.14.1.17).
+
+### T-F636 - one owner for progress, pause and cancel inside a long read (P2, user, 2026-12-20)
+
+Each long loop did this itself, and each failed in its own way (T-F632 to T-F634). Not a common interface for all
+engines: the formats differ, and a loop that ignores its token passes any interface.
+
+- [x] `IO/WorkMeter`: a loop tells it the bytes; it checks the token, waits while paused and reports on a new percent
+  or every 100 ms, never backwards (`WorkMeterTests`; without the token, the gate, the lock, the order or the
+  100 ms they fail).
+- [x] On it: ZIP's Test and the bare .gz and .zst (`ArchiveRunMeter`), ZIP's extraction and creation, the checksums,
+  and, beyond the five first named, the tar Test, extraction, move, commit and feed: they had clocks of their own.
+- [x] One counter for an archive's entries on extraction: one each reported every small file
+  (`LongReadProgressTests.ExtractingManySmallFiles_...`, red before).
+- [x] The time of twelve paths before and after: none slower (DECISIONS, "T-F636").
+- [x] A row in ARCHITECTURE's "Single Owners"; `WorkMeterOwnerTests` finds a clock beside it.
+- [x] On the device (2026-12-20): a Test of a .gz from Explorer: bar, bytes, speed, Pause holds it, Resume, Cancel ended
+  the work 0.1 s after the press; an AES ZIP of 2 GB to its end; APP-047's checksum cancelled and, run to its end, equal to `sha256sum` (1.14.1.19).
+
+### T-F637 - two dialogs at once leave the App busy (P2, found by PR #335's review, 2026-12-20)
+
+Reproduced (1.14.1.18): About open while a compression with one locked file ended. The archive was made, but its
+summary never opened, the App said "Error" and stayed in "Compressing..." with every button off until a restart.
+
+- [x] `DialogTurns` opens the App's dialogs one after another; About and the checksum's progress, which a click asks
+  for, do not wait their turn (`DialogTurnsTests`, and one that finds a dialog opened beside the queue).
+- [x] `IsBusy` ends in a `finally` in all five operations.
+- [x] Not done, as it cannot happen: a question still waiting when its operation is cancelled. While a dialog is open
+  nothing else in the window can be pressed, Cancel included.
+- [x] On the device (2026-12-20): the same scene: the summary with the locked file opened once About was closed, and
+  every button worked again (1.14.1.19). A question asked while About is open was checked by the tests only.

@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using Archiver.Core.IO;
 using Archiver.Core.Models;
 using Archiver.Core.Services;
 using Archiver.Core.Services.Zip;
@@ -60,7 +61,7 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
         using var deflaters = new DeflateEncoderPool(settings.Level);
         var item = new FileWorkItem(path, "grown.dat", FileWorkKind.File, 512 * 1024, DateTime.Now);
 
-        WorkResult result = await ParallelSingleArchiveWriter.CompressEligibleFileAsync(item, settings, deflaters, tracker: null, CancellationToken.None);
+        WorkResult result = await ParallelSingleArchiveWriter.CompressEligibleFileAsync(item, settings, deflaters, meter: null, CancellationToken.None);
 
         result.Kind.Should().Be(WorkResultKind.Error);
         result.SourcePath.Should().Be(path);
@@ -561,7 +562,7 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
     }
 
     // T-F140 end-to-end regression: proves the real production WriteAsync -> chunk producer (T-F597;
-    // the chunk file before T-F602) -> ProgressTracker wiring actually reports progress WHILE a large file is
+    // the chunk file before T-F602) -> WorkMeter wiring actually reports progress WHILE a large file is
     // mid-compression, not only once it's fully done — the exact symptom from the real user report
     // (SICHER! B2 CD, a few large files, dialog frozen at 1% for an extended period). Uses a large
     // enough random (incompressible, so Deflate can't shortcut) file that compression takes long
@@ -611,14 +612,14 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
     // A 409 GB folder: one percent is 4 GB, and a report gated on a new percent left the dialog at
     // "0% - 39 KB" and the first file's name while the chunk files grew past 1 GB (on-device, 2026-12-04).
     [Fact]
-    public async Task ProgressTracker_BytesMovingWithinOnePercent_AreReportedOnceTheThrottleWindowPasses()
+    public async Task WorkMeter_BytesMovingWithinOnePercent_AreReportedOnceTheThrottleWindowPasses()
     {
         var reports = new List<ProgressReport>();
-        var tracker = new ParallelSingleArchiveWriter.ProgressTracker(new InlineProgress(reports.Add), totalBytes: 1_000_000);
+        var tracker = new WorkMeter(new InlineProgress(reports.Add), null, done => WorkStep.Of(done, 1_000_000, maxPercent: 99), CancellationToken.None);
 
-        tracker.ReportBytes(10, "first");
+        tracker.Report(10, "first");
         await Task.Delay(250);
-        tracker.ReportBytes(10, "second");
+        tracker.Report(10, "second");
 
         reports.Select(r => r.BytesTransferred).Should().Equal(10, 20);
         reports.Should().OnlyContain(r => r.Percent == 0);
@@ -631,7 +632,7 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
     // overlap can arrive in any order. The second worker starts only once the first report is in the
     // sink: a late thread-pool start put both in one throttle window on a CI runner (2026-12-08).
     [Fact]
-    public async Task ProgressTracker_TwoWorkers_NeverReportAtOnce_AndNeverStepBack()
+    public async Task WorkMeter_TwoWorkers_NeverReportAtOnce_AndNeverStepBack()
     {
         var reports = new List<long>();
         int inside = 0;
@@ -653,12 +654,12 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
             }
             Interlocked.Decrement(ref inside);
         });
-        var tracker = new ParallelSingleArchiveWriter.ProgressTracker(sink, totalBytes: 1_000_000);
+        var tracker = new WorkMeter(sink, null, done => WorkStep.Of(done, 1_000_000, maxPercent: 99), CancellationToken.None);
 
-        var first = Task.Run(() => tracker.ReportBytes(100_000, "a"));
+        var first = Task.Run(() => tracker.Report(100_000, "a"));
         firstEntered.Wait(TimeSpan.FromSeconds(10)).Should().BeTrue("the first report reaches the sink");
         await Task.Delay(250); // past the throttle window, while the first report is held
-        var second = Task.Run(() => tracker.ReportBytes(500_000, "b"));
+        var second = Task.Run(() => tracker.Report(500_000, "b"));
         await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(10));
 
         mostInside.Should().Be(1, "one owner reports at a time");

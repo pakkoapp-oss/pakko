@@ -104,14 +104,12 @@ public static class FileHashService
         }
 
         // T-F634: one climb over all the files, as a folder's; each file's own had the bar jump between them.
-        AggregateProgressTracker? tracker = progress is null
-            ? null
-            : new AggregateProgressTracker(fileIndices.Sum(i => LengthOrZero(paths[i])), progress);
+        WorkMeter? meter = progress is null ? null : MeterOver(fileIndices.Sum(i => LengthOrZero(paths[i])), progress, ct);
 
         var options = new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = ct };
         await Parallel.ForEachAsync(fileIndices, options, async (i, token) =>
         {
-            (byte[]? digest, CoreText? error) = await ComputeFileDigestAsync(paths[i], algorithm, tracker, token).ConfigureAwait(false);
+            (byte[]? digest, CoreText? error) = await ComputeFileDigestAsync(paths[i], algorithm, meter, token).ConfigureAwait(false);
             ordered[i] = digest is null
                 ? CoreMessages.HashError(paths[i], error!)
                 : new HashEntry(paths[i], FormatDigest(algorithm, digest), null);
@@ -119,6 +117,9 @@ public static class FileHashService
 
         return new HashResult { Entries = ordered! };
     }
+
+    private static WorkMeter MeterOver(long totalBytes, IProgress<ProgressReport> progress, CancellationToken ct) =>
+        new(progress, null, done => WorkStep.Of(done, totalBytes), ct);
 
     // Only for the bar: a file whose size cannot be read is reported when it is hashed.
     private static long LengthOrZero(string path)
@@ -151,14 +152,14 @@ public static class FileHashService
         // no loop, no foreign files), the same as archive creation (T-F23).
         // T-F128 follow-up: the walker's FileInfo objects carry each Length from the directory
         // listing itself — no extra per-file stat pass for the total-size sum below, which drives
-        // both FolderHashSummary.TotalBytes and the shared AggregateProgressTracker.
+        // both FolderHashSummary.TotalBytes and the shared WorkMeter.
         // T-F225: 7-Zip hashes every item under its log path. For "h C:\x\one" that is "one",
         // "one/a.txt", ... (the folder itself is an item); for "h ." or a drive root it is only the
         // contents, "a.txt", ... (checked against 7za 26.02).
         string? rootName = RootLogName(root);
         List<FileInfo> files = CollectFolderItems(root, rootName, algorithm, namesSum, entries, ct);
         long totalBytes = files.Sum(f => f.Length);
-        AggregateProgressTracker? tracker = progress is null ? null : new AggregateProgressTracker(totalBytes, progress);
+        WorkMeter? meter = progress is null ? null : MeterOver(totalBytes, progress, ct);
 
         // DataSum/NamesSum contributions are computed outside the lock (pure CPU work on
         // already-read bytes, no shared state) — only the final Accumulator.Add calls and list
@@ -169,11 +170,11 @@ public static class FileHashService
             options,
             async (file, token) =>
             {
-                Func<FileStream, Stream>? wrap = tracker is null
+                Func<FileStream, Stream>? wrap = meter is null
                     ? null
-                    : fs => new AggregateProgressStream(fs, tracker, file.Name);
+                    : fs => new AggregateProgressStream(fs, meter, file.Name);
                 (byte[]? digest, CoreText? error) = await ComputeFileDigestAsync(
-                    file.FullName, file.Length, algorithm, wrap, tracker, file.Name, token).ConfigureAwait(false);
+                    file.FullName, file.Length, algorithm, wrap, meter, file.Name, token).ConfigureAwait(false);
                 if (digest is null)
                 {
                     lock (sync) { entries.Add(CoreMessages.HashError(file.FullName, error!)); }
@@ -304,15 +305,15 @@ public static class FileHashService
     // FileInfo per path the way ComputeFolderAsync does (paths come straight from the caller's
     // selection) — this overload stats the file and delegates to the FileInfo-based overload below.
     private static async Task<(byte[]? Digest, CoreText? Error)> ComputeFileDigestAsync(
-        string path, HashAlgorithmKind algorithm, AggregateProgressTracker? tracker, CancellationToken ct)
+        string path, HashAlgorithmKind algorithm, WorkMeter? meter, CancellationToken ct)
     {
         try
         {
             var file = new FileInfo(path);
-            Func<FileStream, Stream>? wrap = tracker is null
+            Func<FileStream, Stream>? wrap = meter is null
                 ? null
-                : fs => new AggregateProgressStream(fs, tracker, file.Name);
-            return await ComputeFileDigestAsync(file.FullName, file.Length, algorithm, wrap, tracker, file.Name, ct)
+                : fs => new AggregateProgressStream(fs, meter, file.Name);
+            return await ComputeFileDigestAsync(file.FullName, file.Length, algorithm, wrap, meter, file.Name, ct)
                 .ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -322,20 +323,20 @@ public static class FileHashService
     }
 
     // T-F128 follow-up: takes both a stream-wrapping delegate (used for the sequential path —
-    // SHA-256 always, and CRC-32 under the parallel-eligibility threshold) and the same tracker
+    // SHA-256 always, and CRC-32 under the parallel-eligibility threshold) and the same meter
     // directly (used only by the parallel CRC-32 path, which reads via RandomAccess rather than
-    // through a Stream at all, so it reports progress straight into the tracker). Callers already
+    // through a Stream at all, so it reports progress straight into the meter). Callers already
     // have both on hand, so there is no extra cost to passing both through.
     private static async Task<(byte[]? Digest, CoreText? Error)> ComputeFileDigestAsync(
         string path, long length, HashAlgorithmKind algorithm,
-        Func<FileStream, Stream>? wrapForProgress, AggregateProgressTracker? tracker, string currentFileName,
+        Func<FileStream, Stream>? wrapForProgress, WorkMeter? meter, string currentFileName,
         CancellationToken ct)
     {
         try
         {
             if (algorithm == HashAlgorithmKind.Crc32 && length >= ParallelCrc32MinFileBytes)
             {
-                byte[] parallelDigest = await ComputeFileCrc32ParallelAsync(path, length, tracker, currentFileName, ct)
+                byte[] parallelDigest = await ComputeFileCrc32ParallelAsync(path, length, meter, currentFileName, ct)
                     .ConfigureAwait(false);
                 return (parallelDigest, null);
             }
@@ -398,7 +399,7 @@ public static class FileHashService
     /// completes, never as each one finishes.
     /// </summary>
     internal static Task<byte[]> ComputeFileCrc32ParallelAsync(
-        string path, long length, AggregateProgressTracker? tracker, string currentFileName, CancellationToken ct)
+        string path, long length, WorkMeter? meter, string currentFileName, CancellationToken ct)
     {
         // T-F128 follow-up: EnsureThreadPoolWarm before the parallel section — measured directly
         // (not assumed) that without it, elapsed time swung wildly run-to-run (0.95x-2.9x of 7za's
@@ -434,7 +435,7 @@ public static class FileHashService
                 chunkLengths[i] = chunkLength;
 
                 // Null: another chunk's read failed, and the file has no CRC without it.
-                if (ChunkCrc(new FileChunk(handle, path, start, chunkLength), loop, read => tracker?.Report(read, currentFileName), ct) is { } crc)
+                if (ChunkCrc(new FileChunk(handle, path, start, chunkLength), loop, read => meter?.Count(read, currentFileName), ct) is { } crc)
                     chunkCrcs[i] = crc;
             });
 

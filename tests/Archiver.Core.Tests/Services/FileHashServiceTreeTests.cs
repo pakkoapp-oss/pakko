@@ -112,7 +112,7 @@ public sealed class FileHashServiceTreeTests : IDisposable
         File.WriteAllBytes(path, new byte[9 * 1024 * 1024]);
 
         Func<Task> act = () => FileHashService.ComputeFileCrc32ParallelAsync(
-            path, 12L * 1024 * 1024, tracker: null, "shrunk.dat", CancellationToken.None);
+            path, 12L * 1024 * 1024, meter: null, "shrunk.dat", CancellationToken.None);
 
         await act.Should().ThrowAsync<IOException>();
     }

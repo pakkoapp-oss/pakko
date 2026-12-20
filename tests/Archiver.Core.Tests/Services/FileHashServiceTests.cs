@@ -96,7 +96,7 @@ public sealed class FileHashServiceTests : IDisposable
     {
         // T-F128 follow-up: proves the folder-hash progress bug is fixed. Before the fix, each
         // file's own ProgressStream reported TotalBytes = that file's own size (varying per
-        // report, resetting for each new file); AggregateProgressTracker reports the whole
+        // report, resetting for each new file); one WorkMeter reports the whole
         // folder's combined size on every single report, regardless of which file is currently
         // being read — a broken version would fail the OnlyContain assertion below.
         _temp.CreateFile("a.txt", new string('a', 50_000));
@@ -319,7 +319,7 @@ public sealed class FileHashServiceTests : IDisposable
         File.WriteAllBytes(path, new byte[9 * 1024 * 1024]);
 
         Func<Task<byte[]>> act = () => FileHashService.ComputeFileCrc32ParallelAsync(
-            path, 64 * 1024 * 1024, tracker: null, "shrank.dat", CancellationToken.None);
+            path, 64 * 1024 * 1024, meter: null, "shrank.dat", CancellationToken.None);
 
         (await act.Should().ThrowAsync<CoreTextIOException>()).Which.Text.Code.Should().Be(MessageCode.HashFileChanged);
     }

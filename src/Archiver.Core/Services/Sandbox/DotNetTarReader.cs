@@ -28,7 +28,6 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     private const int CopyBufferSize = 1 << 20;
     private const string ScanFirst = "ScanAsync comes first.";
     private const string Utf8Charset = "ISO-IR 10646 2000 UTF-8";
-    private static readonly long ProgressTicks = Stopwatch.Frequency / 10;
     private static readonly HashSet<string> HarmlessGlobalKeys = ["comment", "mtime", "atime", "ctime"];
 
     private readonly FileStream _archive;
@@ -719,24 +718,11 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     {
         (IProgress<ProgressReport>? progress, ExtractionPoll? poll, PauseGate? pause) = run;
         long total = IndexedCatalog.SizeOf(entries, files);
-        long done = 0;
-        long lastReport = 0;
-        void Copied(long index, int bytes)
-        {
-            done += bytes;
-            long now = Stopwatch.GetTimestamp();
-            if (progress is null || poll is null || now - lastReport < ProgressTicks)
-                return;
-            lastReport = now;
-            progress.Report(new ProgressReport
-            {
-                Percent = total > 0 ? (int)Math.Min(poll.ExtractionEnd, done * poll.ExtractionEnd / total) : 0,
-                BytesTransferred = Math.Min(done, total),
-                TotalBytes = total,
-                CurrentFile = IndexedCatalog.IndexName(index),
-            });
-        }
-        ReadFiles(entries, files, outDir, (Copied, pause), cancellationToken);
+        int end = poll?.ExtractionEnd ?? 0;
+        // Counts only: Copy waits for the gate and stops on the token itself.
+        var meter = new WorkMeter(poll is null ? null : progress, null,
+            done => new WorkStep(total > 0 ? (int)Math.Min(end, (double)done * end / total) : 0, Math.Min(done, total), total), cancellationToken);
+        ReadFiles(entries, files, outDir, ((index, bytes) => meter.Report(bytes, IndexedCatalog.IndexName(index)), pause), cancellationToken);
     }
 
     // One pass over the archive: each selected file's data read in full (into outDir when given),
