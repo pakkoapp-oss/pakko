@@ -12,6 +12,6 @@ internal sealed class PacedProgress(Action<ProgressReport> onReport, Func<bool> 
     {
         onReport(value);
         if (!seen())
-            Thread.Sleep(110);
+            Thread.Sleep(110); // not Task.Delay: Report is synchronous, and it is this thread that must wait
     }
 }

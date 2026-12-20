@@ -140,6 +140,16 @@ paused, was found by hand for that reason.
   unchanged and not locked, and the operations not cancelled ended as they would alone.
 - [ ] A defect it finds gets its own fix and a test of its own, red first.
 
+### T-F640 - the public pages say what is true, and a person can read them (P2, user, 2026-12-20)
+
+In this release (the user), last, once what it holds is settled. Not longer: shorter where it can be.
+
+- [ ] `README.md` and `README.uk.md`: the tar row of "Formats" and the paragraphs under the table are a history by version; say what works today, and
+  leave the history to `CHANGELOG.md`. Pause and Cancel are not named at all.
+- [ ] `docs/index.html` and `docs/uk/index.html`, the same in both: the first paragraph and the 7-Zip line still name `tar.exe` as the one that
+  reads and writes; the helper over `archiveint.dll` does, `tar.exe` is the last resort.
+- [ ] `CONTRIBUTING.md`, `docs/CLI.md` and the Store's "What's new": only what the release changes.
+
 ### T-F626 - no tar.exe (backlog, 2026-12-18)
 
 The user asked whether tar.exe can go; "not in this release" (2026-12-18). Today it runs only where
