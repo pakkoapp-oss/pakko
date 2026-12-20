@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using Archiver.Core.Models;
 using Archiver.Core.Services;
+using Archiver.Core.Tests.Helpers;
 using FluentAssertions;
 
 namespace Archiver.Core.IntegrationTests;
@@ -822,7 +823,7 @@ public sealed class TarSandboxedServiceCompressTests : IDisposable
             File.WriteAllText(Path.Combine(sourceDir, $"f{i}.txt"), $"content {i}");
 
         var reports = new List<ProgressReport>();
-        var progress = new SynchronousProgress<ProgressReport>(reports.Add);
+        var progress = new PacedProgress(reports.Add, () => reports.Select(r => r.Percent).Distinct().Count() > 1);
 
         ArchiveResult result = await _sut.CompressAsync(new ArchiveOptions
         {
@@ -859,7 +860,7 @@ public sealed class TarSandboxedServiceCompressTests : IDisposable
         long expectedTotalBytes = contentA.Length + contentB.Length;
 
         var reports = new List<ProgressReport>();
-        var progress = new SynchronousProgress<ProgressReport>(reports.Add);
+        var progress = new PacedProgress(reports.Add, () => reports.Exists(r => r.CurrentFile?.Contains("b.bin") == true));
 
         ArchiveResult result = await _sut.CompressAsync(new ArchiveOptions
         {

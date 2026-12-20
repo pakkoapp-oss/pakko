@@ -173,6 +173,7 @@ public sealed class AggregateProgressStreamTests
         {
             s2.Read(new byte[4], 0, 4).Should().Be(4);
         }
+        tracker.Finish();
 
         reports.Should().HaveCount(2);
         reports[0].Percent.Should().Be(50);

@@ -52,7 +52,7 @@ internal sealed class ArchiveRunMeter
     public void End()
     {
         _ended = true;
-        _work.Report(0);
+        _work.Finish();
     }
 
     private WorkStep? Step(long done)

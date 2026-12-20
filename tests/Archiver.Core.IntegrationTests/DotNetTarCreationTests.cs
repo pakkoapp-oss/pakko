@@ -3,6 +3,7 @@ using System.Formats.Tar;
 using System.IO.Compression;
 using Archiver.Core.Models;
 using Archiver.Core.Services;
+using Archiver.Core.Tests.Helpers;
 using FluentAssertions;
 
 namespace Archiver.Core.IntegrationTests;
@@ -443,11 +444,11 @@ public sealed class DotNetTarCreationTests : IDisposable
         File.WriteAllBytes(Path.Combine(folder, "big.bin"), Pattern(48 << 20));
         string destination = Path.Combine(_temp.Path, "out");
         using var cancel = new CancellationTokenSource();
-        var progress = new SyncProgress(report =>
+        var progress = new PacedProgress(report =>
         {
             if (report.BytesTransferred > (20 << 20))
                 cancel.Cancel();
-        });
+        }, () => cancel.IsCancellationRequested);
 
         Func<Task> run = () => Service().CompressAsync(new ArchiveOptions
         {

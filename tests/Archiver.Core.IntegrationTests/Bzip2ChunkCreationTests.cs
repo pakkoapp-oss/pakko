@@ -3,6 +3,7 @@ using Archiver.Core.IO;
 using Archiver.Core.Models;
 using Archiver.Core.Services;
 using Archiver.Core.Services.Sandbox;
+using Archiver.Core.Tests.Helpers;
 using FluentAssertions;
 
 namespace Archiver.Core.IntegrationTests;
@@ -147,7 +148,11 @@ public sealed class Bzip2ChunkCreationTests : IDisposable
         string source = Source();
         string destination = Path.Combine(_temp.Path, "out");
         using var cancellation = new CancellationTokenSource();
-        var progress = new CancelOnFirstReport(cancellation);
+        var progress = new PacedProgress(report =>
+        {
+            if (report.BytesTransferred > 16 << 20)
+                cancellation.Cancel();
+        }, () => cancellation.IsCancellationRequested);
 
         Func<Task> create = () => Service().CompressAsync(new ArchiveOptions
         {
@@ -156,15 +161,5 @@ public sealed class Bzip2ChunkCreationTests : IDisposable
 
         await create.Should().ThrowAsync<OperationCanceledException>();
         (Directory.Exists(destination) ? Directory.GetFileSystemEntries(destination, "*", SearchOption.AllDirectories) : []).Should().BeEmpty();
-    }
-
-    // Synchronous, not System.Progress<T>: its callback posts to the pool (T-F162).
-    private sealed class CancelOnFirstReport(CancellationTokenSource cancellation) : IProgress<ProgressReport>
-    {
-        public void Report(ProgressReport value)
-        {
-            if (value.BytesTransferred > 16 << 20)
-                cancellation.Cancel();
-        }
     }
 }

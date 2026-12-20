@@ -15096,23 +15096,28 @@ asynchronous one, which awaits the gate itself. `Report` neither stops nor waits
 an exception would leave it half merged, and in the reader of a process's output it would be lost, as a cancel there ends the process.
 No path got a new place to stop where it had none on purpose.
 
-**A report on a new percent or after 100 ms, not only after 100 ms.** The second rule alone is simpler, but the counters it
-replaces reported each new percent, and their tests say so. With one counter for a run that is at most 100 reports more.
+**One report in 100 ms, and the end at once.** The counters it replaces differed: some reported each new percent, some every
+100 ms. The first version did both, so each buffer computed the percent to see whether it was new. The user asked for the clock
+alone (2026-12-20): between two reports a buffer now costs one addition and one look at the clock. A part that ends says so
+itself (`Finish`), as the next phase starts its bar from the last report.
 
-**Cost**, `pakko` built by Native AOT before and after, with the percentage shown, medians of 5 runs in turn on drive D, the
-archives equal to the byte (seconds):
+**`tar.exe`'s own list of names stays outside.** It says which file it began, not bytes. Held to one in 100 ms, a large file
+after small ones would leave the wrong name on the screen until its end.
+
+**Cost**, `pakko` built by Native AOT before and after, with the percentage shown, medians of 5 to 13 runs in turn on drive D,
+the archives equal to the byte. Another person was working on the PC, so the rows differ between themselves by load; the runs of
+each row alternate (seconds):
 
 | Path | Before | After |
 |---|---|---|
-| Test: ZIP of 2 GB / of 60,000 files | 1.08 / 1.83 | 1.10 / 1.68 |
-| Test: .gz of a 307 MB file | 4.78 | 4.91 |
-| Extraction: ZIP of 2 GB / of 3,000 files | 9.87 / 7.07 | 9.81 / 6.64 |
-| Extraction: tar.gz of 3,000 files / .gz | 14.13 / 10.32 | 14.16 / 10.08 |
-| CRC-32 / SHA-256 of 2 GB | 0.89 / 0.77 | 0.89 / 0.77 |
-| Creation: ZIP of 3,000 files / one file / 2 GB | 2.36 / 2.09 / 6.45 | 2.35 / 2.12 / 6.32 |
+| Test: ZIP of 2 GB / of 60,000 files | 0.95 / 1.56 | 0.98 / 1.59 |
+| Test: .gz of a 307 MB file | 3.98 | 4.03 |
+| Extraction: ZIP of 2 GB / of 3,000 files | 8.08 / 4.73 | 8.05 / 4.78 |
+| Extraction: tar.gz of 3,000 files / .gz | 14.03 / 8.46 | 13.96 / 8.63 |
+| CRC-32 / SHA-256 of 2 GB | 0.92 / 0.79 | 0.91 / 0.81 |
+| Creation: ZIP of 3,000 files / one file / 2 GB | 4.08 / 3.34 / 7.12 | 3.77 / 3.01 / 6.96 |
 
-The .gz Test was 3 % slower in two further runs too. Its processor time was 1.5 % higher (4.73 and 4.80 s, 4.42 to 4.88
-and 4.48 to 5.06), the meter is called about 10,000 times in it, and the extraction that reads the same file twice is not slower.
+Every difference is inside the spread of its row.
 
 ## T-F634 - Cancel stops a long read at once (2026-12-20)
 

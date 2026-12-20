@@ -215,7 +215,7 @@ public sealed class ZipArchiveServiceWriterChoiceTests : IDisposable
         string[] sources = [CreateRandomFile("a.bin", 1), CreateRandomFile("b.bin", 2), CreateRandomFile("c.bin", 3)];
         string destination = Path.Combine(_temp.Path, "out");
         using var cts = new CancellationTokenSource();
-        var progress = new SynchronousProgress(report => { if (report.Percent > 0) cts.Cancel(); });
+        var progress = new PacedProgress(report => { if (report.Percent > 0) cts.Cancel(); }, () => cts.IsCancellationRequested);
 
         Func<Task> act = () => _sut.ArchiveAsync(new ArchiveOptions
         {
@@ -430,7 +430,7 @@ public sealed class ZipArchiveServiceWriterChoiceTests : IDisposable
         string[] sources = [.. Enumerable.Range(0, 6).Select(i => CreateRandomFile($"f{i}.bin", 10 + i))];
         string output = Path.Combine(_temp.Path, "out");
         using var cts = new CancellationTokenSource();
-        var progress = new CancelOnFirstReport(cts);
+        var progress = new PacedProgress(report => { if (report.Percent > 0) cts.Cancel(); }, () => cts.IsCancellationRequested);
 
         Func<Task> run = () => _sut.ArchiveAsync(new ArchiveOptions
         {
@@ -448,15 +448,6 @@ public sealed class ZipArchiveServiceWriterChoiceTests : IDisposable
             using ZipArchive archive = ZipFile.OpenRead(zip);
             ZipArchiveEntry entry = archive.Entries.Single();
             ReadEntry(archive, entry.FullName).Should().Equal(File.ReadAllBytes(sources.Single(s => Path.GetFileName(s) == entry.FullName)));
-        }
-    }
-
-    private sealed class CancelOnFirstReport(CancellationTokenSource cts) : IProgress<ProgressReport>
-    {
-        public void Report(ProgressReport value)
-        {
-            if (value.Percent > 0)
-                cts.Cancel();
         }
     }
 
