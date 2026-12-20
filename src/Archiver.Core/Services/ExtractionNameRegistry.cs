@@ -138,7 +138,10 @@ internal sealed class ExtractionNameRegistry
                 return new Placement(null, SkippedByUser: resolver.UserSkipCount != userSkipsSoFar, SkippedInRun: inRun);
             if (decision == ConflictBehavior.RenameExisting)
                 decision = PlanRenameOfExisting(finalPath, staging);
+            else if (decision == ConflictBehavior.Overwrite)
+                staging?.ReplaceOnCommit(finalPath);
         }
+        staging?.PlacedBy(this, resolver.OverwritesUnasked);
         string path = decision == ConflictBehavior.Rename ? UniquePath(finalPath) : finalPath;
         bool earlierRenamedAway = decision == ConflictBehavior.RenameExisting;
         string? movedAsideTo = null;
@@ -158,7 +161,7 @@ internal sealed class ExtractionNameRegistry
     {
         if (_claimedInThisArchive.Contains(finalPath))
             return ConflictBehavior.Rename;
-        staging?.RenameExistingOnCommit(finalPath, this);
+        staging?.RenameExistingOnCommit(finalPath);
         return ConflictBehavior.RenameExisting;
     }
 

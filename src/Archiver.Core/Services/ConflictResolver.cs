@@ -23,6 +23,9 @@ internal sealed class ConflictResolver(
     // T-F419: under -aot a folder in an entry's way is renamed too, as in 7-Zip.
     public bool RenamesExisting => configured == ConflictBehavior.RenameExisting;
 
+    // T-F641: a file that comes while the archive is extracted is replaced only then.
+    public bool OverwritesUnasked => configured == ConflictBehavior.Overwrite || _sticky == ConflictResolution.Overwrite;
+
     // incomingSize/incomingModified describe the file that would replace existingPath, for a
     // prompt that compares both (T-F268); null when there is no such file yet (a new archive).
     public async Task<ConflictBehavior> ResolveAsync(string existingPath, long? incomingSize = null, DateTimeOffset? incomingModified = null)

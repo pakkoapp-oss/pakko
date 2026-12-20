@@ -255,7 +255,8 @@ public sealed class RenameExistingConflictTests : IDisposable
         string staged = Path.Combine(staging.Path, "a.txt");
         File.WriteAllText(staged, "new");
         ExtractionNameRegistry claimed = Claiming(Path.Combine(dest, "a.txt"));
-        staging.RenameExistingOnCommit(Path.Combine(dest, "a.txt"), claimed);
+        staging.PlacedBy(claimed, replacesAll: false);
+        staging.RenameExistingOnCommit(Path.Combine(dest, "a.txt"));
 
         IReadOnlyList<string> locked;
         using (new FileStream(staged, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -275,7 +276,8 @@ public sealed class RenameExistingConflictTests : IDisposable
         using var staging = ExtractionStaging.Create(_temp.Path);
         File.WriteAllText(Path.Combine(staging.Path, "a.txt"), "new");
         ExtractionNameRegistry claimed = Claiming(Path.Combine(dest, "a.txt"));
-        staging.RenameExistingOnCommit(Path.Combine(dest, "a.txt"), claimed);
+        staging.PlacedBy(claimed, replacesAll: false);
+        staging.RenameExistingOnCommit(Path.Combine(dest, "a.txt"));
 
         staging.CommitInto(dest).Should().BeEmpty();
 
@@ -292,7 +294,8 @@ public sealed class RenameExistingConflictTests : IDisposable
         File.WriteAllText(Path.Combine(staging.Path, "readme"), "new");
         File.WriteAllText(Path.Combine(staging.Path, "readme (1)"), "from archive");
         ExtractionNameRegistry claimed = Claiming(Path.Combine(dest, "readme"), Path.Combine(dest, "readme (1)"));
-        staging.RenameExistingOnCommit(Path.Combine(dest, "readme"), claimed);
+        staging.PlacedBy(claimed, replacesAll: false);
+        staging.RenameExistingOnCommit(Path.Combine(dest, "readme"));
         string nonCanonical = dest.Replace('\\', '/') + "/./";
 
         staging.CommitInto(nonCanonical).Should().BeEmpty();
@@ -309,7 +312,8 @@ public sealed class RenameExistingConflictTests : IDisposable
         using var staging = ExtractionStaging.Create(_temp.Path);
         File.WriteAllText(Path.Combine(staging.Path, "a.txt"), "new");
         ExtractionNameRegistry claimed = Claiming(Path.Combine(dest, "a.txt"));
-        staging.RenameExistingOnCommit(Path.Combine(dest, "a.txt"), claimed);
+        staging.PlacedBy(claimed, replacesAll: false);
+        staging.RenameExistingOnCommit(Path.Combine(dest, "a.txt"));
 
         staging.CommitInto(dest).Should().BeEmpty();
 
