@@ -358,6 +358,32 @@ public sealed partial class HelperOperationUiTests : IDisposable
         _fallback.Messages.Should().BeEmpty();
     }
 
+    // T-F638: the cancelled run went on inside Cancel, on the thread that reads the window's messages, so its end
+    // waited there for a WindowClosed nobody read, until the timeout.
+    [Fact]
+    public async Task CancelInTheWindow_TheRunEndsOffTheThreadThatReadsTheWindow()
+    {
+        IOperationSession session = await BeginReadyAsync(closeTimeout: WaitLimit * 3);
+        async Task RunAsync()
+        {
+            try
+            {
+                await new TaskCompletionSource().Task.WaitAsync(session.Cancellation).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                session.Dispose();
+            }
+        }
+        Task run = RunAsync();
+
+        await _helper.SendAsync(new CancelRequested());
+        await _helper.ReadUntilAsync<Complete>();
+        await _helper.SendAsync(new WindowClosed());
+
+        await run.WaitAsync(WaitLimit);
+    }
+
     // The window gone while the run winds down: the run was cancelled, so no fallback dialog shows it.
     [Fact]
     public async Task HelperCrashWhileCancelling_StartsNoFallback()

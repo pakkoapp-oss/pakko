@@ -75,7 +75,11 @@ public sealed class PauseGate
         Interlocked.Increment(ref _waiting);
         try
         {
-            await resumed.WaitAsync(cancellationToken).ConfigureAwait(false);
+            // T-F638: off the cancelling thread too, as Resume does above. A plain WaitAsync ends on the thread
+            // that cancels: the App's UI thread, or the one Explorer's window is read on.
+            var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            await using (cancellationToken.UnsafeRegister(static (state, token) => ((TaskCompletionSource)state!).TrySetCanceled(token), cancelled).ConfigureAwait(false))
+                await (await Task.WhenAny(resumed, cancelled.Task).ConfigureAwait(false)).ConfigureAwait(false);
         }
         finally
         {
