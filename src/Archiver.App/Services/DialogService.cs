@@ -21,6 +21,7 @@ public sealed class DialogService : IDialogService
 {
     private static readonly ResourceLoader _res = ResourceLoader.GetForViewIndependentUse();
 
+    private readonly DialogTurns _dialogs = new();
     private Window? _window;
     private readonly OperationIndicator _indicator;
 
@@ -28,6 +29,10 @@ public sealed class DialogService : IDialogService
     public DialogService(OperationIndicator indicator) => _indicator = indicator;
 
     public void SetWindow(Window window) => _window = window;
+
+    private Task<ContentDialogResult> ShowAsync(ContentDialog dialog) => _dialogs.ShowAsync(() => Open(dialog));
+
+    private static Task<ContentDialogResult> Open(ContentDialog dialog) => dialog.ShowAsync().AsTask();
 
     public IntPtr OwnerWindowHandle => _window is null ? IntPtr.Zero : WinRT.Interop.WindowNative.GetWindowHandle(_window);
 
@@ -45,7 +50,7 @@ public sealed class DialogService : IDialogService
             XamlRoot = _window!.Content.XamlRoot,
             FlowDirection = CoreMessageText.FlowDirection
         };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        return await ShowAsync(dialog) == ContentDialogResult.Primary;
     }
 
     // T-F242: a source "Delete after operation" could not remove (locked, access denied) used to
@@ -64,7 +69,7 @@ public sealed class DialogService : IDialogService
             XamlRoot = _window!.Content.XamlRoot,
             FlowDirection = CoreMessageText.FlowDirection
         };
-        await dialog.ShowAsync();
+        await ShowAsync(dialog);
     }
 
     private static string NotDeletedReasonKey(KeepReason reason) => reason switch
@@ -109,7 +114,7 @@ public sealed class DialogService : IDialogService
             XamlRoot = _window!.Content.XamlRoot,
             FlowDirection = CoreMessageText.FlowDirection
         };
-        await dialog.ShowAsync();
+        await ShowAsync(dialog);
     }
 
     // T-F241: a plain message with OK (the App's Test result).
@@ -146,7 +151,7 @@ public sealed class DialogService : IDialogService
             XamlRoot = _window!.Content.XamlRoot,
             FlowDirection = CoreMessageText.FlowDirection
         };
-        ContentDialogResult result = await dialog.ShowAsync();
+        ContentDialogResult result = await ShowAsync(dialog);
         return result == ContentDialogResult.Primary;
     }
 
@@ -177,7 +182,7 @@ public sealed class DialogService : IDialogService
                     XamlRoot = _window!.Content.XamlRoot,
                     FlowDirection = CoreMessageText.FlowDirection
                 };
-                ContentDialogResult result = await dialog.ShowAsync();
+                ContentDialogResult result = await ShowAsync(dialog);
                 tcs.SetResult(result == ContentDialogResult.Primary);
             }
             catch (Exception ex)
@@ -252,7 +257,7 @@ public sealed class DialogService : IDialogService
                     FlowDirection = CoreMessageText.FlowDirection
                 };
                 shown = dialog;
-                ContentDialogResult result = await dialog.ShowAsync();
+                ContentDialogResult result = await ShowAsync(dialog);
                 // Cancelled: the operation ends here as a cancel (T-F260), even when this was its
                 // last conflict and Core would not look at the token again.
                 if (cancelled)
@@ -372,7 +377,7 @@ public sealed class DialogService : IDialogService
                 // password field.
                 dialog.Opened += (_, _) => passwordBox.Focus(FocusState.Programmatic);
 
-                ContentDialogResult result = await dialog.ShowAsync();
+                ContentDialogResult result = await ShowAsync(dialog);
 
                 tcs.SetResult(result == ContentDialogResult.Primary
                     ? new PasswordDecision
@@ -544,7 +549,7 @@ public sealed class DialogService : IDialogService
             FlowDirection = CoreMessageText.FlowDirection
         };
 
-        await dialog.ShowAsync();
+        await ShowAsync(dialog);
     }
 
     // T-F146. Clean copy is deliberately "No threats found in this archive" -- never "safe" --
@@ -566,7 +571,7 @@ public sealed class DialogService : IDialogService
                 XamlRoot = _window!.Content.XamlRoot,
                 FlowDirection = CoreMessageText.FlowDirection
             };
-            await cleanDialog.ShowAsync();
+            await ShowAsync(cleanDialog);
             return;
         }
 
@@ -630,7 +635,7 @@ public sealed class DialogService : IDialogService
             FlowDirection = CoreMessageText.FlowDirection
         };
 
-        await dialog.ShowAsync();
+        await ShowAsync(dialog);
     }
 
     // T-F164: routes through FileHashService.ComputeAsync (the same engine Archiver.Shell's
@@ -695,7 +700,7 @@ public sealed class DialogService : IDialogService
             package.SetText(copyText);
             Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
         };
-        await dialog.ShowAsync();
+        await ShowAsync(dialog);
     }
 
     // T-F634: a large file takes minutes, and nothing said so or could stop it. Null when the user cancelled.
@@ -727,9 +732,9 @@ public sealed class DialogService : IDialogService
         try
         {
             // A small file's hash comes before a dialog could be read.
-            if (await Task.WhenAny(hashing, Task.Delay(500, cancel.Token)) != hashing)
+            if (await Task.WhenAny(hashing, Task.Delay(500, cancel.Token)) != hashing
+                && _dialogs.TryShow(() => Open(dialog)) is { } closed)
             {
-                Task<ContentDialogResult> closed = dialog.ShowAsync().AsTask();
                 if (await Task.WhenAny(hashing, closed) == hashing)
                     dialog.Hide();
                 else
@@ -809,6 +814,8 @@ public sealed class DialogService : IDialogService
             XamlRoot = _window!.Content.XamlRoot,
             FlowDirection = CoreMessageText.FlowDirection
         };
-        await dialog.ShowAsync();
+        // Asked for again by a click: one that waited would open by itself later.
+        if (_dialogs.TryShow(() => Open(dialog)) is { } closed)
+            await closed;
     }
 }
