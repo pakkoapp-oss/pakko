@@ -32,8 +32,13 @@ internal sealed class OperationView
     private readonly OperationWindowModel _model;
     private readonly Action<RowAction> _act;
     private readonly StackPanel _body = new();
-    private readonly FontIcon _severityIcon = new() { FontSize = 22, Visibility = Visibility.Collapsed };
+    // Its gap is its own margin, not the grid's column spacing: collapsed, it must not push the heading off the text under it.
+    private readonly FontIcon _severityIcon = new() { FontSize = 22, Margin = new Thickness(0, 0, 10, 0), Visibility = Visibility.Collapsed };
     private readonly TextBlock _heading = new() { FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+    // T-F642: in the stack the row keeps the operation's name as its heading, so which command asks is never lost; the
+    // prompt's own heading goes on this line under it.
+    private readonly TextBlock _promptTitle = new() { FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private string _promptHeading = "";
     private readonly TextBlock _itemLine = new() { FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
     private readonly ProgressBar _bar = new() { Minimum = 0, Maximum = 100 };
     private readonly TextBlock _file = new() { FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
@@ -142,6 +147,7 @@ internal sealed class OperationView
         SetVisible(_cancel, !_compact && progress);
         SetVisible(_iconButtons, _compact && progress);
         SetVisible(_pauseIcon, _model.CanTogglePause);
+        SetVisible(_promptTitle, _compact && prompt is not null);
         SetVisible(_conflictPanel, prompt is AskConflict);
         SetVisible(_overwrite, prompt is AskConflict);
         SetVisible(_rename, prompt is AskConflict);
@@ -190,6 +196,8 @@ internal sealed class OperationView
             _itemLine.Text = _model.ItemLine ?? "";
             if (!ReferenceEquals(prompt, _renderedPrompt))
                 RenderPrompt(prompt);
+            _heading.Text = _compact ? _model.Title : _promptHeading;
+            _promptTitle.Text = _promptHeading;
         }
         else
         {
@@ -277,7 +285,7 @@ internal sealed class OperationView
         switch (prompt)
         {
             case AskConflict ask:
-                _heading.Text = _model.Text(WindowStrings.ConflictTitle);
+                _promptHeading = _model.Text(WindowStrings.ConflictTitle);
                 _conflictPath.Text = ask.ExistingPath;
                 _existingLabel.Text = _model.Text(WindowStrings.ExistingFile);
                 _existingDetails.Text = ask.ExistingDetails ?? "";
@@ -292,7 +300,7 @@ internal sealed class OperationView
                 break;
 
             case AskPassword ask:
-                _heading.Text = _model.Text(WindowStrings.PasswordTitle);
+                _promptHeading = _model.Text(WindowStrings.PasswordTitle);
                 _passwordMessage.Text = _model.PasswordMessage ?? "";
                 _passwordLabel.Text = _model.Text(WindowStrings.PasswordLabel);
                 AutomationProperties.SetName(_passwordBox, _passwordLabel.Text);
@@ -305,7 +313,7 @@ internal sealed class OperationView
                 break;
 
             case AskConfirm ask:
-                _heading.Text = ask.Title;
+                _promptHeading = ask.Title;
                 _confirmMessage.Text = ask.Message;
                 _confirm.Content = ask.ConfirmLabel;
                 _decline.Content = ask.DeclineLabel;
@@ -386,12 +394,13 @@ internal sealed class OperationView
         _iconButtons.Children.Add(_pauseIcon);
         _iconButtons.Children.Add(_cancelIcon);
 
-        var heading = new Grid { ColumnSpacing = 10 };
+        var heading = new Grid();
         heading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         heading.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         heading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(_heading, 1);
         Grid.SetColumn(_iconButtons, 2);
+        _iconButtons.Margin = new Thickness(10, 0, 0, 0);
         heading.Children.Add(_severityIcon);
         heading.Children.Add(_heading);
         heading.Children.Add(_iconButtons);
@@ -420,7 +429,7 @@ internal sealed class OperationView
             { (_pause, "Pause"), (_cancel, "Cancel"), (_pauseIcon, "Pause"), (_cancelIcon, "Cancel"), (_close, "Close"), (_rename, "Rename") })
             AutomationProperties.SetAutomationId(control, automationSuffix is null ? id : id + "-" + automationSuffix);
 
-        foreach (UIElement element in new UIElement[] { heading, _itemLine, _bar, _file, _status, _conflictPanel, _passwordPanel, _confirmMessage, _resultScroll, _buttons })
+        foreach (UIElement element in new UIElement[] { heading, _promptTitle, _itemLine, _bar, _file, _status, _conflictPanel, _passwordPanel, _confirmMessage, _resultScroll, _buttons })
             _body.Children.Add(element);
     }
 
