@@ -315,12 +315,14 @@ public sealed class OperationWindowModel
     /// Cancel, Close, Esc or the title bar's X. While the operation runs this cancels it: the whole
     /// Explorer command stops (T-F269), and the window says so until Shell has stopped the run and
     /// cleaned up, then closes on its <see cref="Complete"/>. Closed again meanwhile, it closes at
-    /// once: a wind-down that never ends must not leave a window nobody can close.
+    /// once: a wind-down that never ends must not leave a window nobody can close. Before its <see cref="Begin"/> it is
+    /// cancelled and closed in one: Shell takes <see cref="WindowClosed"/> alone for a window gone, and works on without it.
     /// </summary>
     public WindowUpdate UserClosed() => Phase switch
     {
         WindowPhase.Closed => WindowUpdate.Nothing,
         WindowPhase.Running => StartCancelling(),
+        WindowPhase.Starting => CloseNow([new CancelRequested()]),
         _ => CloseNow([]),
     };
 

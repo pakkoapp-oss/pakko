@@ -141,6 +141,19 @@ public sealed class SharedWindowCommandTests : IDisposable
         fixture.Check?.Invoke(result);
     }
 
+    [Theory]
+    [InlineData(Command.Test)]
+    [InlineData(Command.ArchiveZip)]
+    [InlineData(Command.HashSha256)]
+    public async Task ACommandCancelledBeforeItsBegin_EndsWithoutAnyWindow(Command command)
+    {
+        _window.CancelOnConnect = true;
+
+        await Task.Run(() => RunAsync(command, MakeFixture(command))).WaitAsync(Wait);
+
+        NoWin32Window();
+    }
+
     // --- The prompts, each in its own row ---
 
     // Extract here (an archive of one file lands beside it) and Extract here without a folder write where files may be.

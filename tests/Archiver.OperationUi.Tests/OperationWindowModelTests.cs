@@ -128,6 +128,18 @@ public sealed class OperationWindowModelTests
         model.Phase.Should().Be(WindowPhase.Cancelling);
     }
 
+    // WindowClosed alone tells Shell its window is gone, and the operation goes on without one.
+    [Fact]
+    public void CloseBeforeBegin_CancelsTheOperation()
+    {
+        var model = new OperationWindowModel();
+
+        WindowUpdate update = model.UserClosed();
+
+        update.Command.Should().Be(WindowCommand.Close);
+        update.Send.Should().Equal(new CancelRequested(), new WindowClosed());
+    }
+
     [Fact]
     public void CloseOnTheResult_OnlyCloses()
     {

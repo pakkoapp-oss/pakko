@@ -15158,8 +15158,9 @@ connection instead, and treats it as `Closing`.
   one operation answered another. A prompt of a row not shown yet now brings a shown window forward.
 - A Shell that joins a window still starting waits 5 s for its answer, as the one that started it, and never under the
   start mutex; 2 s gave several windows on a slow start.
-- "Cancel all" sends `CancelRequested` before `WindowClosed` to a Shell that has not sent `Begin`: `WindowClosed` alone
-  means the window is gone, and the operation went on unseen.
+- A row closed before its `Begin` (by "Cancel all", or its own Cancel) sends `CancelRequested` before `WindowClosed`:
+  `WindowClosed` alone means the window is gone, and the operation went on unseen. An operation that still got to its end
+  after Cancel and a closed window shows its result in a Win32 dialog only when something went wrong.
 - With only rows not shown yet left, the window hides instead of standing empty; with only cancelling rows left, X closes.
 - The window refuses a client that came over the network (`GetNamedPipeClientComputerNameW`): neither .NET's server nor
   `CurrentUserOnly` does, and such a client's process id is what it says. Through `\\localhost\pipe\` Windows gave an id

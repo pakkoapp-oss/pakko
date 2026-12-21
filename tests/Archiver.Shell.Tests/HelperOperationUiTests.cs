@@ -20,6 +20,7 @@ public sealed partial class HelperOperationUiTests : IDisposable
     private readonly FakeHelper _helper = new();
     private readonly FakeOperationUi _fallback = new();
     private TaskCompletionSource _readySeen = new();
+    private readonly TaskCompletionSource _closedSeen = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly DirectoryInfo _temp = Directory.CreateTempSubdirectory("PakkoHelperUiTests");
     private readonly CultureInfo _originalUiCulture = CultureInfo.CurrentUICulture;
 
@@ -44,6 +45,7 @@ public sealed partial class HelperOperationUiTests : IDisposable
             // These tests are about a started helper; when it starts is DeferredOperationSessionTests'.
             StartDelay = TimeSpan.Zero,
             HelperBecameReady = () => readySeen.TrySetResult(),
+            WindowWasClosed = () => _closedSeen.TrySetResult(),
         };
     }
 
@@ -321,6 +323,24 @@ public sealed partial class HelperOperationUiTests : IDisposable
 
         await complete.WaitAsync(WaitLimit);
         _fallback.Messages.Should().BeEmpty();
+    }
+
+    // Cancelled and its window closed as the operation got to its end: "no errors" in a window of its own is no news,
+    // what went wrong is.
+    [Theory]
+    [InlineData(nameof(MessageSeverity.Information), 0)]
+    [InlineData(nameof(MessageSeverity.Warning), 1)]
+    [InlineData(nameof(MessageSeverity.Error), 1)]
+    public async Task ResultAfterCancelAndClose_IsShownOnlyWhenSomethingWentWrong(string severity, int shown)
+    {
+        using IOperationSession session = await BeginReadyAsync();
+        await _helper.SendAsync(new CancelRequested());
+        await _helper.SendAsync(new WindowClosed());
+        await _closedSeen.Task.WaitAsync(WaitLimit);
+
+        await Task.Run(() => session.Complete(new OperationMessage("Test", Enum.Parse<MessageSeverity>(severity), "text"))).WaitAsync(WaitLimit);
+
+        _fallback.Messages.Should().HaveCount(shown);
     }
 
     [Fact]
