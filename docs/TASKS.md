@@ -191,19 +191,29 @@ every file came out. The entry names the destination itself: nothing to create, 
 
 ### T-F646 - the site's packages: Microsoft-signed beside self-signed, and updates for the self-signed one (P2, user, 2026-12-21)
 
-This release (the user, 2026-12-21). The site offers only the self-signed bundles. The user wants the Store's Microsoft-signed bundles for x64 and ARM64 beside them,
-kept current by the release pipeline (the user asked for the CI step), and the self-signed package to update itself.
+This release (the user, 2026-12-21). The site offers only the self-signed bundles. The user wants the Store's Microsoft-signed
+bundle beside them, kept current by the release pipeline (the user asked for the CI step), and the self-signed package to update
+itself.
 
-- [ ] Fetch the Store-signed bundle without an Entra ID admin sign-in (`winget download --source msstore` asks for one): find a
-  documented route first, else an unofficial Store delivery service (the user's yes, 2026-12-21), recorded in `SECURITY.md`
-  (a third party serves the download); every file checked (Microsoft's signature, our identity and version) before upload.
-- [ ] A release-pipeline step after the Store publishes the version: attach `Pakko-x64.store.msixbundle` and
-  `Pakko-arm64.store.msixbundle` to the GitHub release; the site links `releases/latest/download/...`.
-- [ ] Self-signed auto-update: an `.appinstaller` file per architecture on the release (`OnLaunch`/`AutomaticBackgroundTask`
-  update settings, `Uri` to the latest bundle); the site installs through it. Check on device that an installed 1.x updates, and
-  what the Store-signed and self-signed packages do side by side (same name, different publisher).
+**Checked 2026-12-21:** no documented route without an Entra ID admin sign-in (`winget download --source msstore` asks for one).
+Microsoft's own delivery service, the one the Store app uses, gives the bundle anonymously: `displaycatalog.mp.microsoft.com`
+names the published versions, each bundle's SHA-256 and the `WuCategoryId`; `fe3.delivery.mp.microsoft.com` (`GetCookie`,
+`SyncUpdates`, `GetExtendedUpdateInfo2`) names the file's address. 1.14.1.0 came so: 38,434,604 bytes, the catalogue's SHA-256,
+signature valid, issued by Microsoft Marketplace CA. It is one bundle for x64 and ARM64. The service is undocumented for this use
+and may change; no third-party site is involved. StoreLib (MPL-2.0) carries somebody's device ticket in its source: not used,
+and not needed.
+
+- [ ] `scripts/Get-StoreBundle.ps1`: fetch the bundle of a given version; it is kept only when its SHA-256 is the catalogue's, its
+  signature is valid and Microsoft's, and its Identity is ours at that version. Tests for each refusal.
+- [ ] A workflow step once the Store publishes the version: attach `Pakko.store.msixbundle` to that GitHub release. A failure
+  leaves the release as it was. The live version is read from the catalogue, never assumed from the tag.
+- [ ] The site's link only after the first asset is attached (`releases/latest/download/...` is a 404 until then, and again from
+  each tag to its certification: the page must not offer a dead button).
+- [ ] Self-signed auto-update: an `.appinstaller` per architecture on the release. Only an install made through that file updates
+  itself; the site says so. Check on device that an installed version updates, and how the two packages (same name, different
+  publisher) live side by side.
 - [ ] The site in both languages (the designer's proposal: two `h4` groups, Microsoft-signed first); README if it mentions
-  downloads.
+  downloads; `SECURITY.md` on where the Microsoft-signed file comes from and how it is checked.
 
 ### T-F647 - a 7z of a large text folder looks stuck (P2, user, 2026-12-21)
 
