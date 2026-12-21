@@ -213,9 +213,6 @@ public sealed class OperationListModel
                 Forget(row);
                 continue;
             }
-            // Between its HelperReady and its Begin a Shell takes WindowClosed alone for a window gone, not for a cancel.
-            if (row.Model.Phase == WindowPhase.Starting)
-                send.Add(new Outgoing(row.Id, new CancelRequested()));
             WindowUpdate update = row.Model.Phase == WindowPhase.Cancelling ? WindowUpdate.Nothing : row.Model.UserClosed();
             send.AddRange(update.Send.Select(m => new Outgoing(row.Id, m)));
             if (update.Command == WindowCommand.Close)

@@ -46,6 +46,9 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
     // Test seam: HelperReady is read on another thread, and a test must know it was taken in.
     internal Action? HelperBecameReady { get; init; }
 
+    // The same for WindowClosed.
+    internal Action? WindowWasClosed { get; init; }
+
     public IOperationSession Begin(string title, ProgressStyle style, bool endsWithResult = false) =>
         endsWithResult || StartDelay <= TimeSpan.Zero
             ? StartWindow(title, style, TimeSpan.Zero, new PauseGate())
@@ -217,12 +220,14 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
             IOperationSession? fallback;
             bool helperGone;
             bool helperStarting;
+            bool dismissed;
             lock (_lock)
             {
                 _completing = true;
                 fallback = _fallback;
                 helperGone = _failed || _windowClosed;
                 helperStarting = !_ready;
+                dismissed = _windowClosed && _cancelRequested;
             }
 
             if (fallback is not null)
@@ -232,8 +237,9 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
             }
             if (helperGone)
             {
-                // Closed by the user as the operation finished, or failed before any takeover.
-                if (message is not null)
+                // Closed by the user as the operation finished, or failed before any takeover. Cancelled and closed, only
+                // what went wrong is still news (T-F642).
+                if (message is not null && !(dismissed && message.Severity == MessageSeverity.Information))
                     _owner._fallbackUi.ShowMessage(message);
                 return;
             }
@@ -576,6 +582,7 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
                             }
                             AnswerSafely(open);
                             _ended.TrySetResult();
+                            _owner.WindowWasClosed?.Invoke();
                             return;
                     }
                 }

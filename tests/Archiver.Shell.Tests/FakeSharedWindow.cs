@@ -29,6 +29,9 @@ internal sealed class FakeSharedWindow : IDisposable
     /// <summary>Each row shows as soon as its Begin arrives, as if the host's show timer had run.</summary>
     public bool ShowAtOnce { get; set; }
 
+    /// <summary>Each row is cancelled the moment it connects, before its Begin.</summary>
+    public bool CancelOnConnect { get; set; }
+
     /// <summary>Messages from every Shell, in the order the server reported them.</summary>
     public IReadOnlyCollection<(int Id, ProtocolMessage? Message)> Received => _received;
 
@@ -97,6 +100,8 @@ internal sealed class FakeSharedWindow : IDisposable
             if (answer is null)
             {
                 Execute(List.Connect(id));
+                if (CancelOnConnect)
+                    Execute(List.CloseRow(id));
                 return;
             }
             if (answer(id) is { } message)
