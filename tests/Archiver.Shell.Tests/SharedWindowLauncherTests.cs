@@ -63,6 +63,11 @@ public sealed class SharedWindowLauncherTests : IDisposable
         return connection;
     }
 
+    // Each Shell is a process; here Launch blocks its thread, and several on the thread pool starved the fake window's
+    // server of the threads it accepts them on (a 4-core runner: three of five got no instance in time).
+    private static Task<HelperConnection> LaunchAsAProcessOfItsOwn(SharedWindowLauncher launcher) =>
+        Task.Factory.StartNew(launcher.Launch, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
     private static async Task Within(Func<bool> condition)
     {
         var waited = Stopwatch.StartNew();
@@ -252,7 +257,7 @@ public sealed class SharedWindowLauncherTests : IDisposable
         };
 
         HelperConnection[] connections = await Task.WhenAll(Enumerable.Range(0, 8)
-            .Select(_ => Task.Run(() => Launcher(start: start).Launch())));
+            .Select(_ => LaunchAsAProcessOfItsOwn(Launcher(start: start))));
         foreach (HelperConnection connection in connections)
             Own(connection);
 
@@ -274,7 +279,7 @@ public sealed class SharedWindowLauncherTests : IDisposable
         };
 
         HelperConnection[] connections = await Task.WhenAll(Enumerable.Range(0, 5)
-            .Select(_ => Task.Run(() => Launcher(start: start).Launch())));
+            .Select(_ => LaunchAsAProcessOfItsOwn(Launcher(start: start))));
         foreach (HelperConnection connection in connections)
             Own(connection);
 
