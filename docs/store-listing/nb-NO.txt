@@ -35,6 +35,7 @@ tar gz
 zip med passord
 
 [What's new in this version]
+• Handlinger startet fra Filutforsker deler nå ett vindu, med én rad hver.
 • «Avbryt» stopper en pågående handling med en gang, også når den står på pause.
 • Testing av et ZIP-arkiv, eller en enkelt .gz- eller .zst-fil, viser fremdriften fra start til slutt.
 • Hastigheten rett etter «Fortsett» er reell fra første sekund.

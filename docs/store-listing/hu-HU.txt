@@ -35,6 +35,7 @@ tar gz
 jelszavas zip
 
 [What's new in this version]
+• A Fájlkezelőből indított műveletek most egy ablakban jelennek meg, mindegyik a saját sorában.
 • A „Mégse” azonnal leállítja a futó műveletet, szüneteltetés közben is.
 • Egy ZIP-archívum vagy egy különálló .gz- vagy .zst-fájl tesztelése az elejétől a végéig mutatja a folyamatot.
 • A „Folytatás” utáni sebesség az első másodperctől valós.

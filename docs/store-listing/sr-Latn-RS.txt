@@ -35,6 +35,7 @@ zip sa lozinkom
 otvoreni kod
 
 [What's new in this version]
+• Operacije pokrenute iz Istraživača datoteka sada dele jedan prozor, svaka u svom redu.
 • „Otkaži” odmah zaustavlja operaciju koja je u toku, i dok je pauzirana.
 • Testiranje ZIP arhive ili zasebne datoteke .gz ili .zst prikazuje napredak od početka do kraja.
 • Brzina odmah posle „Nastavi” stvarna je od prve sekunde.

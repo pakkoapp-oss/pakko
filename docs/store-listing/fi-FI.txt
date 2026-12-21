@@ -35,6 +35,7 @@ zip salasanalla
 avoin lähdekoodi
 
 [What's new in this version]
+• Resurssienhallinnasta aloitetut toiminnot näkyvät nyt yhdessä ikkunassa, kukin omalla rivillään.
 • ”Peruuta” pysäyttää käynnissä olevan toiminnon heti, myös kun se on keskeytetty.
 • ZIP-arkiston tai yksittäisen .gz- tai .zst-tiedoston testaus näyttää edistymisen alusta loppuun.
 • Nopeus heti ”Jatka”-painalluksen jälkeen on todellinen ensimmäisestä sekunnista.

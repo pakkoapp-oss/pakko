@@ -35,6 +35,7 @@ zip med lösenord
 gratis zip-program
 
 [What's new in this version]
+• Åtgärder som startas från Utforskaren delar nu ett fönster, med en rad var.
 • ”Avbryt” stoppar en pågående åtgärd direkt, även när den är pausad.
 • Test av ett ZIP-arkiv, eller en enskild .gz- eller .zst-fil, visar förloppet från början till slut.
 • Hastigheten direkt efter ”Återuppta” är verklig från första sekunden.

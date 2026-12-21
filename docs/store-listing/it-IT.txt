@@ -35,6 +35,7 @@ zip con password
 open source
 
 [What's new in this version]
+• Le operazioni avviate da Esplora file ora condividono un’unica finestra, ciascuna nella propria riga.
 • «Annulla» interrompe subito un’operazione in corso, anche mentre è sospesa.
 • Il test di un archivio ZIP, o di un singolo file .gz o .zst, mostra l’avanzamento dall’inizio alla fine.
 • La velocità subito dopo «Riprendi» è reale fin dal primo secondo.

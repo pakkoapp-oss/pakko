@@ -35,6 +35,7 @@ ZIP s heslom
 otvorený zdrojový kód
 
 [What's new in this version]
+• Operácie spustené z Prieskumníka súborov teraz zdieľajú jedno okno, každá vo vlastnom riadku.
 • „Zrušiť“ okamžite zastaví prebiehajúcu operáciu, aj keď je pozastavená.
 • Test archívu ZIP alebo samostatného súboru .gz či .zst ukazuje priebeh od začiatku do konca.
 • Rýchlosť hneď po „Pokračovať“ je skutočná od prvej sekundy.

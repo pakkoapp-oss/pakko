@@ -35,6 +35,7 @@ parooliga zip
 avatud lähtekood
 
 [What's new in this version]
+• File Explorerist alustatud toimingud jagavad nüüd ühte akent, igaüks oma real.
 • „Tühista“ peatab käimasoleva toimingu kohe, ka siis, kui see on peatatud.
 • ZIP-arhiivi või üksiku .gz- või .zst-faili testimine näitab edenemist algusest lõpuni.
 • Kiirus kohe pärast nuppu „Jätka“ on tõeline esimesest sekundist.

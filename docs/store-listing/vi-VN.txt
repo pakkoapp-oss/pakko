@@ -35,6 +35,7 @@ zip mật khẩu
 mã nguồn mở
 
 [What's new in this version]
+• Các thao tác bắt đầu từ File Explorer giờ dùng chung một cửa sổ, mỗi thao tác một hàng.
 • "Hủy" dừng thao tác đang chạy ngay lập tức, kể cả khi đang tạm dừng.
 • Kiểm tra tệp nén ZIP, hoặc một tệp .gz hay .zst riêng lẻ, hiển thị tiến độ từ đầu đến cuối.
 • Tốc độ ngay sau khi "Tiếp tục" là thực ngay từ giây đầu tiên.

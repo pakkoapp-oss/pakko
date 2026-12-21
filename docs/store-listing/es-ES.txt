@@ -35,6 +35,7 @@ zip con contraseña
 código abierto
 
 [What's new in this version]
+• Las operaciones iniciadas desde el Explorador de archivos comparten ahora una ventana, cada una en su propia fila.
 • «Cancelar» detiene una operación en curso al instante, también mientras está en pausa.
 • Probar un archivo ZIP, o un archivo .gz o .zst suelto, muestra el progreso de principio a fin.
 • La velocidad justo después de «Reanudar» es real desde el primer segundo.

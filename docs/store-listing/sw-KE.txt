@@ -35,6 +35,7 @@ zip yenye nenosiri
 chanzo huria
 
 [What's new in this version]
+• Shughuli zinazoanzishwa kutoka File Explorer sasa zinashiriki dirisha moja, kila moja kwenye safu yake.
 • "Ghairi" husimamisha operesheni inayoendelea mara moja, hata ikiwa imesitishwa.
 • Kujaribu kumbukumbu ya ZIP, au faili moja ya .gz au .zst, huonyesha maendeleo kuanzia mwanzo hadi mwisho.
 • Kasi inayoonyeshwa mara baada ya "Endelea" ni halisi tangu sekunde ya kwanza.

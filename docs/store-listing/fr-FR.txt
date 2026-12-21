@@ -35,6 +35,7 @@ extraction fichiers sécurisée
 open source
 
 [What's new in this version]
+• Les opérations lancées depuis l’Explorateur de fichiers partagent désormais une seule fenêtre, une ligne chacune.
 • « Annuler » arrête une opération en cours immédiatement, même pendant une pause.
 • Le test d’une archive ZIP, ou d’un fichier .gz ou .zst seul, affiche sa progression du début à la fin.
 • La vitesse juste après « Reprendre » est réelle dès la première seconde.

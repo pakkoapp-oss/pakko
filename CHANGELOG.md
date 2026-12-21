@@ -12,10 +12,16 @@ the technical account of any task named here.
 
 ## v1.14.2 — 2026-12-21
 
-Progress, Pause and Cancel behave the same in every long operation, and a file that appears in the
-folder during an extraction is no longer replaced.
+Progress, Pause and Cancel behave the same in every long operation, every Explorer command shows in one
+window, and a file that appears in the folder during an extraction is no longer replaced.
 
 ### Changed
+
+- **T-F642** - every operation started from Explorer is a row of one window, as Explorer's own copy
+  window: progress, Pause and Cancel per row, a question or a result in its own row, one taskbar bar for
+  all, a scroll bar past what fits. X asks whether to cancel the ones still running. A row that ends
+  while the pointer is over the window stays put for up to 3 s, so a click never lands on the row that
+  moved up. If the window is killed, each operation goes on in its own Windows dialog, as before.
 
 - **T-F636** - every long read reports its progress, waits while paused and sees Cancel through one
   owner, once in 100 ms and never backwards: ZIP's Test, extraction and creation, the bare .gz and .zst,

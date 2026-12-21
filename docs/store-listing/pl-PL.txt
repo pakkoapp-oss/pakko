@@ -35,6 +35,7 @@ zip z hasłem
 otwarty kod źródłowy
 
 [What's new in this version]
+• Operacje uruchomione z Eksploratora plików mają teraz wspólne okno, każda we własnym wierszu.
 • „Anuluj” od razu zatrzymuje trwającą operację, także gdy jest wstrzymana.
 • Testowanie archiwum ZIP albo pojedynczego pliku .gz lub .zst pokazuje postęp od początku do końca.
 • Prędkość tuż po „Wznów” jest prawdziwa od pierwszej sekundy.
