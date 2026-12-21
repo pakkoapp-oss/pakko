@@ -224,9 +224,10 @@ and 5-9 MB/s is their speed on text. The progress counts the bytes the helper's 
 threads' blocks at once, then the pipe takes one 24 MiB block (3 x the 8 MiB dictionary) each time a thread finishes one. More
 threads would mean a larger creation budget, the user's v1.14.1 choice, not this task.
 
-- [ ] Progress that follows the work done, not the bytes the helper's stdin accepted, so the first seconds do not promise a speed
-  the rest never reaches and the remaining time does not climb.
-- [ ] Compare with 7-Zip at equal archive size (`feedback`: never equal -mx alone).
+- [x] Progress that follows the work done, not the bytes the helper's stdin accepted, so the first seconds do not promise a speed
+  the rest never reaches and the remaining time does not climb. Also .NET's gzip and Zstandard chunks and the helper's bzip2 ones,
+  which stood still the same way (`docs/DECISIONS.md`, "T-F647").
+- [x] Compare with 7-Zip at equal archive size (`feedback`: never equal -mx alone): 58.6 MB in 80 s against 58.2 MB in 162 s.
 
 ### T-F626 - no tar.exe (backlog, 2026-12-18)
 

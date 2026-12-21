@@ -206,6 +206,7 @@ src/
 │   │   │   └── AmsiProviderCheck.cs
 │   │   ├── Sandbox/                    ← T-F52: AppContainer subsystem for tar.exe
 │   │   │   ├── AppContainerProfile.cs / QuarantineAcl.cs / SandboxHandles.cs
+│   │   │   ├── HelperWorkEstimate.cs ← T-F647: progress of the helper's multithreaded xz, from its processor time
 │   │   │   ├── SandboxJobObject.cs / SandboxedProcessLauncher.cs / ProcessLaunchOptions.cs
 │   │   │   ├── LaunchAttributeList.cs / TarCommandLineEncoding.cs
 │   │   │   ├── QuarantineFiles.cs      ← T-F463: every disk call on a name tar.exe wrote (long-path prefix)
@@ -278,6 +279,7 @@ src/
 │   │   ├── ProgressStream.cs           ← T-F16: a stream that tells a WorkMeter each buffer
 │   │   ├── AggregateProgressStream.cs  ← T-F128 follow-up: ProgressStream for many files hashed at
 │   │   │                                  once, on their folder's one WorkMeter; read-only
+│   │   ├── WorkDone.cs / ChunkProgress.cs ← T-F647: bytes done of input taken in before it is worked on; a chunked stream's share compressed
 │   │   ├── WorkMeter.cs                ← T-F636: progress, pause and cancel inside a long read
 │   │   ├── ArchiveRunMeter.cs          ← T-F636: a WorkMeter for a run over several archives
 │   │   └── HashDigestAccumulator.cs    ← T-F128: NanaZip-compatible folder DataSum/NamesSum combine

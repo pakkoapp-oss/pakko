@@ -45,6 +45,7 @@ internal sealed class ChunkedCompressionStream : Stream
     private readonly int _window;
     private readonly int _outputBytes;
     private readonly Func<ReadOnlyMemory<byte>, Memory<byte>, CancellationToken, Task<int>> _compress;
+    private readonly ChunkProgress? _progress;
     private readonly CancellationTokenSource _stop = new();
     private readonly Queue<(Task<int> Work, NativeBuffer Input, NativeBuffer Output)> _inFlight = new();
     private readonly Stack<NativeBuffer> _idleInputs = new();
@@ -71,7 +72,8 @@ internal sealed class ChunkedCompressionStream : Stream
     /// <summary>T-F624: as above, with a compressor that is awaited and stops on the token given,
     /// which the stream cancels when a write or the completion fails or is cancelled, or the stream is
     /// disposed before it completes.</summary>
-    internal ChunkedCompressionStream(Stream output, int chunkBytes, int window, int outputBytes, Func<ReadOnlyMemory<byte>, Memory<byte>, CancellationToken, Task<int>> compress)
+    internal ChunkedCompressionStream(Stream output, int chunkBytes, int window, int outputBytes, Func<ReadOnlyMemory<byte>, Memory<byte>, CancellationToken, Task<int>> compress,
+        ChunkProgress? progress = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(chunkBytes, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(window, 1);
@@ -81,18 +83,21 @@ internal sealed class ChunkedCompressionStream : Stream
         _window = window;
         _outputBytes = outputBytes;
         _compress = compress;
+        _progress = progress;
     }
 
-    /// <summary>A stream of <paramref name="codec"/> chunks at <paramref name="level"/>.</summary>
-    internal static ChunkedCompressionStream Create(Stream output, ChunkCodec codec, int level, int window) => codec == ChunkCodec.Bzip2
+    /// <summary>A stream of <paramref name="codec"/> chunks at <paramref name="level"/>; T-F647: <paramref name="progress"/> is
+    /// told each slice compressed.</summary>
+    internal static ChunkedCompressionStream Create(Stream output, ChunkCodec codec, int level, int window, ChunkProgress? progress = null) => codec == ChunkCodec.Bzip2
         ? throw new ArgumentOutOfRangeException(nameof(codec), codec, "bzip2 chunks are compressed by the archive helper")
         : new(output, ChunkBytes(codec), window, OutputBound(codec, ChunkBytes(codec)),
-            (input, compressed, stop) => Task.FromResult(Compress(codec, level, input, compressed, stop)));
+            (input, compressed, stop) => Task.FromResult(Compress((codec, level), input, compressed, progress, stop)), progress);
 
     /// <summary>T-F624: a stream of bzip2 chunks, each compressed by <paramref name="compress"/> (the archive
-    /// helper's runs, <see cref="Services.Sandbox.HelperBzip2Chunks"/>).</summary>
-    internal static ChunkedCompressionStream CreateBzip2(Stream output, int window, Func<ReadOnlyMemory<byte>, Memory<byte>, CancellationToken, Task<int>> compress) =>
-        new(output, Bzip2ChunkBytes, window, OutputBound(ChunkCodec.Bzip2, Bzip2ChunkBytes), compress);
+    /// helper's runs, <see cref="Services.Sandbox.HelperBzip2Chunks"/>), which tells <paramref name="progress"/> itself.</summary>
+    internal static ChunkedCompressionStream CreateBzip2(
+        Stream output, int window, Func<ReadOnlyMemory<byte>, Memory<byte>, CancellationToken, Task<int>> compress, ChunkProgress? progress = null) =>
+        new(output, Bzip2ChunkBytes, window, OutputBound(ChunkCodec.Bzip2, Bzip2ChunkBytes), compress, progress);
 
     /// <summary>T-F623: how many buffers this stream has made; a window's worth however many chunks.</summary>
     internal int BuffersMade { get; private set; }
@@ -149,8 +154,10 @@ internal sealed class ChunkedCompressionStream : Stream
     // stream's own buffer, of the codec's bound: a stream over it never grows.
     // T-F644: fed in slices, so a cancel stops a chunk within one: a whole chunk is seconds at the top levels.
     // A coder's output does not depend on how its input is cut.
-    private static int Compress(ChunkCodec codec, int level, ReadOnlyMemory<byte> input, Memory<byte> output, CancellationToken stop)
+    private static int Compress(
+        (ChunkCodec Codec, int Level) choice, ReadOnlyMemory<byte> input, Memory<byte> output, ChunkProgress? progress, CancellationToken stop)
     {
+        (ChunkCodec codec, int level) = choice;
         using UnmanagedMemoryStream compressed = NativeBuffer.OpenWrite(output);
         int chunkLevel = LevelFor(codec, level, input);
         using (Stream coder = codec == ChunkCodec.Gzip
@@ -160,7 +167,9 @@ internal sealed class ChunkedCompressionStream : Stream
             for (int at = 0; at < input.Length; at += SliceBytes)
             {
                 stop.ThrowIfCancellationRequested();
-                coder.Write(input.Span.Slice(at, Math.Min(SliceBytes, input.Length - at)));
+                int slice = Math.Min(SliceBytes, input.Length - at);
+                coder.Write(input.Span.Slice(at, slice));
+                progress?.Compressed(slice);
             }
         }
         return checked((int)compressed.Position);
@@ -201,6 +210,7 @@ internal sealed class ChunkedCompressionStream : Stream
                 int take = Math.Min(buffer.Length, _chunkBytes - _filled);
                 buffer.Span[..take].CopyTo(_chunk.Memory.Span[_filled..]);
                 _filled += take;
+                _progress?.Taken(take);
                 buffer = buffer[take..];
                 if (_filled == _chunkBytes)
                     await SubmitAsync(cancellationToken).ConfigureAwait(false);
