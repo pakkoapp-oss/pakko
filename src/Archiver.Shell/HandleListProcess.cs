@@ -52,7 +52,7 @@ internal sealed partial class HandleListProcess : IStartedWindow
             }
 
             // T-F642: no handle at all is no list (an empty one is invalid) and no inheritance.
-            using HandleListAttribute? attributes = raw.Length == 0 ? null : new HandleListAttribute(raw);
+            using var attributes = HandleListAttribute.For(raw);
             var startup = new STARTUPINFOEX { lpAttributeList = attributes?.List ?? IntPtr.Zero };
             startup.StartupInfo.cb = Marshal.SizeOf<STARTUPINFOEX>();
 
@@ -131,7 +131,9 @@ internal sealed partial class HandleListProcess : IStartedWindow
         private IntPtr _handles;
         private bool _initialized;
 
-        public HandleListAttribute(IntPtr[] handles)
+        public static HandleListAttribute? For(IntPtr[] handles) => handles.Length == 0 ? null : new HandleListAttribute(handles);
+
+        private HandleListAttribute(IntPtr[] handles)
         {
             try
             {

@@ -219,8 +219,7 @@ public sealed class SharedWindowCommandTests : IDisposable
         ResultText? result = await CloseResultIfAnyAsync(row, run);
         await run.WaitAsync(Wait);
 
-        if (result is not null)
-            result.Severity.Should().Be(ResultSeverity.Information, result.Text);
+        result?.Severity.Should().Be(ResultSeverity.Information, result.Text);
         if (command is Command.ExtractHere or Command.ExtractFlat or Command.ExtractFolder)
             File.ReadAllText(Path.Combine(fixture.Destination!, "secret.txt")).Should().Be("S");
         NeighbourIsUntouched(neighbour);

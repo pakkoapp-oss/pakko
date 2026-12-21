@@ -31,9 +31,9 @@ public static partial class PipePeer
     /// Whether the client opened the pipe on this computer, not through its network name (<c>\\localhost\pipe\</c>
     /// included). Neither .NET's server nor <c>CurrentUserOnly</c> refuses the same user's network sign-in.
     /// </summary>
-    public static unsafe bool IsLocalClient(SafePipeHandle pipe)
+    public static bool IsLocalClient(SafePipeHandle pipe)
     {
-        char* name = stackalloc char[MostComputerNameChars];
+        char[] name = new char[MostComputerNameChars];
         // For a local client there is no name, and this error says so; any other outcome is not proof of one.
         return !GetNamedPipeClientComputerNameW(pipe, name, MostComputerNameChars * sizeof(char))
             && Marshal.GetLastPInvokeError() == ErrorPipeLocal;
@@ -64,14 +64,11 @@ public static partial class PipePeer
         return ImagePath(process);
     }
 
-    private static unsafe string? ImagePath(SafeProcessHandle process)
+    private static string? ImagePath(SafeProcessHandle process)
     {
         char[] buffer = new char[MostPathChars];
         uint length = (uint)buffer.Length;
-        fixed (char* name = buffer)
-        {
-            return QueryFullProcessImageNameW(process, 0, name, ref length) ? new string(name, 0, (int)length) : null;
-        }
+        return QueryFullProcessImageNameW(process, 0, buffer, ref length) ? new string(buffer, 0, (int)length) : null;
     }
 
     private static bool PeerId(SafePipeHandle pipe, bool client, out uint id) =>
@@ -85,9 +82,9 @@ public static partial class PipePeer
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint processId);
 
-    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static unsafe partial bool GetNamedPipeClientComputerNameW(SafePipeHandle pipe, char* computerName, uint nameBytes);
+    private static partial bool GetNamedPipeClientComputerNameW(SafePipeHandle pipe, [Out] char[] computerName, uint nameBytes);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -96,7 +93,7 @@ public static partial class PipePeer
     [LibraryImport("kernel32.dll", SetLastError = true)]
     private static partial SafeProcessHandle OpenProcess(uint desiredAccess, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, uint processId);
 
-    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static unsafe partial bool QueryFullProcessImageNameW(SafeProcessHandle process, uint flags, char* exeName, ref uint size);
+    private static partial bool QueryFullProcessImageNameW(SafeProcessHandle process, uint flags, [Out] char[] exeName, ref uint size);
 }

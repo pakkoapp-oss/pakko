@@ -102,7 +102,7 @@ internal sealed partial class SharedOperationWindow : IDisposable
     {
         // Before anything is hidden: XAML moves the focus off a control that goes, into whichever row comes next.
         int? focused = FocusedRow();
-        IReadOnlyList<ListRow> rows = _list.VisibleRows;
+        IReadOnlyList<ListRow> rows = _list.VisibleRows();
         if (_list.UnfinishedCount == 0)
             _question.Visibility = Visibility.Collapsed; // nothing is left to cancel, and its button would dismiss results
 
@@ -167,7 +167,7 @@ internal sealed partial class SharedOperationWindow : IDisposable
             _fittedClient = _frame.FitOneOperation();
         _frame.CenterOnWorkArea();
         _frame.Window.Activate();
-        if (_list.VisibleRows is [var first, ..])
+        if (_list.VisibleRows() is [var first, ..])
             _views[first.Id].View.FocusDefault();
     }
 
@@ -316,7 +316,7 @@ internal sealed partial class SharedOperationWindow : IDisposable
 
     private void RenderQuestionText()
     {
-        if (_question.Visibility != Visibility.Visible || _list.VisibleRows is not [var first, ..])
+        if (_question.Visibility != Visibility.Visible || _list.VisibleRows() is not [var first, ..])
             return;
         OperationWindowModel strings = first.Model;
         _questionText.Text = string.Format(CultureInfo.CurrentCulture, strings.Text(WindowStrings.CloseAllQuestion), _list.UnfinishedCount);
