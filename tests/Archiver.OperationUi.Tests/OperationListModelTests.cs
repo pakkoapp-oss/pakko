@@ -305,6 +305,136 @@ public sealed class OperationListModelTests
         list.Row(2)!.Phase.Should().Be(WindowPhase.Running);
     }
 
+    // Its Begin and its question come together, before its show delay: the window is up already, behind Explorer.
+    [Fact]
+    public void APromptOfARowNotShownYet_ActivatesTheShownWindow()
+    {
+        OperationListModel list = ListWith(1, 2);
+        Run(list, 1);
+        list.Receive(2, new Begin("b", ProgressKind.Bytes));
+
+        ListUpdate update = list.Receive(2, new AskPassword(1, "b.zip", 1, false, false));
+
+        update.Command.Should().Be(ListCommand.Activate);
+        update.AskingRow.Should().Be(2);
+    }
+
+    [Fact]
+    public void TheNextPromptOfARow_ActivatesNamingThatRow()
+    {
+        OperationListModel list = ListWith(1, 2);
+        Run(list, 1);
+        Run(list, 2);
+        list.Receive(1, new AskConfirm(1, "t", "m", "y", "n"));
+        list.Receive(2, new AskConfirm(1, "t", "m", "y", "n"));
+        list.Receive(2, new AskConfirm(2, "t", "m", "y", "n"));
+
+        ListUpdate update = list.AnswerConfirm(2, true);
+
+        update.Command.Should().Be(ListCommand.Activate);
+        update.AskingRow.Should().Be(2);
+    }
+
+    [Fact]
+    public void Escape_ClosesALoneOperationsResult_AsItsOwnWindowDid()
+    {
+        OperationListModel list = ListWith(1);
+        Run(list, 1);
+        list.Receive(1, new Complete(new ResultText(ResultSeverity.Information, "t", "ok")));
+
+        list.Escape(1, applyToAllChecked: false).Command.Should().Be(ListCommand.Close);
+    }
+
+    [Fact]
+    public void Escape_InTheStack_DismissesNoResult()
+    {
+        OperationListModel list = ListWith(1, 2);
+        Run(list, 1);
+        Run(list, 2);
+        list.Receive(1, new Complete(new ResultText(ResultSeverity.Information, "t", "ok")));
+
+        list.Escape(1, applyToAllChecked: false).Should().Be(ListUpdate.Nothing);
+    }
+
+    // --- Keyboard focus: a key press aimed at one row never answers another ---
+
+    [Fact]
+    public void Focus_GoesToTheRowThatAsks_NotToTheFirstAsking()
+    {
+        OperationListModel list = ListWith(1, 2, 3);
+        Run(list, 1);
+        Run(list, 2);
+        Run(list, 3);
+        list.Receive(1, new AskConfirm(1, "t", "m", "y", "n"));
+        list.Receive(2, new AskConfirm(1, "t", "m", "y", "n"));
+
+        list.FocusTarget(focused: 3, asking: 2, changed: []).Should().Be(2);
+        list.FocusTarget(focused: null, asking: 2, changed: []).Should().Be(2);
+    }
+
+    [Fact]
+    public void Focus_StaysInARowWithAQuestionOpen_WhenAnotherRowAsks()
+    {
+        OperationListModel list = ListWith(1, 2);
+        Run(list, 1);
+        Run(list, 2);
+        list.Receive(2, new AskPassword(1, "b.zip", 1, false, false));
+        list.Receive(1, new AskPassword(1, "a.zip", 1, false, false));
+
+        list.FocusTarget(focused: 2, asking: 1, changed: []).Should().BeNull();
+    }
+
+    [Fact]
+    public void Focus_InTheRowThatAsksAgain_GoesToItsNewQuestion()
+    {
+        OperationListModel list = ListWith(1, 2);
+        Run(list, 1);
+        Run(list, 2);
+        list.Receive(2, new AskConflict(2, @"D:\b", null, null, false));
+
+        list.FocusTarget(focused: 2, asking: 2, changed: []).Should().Be(2);
+    }
+
+    [Fact]
+    public void Focus_IsNotTakenByAnotherRowsResult()
+    {
+        OperationListModel list = ListWith(1, 2);
+        Run(list, 1);
+        Run(list, 2);
+        list.Receive(1, new Complete(new ResultText(ResultSeverity.Information, "t", "ok")));
+
+        list.FocusTarget(focused: 2, asking: null, changed: [1]).Should().BeNull();
+        list.FocusTarget(focused: 1, asking: null, changed: [1]).Should().Be(1);
+        list.FocusTarget(focused: 2, asking: null, changed: [1, 2]).Should().Be(2);
+        list.FocusTarget(focused: null, asking: null, changed: [1]).Should().Be(1);
+        list.FocusTarget(focused: null, asking: null, changed: []).Should().BeNull();
+    }
+
+    // --- A window with nothing to show is hidden ---
+
+    [Fact]
+    public void TheLastVisibleRowGoing_WithAnotherNotShownYet_HidesTheWindow_AndTheOtherShowsIt()
+    {
+        OperationListModel list = ListWith(1, 2);
+        Run(list, 1);
+        list.Receive(2, new Begin("b", ProgressKind.Bytes));
+
+        list.Receive(1, new Complete(null)).Command.Should().Be(ListCommand.Hide);
+        list.ShowDelayElapsed(2).Command.Should().Be(ListCommand.Show);
+    }
+
+    [Fact]
+    public void CloseAll_LeavingOnlyARowNeverShown_HidesTheWindow_UntilItEnds()
+    {
+        OperationListModel list = ListWith(1, 2);
+        Run(list, 1);
+        list.Receive(1, new Complete(new ResultText(ResultSeverity.Information, "t", "ok")));
+        list.Receive(2, new Begin("hidden", ProgressKind.Bytes));
+
+        list.ConfirmCloseAll().Command.Should().Be(ListCommand.Hide);
+        list.Receive(2, new Complete(null)).Command.Should().Be(ListCommand.Close);
+    }
+
     // --- Taskbar ---
 
     [Fact]
@@ -514,6 +644,50 @@ public sealed class OperationListModelTests
         update.Command.Should().Be(ListCommand.Close);
         update.Send.Should().BeEquivalentTo(new[] { new Outgoing(1, new WindowClosed()), new Outgoing(2, new WindowClosed()) });
         update.EndConnections.Should().BeEquivalentTo(BothRows);
+    }
+
+    // Between its HelperReady and its Begin a Shell takes WindowClosed alone for a window gone, and works on unseen.
+    [Fact]
+    public void ConfirmCloseAll_ARowWithoutBegin_IsCancelledBeforeItsWindowCloses()
+    {
+        OperationListModel list = ListWith(1, 2);
+        Run(list, 1);
+
+        ListUpdate update = list.ConfirmCloseAll();
+
+        To(update, 2).Should().Equal(new CancelRequested(), new WindowClosed());
+        update.EndConnections.Should().Equal(2);
+    }
+
+    [Fact]
+    public void CloseAll_WithOnlyCancellingRowsLeft_ClosesAtOnce()
+    {
+        OperationListModel list = ListWith(1, 2);
+        Run(list, 1);
+        Run(list, 2);
+        list.CloseRow(1);
+        list.CloseRow(2);
+
+        ListUpdate update = list.CloseAll();
+
+        update.Command.Should().Be(ListCommand.Close);
+        update.EndConnections.Should().BeEquivalentTo(BothRows);
+    }
+
+    [Fact]
+    public void ClosingAll_IsOverOnceOnlyResultsAreLeft_AndANewCommandIsTaken()
+    {
+        OperationListModel list = ListWith(1);
+        Run(list, 1);
+        list.ConfirmCloseAll();
+        list.Receive(1, new Complete(new ResultText(ResultSeverity.Error, "t", "bad")));
+
+        list.IsClosingAll.Should().BeFalse();
+        To(list.Connect(2), 2).Should().Equal(new HelperReady(FrameCodec.ProtocolVersion));
+        list.IsClosingAll.Should().BeFalse("the new command is not part of what was cancelled");
+        list.Receive(2, new Begin("b", ProgressKind.Bytes));
+        list.ShowDelayElapsed(2);
+        list.VisibleRows.Select(r => r.Id).Should().Equal(1, 2);
     }
 
     // --- A Shell gone (decision 8) ---

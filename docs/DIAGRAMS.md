@@ -1176,9 +1176,9 @@ sequenceDiagram
         H-->>HUI: HelperReady — a row, the rest as below over this one connection
     else no such pipe
         HUI->>H: under a Local mutex, CreateProcessW --serve with no handle inherited, then connect as above —<br/>the session reads its HelperReady, and a Refused fails over to the Win32 windows
-    else Refused(Closing) — the window on its way out
+    else Refused(Closing), or the connection ended without an answer — the window on its way out
         HUI->>H: one new start, as above
-    else Refused(Full), no answer in 2 s, a busy pipe past 0.5 s or another program on it — not a byte sent
+    else Refused(Full), no answer in 5 s, a busy pipe past 0.5 s or another program on it — not a byte sent
         Note over HUI,H: the operation's own window, the rest of this diagram as before
     end
     Note over HUI,H: in the shared window Kill ends only this connection, WindowClosed is this row closed, and the process stays for the other rows

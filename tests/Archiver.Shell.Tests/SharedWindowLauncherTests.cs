@@ -25,9 +25,9 @@ public sealed class SharedWindowLauncherTests : IDisposable
         _ownWindow.Dispose();
     }
 
-    private FakeSharedWindow Window(Func<int, ProtocolMessage?>? answer = null, bool exitAfterRefusing = false)
+    private FakeSharedWindow Window(Func<int, ProtocolMessage?>? answer = null, bool exitAfterRefusing = false, TimeSpan uiStartsAfter = default)
     {
-        var window = FakeSharedWindow.Start(_pipe, answer, exitAfterRefusing);
+        var window = FakeSharedWindow.Start(_pipe, answer, exitAfterRefusing, uiStartsAfter);
         _owned.Add(window);
         return window;
     }
@@ -123,6 +123,24 @@ public sealed class SharedWindowLauncherTests : IDisposable
             closing.Dispose();
             return StartFake();
         }).Launch());
+
+        _starts.Should().Be(1);
+        _ownWindow.Launches.Should().Be(0);
+        FrameCodec.Read(connection.FromHelper).Should().Be(new HelperReady(FrameCodec.ProtocolVersion));
+    }
+
+    // As SharedWindowApp exits: a Shell taken in just before gets the end of its connection, no Refused.
+    [Fact]
+    public void AWindowGoneWithoutAnAnswer_GivesOneNewWindow()
+    {
+        FakeSharedWindow? leaving = null;
+        leaving = Window(_ =>
+        {
+            leaving!.Dispose();
+            return null;
+        });
+
+        HelperConnection connection = Own(Launcher().Launch());
 
         _starts.Should().Be(1);
         _ownWindow.Launches.Should().Be(0);
@@ -241,6 +259,37 @@ public sealed class SharedWindowLauncherTests : IDisposable
         _starts.Should().Be(1);
         _ownWindow.Launches.Should().Be(0);
         await Within(() => started!.Locked(l => l.UnfinishedCount) == 8);
+    }
+
+    // WinUI may take seconds to start on a cold machine: the Shells that come meanwhile wait for the same window, and none
+    // of them holds the start mutex while it waits for its answer.
+    [Fact]
+    public async Task FiveShellsWhileTheWindowStartsSlowly_AllJoinIt()
+    {
+        FakeSharedWindow? started = null;
+        Func<IStartedWindow> start = () =>
+        {
+            started = Window(uiStartsAfter: TimeSpan.FromSeconds(1.5));
+            return new StartedFake(() => false);
+        };
+
+        HelperConnection[] connections = await Task.WhenAll(Enumerable.Range(0, 5)
+            .Select(_ => Task.Run(() => Launcher(start: start).Launch())));
+        foreach (HelperConnection connection in connections)
+            Own(connection);
+
+        _starts.Should().Be(1);
+        _ownWindow.Launches.Should().Be(0);
+        await Within(() => started!.Locked(l => l.UnfinishedCount) == 5);
+    }
+
+    [Fact]
+    public void TheTimeLimits_LetEveryShellWaitAsLongAsTheOneThatStartedTheWindow()
+    {
+        var launcher = new SharedWindowLauncher(_pipe, _mutex, StartFake, _ => true, _ownWindow);
+
+        launcher.HandshakeTimeout.Should().BeGreaterThanOrEqualTo(new HelperOperationUi(launcher, new Win32OperationUi()).ReadyTimeout);
+        launcher.StartMutexTimeout.Should().BeGreaterThan(launcher.StartedConnectTimeout);
     }
 
     [Fact]

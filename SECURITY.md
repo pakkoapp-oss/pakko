@@ -898,7 +898,7 @@ one-click and unencrypted.
   share a window. It is created with `PipeOptions.CurrentUserOnly`: an owner-only DACL, so other
   users cannot open it. Programs of the same user can (the .NET source, quoted in `DECISIONS.md`'s
   T-F642 step 0), so both ends check the program on the other side of every connection: the window
-  admits only `Archiver.Shell.exe` from its own folder, and Shell talks only to
+  admits only `Archiver.Shell.exe` from its own folder, never a client from the network, and Shell talks only to
   `Archiver.OperationUi.exe` from its own folder (`GetNamedPipeClientProcessId` /
   `GetNamedPipeServerProcessId`, `QueryFullProcessImageName`, then the pipe checked still connected
   to that same process). Anything else gets not a byte, and the command uses its own window. This

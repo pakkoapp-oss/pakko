@@ -15,9 +15,11 @@ internal sealed class FakeSharedWindow : IDisposable
     private readonly ConcurrentQueue<(int Id, ProtocolMessage? Message)> _received = new();
 
     private readonly bool _exitAfterRefusing;
+    private readonly Task _uiRuns;
 
-    private FakeSharedWindow(string pipeName, Func<int, ProtocolMessage?>? answer, bool exitAfterRefusing)
+    private FakeSharedWindow(string pipeName, Func<int, ProtocolMessage?>? answer, bool exitAfterRefusing, TimeSpan uiStartsAfter)
     {
+        _uiRuns = Task.Delay(uiStartsAfter);
         _exitAfterRefusing = exitAfterRefusing;
         _server = SharedWindowServer.Start(pipeName, _ => true, id => OnConnected(id, answer), OnReceived);
     }
@@ -41,8 +43,10 @@ internal sealed class FakeSharedWindow : IDisposable
 
     /// <summary>A window that runs its row model; <paramref name="answer"/> replaces its handshake (Refused, silence).</summary>
     /// <param name="exitAfterRefusing">As SharedWindowApp on its way out: it takes no more Shells once it refused one.</param>
-    public static FakeSharedWindow Start(string pipeName, Func<int, ProtocolMessage?>? answer = null, bool exitAfterRefusing = false) =>
-        new(pipeName, answer, exitAfterRefusing);
+    /// <param name="uiStartsAfter">Its pipe is there at once, but it answers nobody before this: WinUI starting.</param>
+    public static FakeSharedWindow Start(string pipeName, Func<int, ProtocolMessage?>? answer = null, bool exitAfterRefusing = false,
+        TimeSpan uiStartsAfter = default) =>
+        new(pipeName, answer, exitAfterRefusing, uiStartsAfter);
 
     public T Locked<T>(Func<OperationListModel, T> read)
     {
@@ -80,6 +84,14 @@ internal sealed class FakeSharedWindow : IDisposable
     {
         Interlocked.Increment(ref _connections);
         Volatile.Write(ref _lastConnected, id);
+        if (_uiRuns.IsCompleted)
+            Answer(id, answer);
+        else
+            _ = _uiRuns.ContinueWith(_ => Answer(id, answer), TaskScheduler.Default);
+    }
+
+    private void Answer(int id, Func<int, ProtocolMessage?>? answer)
+    {
         lock (_lock)
         {
             if (answer is null)
@@ -128,7 +140,7 @@ internal sealed class FakeSharedWindow : IDisposable
 /// <summary>What the launcher gets back from starting a window: whether it already exited, nothing to dispose.</summary>
 internal sealed class StartedFake(Func<bool> hasExited) : IStartedWindow
 {
-    public bool HasExited => hasExited();
+    public bool WaitForExit(TimeSpan timeout) => SpinWait.SpinUntil(hasExited, timeout);
 
     public void Dispose()
     {

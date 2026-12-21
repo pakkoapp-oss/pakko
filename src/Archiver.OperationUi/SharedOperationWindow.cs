@@ -95,9 +95,17 @@ internal sealed partial class SharedOperationWindow : IDisposable
 
     public Microsoft.UI.Dispatching.DispatcherQueue DispatcherQueue => _frame.Window.DispatcherQueue;
 
-    public void Render()
+    public void Render() => Focus(RenderRows(asking: null));
+
+    // Returns the row that takes the focus.
+    private int? RenderRows(int? asking)
     {
+        // Before anything is hidden: XAML moves the focus off a control that goes, into whichever row comes next.
+        int? focused = FocusedRow();
         IReadOnlyList<ListRow> rows = _list.VisibleRows;
+        if (_list.UnfinishedCount == 0)
+            _question.Visibility = Visibility.Collapsed; // nothing is left to cancel, and its button would dismiss results
+
         bool compact = _list.IsStacked;
         _frame.Window.Title = rows.Count == 1 && !compact ? rows[0].Model.Title : "Pakko";
         _taskbar.Show((uint)_list.IndicatorState, _list.IndicatorPercent);
@@ -105,8 +113,7 @@ internal sealed partial class SharedOperationWindow : IDisposable
             _frame.SetRightToLeft(rows[0].Model.RightToLeft);
 
         SyncViews(rows);
-        bool anyViewChanged = false;
-        int? changedRow = null;
+        var changed = new List<int>();
         for (int i = 0; i < rows.Count; i++)
         {
             ListRow row = rows[i];
@@ -114,10 +121,7 @@ internal sealed partial class SharedOperationWindow : IDisposable
             view.SetCompact(compact);
             container.BorderThickness = new Thickness(0, 0, 0, compact && i < rows.Count - 1 ? 1 : 0);
             if (view.Render(row.EndedUnexpectedly))
-            {
-                anyViewChanged = true;
-                changedRow ??= row.Id;
-            }
+                changed.Add(row.Id);
         }
         RenderQuestionText();
 
@@ -130,18 +134,26 @@ internal sealed partial class SharedOperationWindow : IDisposable
         {
             if (compact)
             {
-                if (layoutChanged || anyViewChanged)
+                if (layoutChanged || changed.Count > 0)
                     FitStack();
             }
             else
             {
                 SizeInt32 client = appWindow.ClientSize;
-                if (WindowFit.ShouldFit(anyViewChanged || layoutChanged, client.Width, client.Height, _frame.Scale(), _fittedClient))
+                if (WindowFit.ShouldFit(changed.Count > 0 || layoutChanged, client.Width, client.Height, _frame.Scale(), _fittedClient))
                     _fittedClient = _frame.FitOneOperation();
             }
-            if (changedRow is { } id && !AnotherRowIsTyping(id))
-                _views[id].View.FocusDefault();
+            // While it is asked whether to cancel them all, Enter stays that question's.
+            if (_question.Visibility == Visibility.Collapsed)
+                return _list.FocusTarget(focused, asking, changed);
         }
+        return null;
+    }
+
+    private void Focus(int? row)
+    {
+        if (row is { } id && _views.TryGetValue(id, out (OperationView View, Border Container) target))
+            target.View.FocusDefault();
     }
 
     /// <summary>The first row became visible: size, center (first show only), take the foreground.</summary>
@@ -160,15 +172,14 @@ internal sealed partial class SharedOperationWindow : IDisposable
     }
 
     /// <summary>
-    /// A prompt came up: render and bring the window forward. Focus goes to the first row asking, unless a password is
-    /// being typed in another row: what is typed is never taken away (decision 11).
+    /// A prompt came up in <paramref name="asking"/>: render and bring the window forward; whether the focus goes there
+    /// is <see cref="OperationListModel.FocusTarget"/>'s.
     /// </summary>
-    public void ActivatePrompt()
+    public void ActivatePrompt(int? asking)
     {
-        Render();
+        int? target = RenderRows(asking);
         _frame.Window.Activate();
-        if (_list.VisibleRows.FirstOrDefault(r => r.Model.Prompt is not null) is { } asking && !AnotherRowIsTyping(asking.Id))
-            _views[asking.Id].View.FocusDefault();
+        Focus(target);
     }
 
     /// <summary>Decision 9: the X with operations unfinished asks, inside the window, whether to cancel them all.</summary>
@@ -182,7 +193,7 @@ internal sealed partial class SharedOperationWindow : IDisposable
         _keepRunning.Focus(FocusState.Programmatic);
     }
 
-    /// <summary>No row is left: hide until the next Shell, or the host's exit.</summary>
+    /// <summary>No row is left to see: hide until the next one shows, or the host's exit.</summary>
     public void Hide()
     {
         HideQuestion();
@@ -212,11 +223,11 @@ internal sealed partial class SharedOperationWindow : IDisposable
         var visible = new HashSet<int>(rows.Select(r => r.Id));
         foreach (int gone in _views.Keys.Where(id => !visible.Contains(id)).ToArray())
         {
-            Border container = _views[gone].Container;
+            (OperationView view, Border container) = _views[gone];
             _views.Remove(gone);
+            view.ForgetPassword();
             // A row closed by hand goes at once: the click that closed it is the one the person aimed.
-            _leaving.PointerMoved(inside: _frame.PointerIsOver());
-            if (!_closedByHand.Remove(gone) && _leaving.Leave(gone, _list.IsStacked))
+            if (!_closedByHand.Remove(gone) && _leaving.Leave(gone, _list.IsStacked, _frame.PointerIsOver()))
             {
                 container.IsHitTestVisible = false;
                 container.Opacity = 0.5;
@@ -235,7 +246,8 @@ internal sealed partial class SharedOperationWindow : IDisposable
             int id = row.Id;
             var view = new OperationView(row.Model, action =>
             {
-                if (action is RowAction.Close)
+                // Cancel is the same action, but its row goes later, on its own: the click it moves under is another one.
+                if (action is RowAction.Close && row.IsFinished)
                     _closedByHand.Add(id);
                 _act(id, action);
             }, automationSuffix: id.ToString(CultureInfo.InvariantCulture));
@@ -336,7 +348,7 @@ internal sealed partial class SharedOperationWindow : IDisposable
     // The row holding the keyboard focus; with one row shown, that row.
     private int? FocusedRow()
     {
-        if (FocusManager.GetFocusedElement(_frame.Window.Content.XamlRoot) is DependencyObject focused)
+        if (_frame.Window.Content.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is DependencyObject focused)
         {
             for (DependencyObject? node = focused; node is not null; node = VisualTreeHelper.GetParent(node))
             {
@@ -349,8 +361,6 @@ internal sealed partial class SharedOperationWindow : IDisposable
         }
         return _views.Count == 1 ? _views.Keys.First() : null;
     }
-
-    private bool AnotherRowIsTyping(int id) => _views.Any(v => v.Key != id && v.Value.View.IsTypingPassword);
 
     private static Brush Separator() => WinRT.CastExtensions.As<Brush>(Application.Current.Resources["DividerStrokeColorDefaultBrush"]);
 }

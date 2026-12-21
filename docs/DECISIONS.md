@@ -15130,7 +15130,8 @@ instance, `CurrentUserOnly` no guard against the same user) are now rules of ste
 one row (protocol 4: a `Hello` per connection, answered `HelperReady` or `Refused(Full|Closing)`, the row messages as
 before). Order of fallback: the shared window, the Shell's own window over two anonymous pipes (the old `--in/--out`),
 native Win32 dialogs. The window process leaves 3 s after its last row, refusing new connections first (`Closing`), so a
-late Shell starts a new one at once instead of waiting.
+late Shell starts a new one at once instead of waiting. A Shell taken in just before the exit gets the end of its
+connection instead, and treats it as `Closing`.
 
 **Why these details:**
 - The pipe name carries the protocol version, culture, integrity level, session and the user's SID hash: an old window
@@ -15141,7 +15142,8 @@ late Shell starts a new one at once instead of waiting.
 - A write queue per row: one Shell that does not read never freezes the others; a bad frame ends only its own row.
 - The launcher connects outside `DeferredOperationSession`'s lock, so `Report()` never waits on a pipe; the window is
   started with no inherited handle, so it never holds a tar pipe of the Shell that started it.
-- Esc without a prompt does nothing in the list (it cancelled the operation in the own window); the X with rows still
+- Esc without a prompt does nothing in the list (it cancelled the operation in the own window), but for a lone
+  operation's result, which it closes as before; the X with rows still
   running asks inside the window, "Cancel all" ends each by its own Cancel and the window waits for their ends.
 - A prompt's row keeps its operation's name above the question (found on device: the question replaced it).
 - A row that ends clean stays, dimmed and not clickable, while the pointer is over a stack, until the pointer leaves or
@@ -15149,6 +15151,21 @@ late Shell starts a new one at once instead of waiting.
   hand goes at once. The window asks Windows where the pointer is (`GetCursorPos`, `GetWindowRect`) when a row ends and
   every 250 ms while one is held. XAML's pointer events were tried first and failed on device: an empty area of a panel
   without a background gets none, and `PointerExited` bubbles up from every button the pointer leaves.
+
+**Found by the review before merge (fresh reviewer, 2026-12-21), each fixed with a test seen red where Core decides it:**
+- Focus is Core's (`OperationListModel.FocusTarget`): a prompt takes it unless the focused row has a question open, a
+  result only within its own row. It went to the first row asking and to any row with a new result, so an Enter meant for
+  one operation answered another. A prompt of a row not shown yet now brings a shown window forward.
+- A Shell that joins a window still starting waits 5 s for its answer, as the one that started it, and never under the
+  start mutex; 2 s gave several windows on a slow start.
+- "Cancel all" sends `CancelRequested` before `WindowClosed` to a Shell that has not sent `Begin`: `WindowClosed` alone
+  means the window is gone, and the operation went on unseen.
+- With only rows not shown yet left, the window hides instead of standing empty; with only cancelling rows left, X closes.
+- The window refuses a client that came over the network (`GetNamedPipeClientComputerNameW`): neither .NET's server nor
+  `CurrentUserOnly` does, and such a client's process id is what it says. Through `\\localhost\pipe\` Windows gave an id
+  of no process, so the program check already failed; the new check does not rest on that.
+- Progress reports waiting together are drawn once: every render draws all rows. Questions, results and clicks still
+  draw at once.
 
 **Rejected:** a row per archive of one multi-archive command (the command reads them in turn; its row says "Archive 1 of
 2" and Cancel ends all of them); a `ListView` with templates (AOT and `{Binding}`, and 64 rows need no virtualization);

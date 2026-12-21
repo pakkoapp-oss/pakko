@@ -19,6 +19,9 @@ public enum ListCommand
     /// <summary>The title bar's X with operations unfinished: ask whether to cancel them all.</summary>
     AskCloseAll,
 
+    /// <summary>No row is left to see, but some are not finished: hide the window, the process stays for them.</summary>
+    Hide,
+
     /// <summary>No row is left: hide the window; the host exits after a short wait unless a Shell connects.</summary>
     Close,
 }
@@ -32,6 +35,9 @@ public sealed record Outgoing(int Row, ProtocolMessage Message);
 public sealed record ListUpdate(ListCommand Command, IReadOnlyList<Outgoing> Send, IReadOnlyList<int> EndConnections)
 {
     public static readonly ListUpdate Nothing = new(ListCommand.None, [], []);
+
+    /// <summary>With <see cref="ListCommand.Activate"/>: the row whose prompt came up.</summary>
+    public int? AskingRow { get; init; }
 }
 
 /// <summary>One Shell's operation in the shared window.</summary>
@@ -46,7 +52,8 @@ public sealed class ListRow(int id)
 
     internal bool IsShown => Model.IsVisible && Model.Phase != WindowPhase.Closed;
 
-    internal bool IsFinished => EndedUnexpectedly || Model.Phase == WindowPhase.Result;
+    /// <summary>Only its Close is left: a result, or its Shell gone.</summary>
+    public bool IsFinished => EndedUnexpectedly || Model.Phase == WindowPhase.Result;
 }
 
 /// <summary>
@@ -59,7 +66,12 @@ public sealed class OperationListModel
     private readonly List<ListRow> _rows = [];
     private bool _exiting;
 
-    public bool IsClosingAll { get; private set; }
+    /// <summary>Cancel all was chosen and a row still winds down; results left on screen are not waited for.</summary>
+    public bool IsClosingAll
+    {
+        get => field && _rows.Exists(r => !r.IsFinished);
+        private set;
+    }
 
     /// <summary>The window has shown two rows at once; it keeps the compact rows until it closes.</summary>
     public bool IsStacked { get; private set; }
@@ -111,6 +123,7 @@ public sealed class OperationListModel
         if (_rows.Count >= SharedWindowName.MostRows)
             return Refuse(id, RefusalReason.Full);
 
+        IsClosingAll = false;
         _rows.Add(new ListRow(id));
         return new ListUpdate(ListCommand.None, [new Outgoing(id, new HelperReady(FrameCodec.ProtocolVersion))], []);
     }
@@ -144,9 +157,18 @@ public sealed class OperationListModel
 
     public ListUpdate DeclinePassword(int id) => On(id, m => m.DeclinePassword());
 
-    /// <summary>Esc answers the focused row's prompt; without one it does nothing (one key must not cancel one of many).</summary>
-    public ListUpdate Escape(int id, bool applyToAllChecked) =>
-        Find(id)?.Model.Prompt is null ? ListUpdate.Nothing : On(id, m => m.Escape(applyToAllChecked));
+    /// <summary>
+    /// Esc answers the focused row's prompt, and closes a lone operation's result as its own window did; otherwise it
+    /// does nothing (one key must not cancel or dismiss one of many).
+    /// </summary>
+    public ListUpdate Escape(int id, bool applyToAllChecked)
+    {
+        if (Find(id) is not { } row)
+            return ListUpdate.Nothing;
+        if (row.Model.Prompt is not null)
+            return On(id, m => m.Escape(applyToAllChecked));
+        return row.IsFinished && !IsStacked ? CloseRow(id) : ListUpdate.Nothing;
+    }
 
     /// <summary>What a person did in one row's view, routed to that row alone.</summary>
     public ListUpdate Act(int id, RowAction action) => action switch
@@ -172,15 +194,11 @@ public sealed class OperationListModel
     }
 
     /// <summary>
-    /// The title bar's X or Alt+F4. Only results left: close. Operations unfinished: ask. Asked and confirmed
-    /// already: close at once, each Shell finishes its cancel on its own.
+    /// The title bar's X or Alt+F4. Operations unfinished: ask. Only results and rows already cancelling left: close
+    /// at once, each Shell finishes its cancel on its own.
     /// </summary>
-    public ListUpdate CloseAll()
-    {
-        if (IsClosingAll)
-            return CloseEverything();
-        return UnfinishedCount > 0 ? new ListUpdate(ListCommand.AskCloseAll, [], []) : ConfirmCloseAll();
-    }
+    public ListUpdate CloseAll() =>
+        UnfinishedCount > 0 ? new ListUpdate(ListCommand.AskCloseAll, [], []) : CloseEverything();
 
     /// <summary>The close-all question's Yes (its No changes nothing): decision 9's table, row by row.</summary>
     public ListUpdate ConfirmCloseAll()
@@ -192,18 +210,21 @@ public sealed class OperationListModel
         {
             if (row.EndedUnexpectedly)
             {
-                _rows.Remove(row);
+                Forget(row);
                 continue;
             }
+            // Between its HelperReady and its Begin a Shell takes WindowClosed alone for a window gone, not for a cancel.
+            if (row.Model.Phase == WindowPhase.Starting)
+                send.Add(new Outgoing(row.Id, new CancelRequested()));
             WindowUpdate update = row.Model.Phase == WindowPhase.Cancelling ? WindowUpdate.Nothing : row.Model.UserClosed();
             send.AddRange(update.Send.Select(m => new Outgoing(row.Id, m)));
             if (update.Command == WindowCommand.Close)
             {
-                _rows.Remove(row);
+                Forget(row);
                 end.Add(row.Id);
             }
         }
-        return new ListUpdate(_rows.Count == 0 ? Closed() : ListCommand.Refresh, send, end);
+        return new ListUpdate(AfterRowsWent(wasShown: true), send, end);
     }
 
     /// <summary>A Shell's connection ended (EOF or a broken pipe).</summary>
@@ -222,6 +243,25 @@ public sealed class OperationListModel
         return Removed(row, []);
     }
 
+    /// <summary>
+    /// The row whose default button takes the keyboard focus after a render, or null to leave it where it is.
+    /// </summary>
+    /// <param name="focused">The row that had the focus before the render; null when none had.</param>
+    /// <param name="asking">The row whose prompt just came up.</param>
+    /// <param name="changed">The rows whose view changed: a prompt answered, a result, an unexpected end.</param>
+    /// <remarks>
+    /// A key press aimed at one row must never answer another (decision 11): a prompt takes the focus unless the focused
+    /// row has a question of its own open, and a result only within its own row.
+    /// </remarks>
+    public int? FocusTarget(int? focused, int? asking, IReadOnlyList<int> changed)
+    {
+        if (asking is { } row)
+            return focused is { } other && other != row && Find(other)?.Model.Prompt is not null ? null : row;
+        if (focused is { } current)
+            return changed.Contains(current) ? current : null;
+        return changed.Count > 0 ? changed[0] : null;
+    }
+
     private ListUpdate On(int id, Func<OperationWindowModel, WindowUpdate> input) =>
         Find(id) is { EndedUnexpectedly: false } row ? Apply(row, input(row.Model)) : ListUpdate.Nothing;
 
@@ -231,15 +271,18 @@ public sealed class OperationListModel
         switch (update.Command)
         {
             case WindowCommand.Close:
-                return Removed(row, send, wasShown: _shownBefore.Remove(row.Id));
+                return Removed(row, send);
             case WindowCommand.Show:
                 bool windowShown = _shownBefore.Count > 0;
                 _shownBefore.Add(row.Id);
                 if (_shownBefore.Count > 1)
                     IsStacked = true;
-                return new ListUpdate(windowShown ? ListCommand.Refresh : ListCommand.Show, send, []);
+                if (!windowShown)
+                    return new ListUpdate(ListCommand.Show, send, []);
+                // A row whose question came before its show delay: the window may be behind Explorer.
+                return row.Model.Prompt is null ? new ListUpdate(ListCommand.Refresh, send, []) : Asking(row, send);
             case WindowCommand.Activate:
-                return new ListUpdate(ListCommand.Activate, send, []);
+                return Asking(row, send);
             case WindowCommand.Refresh:
                 return new ListUpdate(ListCommand.Refresh, send, []);
             case WindowCommand.None:
@@ -252,15 +295,33 @@ public sealed class OperationListModel
     // Rows the window has shown, in the order they came; a row's model forgets IsVisible once closed.
     private readonly HashSet<int> _shownBefore = [];
 
-    private ListUpdate Removed(ListRow row, Outgoing[] send) => Removed(row, send, _shownBefore.Remove(row.Id));
+    private static ListUpdate Asking(ListRow row, Outgoing[] send) =>
+        new(ListCommand.Activate, send, []) { AskingRow = row.Id };
 
-    private ListUpdate Removed(ListRow row, Outgoing[] send, bool wasShown)
+    private ListUpdate Removed(ListRow row, Outgoing[] send)
+    {
+        bool wasShown = Forget(row);
+        return new ListUpdate(AfterRowsWent(wasShown), send, [row.Id]);
+    }
+
+    // True when the window had shown it.
+    private bool Forget(ListRow row)
     {
         _rows.Remove(row);
-        int[] end = [row.Id];
+        return _shownBefore.Remove(row.Id);
+    }
+
+    private ListCommand AfterRowsWent(bool wasShown)
+    {
         if (_rows.Count == 0)
-            return new ListUpdate(Closed(), send, end);
-        return new ListUpdate(wasShown ? ListCommand.Refresh : ListCommand.None, send, end);
+            return Closed();
+        if (!wasShown)
+            return ListCommand.None;
+        if (_shownBefore.Count > 0)
+            return ListCommand.Refresh;
+        // Only rows not shown yet are left: an empty window would stand there until one is. The next starts it afresh.
+        IsStacked = false;
+        return ListCommand.Hide;
     }
 
     private ListUpdate CloseEverything()

@@ -109,9 +109,6 @@ internal sealed class OperationView
     /// <summary>The window's title: the operation, or the prompt's or result's heading.</summary>
     public string Heading => _heading.Text;
 
-    /// <summary>A password is being typed here: a prompt in another row must not take the focus from it (decision 11).</summary>
-    public bool IsTypingPassword => _passwordBox.FocusState != FocusState.Unfocused && _passwordBox.Password.Length > 0;
-
     /// <summary>The row's checkbox Esc answers a conflict with, as the Win32 dialog's IDCANCEL did.</summary>
     public bool ApplyToAllChecked => _applyToAll.IsChecked == true;
 
@@ -218,12 +215,17 @@ internal sealed class OperationView
             AutomationProperties.SetName(_bar, _model.ItemLine ?? _model.Title);
         }
 
+        if (_renderedPrompt is AskPassword && prompt is not AskPassword)
+            ForgetPassword();
         bool viewChanged = (_renderedPrompt is not null && prompt is null) || (result && !_renderedResult) || (ended && !_renderedEnded);
         _renderedPrompt = prompt;
         _renderedResult = result;
         _renderedEnded = ended;
         return viewChanged;
     }
+
+    /// <summary>The question went away unanswered (Cancel, its Shell gone): what was typed for it goes too.</summary>
+    public void ForgetPassword() => _passwordBox.Password = "";
 
     // Skip is the conflict's default, as in the Win32 dialog (Enter never overwrites).
     public void FocusDefault()
