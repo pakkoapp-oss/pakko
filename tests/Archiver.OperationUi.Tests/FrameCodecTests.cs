@@ -34,7 +34,20 @@ public sealed class FrameCodecTests
         new WindowClosed(),
         new PauseState(Available: true, Paused: false),
         new PauseRequested(Pause: true),
+        new Refused(RefusalReason.Full),
+        new Refused(RefusalReason.Closing),
     ];
+
+    // T-F642: a message type left out of EveryMessage would never be checked to round-trip.
+    [Fact]
+    public void EveryMessage_HoldsEveryMessageType()
+    {
+        var listed = ((IEnumerable<object[]>)EveryMessage()).Select(row => row[0].GetType()).ToHashSet();
+        IEnumerable<Type> all = typeof(ProtocolMessage).Assembly.GetTypes()
+            .Where(t => t.IsSubclassOf(typeof(ProtocolMessage)) && !t.IsAbstract);
+
+        all.Should().BeSubsetOf(listed);
+    }
 
     // --- Happy path ---
 

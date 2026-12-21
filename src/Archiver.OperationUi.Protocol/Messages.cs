@@ -24,6 +24,7 @@ namespace Archiver.OperationUi.Protocol;
 [JsonDerivedType(typeof(WindowClosed), "closed")]
 [JsonDerivedType(typeof(PauseState), "pauseState")]
 [JsonDerivedType(typeof(PauseRequested), "pause")]
+[JsonDerivedType(typeof(Refused), "refused")]
 public abstract record ProtocolMessage;
 
 /// <summary>How the progress line is read: bytes and speed, or a percentage only (the scan).</summary>
@@ -39,6 +40,16 @@ public enum ResultSeverity
     Information,
     Warning,
     Error,
+}
+
+/// <summary>T-F642: why the shared window turned a connection away.</summary>
+public enum RefusalReason
+{
+    /// <summary>It already shows <see cref="SharedWindowName.MostRows"/> operations.</summary>
+    Full,
+
+    /// <summary>It is closing; a new window has to be started.</summary>
+    Closing,
 }
 
 /// <summary>The user's answer to a file conflict.</summary>
@@ -138,6 +149,12 @@ public sealed record PasswordAnswer(int RequestId, string? Password, bool ApplyT
         return true;
     }
 }
+
+/// <summary>
+/// T-F642: the shared window will not show this operation, sent instead of <see cref="HelperReady"/>. The connection ends
+/// after it; Shell goes on in a window of its own (or starts a new shared one when it was closing).
+/// </summary>
+public sealed record Refused(RefusalReason Reason) : ProtocolMessage;
 
 /// <summary>The window closed. Sent before the helper exits; EOF without it means a crash.</summary>
 public sealed record WindowClosed : ProtocolMessage;
