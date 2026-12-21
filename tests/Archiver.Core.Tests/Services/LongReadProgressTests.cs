@@ -76,7 +76,9 @@ public sealed class LongReadProgressTests : IDisposable
         string archive = await WriteAesArchiveAsync(damaged: true);
         var reports = new List<ProgressReport>();
 
-        ArchiveResult result = await RunAesAsync(extract, archive, new SynchronousProgress(reports.Add), pause: null, CancellationToken.None);
+        // T-F636 reports once in 100 ms: a fast machine reads it all between two, so the first report holds the read.
+        var progress = new PacedProgress(reports.Add, () => reports.Exists(r => r.BytesTransferred > 0 && r.BytesTransferred < Bytes));
+        ArchiveResult result = await RunAesAsync(extract, archive, progress, pause: null, CancellationToken.None);
 
         result.Errors.Should().ContainSingle().Which.Text!.Code.Should().Be(MessageCode.EntryAuthenticationFailed);
         reports.Should().Contain(r => r.BytesTransferred > 0 && r.BytesTransferred < Bytes);
@@ -279,7 +281,9 @@ public sealed class LongReadProgressTests : IDisposable
         long length = new FileInfo(archive).Length;
         var reports = new List<ProgressReport>();
 
-        ArchiveResult result = await RunStreamAsync(extract, archive, new SynchronousProgress(reports.Add), new PauseGate(), CancellationToken.None);
+        // As above: the canary's runner read 8.8 MB between two reports (0 %, then 100 %).
+        var progress = new PacedProgress(reports.Add, () => reports.Exists(r => r.BytesTransferred > 0 && r.Percent < 100));
+        ArchiveResult result = await RunStreamAsync(extract, archive, progress, new PauseGate(), CancellationToken.None);
 
         result.Errors.Should().BeEmpty();
         reports.Should().Contain(r => r.BytesTransferred > 0 && r.Percent < 100 && r.CanPause);
