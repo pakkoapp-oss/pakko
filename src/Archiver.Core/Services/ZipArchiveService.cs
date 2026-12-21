@@ -234,7 +234,7 @@ public sealed class ZipArchiveService : IArchiveService
             return false;
         }
 
-        (long totalSourceBytes, _, _) = ComputeSingleArchiveTotals(options.SourcePaths);
+        (long totalSourceBytes, _, _) = ComputeSingleArchiveTotals(options.SourcePaths, cancellationToken);
         progress?.Report(new ProgressReport { Percent = 0, BytesTransferred = 0, TotalBytes = totalSourceBytes });
         List<string> sortedSourcePaths = [.. options.SourcePaths.OrderBy(p => p, StringComparer.OrdinalIgnoreCase)];
         var settings = new Zip.ParallelSingleArchiveWriter.CompressionSettings(options.CompressionLevel, run.Password)
@@ -323,7 +323,7 @@ public sealed class ZipArchiveService : IArchiveService
         // T-F35 profiling (2026-07-18) found ComputeTotalBytes and the gate's file count used to
         // walk the same directory tree in two separate passes (~193ms combined against a
         // 5,000-file fixture, ~20-25% of total archiving time) — merged into one combined walk.
-        (long totalSourceBytes, int totalFileCount, long largestFileBytes) = ComputeSingleArchiveTotals(options.SourcePaths);
+        (long totalSourceBytes, int totalFileCount, long largestFileBytes) = ComputeSingleArchiveTotals(options.SourcePaths, cancellationToken);
         progress?.Report(new ProgressReport { Percent = 0, BytesTransferred = 0, TotalBytes = totalSourceBytes });
 
         // T-F31/T-F32: Sort source paths for deterministic archive entry order (ordinal, case-insensitive).
@@ -455,7 +455,7 @@ public sealed class ZipArchiveService : IArchiveService
     {
         CompressionLevel compressionLevel = settings.Level;
         string ownName = settings.NameOf(sourcePath);
-        long pathSize = ComputeSourceBytesBestEffort(sourcePath);
+        long pathSize = ComputeSourceBytesBestEffort(sourcePath, cancellationToken);
         if (!settings.Names.Keeps(ownName, Directory.Exists(sourcePath)))
             return pathSize;
 
@@ -525,7 +525,7 @@ public sealed class ZipArchiveService : IArchiveService
         List<ArchiveError> errors, List<string> createdFiles, List<SkippedFile> skippedFiles,
         IProgress<ProgressReport>? progress, CancellationToken cancellationToken)
     {
-        long totalSourceBytes = ComputeTotalBytes(options.SourcePaths);
+        long totalSourceBytes = ComputeTotalBytes(options.SourcePaths, cancellationToken);
         progress?.Report(new ProgressReport { Percent = 0, BytesTransferred = 0, TotalBytes = totalSourceBytes });
 
         // T-F260: an already-cancelled token throws, like a cancel mid-batch — the old graceful
@@ -764,7 +764,7 @@ public sealed class ZipArchiveService : IArchiveService
         long[] completedBytesBox = progressContext.CompletedBytesBox;
         IProgress<ProgressReport>? progress = progressContext.Progress;
 
-        long pathSize = ComputeSourceBytesBestEffort(sourcePath);
+        long pathSize = ComputeSourceBytesBestEffort(sourcePath, cancellationToken);
 
         long baseOffset = Interlocked.Read(ref completedBytesBox[0]);
         (string destPath, bool replacesExisting, WorkRoot work) = destination;
@@ -2781,7 +2781,7 @@ public sealed class ZipArchiveService : IArchiveService
     {
         string fullRoot = Path.GetFullPath(sourceDir);
         // T-F531: a name Windows trims is read by its literal path and named as spelled.
-        foreach (WalkEntry entry in DirectoryWalker.Walk(sourceDir, context.Names.LeaveOutBelow(sourceDir, context.Names.For(sourceDir)), spelledBelow: true))
+        foreach (WalkEntry entry in DirectoryWalker.Walk(sourceDir, context.Names.LeaveOutBelow(sourceDir, context.Names.For(sourceDir)), spelledBelow: true, cancellationToken: cancellationToken))
         {
             if (cancellationToken.IsCancellationRequested)
                 break;
@@ -2902,17 +2902,17 @@ public sealed class ZipArchiveService : IArchiveService
             CoreMessages.Text(ex is UnauthorizedAccessException ? MessageCode.AccessDenied : MessageCode.CannotAccessFile, CoreMessages.Detail(ex)), ex);
 
     // Size of one source for progress offsets; 0 when it is missing or unreadable.
-    private static long ComputeSourceBytesBestEffort(string sourcePath)
+    private static long ComputeSourceBytesBestEffort(string sourcePath, CancellationToken cancellationToken)
     {
         if (File.Exists(sourcePath))
         {
             try { return new FileInfo(sourcePath).Length; } catch { /* best-effort */ }
             return 0;
         }
-        return Directory.Exists(sourcePath) ? ComputeDirectoryBytes(sourcePath) : 0;
+        return Directory.Exists(sourcePath) ? ComputeDirectoryBytes(sourcePath, cancellationToken) : 0;
     }
 
-    private static long ComputeTotalBytes(IReadOnlyList<string> paths)
+    private static long ComputeTotalBytes(IReadOnlyList<string> paths, CancellationToken cancellationToken)
     {
         long total = 0;
         foreach (string p in paths)
@@ -2921,23 +2921,23 @@ public sealed class ZipArchiveService : IArchiveService
             {
                 if (ArchiveEntrySecurity.IsReparsePoint(p)) continue;
                 if (File.Exists(p)) total += new FileInfo(p).Length;
-                else if (Directory.Exists(p)) total += ComputeDirectoryBytes(p);
+                else if (Directory.Exists(p)) total += ComputeDirectoryBytes(p, cancellationToken);
             }
-            catch { /* best-effort */ }
+            catch (Exception ex) when (ex is not OperationCanceledException) { /* best-effort; T-F645: never the cancel */ }
         }
         return total;
     }
 
     // T-F23: skips reparse points (no loops through junctions). T-F237: iterative, via the shared
     // DirectoryWalker — the recursive version overflowed the stack on a 2,000-deep folder.
-    private static long ComputeDirectoryBytes(string dir) => ComputeDirectoryTotals(dir).TotalBytes;
+    private static long ComputeDirectoryBytes(string dir, CancellationToken cancellationToken) => ComputeDirectoryTotals(dir, cancellationToken).TotalBytes;
 
     // T-F35: combined byte-total + file-count walk for ArchiveAsync's SingleArchive branch —
     // used for both the progress-report total and the parallel-pipeline gate decision in one
     // pass (profiling found the previous two-separate-walks approach cost ~193ms combined
     // against a 5,000-file fixture). Size and attributes come from the directory listing itself
     // (DirectoryWalker's FileInfo objects), not separate per-file stat calls.
-    private static (long TotalBytes, int FileCount, long LargestFileBytes) ComputeSingleArchiveTotals(IReadOnlyList<string> paths)
+    internal static (long TotalBytes, int FileCount, long LargestFileBytes) ComputeSingleArchiveTotals(IReadOnlyList<string> paths, CancellationToken cancellationToken)
     {
         long totalBytes = 0;
         int fileCount = 0;
@@ -2956,25 +2956,25 @@ public sealed class ZipArchiveService : IArchiveService
                 }
                 else if (Directory.Exists(p))
                 {
-                    (long bytes, int count, long largestInside) = ComputeDirectoryTotals(p);
+                    (long bytes, int count, long largestInside) = ComputeDirectoryTotals(p, cancellationToken);
                     totalBytes += bytes;
                     fileCount += count;
                     largest = Math.Max(largest, largestInside);
                 }
             }
-            catch { /* best-effort */ }
+            catch (Exception ex) when (ex is not OperationCanceledException) { /* best-effort; T-F645: never the cancel */ }
         }
         return (totalBytes, fileCount, largest);
     }
 
     // Best-effort: an unreadable folder or file adds nothing here; the writers report it. The same
     // walk as FolderTotals.Measure, which does not track the largest file (T-F352).
-    private static (long TotalBytes, int FileCount, long LargestFileBytes) ComputeDirectoryTotals(string dir)
+    private static (long TotalBytes, int FileCount, long LargestFileBytes) ComputeDirectoryTotals(string dir, CancellationToken cancellationToken)
     {
         long bytes = 0;
         int files = 0;
         long largest = 0;
-        foreach (WalkEntry entry in DirectoryWalker.Walk(dir, spelledBelow: true))
+        foreach (WalkEntry entry in DirectoryWalker.Walk(dir, spelledBelow: true, cancellationToken: cancellationToken))
         {
             if (!FolderTotals.IsCountedFile(entry.Kind))
                 continue;

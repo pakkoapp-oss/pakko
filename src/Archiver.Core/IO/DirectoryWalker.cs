@@ -78,10 +78,12 @@ public static class DirectoryWalker
     /// <c>\\?\</c> path (as is everything below it) and walked as any other, never
     /// <see cref="WalkEntryKind.TrimmedName"/>; <paramref name="leaveOut"/> gets it so too. A root written
     /// as <c>\\?\</c> may then itself be such a name. Name the entries with <see cref="RelativePath"/>.</param>
-    public static IEnumerable<WalkEntry> Walk(string root, Func<FileSystemInfo, bool>? leaveOut = null, bool spelledBelow = false)
+    /// <param name="cancellationToken">T-F645: the operation's; looked at before each entry, so a walk over a
+    /// large tree stops on Cancel.</param>
+    public static IEnumerable<WalkEntry> Walk(string root, Func<FileSystemInfo, bool>? leaveOut = null, bool spelledBelow = false, CancellationToken cancellationToken = default)
     {
         Archiver.Core.Models.CoreText? problem = spelledBelow ? Archiver.Core.Services.InputPaths.SpelledProblem(root) : Archiver.Core.Services.InputPaths.Problem(root);
-        return problem is null ? WalkFrom(root, leaveOut, spelled: spelledBelow) : [];
+        return problem is null ? WalkFrom(root, leaveOut, spelled: spelledBelow, cancellationToken) : [];
     }
 
     /// <summary>T-F531: the path of a walk's entry relative to <paramref name="root"/>, as spelled. A
@@ -107,13 +109,13 @@ public static class DirectoryWalker
     /// <c>\\?\</c>, or holding a NUL, walks nothing.</summary>
     internal static IEnumerable<WalkEntry> WalkAsSpelled(string literalRoot) =>
         literalRoot.StartsWith(@"\\?\", StringComparison.Ordinal) && !literalRoot.Contains('\0')
-            ? WalkFrom(literalRoot, null, spelled: true)
+            ? WalkFrom(literalRoot, null, spelled: true, CancellationToken.None)
             : [];
 
     private static bool IsLiteral(string path) => path.StartsWith(@"\\?\", StringComparison.Ordinal);
 
     // spelled: a name Windows trims is reached by its literal path; below a literal root every path already is.
-    private static IEnumerable<WalkEntry> WalkFrom(string root, Func<FileSystemInfo, bool>? leaveOut, bool spelled)
+    private static IEnumerable<WalkEntry> WalkFrom(string root, Func<FileSystemInfo, bool>? leaveOut, bool spelled, CancellationToken cancellationToken)
     {
         var rootDir = new DirectoryInfo(root);
         bool isDriveRoot = rootDir.Parent is null;
@@ -122,6 +124,7 @@ public static class DirectoryWalker
 
         while (pending.Count > 0)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             (DirectoryInfo dir, bool isReparsePoint) = pending.Pop();
             if (isReparsePoint)
             {
@@ -146,7 +149,10 @@ public static class DirectoryWalker
 
             // By name: the children of one folder share its path, and a literal one (T-F531) must not sort apart.
             foreach (FileInfo file in children.OfType<FileInfo>().OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
                 yield return new WalkEntry(KindOf(file, WalkEntryKind.File, spelled), file);
+            }
 
             foreach (WalkEntry trimmed in PushSubfolders(children, pending, spelled))
                 yield return trimmed;

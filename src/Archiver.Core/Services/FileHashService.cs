@@ -212,7 +212,7 @@ public static class FileHashService
     {
         int digestSize = DigestSize(algorithm);
         var files = new List<FileInfo>();
-        foreach (WalkEntry entry in DirectoryWalker.Walk(root))
+        foreach (WalkEntry entry in DirectoryWalker.Walk(root, cancellationToken: ct))
         {
             ct.ThrowIfCancellationRequested();
             switch (entry.Kind)

@@ -78,6 +78,31 @@ public sealed partial class DirectoryWalkerOwnerTests
             "a walk's entry is named by DirectoryWalker.RelativePath (T-F531); any other call is listed with why");
     }
 
+    // T-F645: a walk over the user's sources stops on its operation's cancel: every walk passes the
+    // operation's token, but these, which run outside one. A new walk without one fails here.
+    private static readonly (string File, int Count, string Why)[] WalkWithoutToken =
+    [
+        ("Archiver.CLI/CliArchiveSources.cs", 1, "pakko's list of sources, made before the operation and its token"),
+        ("Archiver.CLI/CliNameSelection.cs", 1, "pakko's -i/-x search, before the operation"),
+        ("Archiver.Core/IO/SourceTree.cs", 1, "the sources as the App and -sdel saw them, outside an operation"),
+        ("Archiver.Core/Services/NewestSourceTime.cs", 1, "the archive's time, set once it is written: nothing is left to cancel"),
+    ];
+
+    [Fact]
+    public void Walk_TakesItsOperationsToken_OrSaysWhyNot()
+    {
+        var found = new Dictionary<string, int>();
+        foreach (string file in SourceFiles().Where(f => f != Owner))
+        {
+            int without = WalkCall().Matches(Code(file)).Count(m => !m.Value.Contains("ancellationToken", StringComparison.Ordinal));
+            if (without > 0)
+                found[file] = without;
+        }
+
+        found.Select(f => $"{f.Key} x{f.Value}").Should().BeEquivalentTo(WalkWithoutToken.Select(w => $"{w.File} x{w.Count}"),
+            "a walk over the user's sources in an operation stops on its cancel (T-F645)");
+    }
+
     // T-F547: WalkAsSpelled enters names Windows trims, which a walk over the user's folders must
     // never do; only the removal of Pakko's own folders takes it.
     [Fact]
@@ -162,6 +187,10 @@ public sealed partial class DirectoryWalkerOwnerTests
     private static string Code(string file) =>
         string.Join('\n', File.ReadAllLines(Path.Combine(SrcRoot, file.Replace('/', Path.DirectorySeparatorChar)))
             .Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)));
+
+    // One call of the walker, to the end of its line: its arguments are on one line throughout src.
+    [GeneratedRegex(@"\bDirectoryWalker\.Walk\([^\r\n]*")]
+    private static partial Regex WalkCall();
 
     [GeneratedRegex(@"\bGetRelativePath\(")]
     private static partial Regex RelativePathCall();

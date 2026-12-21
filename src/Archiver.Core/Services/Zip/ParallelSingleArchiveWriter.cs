@@ -159,7 +159,7 @@ internal static class ParallelSingleArchiveWriter
         Lock reporting = new();
         void ReportSkipped(SkippedFile skipped) { lock (reporting) callbacks.ReportSkipped(skipped); }
         void ReportError(ArchiveError error) { lock (reporting) callbacks.ReportError(error); }
-        IEnumerable<FileWorkItem> items = WorkItemEnumerator.Enumerate(sortedSourcePaths, settings.Names, ReportSkipped, ReportError);
+        IEnumerable<FileWorkItem> items = WorkItemEnumerator.Enumerate(sortedSourcePaths, settings.Names, ReportSkipped, ReportError, cancellationToken);
 
         // T-F140: the workers report as they read, so the bar moves during a large file. 99 at most: the writer
         // may still be appending after every worker has finished, so RunPipelineAsync alone says 100.

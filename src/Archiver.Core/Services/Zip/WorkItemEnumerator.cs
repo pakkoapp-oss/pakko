@@ -31,7 +31,8 @@ internal static class WorkItemEnumerator
         IReadOnlyList<string> sortedSourcePaths,
         SourceEntryNames names,
         Action<SkippedFile> reportSkipped,
-        Action<ArchiveError> reportError)
+        Action<ArchiveError> reportError,
+        CancellationToken cancellationToken)
     {
         HashSet<string> usedEntryNames = names.NewTakenNames();
 
@@ -49,7 +50,7 @@ internal static class WorkItemEnumerator
             if (Directory.Exists(sourcePath))
             {
                 string entryName = ZipArchiveService.GetUniqueEntryName(usedEntryNames, names.For(sourcePath));
-                foreach (FileWorkItem item in EnumerateDirectory(sourcePath, entryName, names.LeaveOutBelow(sourcePath, names.For(sourcePath)), reportSkipped, reportError))
+                foreach (FileWorkItem item in EnumerateDirectory(sourcePath, entryName, names.LeaveOutBelow(sourcePath, names.For(sourcePath)), reportSkipped, reportError, cancellationToken))
                     yield return item;
             }
             else if (File.Exists(sourcePath))
@@ -68,10 +69,11 @@ internal static class WorkItemEnumerator
     // exception out of the producer, and depth no longer costs thread stack. T-F531: a name Windows
     // trims is read by its literal path and named as spelled.
     private static IEnumerable<FileWorkItem> EnumerateDirectory(
-        string rootDir, string entryPrefix, Func<FileSystemInfo, bool>? leaveOut, Action<SkippedFile> reportSkipped, Action<ArchiveError> reportError)
+        string rootDir, string entryPrefix, Func<FileSystemInfo, bool>? leaveOut, Action<SkippedFile> reportSkipped, Action<ArchiveError> reportError,
+        CancellationToken cancellationToken)
     {
         string fullRoot = Path.GetFullPath(rootDir);
-        foreach (WalkEntry entry in DirectoryWalker.Walk(rootDir, leaveOut, spelledBelow: true))
+        foreach (WalkEntry entry in DirectoryWalker.Walk(rootDir, leaveOut, spelledBelow: true, cancellationToken: cancellationToken))
         {
             if (TempOwner.IsOwnBelow(fullRoot, entry.Info.FullName))
                 continue;

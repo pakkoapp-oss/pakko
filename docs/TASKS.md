@@ -127,9 +127,10 @@ batches 10 to 12. T-F10 and T-F144 stay open past it (batch 12: a signing provid
 
 ### T-F644 - Cancel waited for every chunk in compression (P2, found by the nightly checks, 2026-12-21)
 
-In this release. `CancelDuringWorkTests` (`Category=Slow`) failed on the nightly runner for the creation of a tar.gz (cancel 1.1 to 1.7 s
-of a 2 s run, on 2026-12-20 and again on v1.14.2's commit): each 4 MiB gzip or 16 MiB Zstandard chunk went to its coder in one call
-that never looked at the cancel, and the stream's disposal waited for every chunk in flight. Not seen on a fast machine.
+In this release. Each 4 MiB gzip or 16 MiB Zstandard chunk went to its coder in one call that never looked at the cancel, and the
+stream's disposal waited for every chunk in flight: seconds at the Best level. Found while chasing a failure of `CancelDuringWorkTests`
+(`Category=Slow`) on the nightly runner for the creation of a tar.gz (cancel 1.1 to 1.9 s); a traced run there showed that failure was
+not this: the run stood 1 s in its look at the sources before any chunk (T-F645's note), and the test now cancels once bytes are read.
 
 - [x] The coder is fed in slices of 256 KiB with the cancel looked at between them; the bytes are those of one write
   (`ChunkedCompressionStreamTests`: a chunk at Zstandard's top level disposed in under 1 s, red before; the same bytes at four levels).
@@ -137,7 +138,28 @@ that never looked at the cancel, and the stream's disposal waited for every chun
   (`ChunkedDeflateTests`: a cancelled chunk stops before its first slice, red before; the same bytes as one call at three levels).
 - [x] OPW-010 failed on v1.14.2's build: one press of the tar.gz's Pause was lost (logged as nothing), so it stayed paused. The row
   logs a press it could not make, and resumes at the end a run left paused that was to finish.
+- [x] `StackedOperationsTests` failed on the CI runner with "its window was lost": the test window was not ready within the
+  shell's 5 s `ReadyTimeout`, and the shell rightly went on in its own window (the same text with a 1 ms timeout). The test gives
+  its window the round's limit, as `HelperOperationUiTests` do.
 - [ ] The nightly checks on the release commit, `CancelDuringWorkTests` included.
+
+### T-F645 - Cancel during the look at the sources before an operation (P2, found with T-F644, 2026-12-21)
+
+Before a creation or a hash reads a byte, the walk over the sources (`DirectoryWalker.Walk`, the one walker) counts files and
+bytes and finds links, and on 8 of its 11 callers nothing looks at Cancel: a folder of hundreds of thousands of files is walked to
+its end after Cancel. The invariant: a walk over the user's sources stops on the operation's cancel. Its owner is the walker: it
+takes the token and looks at it per entry; each caller with a token passes it (tar's `PlanHelperSources` and the feed,
+`WorkItemEnumerator`, ZIP's totals). Four run outside an operation and have none: the CLI's two selections, `SourceTree`, and
+`NewestSourceTime` (after the archive is written).
+
+- [x] `DirectoryWalker.Walk` takes the token and looks at it before each entry; tar's planning and feed, ZIP's totals and work
+  items pass it, and ZIP's two best-effort catches around the totals no longer take the cancel for an unreadable source
+  (`DirectoryWalkerTests`, `SourceWalkCancelTests`, all red before; `DirectoryWalkerOwnerTests` fails a new walk without a token).
+- [x] A creation cancelled at any moment, the walk included, leaves nothing beside the destination: ZIP, tar.gz, tar.zst
+  (`CancelledCreationLeavesNothingTests`, eight moments each; the run's work root takes the temporary archive with it).
+
+Seen with it, not this task: on the CI runner one look at one file's metadata stalled 1 s before a tar.gz creation (likely the
+antivirus); no token stops an OS call, so `CancelDuringWorkTests` now cancels once the bytes are being read.
 
 ### T-F642 - one window for every running operation (P2, user, 2026-12-20)
 

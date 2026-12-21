@@ -38,9 +38,11 @@ folder during an extraction is no longer replaced.
   another program or by a second extraction into the same folder) was replaced at the end without a
   question. It now stays, unless that name was decided as an overwrite, and the archive's file takes a
   free name beside it, as a new archive does.
-- **T-F644** - Cancel during the creation of a large tar.gz, tar.zst or ZIP waited for every piece being
-  compressed (4 MiB, or 16 MiB for tar.zst), over a second on a slower machine; each piece now looks at
-  Cancel every 256 KiB. The archives' bytes are the same.
+- **T-F645** - Cancel while Pakko looked through a large folder before compressing or hashing it (the
+  count of its files and bytes) waited for that look to end; the look now stops on Cancel.
+- **T-F644** - Cancel during the creation of a large tar.gz, tar.zst or ZIP at the Best level waited for
+  every piece being compressed (4 MiB, or 16 MiB for tar.zst), seconds each at that level; each piece now
+  looks at Cancel every 256 KiB. The archives' bytes are the same.
 - **T-F638** - Cancel while paused: Explorer's window closed, and the operation went on 3 s more to
   clean up; a cancel at an open question could still write the files after it.
 - **T-F637** - an operation that ended while another dialog (About) was open left the App busy with
