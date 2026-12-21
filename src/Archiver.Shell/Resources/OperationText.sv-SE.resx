@@ -120,6 +120,15 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>Pausad</value>
   </data>
+  <data name="WindowCloseAllQuestion" xml:space="preserve">
+    <value>Åtgärder som fortfarande körs: {0}. Vill du avbryta dem?</value>
+  </data>
+  <data name="WindowKeepRunning" xml:space="preserve">
+    <value>Fortsätt</value>
+  </data>
+  <data name="WindowEndedUnexpectedly" xml:space="preserve">
+    <value>Åtgärden avslutades oväntat.</value>
+  </data>
   <data name="WindowCancelling" xml:space="preserve">
     <value>Avbryter...</value>
   </data>

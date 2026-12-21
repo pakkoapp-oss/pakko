@@ -120,6 +120,15 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>Onderbroken</value>
   </data>
+  <data name="WindowCloseAllQuestion" xml:space="preserve">
+    <value>Bewerkingen die nog bezig zijn: {0}. Annuleren?</value>
+  </data>
+  <data name="WindowKeepRunning" xml:space="preserve">
+    <value>Doorgaan</value>
+  </data>
+  <data name="WindowEndedUnexpectedly" xml:space="preserve">
+    <value>De bewerking is onverwacht beëindigd.</value>
+  </data>
   <data name="WindowCancelling" xml:space="preserve">
     <value>Annuleren...</value>
   </data>

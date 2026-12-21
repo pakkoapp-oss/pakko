@@ -120,6 +120,15 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>Začasno ustavljeno</value>
   </data>
+  <data name="WindowCloseAllQuestion" xml:space="preserve">
+    <value>Operacije, ki še potekajo: {0}. Jih želite preklicati?</value>
+  </data>
+  <data name="WindowKeepRunning" xml:space="preserve">
+    <value>Nadaljuj</value>
+  </data>
+  <data name="WindowEndedUnexpectedly" xml:space="preserve">
+    <value>Operacija se je nepričakovano končala.</value>
+  </data>
   <data name="WindowCancelling" xml:space="preserve">
     <value>Preklicevanje...</value>
   </data>

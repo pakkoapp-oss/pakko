@@ -6,9 +6,15 @@ namespace Archiver.OperationUi.Core;
 /// </summary>
 public static class WindowFit
 {
-    /// <param name="fitted">The client size the window last fitted itself to, in physical pixels; null before the first fit.</param>
-    public static bool ShouldFit(bool viewChanged, int currentWidth, int currentHeight, (int Width, int Height)? fitted) =>
-        viewChanged || fitted is not { } last || (last.Width == currentWidth && last.Height == currentHeight);
+    /// <param name="currentWidth">The client size now, in physical pixels.</param>
+    /// <param name="scale">The window's DPI over 96.</param>
+    /// <param name="fitted">
+    /// The client size the window last fitted itself to, in DIPs (T-F642: in pixels a move to a monitor of another DPI
+    /// looked like the user's own resize); null before the first fit.
+    /// </param>
+    public static bool ShouldFit(bool viewChanged, int currentWidth, int currentHeight, double scale, (double Width, double Height)? fitted) =>
+        viewChanged || fitted is not { } last
+        || (Math.Abs((currentWidth / scale) - last.Width) <= 1 && Math.Abs((currentHeight / scale) - last.Height) <= 1);
 
     /// <summary>T-F642: the title bar and the stack's margins, above and below its rows.</summary>
     public const double StackChrome = 48;

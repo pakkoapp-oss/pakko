@@ -41,6 +41,9 @@ internal static class OperationWindowText
             [WindowStrings.Pause] = OperationTextLocalizer.Get("WindowPause"),
             [WindowStrings.Resume] = OperationTextLocalizer.Get("WindowResume"),
             [WindowStrings.Paused] = OperationTextLocalizer.Get("WindowPaused"),
+            [WindowStrings.CloseAllQuestion] = OperationTextLocalizer.Template("WindowCloseAllQuestion"),
+            [WindowStrings.KeepRunning] = OperationTextLocalizer.Get("WindowKeepRunning"),
+            [WindowStrings.EndedUnexpectedly] = OperationTextLocalizer.Get("WindowEndedUnexpectedly"),
         });
     }
 

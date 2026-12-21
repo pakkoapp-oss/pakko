@@ -148,6 +148,19 @@ public sealed class OperationListModel
     public ListUpdate Escape(int id, bool applyToAllChecked) =>
         Find(id)?.Model.Prompt is null ? ListUpdate.Nothing : On(id, m => m.Escape(applyToAllChecked));
 
+    /// <summary>What a person did in one row's view, routed to that row alone.</summary>
+    public ListUpdate Act(int id, RowAction action) => action switch
+    {
+        RowAction.TogglePause => TogglePause(id),
+        RowAction.Close => CloseRow(id),
+        RowAction.Conflict c => AnswerConflict(id, c.Choice, c.ApplyToAll),
+        RowAction.Password p => SubmitPassword(id, p.Value, p.ApplyToRemaining),
+        RowAction.DeclinePassword => DeclinePassword(id),
+        RowAction.Confirm c => AnswerConfirm(id, c.Yes),
+        RowAction.Escape e => Escape(id, e.ApplyToAllChecked),
+        _ => throw new InvalidOperationException($"No input for {action.GetType().Name}."),
+    };
+
     /// <summary>A row's Cancel or Close button: cancels its running operation, or removes its result.</summary>
     public ListUpdate CloseRow(int id)
     {

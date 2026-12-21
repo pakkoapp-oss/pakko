@@ -120,6 +120,15 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>Duraklatıldı</value>
   </data>
+  <data name="WindowCloseAllQuestion" xml:space="preserve">
+    <value>Hâlâ süren işlemler: {0}. İptal edilsin mi?</value>
+  </data>
+  <data name="WindowKeepRunning" xml:space="preserve">
+    <value>Devam et</value>
+  </data>
+  <data name="WindowEndedUnexpectedly" xml:space="preserve">
+    <value>İşlem beklenmedik şekilde sona erdi.</value>
+  </data>
   <data name="WindowCancelling" xml:space="preserve">
     <value>İptal ediliyor...</value>
   </data>

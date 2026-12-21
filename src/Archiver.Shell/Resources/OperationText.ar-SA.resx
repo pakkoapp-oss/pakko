@@ -120,6 +120,15 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>متوقف مؤقتًا</value>
   </data>
+  <data name="WindowCloseAllQuestion" xml:space="preserve">
+    <value>العمليات التي لا تزال قيد التشغيل: {0}. هل تريد إلغاءها؟</value>
+  </data>
+  <data name="WindowKeepRunning" xml:space="preserve">
+    <value>متابعة التشغيل</value>
+  </data>
+  <data name="WindowEndedUnexpectedly" xml:space="preserve">
+    <value>انتهت العملية بشكل غير متوقع.</value>
+  </data>
   <data name="WindowCancelling" xml:space="preserve">
     <value>جارٍ الإلغاء...</value>
   </data>

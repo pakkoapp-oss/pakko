@@ -120,6 +120,15 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>Wstrzymano</value>
   </data>
+  <data name="WindowCloseAllQuestion" xml:space="preserve">
+    <value>Nadal trwające operacje: {0}. Anulować je?</value>
+  </data>
+  <data name="WindowKeepRunning" xml:space="preserve">
+    <value>Kontynuuj</value>
+  </data>
+  <data name="WindowEndedUnexpectedly" xml:space="preserve">
+    <value>Operacja nieoczekiwanie się zakończyła.</value>
+  </data>
   <data name="WindowCancelling" xml:space="preserve">
     <value>Anulowanie...</value>
   </data>

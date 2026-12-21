@@ -120,6 +120,15 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>מושהה</value>
   </data>
+  <data name="WindowCloseAllQuestion" xml:space="preserve">
+    <value>פעולות שעדיין פועלות: {0}. לבטל אותן?</value>
+  </data>
+  <data name="WindowKeepRunning" xml:space="preserve">
+    <value>המשך</value>
+  </data>
+  <data name="WindowEndedUnexpectedly" xml:space="preserve">
+    <value>הפעולה הסתיימה באופן בלתי צפוי.</value>
+  </data>
   <data name="WindowCancelling" xml:space="preserve">
     <value>מבטל...</value>
   </data>
