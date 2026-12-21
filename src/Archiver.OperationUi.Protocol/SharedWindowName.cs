@@ -1,5 +1,9 @@
+using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 
 namespace Archiver.OperationUi.Protocol;
@@ -9,7 +13,7 @@ namespace Archiver.OperationUi.Protocol;
 /// shared only by Shells of the same protocol, language, integrity level, session and user, so an old window during an
 /// update, a window in another language and an elevated Explorer's operations never meet.
 /// </summary>
-public static class SharedWindowName
+public static partial class SharedWindowName
 {
     /// <summary>The most operations one window shows; the next is <see cref="RefusalReason.Full"/>.</summary>
     public const int MostRows = 64;
@@ -33,4 +37,46 @@ public static class SharedWindowName
 
     public static string StartMutex(string culture, int integrityLevel, int sessionId, string userSid) =>
         @"Local\" + Pipe(culture, integrityLevel, sessionId, userSid) + ".Start";
+
+    /// <summary>The pipe this process shares a window on: its own integrity level, session and user.</summary>
+    [SupportedOSPlatform("windows")]
+    public static string ForThisProcess(string culture)
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        string sid = identity.User?.Value ?? throw new InvalidOperationException("This process's token names no user.");
+        using var self = Process.GetCurrentProcess();
+        return Pipe(culture, ThisProcessIntegrityLevel(), self.SessionId, sid);
+    }
+
+    /// <summary>The start mutex that goes with <see cref="ForThisProcess"/>.</summary>
+    [SupportedOSPlatform("windows")]
+    public static string StartMutexForThisProcess(string culture) => @"Local\" + ForThisProcess(culture) + ".Start";
+
+    /// <summary>The mandatory label's level of this process's token (0x2000 medium, 0x3000 high).</summary>
+    public static unsafe int ThisProcessIntegrityLevel()
+    {
+        // GetCurrentProcessToken(): a pseudo-handle, nothing to close.
+        nint token = -4;
+        byte* buffer = stackalloc byte[TokenLabelBytes];
+        if (!GetTokenInformation(token, TokenIntegrityLevel, buffer, TokenLabelBytes, out _))
+            throw new InvalidOperationException($"The token's integrity level could not be read (error {Marshal.GetLastPInvokeError()}).");
+        nint sid = *(nint*)buffer;
+        byte count = *GetSidSubAuthorityCount(sid);
+        return (int)*GetSidSubAuthority(sid, (uint)(count - 1));
+    }
+
+    private const int TokenIntegrityLevel = 25;
+
+    // TOKEN_MANDATORY_LABEL with its SID inline; a label SID is 12 bytes, this leaves room.
+    private const int TokenLabelBytes = 64;
+
+    [LibraryImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static unsafe partial bool GetTokenInformation(nint token, int informationClass, byte* information, int length, out int returnLength);
+
+    [LibraryImport("advapi32.dll")]
+    private static unsafe partial byte* GetSidSubAuthorityCount(nint sid);
+
+    [LibraryImport("advapi32.dll")]
+    private static unsafe partial uint* GetSidSubAuthority(nint sid, uint index);
 }
