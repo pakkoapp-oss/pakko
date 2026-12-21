@@ -68,6 +68,50 @@ public sealed class ChunkedDeflateTests : IDisposable
         b.AsSpan(0, lengthB).ToArray().Should().Equal(a.AsSpan(0, lengthA).ToArray());
     }
 
+    // T-F644: a chunk ran its 4 MiB to the end after a cancel; it is deflated in slices that look at the cancel.
+    [Fact]
+    public void Deflater_ACancelledChunk_StopsBeforeItsFirstSlice()
+    {
+        byte[] chunk = DeflatableBytes.Create(Chunk, seed: 4);
+        using var pool = new DeflateEncoderPool(CompressionLevel.Optimal);
+        DeflateEncoderPool.Deflater deflater = pool.Rent();
+        byte[] output = new byte[DeflateEncoderPool.Deflater.ChunkOutputBound(Chunk)];
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+
+        Action compress = () => deflater.CompressChunk(chunk, output, last: true, cancelled.Token);
+
+        compress.Should().Throw<OperationCanceledException>();
+        output.Should().OnlyContain(b => b == 0);
+        deflater.Dispose();
+    }
+
+    // T-F644: slices give the bytes of one call, so an archive does not depend on them.
+    [Theory]
+    [InlineData(CompressionLevel.Fastest, false)]
+    [InlineData(CompressionLevel.Optimal, true)]
+    [InlineData(CompressionLevel.SmallestSize, false)]
+    public void Deflater_AChunkInSlices_IsTheSameAsInOneCall(CompressionLevel level, bool last)
+    {
+        byte[] chunk = DeflatableBytes.Create(4 * 1024 * 1024 + 5, seed: 5);
+        int quality = DeflateEncoderPool.QualityOf(level);
+        byte[] sliced = new byte[DeflateEncoderPool.Deflater.ChunkOutputBound(chunk.Length)];
+        DeflateEncoderPool.Deflater deflater = new(quality);
+        int slicedLength = deflater.CompressChunk(chunk, sliced, last);
+        deflater.Dispose();
+
+        using var encoder = new DeflateEncoder(quality);
+        byte[] whole = new byte[sliced.Length];
+        encoder.Compress(chunk, whole, out _, out int written, isFinalBlock: last);
+        if (!last)
+        {
+            encoder.Flush(whole.AsSpan(written), out int flushed);
+            written += flushed;
+        }
+
+        sliced.AsSpan(0, slicedLength).ToArray().Should().Equal(whole.AsSpan(0, written).ToArray());
+    }
+
     [Theory]
     [InlineData(5 * Chunk)]
     [InlineData(5 * Chunk + 1)]

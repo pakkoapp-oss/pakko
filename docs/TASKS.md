@@ -125,6 +125,20 @@ batches 10 to 12. T-F10 and T-F144 stay open past it (batch 12: a signing provid
 
 ## Future Tasks
 
+### T-F644 - Cancel waited for every chunk in compression (P2, found by the nightly checks, 2026-12-21)
+
+In this release. `CancelDuringWorkTests` (`Category=Slow`) failed on the nightly runner for the creation of a tar.gz (cancel 1.1 to 1.7 s
+of a 2 s run, on 2026-12-20 and again on v1.14.2's commit): each 4 MiB gzip or 16 MiB Zstandard chunk went to its coder in one call
+that never looked at the cancel, and the stream's disposal waited for every chunk in flight. Not seen on a fast machine.
+
+- [x] The coder is fed in slices of 256 KiB with the cancel looked at between them; the bytes are those of one write
+  (`ChunkedCompressionStreamTests`: a chunk at Zstandard's top level disposed in under 1 s, red before; the same bytes at four levels).
+- [x] ZIP's 4 MiB chunks of a large file, the same: `DeflateEncoderPool`'s chunk is deflated in slices with the cancel between them
+  (`ChunkedDeflateTests`: a cancelled chunk stops before its first slice, red before; the same bytes as one call at three levels).
+- [x] OPW-010 failed on v1.14.2's build: one press of the tar.gz's Pause was lost (logged as nothing), so it stayed paused. The row
+  logs a press it could not make, and resumes at the end a run left paused that was to finish.
+- [ ] The nightly checks on the release commit, `CancelDuringWorkTests` included.
+
 ### T-F642 - one window for every running operation (P2, user, 2026-12-20)
 
 Next release (the user). Each command from Explorer opens its own window, so five at once are five windows. As Explorer's own copy

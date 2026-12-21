@@ -93,6 +93,8 @@ internal sealed class DeflateEncoderPool : IDisposable
         /// <paramref name="inputLength"/> bytes: its compressed bound and a sync flush's few bytes.</summary>
         public static int ChunkOutputBound(int inputLength) => checked((int)DeflateEncoder.GetMaxCompressedLength(inputLength) + 64);
 
+        private const int SliceBytes = 256 << 10;
+
         /// <summary>
         /// T-F597: compresses one chunk of a large file as a piece of a deflate stream, the same bytes
         /// whatever this deflater compressed before. A chunk that is not <paramref name="last"/> ends
@@ -100,16 +102,28 @@ internal sealed class DeflateEncoderPool : IDisposable
         /// are one stream, as pigz writes it. Returns the bytes written into <paramref name="destination"/>,
         /// which holds at least <see cref="ChunkOutputBound"/>.
         /// </summary>
-        public int CompressChunk(ReadOnlySpan<byte> input, Span<byte> destination, bool last)
+        public int CompressChunk(ReadOnlySpan<byte> input, Span<byte> destination, bool last, CancellationToken cancellationToken = default)
         {
             if (_filled >= 0)
                 ScrubWindow(Math.Min(Scrub.Length, _filled + ScrubSlack));
             _filled = input.Length;
             _encoder.Reset();
 
-            OperationStatus status = _encoder.Compress(input, destination, out int consumed, out int written, isFinalBlock: last);
-            if (status != OperationStatus.Done || consumed != input.Length)
-                throw new InvalidOperationException($"DeflateEncoder returned {status} after {consumed} of {input.Length} bytes.");
+            // T-F644: in slices that look at the cancel, as a whole chunk at the top level is long; the bytes are one call's.
+            int written = 0;
+            int at = 0;
+            OperationStatus status;
+            do
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ReadOnlySpan<byte> slice = input.Slice(at, Math.Min(SliceBytes, input.Length - at));
+                at += slice.Length;
+                status = _encoder.Compress(slice, destination[written..], out int consumed, out int sliceWritten, isFinalBlock: last && at == input.Length);
+                written += sliceWritten;
+                if (status != OperationStatus.Done || consumed != slice.Length)
+                    throw new InvalidOperationException($"DeflateEncoder returned {status} after {at - slice.Length + consumed} of {input.Length} bytes.");
+            }
+            while (at < input.Length);
             if (last)
                 return written;
             status = _encoder.Flush(destination[written..], out int flushed);

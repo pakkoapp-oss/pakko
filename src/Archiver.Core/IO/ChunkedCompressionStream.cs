@@ -38,6 +38,7 @@ internal sealed class ChunkedCompressionStream : Stream
     private const int GzipChunkBytes = 4 << 20;
     private const int ZstandardChunkBytes = 16 << 20;
     private const int Bzip2ChunkBytes = 16 << 20;
+    private const int SliceBytes = 256 << 10;
 
     private readonly Stream _output;
     private readonly int _chunkBytes;
@@ -85,7 +86,8 @@ internal sealed class ChunkedCompressionStream : Stream
     /// <summary>A stream of <paramref name="codec"/> chunks at <paramref name="level"/>.</summary>
     internal static ChunkedCompressionStream Create(Stream output, ChunkCodec codec, int level, int window) => codec == ChunkCodec.Bzip2
         ? throw new ArgumentOutOfRangeException(nameof(codec), codec, "bzip2 chunks are compressed by the archive helper")
-        : new(output, ChunkBytes(codec), window, OutputBound(codec, ChunkBytes(codec)), (input, compressed) => Compress(codec, level, input, compressed));
+        : new(output, ChunkBytes(codec), window, OutputBound(codec, ChunkBytes(codec)),
+            (input, compressed, stop) => Task.FromResult(Compress(codec, level, input, compressed, stop)));
 
     /// <summary>T-F624: a stream of bzip2 chunks, each compressed by <paramref name="compress"/> (the archive
     /// helper's runs, <see cref="Services.Sandbox.HelperBzip2Chunks"/>).</summary>
@@ -145,7 +147,9 @@ internal sealed class ChunkedCompressionStream : Stream
 
     // .NET's gzip header has no time and no name (T-F413's rule for a bare .gz). The output is the
     // stream's own buffer, of the codec's bound: a stream over it never grows.
-    private static int Compress(ChunkCodec codec, int level, ReadOnlyMemory<byte> input, Memory<byte> output)
+    // T-F644: fed in slices, so a cancel stops a chunk within one: a whole chunk is seconds at the top levels.
+    // A coder's output does not depend on how its input is cut.
+    private static int Compress(ChunkCodec codec, int level, ReadOnlyMemory<byte> input, Memory<byte> output, CancellationToken stop)
     {
         using UnmanagedMemoryStream compressed = NativeBuffer.OpenWrite(output);
         int chunkLevel = LevelFor(codec, level, input);
@@ -153,7 +157,11 @@ internal sealed class ChunkedCompressionStream : Stream
             ? new GZipStream(compressed, new ZLibCompressionOptions { CompressionLevel = chunkLevel }, leaveOpen: true)
             : new ZstandardStream(compressed, new ZstandardCompressionOptions { Quality = chunkLevel, AppendChecksum = true }, leaveOpen: true))
         {
-            coder.Write(input.Span);
+            for (int at = 0; at < input.Length; at += SliceBytes)
+            {
+                stop.ThrowIfCancellationRequested();
+                coder.Write(input.Span.Slice(at, Math.Min(SliceBytes, input.Length - at)));
+            }
         }
         return checked((int)compressed.Position);
     }
