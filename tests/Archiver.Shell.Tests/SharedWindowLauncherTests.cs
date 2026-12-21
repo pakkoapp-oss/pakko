@@ -354,5 +354,6 @@ public sealed class SharedWindowLauncherTests : IDisposable
         await Within(() => window.Locked(l => l.UnfinishedCount) == 1);
         await new MessageWriter(second.ToHelper).WriteAsync(new Begin("b", ProgressKind.Bytes), CancellationToken.None);
         await Within(() => window.Received.Any(r => r.Message is Begin));
+        window.Locked(l => l.UnfinishedCount).Should().Be(1);
     }
 }

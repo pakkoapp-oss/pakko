@@ -76,7 +76,7 @@ public sealed class OperationListModel
     /// <summary>The window has shown two rows at once; it keeps the compact rows until it closes.</summary>
     public bool IsStacked { get; private set; }
 
-    public IReadOnlyList<ListRow> VisibleRows => [.. _rows.Where(r => r.IsShown)];
+    public IReadOnlyList<ListRow> VisibleRows() => [.. _rows.Where(r => r.IsShown)];
 
     /// <summary>Rows still running or not yet shown: the number the close-all question names.</summary>
     public int UnfinishedCount => _rows.Count(r => !r.EndedUnexpectedly && r.Model.Phase is WindowPhase.Starting or WindowPhase.Running);
@@ -88,7 +88,7 @@ public sealed class OperationListModel
     {
         get
         {
-            IReadOnlyList<ListRow> shown = VisibleRows;
+            IReadOnlyList<ListRow> shown = VisibleRows();
             if (shown.Any(r => r.EndedUnexpectedly || r.Model.IndicatorState == TaskbarProgressState.Error))
                 return TaskbarProgressState.Error;
             if (shown.Any(r => r.Model.IndicatorState == TaskbarProgressState.Paused))
@@ -104,7 +104,7 @@ public sealed class OperationListModel
     {
         get
         {
-            int[] running = [.. VisibleRows.Where(r => !r.EndedUnexpectedly && r.Model.Phase == WindowPhase.Running)
+            int[] running = [.. VisibleRows().Where(r => !r.EndedUnexpectedly && r.Model.Phase == WindowPhase.Running)
                 .Select(r => r.Model.IndicatorPercent)];
             int mean = running.Length == 0 ? 0 : (int)(running.Sum(p => (long)p) / running.Length);
             return IndicatorState is TaskbarProgressState.Paused or TaskbarProgressState.Error

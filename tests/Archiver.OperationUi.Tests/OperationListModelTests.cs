@@ -50,12 +50,12 @@ public sealed class OperationListModelTests
     {
         OperationListModel list = ListWith(1);
         list.Receive(1, new Begin("Видобування", ProgressKind.Bytes));
-        list.VisibleRows.Should().BeEmpty();
+        list.VisibleRows().Should().BeEmpty();
 
         ListUpdate update = list.ShowDelayElapsed(1);
 
         update.Command.Should().Be(ListCommand.Show);
-        list.VisibleRows.Select(r => r.Id).Should().Equal(1);
+        list.VisibleRows().Select(r => r.Id).Should().Equal(1);
     }
 
     [Fact]
@@ -65,8 +65,8 @@ public sealed class OperationListModelTests
         foreach (int row in new[] { 3, 1, 5, 2, 4 })
             Run(list, row, row % 2 == 0 ? ProgressKind.Percent : ProgressKind.Bytes);
 
-        list.VisibleRows.Select(r => r.Id).Should().Equal(1, 2, 3, 4, 5);
-        list.VisibleRows.Select(r => r.Model.Kind).Should().Equal(
+        list.VisibleRows().Select(r => r.Id).Should().Equal(1, 2, 3, 4, 5);
+        list.VisibleRows().Select(r => r.Model.Kind).Should().Equal(
             ProgressKind.Bytes, ProgressKind.Percent, ProgressKind.Bytes, ProgressKind.Percent, ProgressKind.Bytes);
         list.IsStacked.Should().BeTrue();
     }
@@ -108,7 +108,7 @@ public sealed class OperationListModelTests
         To(update, 1).Should().Equal(new WindowClosed());
         update.EndConnections.Should().Equal(1);
         update.Command.Should().Be(ListCommand.Refresh);
-        list.VisibleRows.Select(r => r.Id).Should().Equal(2);
+        list.VisibleRows().Select(r => r.Id).Should().Equal(2);
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public sealed class OperationListModelTests
         list.Receive(1, new Complete(new ResultText(ResultSeverity.Information, "SHA-256", "00FF", Preformatted: true)));
         list.Receive(2, new Complete(null));
 
-        list.VisibleRows.Select(r => r.Id).Should().Equal(1);
+        list.VisibleRows().Select(r => r.Id).Should().Equal(1);
 
         ListUpdate update = list.CloseRow(1);
 
@@ -208,7 +208,7 @@ public sealed class OperationListModelTests
         OperationListModel list = ListWith(1);
 
         list.ShowDelayElapsed(1).Command.Should().Be(ListCommand.None);
-        list.VisibleRows.Should().BeEmpty();
+        list.VisibleRows().Should().BeEmpty();
     }
 
     [Fact]
@@ -221,7 +221,7 @@ public sealed class OperationListModelTests
         ListUpdate update = list.Receive(2, new Complete(null));
 
         update.Command.Should().Be(ListCommand.None);
-        list.VisibleRows.Select(r => r.Id).Should().Equal(1);
+        list.VisibleRows().Select(r => r.Id).Should().Equal(1);
     }
 
     // --- Prompts, keys, pause ---
@@ -528,7 +528,7 @@ public sealed class OperationListModelTests
 
         To(update, 2).Should().Equal(new CancelRequested());
         list.ShowDelayElapsed(2);
-        list.VisibleRows.Select(r => r.Id).Should().NotContain(2);
+        list.VisibleRows().Select(r => r.Id).Should().NotContain(2);
     }
 
     [Fact]
@@ -589,7 +589,7 @@ public sealed class OperationListModelTests
         ListUpdate update = list.ConfirmCloseAll();
 
         To(update, 1).Should().Equal(new WindowClosed());
-        list.VisibleRows.Select(r => r.Id).Should().Equal(2);
+        list.VisibleRows().Select(r => r.Id).Should().Equal(2);
     }
 
     [Fact]
@@ -687,7 +687,7 @@ public sealed class OperationListModelTests
         list.IsClosingAll.Should().BeFalse("the new command is not part of what was cancelled");
         list.Receive(2, new Begin("b", ProgressKind.Bytes));
         list.ShowDelayElapsed(2);
-        list.VisibleRows.Select(r => r.Id).Should().Equal(1, 2);
+        list.VisibleRows().Select(r => r.Id).Should().Equal(1, 2);
     }
 
     // --- A Shell gone (decision 8) ---
@@ -702,10 +702,10 @@ public sealed class OperationListModelTests
         ListUpdate update = list.Disconnected(1);
 
         update.Command.Should().Be(ListCommand.Refresh);
-        list.VisibleRows.Single(r => r.Id == 1).EndedUnexpectedly.Should().BeTrue();
+        list.VisibleRows().Single(r => r.Id == 1).EndedUnexpectedly.Should().BeTrue();
         list.IndicatorState.Should().Be(TaskbarProgressState.Error);
         list.CloseRow(1).Command.Should().Be(ListCommand.Refresh);
-        list.VisibleRows.Select(r => r.Id).Should().Equal(2);
+        list.VisibleRows().Select(r => r.Id).Should().Equal(2);
     }
 
     [Fact]
@@ -718,7 +718,7 @@ public sealed class OperationListModelTests
 
         list.Disconnected(1);
 
-        list.VisibleRows.Select(r => r.Id).Should().Equal(2);
+        list.VisibleRows().Select(r => r.Id).Should().Equal(2);
     }
 
     [Fact]
@@ -729,7 +729,7 @@ public sealed class OperationListModelTests
         list.Receive(2, new Begin("hidden", ProgressKind.Bytes));
 
         list.Disconnected(2).Command.Should().Be(ListCommand.None);
-        list.VisibleRows.Select(r => r.Id).Should().Equal(1);
+        list.VisibleRows().Select(r => r.Id).Should().Equal(1);
     }
 
     [Fact]
@@ -754,7 +754,7 @@ public sealed class OperationListModelTests
 
         list.Receive(9, new Complete(null)).Should().Be(ListUpdate.Nothing);
         list.CloseRow(9).Should().Be(ListUpdate.Nothing);
-        list.VisibleRows.Select(r => r.Id).Should().Equal(1);
+        list.VisibleRows().Select(r => r.Id).Should().Equal(1);
     }
 
     [Fact]

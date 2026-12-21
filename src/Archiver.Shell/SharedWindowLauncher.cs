@@ -100,13 +100,13 @@ internal sealed partial class SharedWindowLauncher(
     {
         switch (TryConnect())
         {
-            case Connected { Pipe: var pipe }:
+            case { Pipe: { } pipe }:
                 Joined joined = Handshake(pipe);
                 if (joined.Connection is not null || joined.Refusal != RefusalReason.Closing)
                     return joined.Connection;
                 // Closing, or gone without an answer: it is on its way out; one new window takes this row.
                 break;
-            case NotOurs or Busy:
+            case { End: AttemptEnd.NotOurs or AttemptEnd.Busy }:
                 return null;
         }
         return StartAndConnect();
@@ -143,9 +143,9 @@ internal sealed partial class SharedWindowLauncher(
             // Another Shell may have started it while this one waited.
             switch (TryConnect())
             {
-                case Connected { Pipe: var pipe }:
+                case { Pipe: { } pipe }:
                     return (pipe, Started: false);
-                case NotOurs or Busy:
+                case { End: AttemptEnd.NotOurs or AttemptEnd.Busy }:
                     return null;
             }
 
@@ -162,37 +162,26 @@ internal sealed partial class SharedWindowLauncher(
     private NamedPipeClientStream? WaitForPipe()
     {
         var waited = System.Diagnostics.Stopwatch.StartNew();
-        IStartedWindow started = startWindow();
-        bool restarted = false;
-        try
+        // It exits at once when the name is taken: by a window on its way out (closing, or between two of its
+        // instances). Once more, then the own window.
+        for (int start = 0; start < 2; start++)
         {
-            while (true)
+            using IStartedWindow started = startWindow();
+            do
             {
                 switch (TryConnect())
                 {
-                    case Connected { Pipe: var pipe }:
+                    case { Pipe: { } pipe }:
                         return pipe;
-                    case NotOurs:
+                    case { End: AttemptEnd.NotOurs }:
                         return null;
                 }
                 if (waited.Elapsed >= StartedConnectTimeout)
                     return null;
-                // It exits at once when the name is taken: by a window on its way out (closing, or between two of
-                // its instances). Once more, then the own window.
-                if (started.WaitForExit(ConnectStep))
-                {
-                    if (restarted)
-                        return null;
-                    restarted = true;
-                    started.Dispose();
-                    started = startWindow();
-                }
             }
+            while (!started.WaitForExit(ConnectStep));
         }
-        finally
-        {
-            started.Dispose();
-        }
+        return null;
     }
 
     // One attempt: a pipe that is not there means no window, at once. Only a busy one is waited for (decision 5):
@@ -201,7 +190,7 @@ internal sealed partial class SharedWindowLauncher(
     {
         uint busyWait = (uint)Math.Max(1, BusyTimeout.TotalMilliseconds);
         if (!WaitNamedPipeW(@"\\.\pipe\" + pipeName, busyWait))
-            return Marshal.GetLastPInvokeError() == ErrorFileNotFound ? new NotThere() : new Busy();
+            return Marshal.GetLastPInvokeError() == ErrorFileNotFound ? new Attempt(AttemptEnd.NotThere) : new Attempt(AttemptEnd.Busy);
 
         var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         try
@@ -212,7 +201,7 @@ internal sealed partial class SharedWindowLauncher(
         catch (Exception ex) when (ex is TimeoutException or IOException)
         {
             pipe.Dispose();
-            return new Busy();
+            return new Attempt(AttemptEnd.Busy);
         }
         catch
         {
@@ -223,11 +212,11 @@ internal sealed partial class SharedWindowLauncher(
         if (!isWindow(pipe.SafePipeHandle))
         {
             pipe.Dispose();
-            return new NotOurs();
+            return new Attempt(AttemptEnd.NotOurs);
         }
         if (ServerProcessId(pipe.SafePipeHandle) is { } id)
             _ = AllowSetForegroundWindow((int)id);
-        return new Connected(pipe);
+        return new Attempt(AttemptEnd.Connected, pipe);
     }
 
     private Joined Handshake(NamedPipeClientStream pipe)
@@ -277,17 +266,21 @@ internal sealed partial class SharedWindowLauncher(
     private static uint? ServerProcessId(SafePipeHandle pipe) =>
         GetNamedPipeServerProcessId(pipe, out uint id) ? id : null;
 
-    private abstract record Attempt;
+    private enum AttemptEnd
+    {
+        Connected,
 
-    private sealed record Connected(NamedPipeClientStream Pipe) : Attempt;
+        NotThere,
 
-    private sealed record NotThere : Attempt;
+        /// <summary>There, but no instance came free in time: the own window rather than a second shared one.</summary>
+        Busy,
 
-    /// <summary>There, but no instance came free in time: the own window rather than a second shared one.</summary>
-    private sealed record Busy : Attempt;
+        /// <summary>The name is held by a program that is not Pakko's window: starting one would not get it.</summary>
+        NotOurs,
+    }
 
-    /// <summary>The name is held by a program that is not Pakko's window: starting one would not get it.</summary>
-    private sealed record NotOurs : Attempt;
+    /// <summary>One try at the pipe; <paramref name="Pipe"/> only when connected.</summary>
+    private sealed record Attempt(AttemptEnd End, NamedPipeClientStream? Pipe = null);
 
     private sealed record Joined(HelperConnection? Connection, RefusalReason? Refusal);
 

@@ -99,7 +99,7 @@ internal sealed partial class SharedWindowApp : Application, IXamlMetadataProvid
         _progressToRender = _window!.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
         {
             _progressToRender = false;
-            if (_list.VisibleRows.Count > 0)
+            if (_list.VisibleRows().Count > 0)
                 _window!.Render();
         });
     }

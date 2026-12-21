@@ -53,16 +53,24 @@ public static partial class SharedWindowName
     public static string StartMutexForThisProcess(string culture) => @"Local\" + ForThisProcess(culture) + ".Start";
 
     /// <summary>The mandatory label's level of this process's token (0x2000 medium, 0x3000 high).</summary>
-    public static unsafe int ThisProcessIntegrityLevel()
+    public static int ThisProcessIntegrityLevel()
     {
         // GetCurrentProcessToken(): a pseudo-handle, nothing to close.
         nint token = -4;
-        byte* buffer = stackalloc byte[TokenLabelBytes];
-        if (!GetTokenInformation(token, TokenIntegrityLevel, buffer, TokenLabelBytes, out _))
-            throw new InvalidOperationException($"The token's integrity level could not be read (error {Marshal.GetLastPInvokeError()}).");
-        nint sid = *(nint*)buffer;
-        byte count = *GetSidSubAuthorityCount(sid);
-        return (int)*GetSidSubAuthority(sid, (uint)(count - 1));
+        // Not a managed array: the label points at its SID inside this same buffer, which must not move.
+        nint buffer = Marshal.AllocHGlobal(TokenLabelBytes);
+        try
+        {
+            if (!GetTokenInformation(token, TokenIntegrityLevel, buffer, TokenLabelBytes, out _))
+                throw new InvalidOperationException($"The token's integrity level could not be read (error {Marshal.GetLastPInvokeError()}).");
+            nint sid = Marshal.ReadIntPtr(buffer);
+            byte count = Marshal.ReadByte(GetSidSubAuthorityCount(sid));
+            return Marshal.ReadInt32(GetSidSubAuthority(sid, (uint)(count - 1)));
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
     }
 
     private const int TokenIntegrityLevel = 25;
@@ -72,11 +80,11 @@ public static partial class SharedWindowName
 
     [LibraryImport("advapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static unsafe partial bool GetTokenInformation(nint token, int informationClass, byte* information, int length, out int returnLength);
+    private static partial bool GetTokenInformation(nint token, int informationClass, nint information, int length, out int returnLength);
 
     [LibraryImport("advapi32.dll")]
-    private static unsafe partial byte* GetSidSubAuthorityCount(nint sid);
+    private static partial nint GetSidSubAuthorityCount(nint sid);
 
     [LibraryImport("advapi32.dll")]
-    private static unsafe partial uint* GetSidSubAuthority(nint sid, uint index);
+    private static partial nint GetSidSubAuthority(nint sid, uint index);
 }

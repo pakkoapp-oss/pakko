@@ -125,13 +125,13 @@ public sealed class SharedWindowServer : IDisposable
 
             if (!TryListenAgain(stop))
             {
-                pipe.Dispose();
+                await pipe.DisposeAsync().ConfigureAwait(false);
                 return;
             }
 
             if (!pipe.IsConnected || !_admit(pipe.SafePipeHandle))
             {
-                pipe.Dispose();
+                await pipe.DisposeAsync().ConfigureAwait(false);
                 continue;
             }
 
@@ -139,7 +139,7 @@ public sealed class SharedWindowServer : IDisposable
             var connection = new Connection(id, pipe, this);
             _connections[id] = connection;
             _connected(id);
-            connection.Start();
+            connection.Open();
         }
     }
 
@@ -184,7 +184,7 @@ public sealed class SharedWindowServer : IDisposable
             new BoundedChannelOptions(MostQueuedFrames) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
         private int _aborted;
 
-        public void Start()
+        public void Open()
         {
             _ = Task.Run(WriteAllAsync);
             _ = Task.Run(ReadAllAsync);
