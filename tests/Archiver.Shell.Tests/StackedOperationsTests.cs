@@ -6,6 +6,7 @@ using Archiver.Core.IO;
 using Archiver.Core.Models;
 using Archiver.Core.Services;
 using Archiver.Core.Services.Sandbox;
+using Archiver.OperationUi.Core;
 using Archiver.OperationUi.Protocol;
 using Archiver.Shell;
 using FluentAssertions;
@@ -48,13 +49,21 @@ public sealed class StackedOperationsTests : IDisposable
     }
 
     [Fact]
-    public Task PauseResumeCancelInRandomOrder_OverSeveralOperationsAtOnce() => RunRoundsAsync(DefaultRounds);
+    public Task PauseResumeCancelInRandomOrder_OverSeveralOperationsAtOnce() => RunRoundsAsync(DefaultRounds, shared: false);
 
     [Fact]
     [Trait("Category", "Slow")]
-    public Task PauseResumeCancelInRandomOrder_OverSeveralOperationsAtOnce_ManyRounds() => RunRoundsAsync(SlowRounds);
+    public Task PauseResumeCancelInRandomOrder_OverSeveralOperationsAtOnce_ManyRounds() => RunRoundsAsync(SlowRounds, shared: false);
 
-    private async Task RunRoundsAsync(int defaultRounds)
+    // T-F642: the same rounds as rows of one shared window, its row model pressed as a person presses its buttons.
+    [Fact]
+    public Task PauseResumeCancelInRandomOrder_AsRowsOfOneSharedWindow() => RunRoundsAsync(DefaultRounds, shared: true);
+
+    [Fact]
+    [Trait("Category", "Slow")]
+    public Task PauseResumeCancelInRandomOrder_AsRowsOfOneSharedWindow_ManyRounds() => RunRoundsAsync(SlowRounds, shared: true);
+
+    private async Task RunRoundsAsync(int defaultRounds, bool shared)
     {
         int rounds = ReadInt("PAKKO_FUZZ_ITERATIONS") ?? defaultRounds;
         int seed = ReadInt("PAKKO_FUZZ_SEED") ?? 20261220;
@@ -73,7 +82,7 @@ public sealed class StackedOperationsTests : IDisposable
                 .. Operation.DrawTwoIntoOneFolder(random, stage.Formats),
                 .. Enumerable.Range(2, OperationsAtOnce - 2).Select(_ => Operation.Draw(random, stage.Formats)),
             ];
-            foreach (string problem in await RunRoundAsync(stage, operations, round))
+            foreach (string problem in await RunRoundAsync(stage, operations, round, shared))
                 failures.Add($"{problem}\n  in [{string.Join("; ", operations)}] (PAKKO_FUZZ_SEED={seed} PAKKO_FUZZ_ONLY_ITERATION={round})");
         }
 
@@ -85,7 +94,7 @@ public sealed class StackedOperationsTests : IDisposable
         }
     }
 
-    private async Task<List<string>> RunRoundAsync(Stage stage, List<Operation> operations, int round)
+    private async Task<List<string>> RunRoundAsync(Stage stage, List<Operation> operations, int round, bool shared)
     {
         string folder = Path.Combine(_root, "round" + round.ToString(CultureInfo.InvariantCulture));
         string source = Path.Combine(folder, "content");
@@ -96,10 +105,11 @@ public sealed class StackedOperationsTests : IDisposable
             File.Copy(archive, Path.Combine(inbox, Path.GetFileName(archive)));
 
         var problems = new List<string>();
+        using SharedRows? rows = shared ? new SharedRows() : null;
         Outcome[] outcomes;
         try
         {
-            outcomes = await Task.WhenAll(operations.Select(o => Task.Run(() => RunOperationAsync(o, stage, source, inbox)))).WaitAsync(RoundLimit);
+            outcomes = await Task.WhenAll(operations.Select(o => Task.Run(() => RunOperationAsync(o, stage, source, inbox, rows)))).WaitAsync(RoundLimit);
         }
         catch (Exception ex)
         {
@@ -125,9 +135,9 @@ public sealed class StackedOperationsTests : IDisposable
 
     private static void Check(IEnumerable<string> found, List<string> problems) => problems.AddRange(found);
 
-    private async Task<Outcome> RunOperationAsync(Operation operation, Stage stage, string source, string inbox)
+    private async Task<Outcome> RunOperationAsync(Operation operation, Stage stage, string source, string inbox, SharedRows? rows)
     {
-        using var window = new PressedWindow(operation);
+        using IPressed window = rows is null ? new PressedWindow(operation) : new PressedRow(operation, rows);
         var fallback = new FakeOperationUi();
         // A window late on a busy runner is not what is checked here (HelperOperationUiTests checks it): past
         // ReadyTimeout the shell rightly goes on in its own window, which read as a lost one (CI, 2026-12-21).
@@ -352,7 +362,121 @@ public sealed class StackedOperationsTests : IDisposable
     }
 
     /// <summary>One operation's window: presses its buttons by the plan, answers every question, and closes when told the end.</summary>
-    private sealed class PressedWindow(Operation operation) : IHelperLauncher, IDisposable
+    private interface IPressed : IHelperLauncher, IDisposable
+    {
+        int PausesTaken { get; }
+
+        bool CancelledBeforeTheEnd { get; }
+
+        /// <summary>The last message, or null when the operation ended before its window was due.</summary>
+        Task<Complete?> EndedAsync();
+    }
+
+    /// <summary>The one shared window of a round, and the launcher every operation joins it with.</summary>
+    private sealed class SharedRows : IDisposable
+    {
+        private readonly string _pipe = "Pakko.Test.Stacked." + Guid.NewGuid().ToString("N");
+        private readonly FakeHelper _ownWindow = new() { FailToLaunch = true };
+
+        public SharedRows()
+        {
+            Window = FakeSharedWindow.Start(_pipe);
+            Window.ShowAtOnce = true;
+            Launcher = new SharedWindowLauncher(_pipe, @"Local\" + _pipe, () => throw new InvalidOperationException("The window runs already."),
+                _ => true, _ownWindow)
+            {
+                HandshakeTimeout = RoundLimit,
+            };
+        }
+
+        public FakeSharedWindow Window { get; }
+
+        public SharedWindowLauncher Launcher { get; }
+
+        /// <summary>One Shell connects at a time, so the newest connection is the one just made.</summary>
+        public Lock Connecting { get; } = new();
+
+        public void Dispose()
+        {
+            Window.Dispose();
+            _ownWindow.Dispose();
+        }
+    }
+
+    /// <summary>One operation's row in the shared window: presses its buttons by the plan, answers its questions, closes its result.</summary>
+    private sealed class PressedRow(Operation operation, SharedRows rows) : IPressed
+    {
+        private Task<Complete?>? _running;
+        private volatile bool _cancelSent;
+
+        public int PausesTaken { get; private set; }
+
+        public bool CancelledBeforeTheEnd { get; private set; }
+
+        public HelperConnection Launch()
+        {
+            HelperConnection connection;
+            int id;
+            lock (rows.Connecting)
+            {
+                connection = rows.Launcher.Launch();
+                id = rows.Window.LastConnected;
+            }
+            _running = Task.Run(() => RunAsync(id));
+            return connection;
+        }
+
+        public Task<Complete?> EndedAsync() => _running ?? Task.FromResult<Complete?>(null);
+
+        private async Task<Complete?> RunAsync(int id)
+        {
+            FakeSharedWindow window = rows.Window;
+            Task pressing = PressAsync(id);
+            var limit = System.Diagnostics.Stopwatch.StartNew();
+            while (window.Locked(l => l.Row(id)) is { } row && limit.Elapsed < RoundLimit)
+            {
+                RowAction? action = window.Locked(_ => row.Prompt switch
+                {
+                    AskConflict ask => new RowAction.Conflict(ConflictChoice.Rename, ApplyToAll: ask.RequestId % 2 == 0),
+                    AskConfirm => new RowAction.Confirm(Yes: true),
+                    _ when row.Phase == WindowPhase.Result => new RowAction.Close(),
+                    // The plan let it go on to its end: a press that met a state not yet shown is pressed again once
+                    // the row shows it paused, as a person would. Resume asked twice is still resume.
+                    _ when pressing.IsCompleted && !operation.Cancels && row.IsPaused => new RowAction.TogglePause(),
+                    _ => (RowAction?)null,
+                });
+                if (action is not null)
+                    window.Act(id, action);
+                await Task.Delay(5);
+            }
+            CancelledBeforeTheEnd = _cancelSent;
+            await pressing;
+            (int Id, ProtocolMessage? Message)[] received = [.. window.Received.Where(r => r.Id == id)];
+            PausesTaken = received.Count(r => r.Message is PauseState { Paused: true });
+            return received.Select(r => r.Message).OfType<Complete>().LastOrDefault();
+        }
+
+        private async Task PressAsync(int id)
+        {
+            foreach ((int afterMs, Press press) in operation.Presses)
+            {
+                await Task.Delay(afterMs);
+                _cancelSent |= press == Press.Cancel;
+                // The row has one button for both: pressed only when it shows the other state, as a person would.
+                if (press == Press.Cancel)
+                    rows.Window.Act(id, new RowAction.Close());
+                else if (rows.Window.Locked(l => l.Row(id)?.IsPaused) is { } paused && paused != (press == Press.Pause))
+                    rows.Window.Act(id, new RowAction.TogglePause());
+            }
+        }
+
+        public void Dispose()
+        {
+            // The round's window ends with the round.
+        }
+    }
+
+    private sealed class PressedWindow(Operation operation) : IPressed
     {
         private readonly FakeHelper _helper = new() { ReadTimeout = RoundLimit };
         private Task<Complete?>? _running;

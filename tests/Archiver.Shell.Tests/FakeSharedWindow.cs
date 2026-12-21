@@ -34,6 +34,11 @@ internal sealed class FakeSharedWindow : IDisposable
 
     public int Connections => Volatile.Read(ref _connections);
 
+    private int _lastConnected;
+
+    /// <summary>The newest connection's row; a test that connects one Shell at a time reads its own here.</summary>
+    public int LastConnected => Volatile.Read(ref _lastConnected);
+
     /// <summary>A window that runs its row model; <paramref name="answer"/> replaces its handshake (Refused, silence).</summary>
     /// <param name="exitAfterRefusing">As SharedWindowApp on its way out: it takes no more Shells once it refused one.</param>
     public static FakeSharedWindow Start(string pipeName, Func<int, ProtocolMessage?>? answer = null, bool exitAfterRefusing = false) =>
@@ -74,6 +79,7 @@ internal sealed class FakeSharedWindow : IDisposable
     private void OnConnected(int id, Func<int, ProtocolMessage?>? answer)
     {
         Interlocked.Increment(ref _connections);
+        Volatile.Write(ref _lastConnected, id);
         lock (_lock)
         {
             if (answer is null)
