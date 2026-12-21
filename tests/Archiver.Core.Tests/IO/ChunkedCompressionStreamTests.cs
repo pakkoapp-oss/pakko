@@ -159,6 +159,31 @@ public sealed class ChunkedCompressionStreamTests
         twelve.Should().Equal(one);
     }
 
+    // T-F644: a chunk is fed to its coder in slices, to see a cancel between them; the bytes are those of one write.
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(false, 9)]
+    [InlineData(true, 3)]
+    [InlineData(true, 19)]
+    public async Task AChunk_IsTheSameAsItsBytesWrittenToTheCoderAtOnce(bool zstd, int level)
+    {
+        ChunkCodec codec = zstd ? ChunkCodec.Zstandard : ChunkCodec.Gzip;
+        byte[] data = Data(3 * 1024 * 1024 + 123);
+
+        byte[] chunked = await CompressAsync(data, codec, level, window: 1, writeSize: data.Length);
+
+        // The level the chunk is written at: T-F600 may store one that does not compress at the level asked.
+        int written = ChunkedCompressionStream.LevelFor(codec, level, data);
+        using var expected = new MemoryStream();
+        using (Stream coder = zstd
+            ? new ZstandardStream(expected, new ZstandardCompressionOptions { Quality = written, AppendChecksum = true }, leaveOpen: true)
+            : new GZipStream(expected, new ZLibCompressionOptions { CompressionLevel = written }, leaveOpen: true))
+        {
+            coder.Write(data);
+        }
+        chunked.Should().Equal(expected.ToArray());
+    }
+
     [Fact]
     public async Task Chunks_AreCutAtFixedOffsets_WhateverTheWrites()
     {
@@ -380,6 +405,29 @@ public sealed class ChunkedCompressionStreamTests
     }
 
     // --- Error path ---
+
+    // T-F644: a chunk's coder ran its 4 or 16 MiB to the end after a cancel, and the stream's disposal waited for it:
+    // over a second on a slow machine. Zstandard at its top level takes seconds over one chunk; a slice, a fraction.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DisposedWhileAChunkCompresses_StopsWithinIt(bool asynchronously)
+    {
+        int best = CompressionLevels.Level(LevelCodec.Zstandard, CompressionLevel.SmallestSize);
+        byte[] data = Data(ChunkedCompressionStream.ChunkBytes(ChunkCodec.Zstandard));
+        using var output = new MemoryStream();
+        var chunked = ChunkedCompressionStream.Create(output, ChunkCodec.Zstandard, best, window: 1);
+        await chunked.WriteAsync(data); // a full chunk: its coder starts
+        await Task.Delay(200);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        if (asynchronously)
+            await chunked.DisposeAsync();
+        else
+            chunked.Dispose();
+
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(1));
+    }
 
     [Fact]
     public async Task AWorkersFailure_SurfacesAndNothingFollowsIt()

@@ -605,7 +605,7 @@ internal static class ParallelSingleArchiveWriter
                 int written;
                 try
                 {
-                    written = deflater.CompressChunk(input, output.Memory.Span, piece.IsLast);
+                    written = deflater.CompressChunk(input, output.Memory.Span, piece.IsLast, cancellationToken);
                 }
                 catch
                 {

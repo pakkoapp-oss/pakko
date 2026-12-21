@@ -200,12 +200,25 @@ Add-SmokeStep 'OPW-010' {
                 # A window that shows its result has ended its work, as one whose process exited.
                 Wait-Smoke { $found.Value = Find-RunButton $run $id; $found.Value -or $run.Process.HasExited -or (Find-RunButton $run 'Close') } "the $id button of '$($run.Name)'" 30
                 if ($found.Value -and -not $run.Process.HasExited) {
+                    # The button's name while it runs, in any language: a paused one shows another.
+                    if ($id -eq 'Pause' -and -not $run.RunningName) { $run.RunningName = $found.Value.Current.Name }
                     $found.Value.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
                     $pressed++
                     Start-Sleep -Milliseconds 150
                     $log.Add("$($run.Name): $id -> $(Get-RunText $run)")
                 }
+                else {
+                    $log.Add("$($run.Name): $id not pressed, exited $($run.Process.HasExited) -> $(Get-RunText $run)")
+                }
                 Start-Sleep -Milliseconds 300
+            }
+        }
+        # A press lost on the way leaves a run paused that was to end: it is resumed, and said in the log.
+        foreach ($run in $runs | Where-Object { $_.Presses -notcontains 'Cancel' -and $_.RunningName -and -not $_.Process.HasExited }) {
+            $button = Find-RunButton $run 'Pause'
+            if ($button -and $button.Current.Name -ne $run.RunningName) {
+                $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                $log.Add("$($run.Name): resumed after the presses")
             }
         }
         Assert-Smoke ($pressed -ge 8) "only $pressed presses reached a window: the operations ended too soon to check anything: $($log -join ' || ')"
