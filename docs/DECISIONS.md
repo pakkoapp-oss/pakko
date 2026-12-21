@@ -15084,6 +15084,39 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
 
+## T-F647 - progress follows the work done, not the input taken in (2026-12-22)
+
+**Found by:** the user, 2026-12-21: "Add to t599.7z" on 2 GB of text ran at 74 MB/s for seconds, then at 5-9 MB/s, in jumps.
+
+**Why:** progress counted a byte once the encoder had taken it. xz on several threads takes a block a thread at once (3 x the
+dictionary, 24 MiB at level 6) and is then silent until one ends. Measured on text, 3 threads, normal level: of 160 MB, 72 were
+taken at 1.9 s, 144 at 33.5 s and all at 64.8 s of 82; a 24 MB folder was all taken at 1.6 s of 32 and stood at 99 % for 30 s.
+.NET's chunks did the same (4 MiB for gzip, 16 MiB for Zstandard, a window of them): a tar.zst of 160 MB at Best stood at 99 %
+for 26 s of 53, and one of 24 MB at its first percent for all of its 22 s.
+
+**The helper's xz (`HelperWorkEstimate`):** what is done for certain is what was taken less a block a thread. Those blocks
+count by the helper's processor time, read from its job four times a second: seconds used over seconds a byte costs. The cost is
+a first guess (0.45 s a MiB at level 1, 1.25 above; measured 0.45 at 1, 1.24 to 1.41 at 6, 1.26 at 9) until the run's own blocks
+tell it. Past 80 % of the blocks in work the estimate nears their end and never reaches it, so a guess too low slows the bar and
+does not stop it. On one thread xz takes a byte in as it compresses it (measured at 9), so nothing is estimated there.
+
+**The chunks (`ChunkProgress`):** the workers already fed the encoder 256 KiB at a time for Cancel (T-F644); each slice through
+is now counted, and the helper's bzip2 chunks the same. The files' bytes count in the share of the stream compressed, because
+tar's own headers are in no total.
+
+**Paused:** the blocks already taken are finished, but nothing is reported until Resume: a bar that moves looks as if Pause did
+not work.
+
+**After:** 7z of the 24 MB folder: a report at least every 0.6 s, within 14 % of the time actually passed. tar.zst at Best:
+0.5 s at 99 % for 160 MB, at most 0.5 s without a report. A 7z of 160 MB: no standing, but up to 22 % off the time passed, since
+its last blocks run on fewer threads than its first. How the bytes are compressed is not touched.
+
+**Against 7-Zip** (the same 160 MB of text, 3 threads each, below normal priority): Pakko 58.6 MB in 80 s, `7za` 58.2 MB in 162 s
+at `-mx5` and 57.8 MB in 192 s at `-mx7`. So 5-9 MB/s is what xz costs on text here, not a fault of Pakko's.
+
+**Rejected:** more xz threads, which need a larger creation budget (the user's choice in v1.14.1); libarchive's own progress,
+which its writer does not give; counting whole blocks as they end, since a folder under one block has none.
+
 ## T-F642 - one window for every Explorer operation: step 0, the gate (2026-12-21)
 
 **Asked by:** the user, 2026-12-21: five commands from Explorer open five windows; Explorer's own copy shows one window with

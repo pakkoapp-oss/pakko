@@ -928,11 +928,12 @@ internal sealed partial class TarSandboxScope : IDisposable
     /// takes, and a pause may hold the run for hours. <paramref name="archive"/> is the file the
     /// archive is written to, given to the helper as its stderr; <paramref name="feed"/> writes the
     /// entries to its stdin. Returns the exit code, checked against the output, and which sandbox
-    /// limit stopped the helper, if one did.
+    /// limit stopped the helper, if one did. T-F647: <paramref name="onProcessorTime"/> is told, four times a
+    /// second, the processor time the helper has used.
     /// </summary>
     public async Task<(ArchiveHelperExit Exit, string LimitHit)> RunWriterAsync(
         IReadOnlyList<string> arguments, SafeFileHandle archive, Func<Stream, CancellationToken, Task> feed, ArchiveHelperOutput output,
-        long memoryLimitBytes, CancellationToken cancellationToken)
+        long memoryLimitBytes, CancellationToken cancellationToken, Action<TimeSpan>? onProcessorTime = null)
     {
         string helper = EnsureHelperCopy();
         await using FileStream heldCopy = await HoldHelperCopyAsync(helper, cancellationToken).ConfigureAwait(false);
@@ -959,9 +960,32 @@ internal sealed partial class TarSandboxScope : IDisposable
                     .ConfigureAwait(false);
                 return exitCode;
             }
-            return await SettleHelperRunAsync(LaunchAsync(), output, job.ReadLimitHit, CpuTimeLimitFor(0), memoryLimitBytes).ConfigureAwait(false);
+            using var ended = new CancellationTokenSource();
+            Task telling = onProcessorTime is null ? Task.CompletedTask : TellProcessorTimeAsync(job, onProcessorTime, ended.Token);
+            try
+            {
+                return await SettleHelperRunAsync(LaunchAsync(), output, job.ReadLimitHit, CpuTimeLimitFor(0), memoryLimitBytes).ConfigureAwait(false);
+            }
+            finally
+            {
+                // Before the job is closed: the telling reads it.
+                await ended.CancelAsync().ConfigureAwait(false);
+                await telling.ConfigureAwait(false);
+            }
         }
     }
+
+    private static async Task TellProcessorTimeAsync(SandboxJobObject job, Action<TimeSpan> tell, CancellationToken ended)
+    {
+        while (!ended.IsCancellationRequested)
+        {
+            await Task.Delay(ProcessorTimeInterval, ended).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (!ended.IsCancellationRequested)
+                tell(job.ProcessorTime());
+        }
+    }
+
+    private static readonly TimeSpan ProcessorTimeInterval = TimeSpan.FromMilliseconds(250);
 
     /// <summary>T-F549: the helper's stdout, a line at a time; a line over its protocol's limit is a
     /// breach of it, shown as the other breaches are (it was the launcher's English IOException).</summary>

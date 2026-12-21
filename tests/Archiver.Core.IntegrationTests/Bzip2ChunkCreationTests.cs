@@ -133,7 +133,7 @@ public sealed class Bzip2ChunkCreationTests : IDisposable
         using var chunks = new HelperBzip2Chunks(writer.HelperPath, new ArchiveOptions { Format = ArchiveContainerFormat.TarBz2 },
             () => Path.Combine(work, Guid.NewGuid().ToString("N")), runMemoryBytes: 2L << 20);
 
-        Func<Task> compress = () => chunks.CompressAsync(input, output, CancellationToken.None);
+        Func<Task> compress = () => chunks.CompressAsync(input, output, new ChunkProgress(null, (_, _) => { }), CancellationToken.None);
 
         (await compress.Should().ThrowAsync<IOException>()).Which.Message.Should().Contain("memory");
         Directory.GetFiles(work).Should().BeEmpty();

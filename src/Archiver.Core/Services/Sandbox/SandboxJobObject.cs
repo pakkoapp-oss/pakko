@@ -146,10 +146,23 @@ internal sealed partial class SandboxJobObject : IDisposable
     /// </summary>
     public long WrittenBytes()
     {
+        ulong written = Accounting().IoInfo.WriteTransferCount;
+        return written > long.MaxValue ? long.MaxValue : (long)written;
+    }
+
+    /// <summary>T-F647: the processor time every thread of the job's process has used so far.</summary>
+    public TimeSpan ProcessorTime()
+    {
+        JOBOBJECT_BASIC_ACCOUNTING_INFORMATION used = Accounting().BasicInfo;
+        return TimeSpan.FromTicks(used.TotalUserTime + used.TotalKernelTime);
+    }
+
+    private JOBOBJECT_BASIC_AND_IO_ACCOUNTING_INFORMATION Accounting()
+    {
         if (!NativeMethods.QueryInformationJobObject(Handle, JobObjectBasicAndIoAccountingInformation,
                 out JOBOBJECT_BASIC_AND_IO_ACCOUNTING_INFORMATION info, (uint)Marshal.SizeOf<JOBOBJECT_BASIC_AND_IO_ACCOUNTING_INFORMATION>(), IntPtr.Zero))
-            throw new InvalidOperationException($"QueryInformationJobObject (I/O accounting) failed (Win32 error {Marshal.GetLastWin32Error()}).");
-        return info.IoInfo.WriteTransferCount > long.MaxValue ? long.MaxValue : (long)info.IoInfo.WriteTransferCount;
+            throw new InvalidOperationException($"QueryInformationJobObject (accounting) failed (Win32 error {Marshal.GetLastWin32Error()}).");
+        return info;
     }
 
     /// <summary>T-F561: stops every process in the job; false if Windows refused.</summary>
