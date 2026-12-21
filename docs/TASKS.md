@@ -183,6 +183,33 @@ every file came out. The entry names the destination itself: nothing to create, 
   resolve to the destination and are skipped silently, while `../`, `./../` and the rest stay refused.
 - [ ] Tests red first: ZIP and tar.gz made by tar.exe that way, at every level; `./../x` still refused.
 
+### T-F646 - the site's packages: Microsoft-signed beside self-signed, and updates for the self-signed one (P2, user, 2026-12-21)
+
+This release (the user, 2026-12-21). The site offers only the self-signed bundles. The user wants the Store's Microsoft-signed bundles for x64 and ARM64 beside them,
+kept current by the release pipeline (the user asked for the CI step), and the self-signed package to update itself.
+
+- [ ] Fetch the Store-signed bundle without an Entra ID admin sign-in (`winget download --source msstore` asks for one): find a
+  documented route first, else an unofficial Store delivery service (the user's yes, 2026-12-21), recorded in `SECURITY.md`
+  (a third party serves the download); every file checked (Microsoft's signature, our identity and version) before upload.
+- [ ] A release-pipeline step after the Store publishes the version: attach `Pakko-x64.store.msixbundle` and
+  `Pakko-arm64.store.msixbundle` to the GitHub release; the site links `releases/latest/download/...`.
+- [ ] Self-signed auto-update: an `.appinstaller` file per architecture on the release (`OnLaunch`/`AutomaticBackgroundTask`
+  update settings, `Uri` to the latest bundle); the site installs through it. Check on device that an installed 1.x updates, and
+  what the Store-signed and self-signed packages do side by side (same name, different publisher).
+- [ ] The site in both languages (the designer's proposal: two `h4` groups, Microsoft-signed first); README if it mentions
+  downloads.
+
+### T-F647 - a 7z of a large text folder looks stuck (P2, user, 2026-12-21)
+
+This release (the user, 2026-12-21). From Explorer, "Add to t599.7z" (2 GB of text, normal level): 74 MB/s for the first seconds, then 5-9 MB/s, the percent moving
+in 24 MB steps every few seconds with the remaining time going up. The helper used about 3 cores of 12; xz 6 within the 1 GiB
+creation budget allows 5 threads (`CompressionThreads`). Not hung, but it reads as hung.
+
+- [ ] Measure where the time goes: xz threads actually running vs allowed, the pipe feeding the helper, block size 3 x 8 MiB.
+- [ ] Progress that follows the compressed blocks, not the bytes the helper's stdin accepted, so the first seconds do not promise
+  a speed the rest never reaches.
+- [ ] Compare with 7-Zip at equal archive size (`feedback`: never equal -mx alone).
+
 ### T-F626 - no tar.exe (backlog, 2026-12-18)
 
 The user asked whether tar.exe can go; "not in this release" (2026-12-18). Today it runs only where

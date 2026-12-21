@@ -34,6 +34,11 @@ internal sealed partial class SharedOperationWindow : IDisposable
     private readonly Button _keepRunning = new() { MinWidth = 120 };
     private string _layout = "";
     private (double Width, double Height)? _fittedClient;
+    // Plan C: a row that ended clean stays in place while the pointer is over the stack (LeavingRows).
+    private readonly LeavingRows _leaving = new();
+    private readonly Dictionary<int, Border> _held = [];
+    private readonly HashSet<int> _closedByHand = [];
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _holdTimer;
 
     /// <param name="act">A row's view reported what the person did.</param>
     /// <param name="closeAll">The title bar's X or Alt+F4.</param>
@@ -64,6 +69,10 @@ internal sealed partial class SharedOperationWindow : IDisposable
         AutomationProperties.SetAutomationId(_keepRunning, "KeepRunning");
         _scroll.Content = _rows;
         Grid.SetRow(_scroll, 1);
+        content.PointerEntered += (_, _) => _leaving.PointerMoved(inside: true);
+        // A window shown or brought forward under a resting pointer gets no PointerEntered: its first move counts too.
+        content.PointerMoved += (_, _) => _leaving.PointerMoved(inside: true);
+        content.PointerExited += (_, _) => Drop(_leaving.PointerMoved(inside: false));
         content.Children.Add(_question);
         content.Children.Add(_scroll);
         _frame.SetContent(content);
@@ -180,6 +189,10 @@ internal sealed partial class SharedOperationWindow : IDisposable
     public void Hide()
     {
         HideQuestion();
+        _holdTimer?.Stop();
+        _leaving.Release();
+        _held.Clear();
+        _closedByHand.Clear();
         _frame.Window.AppWindow.Hide();
         _rows.Children.Clear();
         _views.Clear();
@@ -190,6 +203,7 @@ internal sealed partial class SharedOperationWindow : IDisposable
 
     public void Close()
     {
+        _holdTimer?.Stop();
         Dispose();
         _frame.Close();
     }
@@ -201,15 +215,32 @@ internal sealed partial class SharedOperationWindow : IDisposable
         var visible = new HashSet<int>(rows.Select(r => r.Id));
         foreach (int gone in _views.Keys.Where(id => !visible.Contains(id)).ToArray())
         {
-            _rows.Children.Remove(_views[gone].Container);
+            Border container = _views[gone].Container;
             _views.Remove(gone);
+            // A row closed by hand goes at once: the click that closed it is the one the person aimed.
+            if (!_closedByHand.Remove(gone) && _leaving.Leave(gone, _list.IsStacked))
+            {
+                container.IsHitTestVisible = false;
+                container.Opacity = 0.5;
+                _held[gone] = container;
+                StartHoldTimer();
+            }
+            else
+            {
+                _rows.Children.Remove(container);
+            }
         }
         foreach (ListRow row in rows)
         {
             if (_views.ContainsKey(row.Id))
                 continue;
             int id = row.Id;
-            var view = new OperationView(row.Model, action => _act(id, action), automationSuffix: id.ToString(CultureInfo.InvariantCulture));
+            var view = new OperationView(row.Model, action =>
+            {
+                if (action is RowAction.Close)
+                    _closedByHand.Add(id);
+                _act(id, action);
+            }, automationSuffix: id.ToString(CultureInfo.InvariantCulture));
             view.ApplyThemeBrushes();
             var container = new Border { Child = view.Root, BorderBrush = Separator() };
             // T-F639/OPW-010: a script finds each row, and its buttons inside it, in any language.
@@ -217,6 +248,38 @@ internal sealed partial class SharedOperationWindow : IDisposable
             _views[id] = (view, container);
             _rows.Children.Add(container);
         }
+    }
+
+    private void StartHoldTimer()
+    {
+        if (_holdTimer is null)
+        {
+            _holdTimer = DispatcherQueue.CreateTimer();
+            _holdTimer.Interval = LeavingRows.HoldAtMost;
+            _holdTimer.IsRepeating = false;
+            _holdTimer.Tick += (_, _) => Drop(_leaving.Release());
+        }
+        if (!_holdTimer.IsRunning)
+            _holdTimer.Start();
+    }
+
+    // The held rows go together, and the stack is fitted once for all of them.
+    private void Drop(IReadOnlyList<int> released)
+    {
+        bool any = false;
+        foreach (int id in released)
+        {
+            if (_held.Remove(id, out Border? container))
+            {
+                _rows.Children.Remove(container);
+                any = true;
+            }
+        }
+        if (!any)
+            return;
+        _holdTimer?.Stop();
+        _layout = "";
+        Render();
     }
 
     private void FitStack()
