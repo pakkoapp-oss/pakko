@@ -192,6 +192,76 @@ public sealed class DeferredOperationSessionTests
 
     // --- Concurrency ---
 
+    // T-F642: joining the shared window takes a pipe connection and its answer; a run reporting meanwhile must not wait.
+    private DeferredOperationSession CreateSlowStart(TimeSpan delay, ManualResetEventSlim release) => new((_, _) =>
+    {
+        release.Wait(WaitLimit);
+        return _ui.Begin("Extracting: a.zip", ProgressStyle.Bytes);
+    }, delay);
+
+    [Fact]
+    public async Task ReportsWhileTheWindowStarts_DoNotWaitForIt_AndTheLatestIsHandedOver()
+    {
+        using var release = new ManualResetEventSlim();
+        using DeferredOperationSession session = CreateSlowStart(TimeSpan.FromMilliseconds(10), release);
+        await Task.Delay(200);
+
+        var report = Task.Run(() => session.Progress!.Report(new ProgressReport { Percent = 40 }));
+        bool returned;
+        try
+        {
+            await report.WaitAsync(TimeSpan.FromSeconds(2));
+            returned = true;
+        }
+        catch (TimeoutException)
+        {
+            returned = false;
+        }
+        release.Set();
+        await WaitForWindowAsync();
+
+        returned.Should().BeTrue("a progress report never waits for the window to start");
+        DateTime limit = DateTime.UtcNow + WaitLimit;
+        while (Window.ProgressReports == 0 && DateTime.UtcNow < limit)
+            await Task.Delay(10);
+        Window.ProgressReports.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task CompletedCleanWhileTheWindowStarts_EndsTheLateWindow()
+    {
+        using var release = new ManualResetEventSlim();
+        DeferredOperationSession session = CreateSlowStart(TimeSpan.FromMilliseconds(10), release);
+        await Task.Delay(200);
+
+        session.Complete(null);
+        session.Dispose();
+        release.Set();
+        await WaitForWindowAsync();
+
+        DateTime limit = DateTime.UtcNow + WaitLimit;
+        while (!Window.Disposed && DateTime.UtcNow < limit)
+            await Task.Delay(10);
+        Window.Disposed.Should().BeTrue();
+        _ui.Messages.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task APromptWhileTheTimerStartsTheWindow_WaitsForThatWindow()
+    {
+        using var release = new ManualResetEventSlim();
+        using DeferredOperationSession session = CreateSlowStart(TimeSpan.FromMilliseconds(10), release);
+        await Task.Delay(200);
+        _ui.ConfirmAnswer = true;
+
+        Task<bool> answer = Task.Run(() => session.ConfirmAsync(new ConfirmPrompt("t", "m", "yes", "no")));
+        await Task.Delay(100);
+        release.Set();
+
+        (await answer.WaitAsync(WaitLimit)).Should().BeTrue();
+        _ui.Sessions.Should().ContainSingle();
+    }
+
     [Fact]
     public async Task PromptsAndTheTimerAtTheSameMoment_StartOneWindow()
     {

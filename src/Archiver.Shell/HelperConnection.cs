@@ -13,6 +13,9 @@ internal sealed class HelperConnection(Stream toHelper, Stream fromHelper, Actio
 
     public Stream FromHelper { get; } = fromHelper;
 
+    /// <summary>T-F642: the shared window already answered <c>HelperReady</c> while the launcher connected.</summary>
+    public bool Ready { get; init; }
+
     /// <summary>Best effort and idempotent. Ending the helper also ends a read blocked on its pipe.</summary>
     public void Kill() => kill();
 

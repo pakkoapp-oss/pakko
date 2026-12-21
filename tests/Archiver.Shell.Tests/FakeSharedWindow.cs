@@ -1,0 +1,131 @@
+using System.Collections.Concurrent;
+using Archiver.OperationUi.Core;
+using Archiver.OperationUi.Protocol;
+using Archiver.Shell;
+
+namespace Archiver.Shell.Tests;
+
+// T-F642: plays the shared window over its real named pipe: the window's own server and row model
+// (OperationListModel), driven on one lock as the window's UI thread drives them. What it decides is sent and its
+// connections ended exactly as SharedWindowApp does; the tests read the rows.
+internal sealed class FakeSharedWindow : IDisposable
+{
+    private readonly Lock _lock = new();
+    private readonly SharedWindowServer _server;
+    private readonly ConcurrentQueue<(int Id, ProtocolMessage? Message)> _received = new();
+
+    private readonly bool _exitAfterRefusing;
+
+    private FakeSharedWindow(string pipeName, Func<int, ProtocolMessage?>? answer, bool exitAfterRefusing)
+    {
+        _exitAfterRefusing = exitAfterRefusing;
+        _server = SharedWindowServer.Start(pipeName, _ => true, id => OnConnected(id, answer), OnReceived);
+    }
+
+    public OperationListModel List { get; } = new();
+
+    /// <summary>Each row shows as soon as its Begin arrives, as if the host's show timer had run.</summary>
+    public bool ShowAtOnce { get; set; }
+
+    /// <summary>Messages from every Shell, in the order the server reported them.</summary>
+    public IReadOnlyCollection<(int Id, ProtocolMessage? Message)> Received => _received;
+
+    private int _connections;
+
+    public int Connections => Volatile.Read(ref _connections);
+
+    /// <summary>A window that runs its row model; <paramref name="answer"/> replaces its handshake (Refused, silence).</summary>
+    /// <param name="exitAfterRefusing">As SharedWindowApp on its way out: it takes no more Shells once it refused one.</param>
+    public static FakeSharedWindow Start(string pipeName, Func<int, ProtocolMessage?>? answer = null, bool exitAfterRefusing = false) =>
+        new(pipeName, answer, exitAfterRefusing);
+
+    public T Locked<T>(Func<OperationListModel, T> read)
+    {
+        lock (_lock)
+            return read(List);
+    }
+
+    /// <summary>What a person does in a row, as SharedOperationWindow reports it.</summary>
+    public void Act(int id, RowAction action)
+    {
+        lock (_lock)
+            Execute(List.Act(id, action));
+    }
+
+    public void ShowDelayElapsed(int id)
+    {
+        lock (_lock)
+            Execute(List.ShowDelayElapsed(id));
+    }
+
+    public void CloseAll(bool confirm)
+    {
+        lock (_lock)
+        {
+            ListUpdate update = List.CloseAll();
+            Execute(update);
+            if (update.Command == ListCommand.AskCloseAll && confirm)
+                Execute(List.ConfirmCloseAll());
+        }
+    }
+
+    public void Dispose() => _server.Dispose();
+
+    private void OnConnected(int id, Func<int, ProtocolMessage?>? answer)
+    {
+        Interlocked.Increment(ref _connections);
+        lock (_lock)
+        {
+            if (answer is null)
+            {
+                Execute(List.Connect(id));
+                return;
+            }
+            if (answer(id) is { } message)
+            {
+                _server.Send(id, message);
+                if (message is Refused)
+                {
+                    _server.End(id);
+                    if (_exitAfterRefusing)
+                        _server.StopAccepting();
+                }
+            }
+        }
+    }
+
+    private void OnReceived(int id, ProtocolMessage? message)
+    {
+        _received.Enqueue((id, message));
+        lock (_lock)
+        {
+            if (message is null)
+            {
+                Execute(List.Disconnected(id));
+                return;
+            }
+            Execute(List.Receive(id, message));
+            if (message is Begin && ShowAtOnce)
+                Execute(List.ShowDelayElapsed(id));
+        }
+    }
+
+    private void Execute(ListUpdate update)
+    {
+        foreach (Outgoing outgoing in update.Send)
+            _server.Send(outgoing.Row, outgoing.Message);
+        foreach (int id in update.EndConnections)
+            _server.End(id);
+    }
+}
+
+/// <summary>What the launcher gets back from starting a window: whether it already exited, nothing to dispose.</summary>
+internal sealed class StartedFake(Func<bool> hasExited) : IStartedWindow
+{
+    public bool HasExited => hasExited();
+
+    public void Dispose()
+    {
+        // The test owns the fake window; the launcher only lets go of its handle.
+    }
+}

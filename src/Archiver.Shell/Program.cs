@@ -42,9 +42,9 @@ async Task RunShellAsync()
         command = command with { Files = list.Paths };
     }
 
-    // T-F268: every window these commands show goes through IOperationUi. The WinUI operation window
-    // helper is used when it starts; Win32OperationUi (the native dialogs) is its fallback.
-    var ui = new HelperOperationUi(new HelperProcessLauncher(), new Win32OperationUi());
+    // T-F268: every window these commands show goes through IOperationUi: a row in the one shared WinUI
+    // operation window (T-F642), else the operation's own, else Win32OperationUi (the native dialogs).
+    var ui = new HelperOperationUi(SharedWindowLauncher.ForThisProcess(new HelperProcessLauncher()), new Win32OperationUi());
     var services = ShellServices.Create(policy);
     var commands = new ShellCommands(ui, services);
 

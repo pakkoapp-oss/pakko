@@ -19,10 +19,13 @@ internal sealed class DeferredOperationSession : IOperationSession
     private readonly Timer _timer;
     private readonly DeferredProgress _progress;
 
-    // Guards everything below. Starting the window happens inside it, so nothing reaches the
-    // window before the state kept so far has.
+    // Guards everything below. The window starts outside it (T-F642: joining the shared window waits for
+    // its answer, and a report must not wait for that); it is published inside it, after the state kept so
+    // far, so nothing reaches the window before that state has.
     private readonly Lock _lock = new();
     private IOperationSession? _window;
+    private Task<IOperationSession>? _starting;
+    private bool _disposed;
     private (string Name, int Index, int Count)? _item;
     private ProgressReport? _latest;
     private bool _ended;
@@ -84,6 +87,7 @@ internal sealed class DeferredOperationSession : IOperationSession
         lock (_lock)
         {
             _ended = true;
+            _disposed = true;
             window = _window;
         }
         _timer.Dispose();
@@ -91,34 +95,62 @@ internal sealed class DeferredOperationSession : IOperationSession
         _cts.Dispose();
     }
 
-    private void StartUnlessEnded()
+    private void StartUnlessEnded() => _ = Start(unlessEnded: true);
+
+    private IOperationSession Window() => Start(unlessEnded: false)!;
+
+    // One start at a time: whoever comes while it runs waits for that window.
+    private IOperationSession? Start(bool unlessEnded)
     {
+        TaskCompletionSource<IOperationSession>? mine = null;
+        Task<IOperationSession> starting;
+        TimeSpan elapsed;
         lock (_lock)
         {
-            if (!_ended)
-                StartLocked();
+            if (_window is not null)
+                return _window;
+            if (unlessEnded && _ended)
+                return null;
+            if (_starting is null)
+            {
+                mine = new TaskCompletionSource<IOperationSession>(TaskCreationOptions.RunContinuationsAsynchronously);
+                _starting = mine.Task;
+            }
+            starting = _starting;
+            elapsed = _running.Elapsed;
         }
-    }
+        if (mine is null)
+            return starting.GetAwaiter().GetResult();
 
-    private IOperationSession Window()
-    {
+        IOperationSession window;
+        try
+        {
+            window = _start(elapsed, Pause);
+        }
+        catch (Exception ex)
+        {
+            // Not expected (HelperOperationUi falls back instead of throwing); a waiter gets the same failure.
+            lock (_lock)
+                _starting = null;
+            mine.SetException(ex);
+            throw;
+        }
+
+        bool late;
         lock (_lock)
-            return StartLocked();
-    }
-
-    // Must hold _lock.
-    private IOperationSession StartLocked()
-    {
-        if (_window is not null)
-            return _window;
-
-        IOperationSession window = _start(_running.Elapsed, Pause);
-        window.Cancellation.Register(Cancel);
-        if (_item is { } item)
-            window.BeginItem(item.Name, item.Index, item.Count);
-        if (_latest is { } report)
-            window.Progress?.Report(report);
-        _window = window;
+        {
+            window.Cancellation.Register(Cancel);
+            if (_item is { } item)
+                window.BeginItem(item.Name, item.Index, item.Count);
+            if (_latest is { } report)
+                window.Progress?.Report(report);
+            _window = window;
+            late = _disposed;
+        }
+        mine.SetResult(window);
+        // The run ended while its window started: nobody else will end that window.
+        if (late)
+            window.Dispose();
         return window;
     }
 

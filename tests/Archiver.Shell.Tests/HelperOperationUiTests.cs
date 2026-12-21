@@ -751,6 +751,22 @@ public sealed partial class HelperOperationUiTests : IDisposable
         _helper.Killed.Should().BeTrue();
     }
 
+    // T-F642: a shared window just started answers its first connection; full already, it refuses, and this run goes on in
+    // the Win32 windows, never waiting out the ready timeout.
+    [Theory]
+    [InlineData(RefusalReason.Full)]
+    [InlineData(RefusalReason.Closing)]
+    public async Task AStartedSharedWindowThatRefuses_FailsOver(RefusalReason reason)
+    {
+        using IOperationSession session = CreateUi(readyTimeout: TimeSpan.FromMinutes(5)).Begin("t", ProgressStyle.Bytes);
+        await _helper.ReadUntilAsync<Begin>();
+
+        await _helper.SendAsync(new Refused(reason));
+
+        await WaitUntilTakenOverAsync();
+        _helper.Killed.Should().BeTrue();
+    }
+
     // --- Error path ---
 
     [Fact]
