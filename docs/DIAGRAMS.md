@@ -614,7 +614,7 @@ flowchart TB
     Dllhost -->|loads| Dll
     Dll -->|"CreateProcess(Archiver.Shell.exe ... --paths-stdin)<br/>paths over an inherited pipe (T-F235)<br/>⚠ ERROR_ACCESS_DENIED if not declared<br/>as its own Application entry"| Shell
     Shell -.->|"ActivateApplication(PFN!App,<br/>--browse/--extract/--archive base64)<br/>(Launch activation, Open-UI flow only, T-F232 —<br/>no URI protocol is registered)"| App
-    Shell -->|"Process.Start + two anonymous pipes<br/>(operation window, diagram 8)"| OpUi
+    Shell -->|"a row in the one shared window over a named pipe, each end checking the other's program (T-F642),<br/>else its own over two anonymous pipes (operation window, diagram 8)"| OpUi
     Shell --> Core
     App --> Core
     Cli --> Core
@@ -1131,7 +1131,9 @@ Sources read for this diagram: `src/Archiver.Shell/Program.cs`, `src/Archiver.Sh
 `src/Archiver.Shell/DeferredOperationSession.cs`, `src/Archiver.Shell/HandleListProcess.cs` (T-F356),
 `src/Archiver.OperationUi/HelperApp.cs`, `src/Archiver.OperationUi/ShellPipe.cs`,
 `src/Archiver.OperationUi/OperationWindow.cs`, `src/Archiver.OperationUi.Core/OperationWindowModel.cs`,
-`src/Archiver.OperationUi.Protocol/Messages.cs`.
+`src/Archiver.OperationUi.Protocol/Messages.cs`; for T-F642 `src/Archiver.Shell/SharedWindowLauncher.cs`,
+`src/Archiver.OperationUi.Core/SharedWindowServer.cs`, `SharedWindowAdmission.cs`, `OperationListModel.cs` and
+`src/Archiver.OperationUi/SharedWindowApp.cs`.
 
 Per-arrow ritual 2026-10-29 (T-F226): Esc on an open prompt answers that prompt (it cancels only without one), `Complete` after the window closed or the helper failed shows the result through the fallback's `ShowMessage`, no fallback session starts once `Complete` has begun, and the fallback's `Begin` carries the style.
 
@@ -1150,6 +1152,12 @@ The window only asks (`PauseRequested`, the state wanted) and shows what Shell s
 2026-12-05 from `HelperOperationUi.cs` (`Report`, `OnPauseRequested`, `Fail`, the `WindowClosed`
 case, `Dispose`), `DeferredOperationSession.cs`, `OperationWindowModel.cs` and `OperationWindow.cs`.
 
+T-F642 (protocol 4): every Explorer command joins one shared window, a row per command over its own connection to
+a named pipe; the operation's own window below is now the fallback for when the shared one is not there. Each row
+runs the same `OperationWindowModel` and the same messages as before, so everything after the handshake holds per
+row. Esc answers only a prompt; closing the whole window asks once and cancels every running row, each ending on
+its own `Complete`. The window process leaves 3 s after its last row. Updated 2026-12-21 from the files above.
+
 ```mermaid
 sequenceDiagram
     participant Cmd as ShellCommands
@@ -1162,6 +1170,18 @@ sequenceDiagram
     opt not endsWithResult (Extract, Archive) — T-F356
         Note over HUI: DeferredOperationSession keeps the archive name and the latest progress.<br/>Nothing below starts until 0.5 s have passed, a prompt is asked or a result is to be shown —<br/>a clean operation that ends first never starts the helper
     end
+    Note over HUI,H: T-F642 — SharedWindowLauncher first: H is one --serve process for every Explorer command, a row per Shell
+    alt the shared window's pipe answers and its program is Archiver.OperationUi.exe from Shell's own folder
+        HUI->>H: connect to Pakko.OperationWindow.(protocol).(culture).(integrity).(session).(SID hash), Hello
+        H-->>HUI: HelperReady — a row, the rest as below over this one connection
+    else no such pipe
+        HUI->>H: under a Local mutex, CreateProcessW --serve with no handle inherited, then connect as above —<br/>the session reads its HelperReady, and a Refused fails over to the Win32 windows
+    else Refused(Closing) — the window on its way out
+        HUI->>H: one new start, as above
+    else Refused(Full), no answer in 2 s, a busy pipe past 0.5 s or another program on it — not a byte sent
+        Note over HUI,H: the operation's own window, the rest of this diagram as before
+    end
+    Note over HUI,H: in the shared window Kill ends only this connection, WindowClosed is this row closed, and the process stays for the other rows
     alt launcher throws — exe missing or CreateProcess failed
         HUI->>W: Begin(title, style) — the whole operation uses the Win32 windows
     else helper started
