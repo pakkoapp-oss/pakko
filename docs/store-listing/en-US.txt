@@ -35,6 +35,7 @@ sandboxed archive extraction
 open source
 
 [What's new in this version]
+• Operations started from File Explorer now share one window, one row each.
 • "Cancel" stops a running operation at once, also while it is paused.
 • Testing a ZIP archive, or a single .gz or .zst file, shows its progress from start to end.
 • The speed shown right after "Resume" is real from the first second.

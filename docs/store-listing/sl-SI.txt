@@ -35,6 +35,7 @@ zip z geslom
 odprta koda
 
 [What's new in this version]
+• Operacije, zagnane iz Raziskovalca, so zdaj v enem oknu, vsaka v svoji vrstici.
 • »Prekliči« takoj ustavi potekajočo operacijo, tudi ko je začasno ustavljena.
 • Preizkus arhiva ZIP ali posamezne datoteke .gz ali .zst prikaže napredek od začetka do konca.
 • Hitrost takoj po »Nadaljuj« je resnična že od prve sekunde.

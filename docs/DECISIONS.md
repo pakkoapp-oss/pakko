@@ -15124,6 +15124,41 @@ Administrators, not the user; the pipe name carries the integrity level, so the 
 **Verdict:** go. Nothing found contradicts the plan; the two facts it lacked (FirstPipeInstance only on the first
 instance, `CurrentUserOnly` no guard against the same user) are now rules of steps 3 and 4, each with a test.
 
+## T-F642 - one window for every Explorer operation: steps 1 to 6 (2026-12-21)
+
+**Chosen:** `Archiver.OperationUi.exe --serve` owns the window and a named pipe; each `Archiver.Shell.exe` is a client and
+one row (protocol 4: a `Hello` per connection, answered `HelperReady` or `Refused(Full|Closing)`, the row messages as
+before). Order of fallback: the shared window, the Shell's own window over two anonymous pipes (the old `--in/--out`),
+native Win32 dialogs. The window process leaves 3 s after its last row, refusing new connections first (`Closing`), so a
+late Shell starts a new one at once instead of waiting.
+
+**Why these details:**
+- The pipe name carries the protocol version, culture, integrity level, session and the user's SID hash: an old window
+  during an update, a window in another language and an elevated Explorer never take each other's rows.
+- Both ends check the program on the other side on every connection: `CurrentUserOnly` keeps out other users only
+  (step 0), so another program of the same user could otherwise show a fake password prompt in Pakko's window or take a
+  Shell's row.
+- A write queue per row: one Shell that does not read never freezes the others; a bad frame ends only its own row.
+- The launcher connects outside `DeferredOperationSession`'s lock, so `Report()` never waits on a pipe; the window is
+  started with no inherited handle, so it never holds a tar pipe of the Shell that started it.
+- Esc without a prompt does nothing in the list (it cancelled the operation in the own window); the X with rows still
+  running asks inside the window, "Cancel all" ends each by its own Cancel and the window waits for their ends.
+- A prompt's row keeps its operation's name above the question (found on device: the question replaced it).
+- A row that ends clean stays, dimmed and not clickable, while the pointer is over a stack, until the pointer leaves or
+  3 s pass (`LeavingRows`): rows moving up under a click could put a Close on another row's Overwrite. A row closed by
+  hand goes at once. A window shown under a resting pointer gets no `PointerEntered`, so the first move inside counts.
+
+**Rejected:** a row per archive of one multi-archive command (the command reads them in turn; its row says "Archive 1 of
+2" and Cancel ends all of them); a `ListView` with templates (AOT and `{Binding}`, and 64 rows need no virtualization);
+the old own window for the second and later commands (still five windows).
+
+**Tests:** `SharedWindowCommandTests` (every one of the 13 commands joining a window that holds another row, each prompt in
+its row, the answer reaching only its command), `SharedWindowLauncherTests` (squatter, wrong program, Full, Closing,
+timeouts), `OperationListModelTests`, `LeavingRowsTests`, T-F639's random presses over one shared window (default and
+Slow, 40 rounds). Device: one window process for direct and Explorer launches, prompts in rows, X then "Cancel all"
+leaves nothing, the window killed mid-extract hands each command to Win32 and the 2 GB file matches by SHA-256; OPW-010
+now finds each operation by its row's buttons (`Pause-<n>`, `Cancel-<n>`, `Close-<n>`) and asserts one window.
+
 ## T-F641 - a file that came during an extraction (2026-12-20)
 
 **Found by:** T-F639's random test: two "Extract to folder" of the same ZIP at once chose one folder, and the second commit

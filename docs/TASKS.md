@@ -163,15 +163,21 @@ antivirus); no token stops an OS call, so `CancelDuringWorkTests` now cancels on
 
 ### T-F642 - one window for every running operation (P2, user, 2026-12-20)
 
-Next release (the user). Each command from Explorer opens its own window, so five at once are five windows. As Explorer's own copy
+This release (the user, 2026-12-21); done on branch `wave/t-f642-one-window`, graduates with the release. Each command from Explorer opened its own window, so five at once are five windows. As Explorer's own copy
 dialog: one window, one row per operation with its percent, speed, Pause and Cancel, a scroll bar when they do not fit.
 
-- [ ] The first `Archiver.Shell.exe` starts the window, a later one adds its row: a named pipe open only to the same user in the same
+- [x] The first `Archiver.Shell.exe` starts the window, a later one adds its row: a named pipe open only to the same user in the same
   session, in place of one anonymous pipe per window.
-- [ ] A question (conflict, password, bomb) and a result are shown in their operation's row; a finished row folds or shows its result.
-- [ ] The taskbar shows one progress over all rows, red when any of them failed.
-- [ ] The window crashed or was killed: each operation goes on in its own Win32 dialog, as now (T-F268); one crash never stops the others.
-- [ ] Tests: T-F639's random orders over one shared window; a smoke row as OPW-010 that checks there is one window.
+- [x] A question (conflict, password, bomb) and a result are shown in their operation's row; a finished row folds or shows its result.
+- [x] The taskbar shows one progress over all rows, red when any of them failed.
+- [x] The window crashed or was killed: each operation goes on in its own Win32 dialog, as now (T-F268); one crash never stops the others.
+- [x] Tests: T-F639's random orders over one shared window; a smoke row as OPW-010 that checks there is one window.
+
+### T-F648 - the operation window cannot be resized, though OPW-009 drags it (P3, found by T-F642's plan, 2026-12-21)
+
+Backlog. `OperationWindowFrame` sets `IsResizable = false`, while OPW-009 and T-F593 expect a drag of the corner to keep its
+size. Decide which one is right: a resizable window (the one-operation form and the stack, with `WindowFit` respecting a
+dragged size) or OPW-009 rewritten to what the window does. A test either way.
 
 ### T-F643 - a "./" entry is called unsafe (P3, found by T-F641's device check, 2026-12-21)
 
@@ -202,12 +208,14 @@ kept current by the release pipeline (the user asked for the CI step), and the s
 ### T-F647 - a 7z of a large text folder looks stuck (P2, user, 2026-12-21)
 
 This release (the user, 2026-12-21). From Explorer, "Add to t599.7z" (2 GB of text, normal level): 74 MB/s for the first seconds, then 5-9 MB/s, the percent moving
-in 24 MB steps every few seconds with the remaining time going up. The helper used about 3 cores of 12; xz 6 within the 1 GiB
-creation budget allows 5 threads (`CompressionThreads`). Not hung, but it reads as hung.
+in 24 MB steps every few seconds with the remaining time going up. Not hung: xz 6 within the 1 GiB creation budget gets 3
+threads (`CompressionThreads.Fit`: (1024 - 256 Pakko's share - 128 margin - 112 base) / 160 per thread), the 3 cores measured,
+and 5-9 MB/s is their speed on text. The progress counts the bytes the helper's stdin accepted: the first 72 MB fill the three
+threads' blocks at once, then the pipe takes one 24 MiB block (3 x the 8 MiB dictionary) each time a thread finishes one. More
+threads would mean a larger creation budget, the user's v1.14.1 choice, not this task.
 
-- [ ] Measure where the time goes: xz threads actually running vs allowed, the pipe feeding the helper, block size 3 x 8 MiB.
-- [ ] Progress that follows the compressed blocks, not the bytes the helper's stdin accepted, so the first seconds do not promise
-  a speed the rest never reaches.
+- [ ] Progress that follows the work done, not the bytes the helper's stdin accepted, so the first seconds do not promise a speed
+  the rest never reaches and the remaining time does not climb.
 - [ ] Compare with 7-Zip at equal archive size (`feedback`: never equal -mx alone).
 
 ### T-F626 - no tar.exe (backlog, 2026-12-18)

@@ -35,6 +35,7 @@ Zip mit Passwort
 Open Source
 
 [What's new in this version]
+• Vorgänge aus dem Datei-Explorer teilen sich jetzt ein Fenster, jeder in seiner eigenen Zeile.
 • „Abbrechen“ beendet einen laufenden Vorgang sofort, auch wenn er angehalten ist.
 • Das Testen eines ZIP-Archivs oder einer einzelnen .gz- oder .zst-Datei zeigt den Fortschritt vom Anfang bis zum Ende.
 • Die Geschwindigkeit direkt nach „Fortsetzen“ ist von der ersten Sekunde an echt.

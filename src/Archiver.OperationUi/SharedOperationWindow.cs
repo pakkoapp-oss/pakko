@@ -72,7 +72,13 @@ internal sealed partial class SharedOperationWindow : IDisposable
         content.PointerEntered += (_, _) => _leaving.PointerMoved(inside: true);
         // A window shown or brought forward under a resting pointer gets no PointerEntered: its first move counts too.
         content.PointerMoved += (_, _) => _leaving.PointerMoved(inside: true);
-        content.PointerExited += (_, _) => Drop(_leaving.PointerMoved(inside: false));
+        // PointerExited bubbles up from every button and text the pointer leaves: only a point outside the content is outside.
+        content.PointerExited += (_, e) =>
+        {
+            Windows.Foundation.Point at = e.GetCurrentPoint(content).Position;
+            if (at.X < 0 || at.Y < 0 || at.X >= content.ActualWidth || at.Y >= content.ActualHeight)
+                Drop(_leaving.PointerMoved(inside: false));
+        };
         content.Children.Add(_question);
         content.Children.Add(_scroll);
         _frame.SetContent(content);
@@ -243,8 +249,6 @@ internal sealed partial class SharedOperationWindow : IDisposable
             }, automationSuffix: id.ToString(CultureInfo.InvariantCulture));
             view.ApplyThemeBrushes();
             var container = new Border { Child = view.Root, BorderBrush = Separator() };
-            // T-F639/OPW-010: a script finds each row, and its buttons inside it, in any language.
-            AutomationProperties.SetAutomationId(container, "Row-" + id.ToString(CultureInfo.InvariantCulture));
             _views[id] = (view, container);
             _rows.Children.Add(container);
         }

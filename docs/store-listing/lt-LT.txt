@@ -35,6 +35,7 @@ tar gz
 zip su slaptažodžiu
 
 [What's new in this version]
+• Iš failų naršyklės pradėtos operacijos dabar rodomos viename lange, kiekviena savo eilutėje.
 • „Atšaukti“ iškart sustabdo vykdomą operaciją, net kai ji pristabdyta.
 • Testuojant ZIP archyvą arba atskirą .gz ar .zst failą, eiga rodoma nuo pradžios iki galo.
 • Greitis iškart po „Tęsti“ tikras nuo pirmos sekundės.

@@ -35,6 +35,7 @@ parolalı zip
 açık kaynak
 
 [What's new in this version]
+• Dosya Gezgini'nden başlatılan işlemler artık tek bir pencerede, her biri kendi satırında görünür.
 • "İptal", süren bir işlemi duraklatılmış olsa bile hemen durdurur.
 • Bir ZIP arşivini ya da tek bir .gz veya .zst dosyasını test etmek, ilerlemeyi baştan sona gösterir.
 • "Sürdür" sonrasında gösterilen hız ilk saniyeden itibaren gerçektir.

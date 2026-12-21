@@ -176,19 +176,40 @@ Add-SmokeStep 'OPW-010' {
         @{ Name = 'test to the end'; Arguments = @('--test', $zip); Presses = 'Pause', 'Pause', 'Pause', 'Pause' }
     )
     Stop-ShellProcess
-    foreach ($run in $runs) { $run.Process = Start-ShellProcess -Arguments $run.Arguments }
-    try {
-        function Find-RunButton($Run, [string]$Id) {
-            $windows = @(Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId = $($Run.Process.Id) AND Name = 'Archiver.OperationUi.exe'" | ForEach-Object ProcessId)
-            foreach ($window in Get-ShellWindowText | Where-Object { $windows -contains $_.Element.Current.ProcessId }) {
-                $button = $window.Element.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
-                    [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $Id))
-                if ($button -and $button.Current.IsEnabled -and -not $button.Current.IsOffscreen) { return $button }
+    $automationId = [System.Windows.Automation.AutomationElement]::AutomationIdProperty
+    # T-F642: every operation is a row of one shared window, its buttons named "Pause-<n>", "Cancel-<n>", "Close-<n>"
+    # for row n (a row's Border is not in the UI Automation tree; every row shows Cancel or Close).
+    function Find-ById([string]$Id) {
+        foreach ($window in Get-ShellWindowText | Where-Object { $_.Element.Current.ProcessId -in @(Get-Process -Name 'Archiver.OperationUi' -ErrorAction SilentlyContinue).Id }) {
+            $found = $window.Element.FindFirst([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.PropertyCondition]::new($automationId, $Id))
+            if ($found) { return $found }
+        }
+    }
+    function Get-RowNumbers {
+        foreach ($window in Get-ShellWindowText | Where-Object { $_.Element.Current.ProcessId -in @(Get-Process -Name 'Archiver.OperationUi' -ErrorAction SilentlyContinue).Id }) {
+            foreach ($row in $window.Element.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+                if ($row.Current.AutomationId -match '^(Cancel|Close)-(\d+)$') { $Matches[2] }
             }
         }
+    }
+    # One at a time, so each run knows its row: the row that came with it.
+    foreach ($run in $runs) {
+        $before = @(Get-RowNumbers)
+        $run.Process = Start-ShellProcess -Arguments $run.Arguments
+        $new = [ref]$null
+        Wait-Smoke { $new.Value = @(Get-RowNumbers | Where-Object { $before -notcontains $_ }); $new.Value.Count -gt 0 } "the row of '$($run.Name)'" 30
+        $run.Row = $new.Value[0]
+    }
+    $windows = @(Get-Process -Name 'Archiver.OperationUi' -ErrorAction SilentlyContinue)
+    Assert-Smoke ($windows.Count -eq 1) "expected one operation window for the five, found $($windows.Count)"
+    try {
+        function Find-RunButton($Run, [string]$Id) {
+            $button = Find-ById "$Id-$($Run.Row)"
+            if ($button -and $button.Current.IsEnabled -and -not $button.Current.IsOffscreen) { return $button }
+        }
         function Get-RunText($Run) {
-            $windows = @(Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId = $($Run.Process.Id) AND Name = 'Archiver.OperationUi.exe'" | ForEach-Object ProcessId)
-            (Get-ShellWindowText | Where-Object { $windows -contains $_.Element.Current.ProcessId }).Text
+            $shown = foreach ($id in 'Pause', 'Cancel', 'Close') { if ($button = Find-ById "$id-$($Run.Row)") { "$id '$($button.Current.Name)'" } }
+            if ($shown) { $shown -join ', ' } else { '(row gone)' }
         }
         $log = [System.Collections.Generic.List[string]]::new()
         # Round by round over the windows, so the presses of one fall between those of the others.

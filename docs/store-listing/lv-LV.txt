@@ -35,6 +35,7 @@ zip ar paroli
 atvērtais pirmkods
 
 [What's new in this version]
+• No failu pārlūka sāktās darbības tagad tiek rādītas vienā logā, katra savā rindā.
 • “Atcelt” uzreiz aptur notiekošu darbību, arī tad, kad tā ir pauzēta.
 • ZIP arhīva vai atsevišķa .gz vai .zst faila testēšana rāda progresu no sākuma līdz beigām.
 • Ātrums tūlīt pēc “Turpināt” ir patiess jau no pirmās sekundes.

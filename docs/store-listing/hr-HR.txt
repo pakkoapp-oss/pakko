@@ -35,6 +35,7 @@ zip s lozinkom
 otvoreni kod
 
 [What's new in this version]
+• Operacije pokrenute iz Eksplorera za datoteke sada dijele jedan prozor, svaka u svom retku.
 • „Odustani” odmah zaustavlja operaciju koja traje, i dok je pauzirana.
 • Testiranje ZIP arhive ili zasebne datoteke .gz ili .zst prikazuje napredak od početka do kraja.
 • Brzina odmah nakon „Nastavi” stvarna je od prve sekunde.

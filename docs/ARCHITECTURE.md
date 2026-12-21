@@ -59,7 +59,17 @@ drives it over a named pipe (`Archiver.OperationUi.Protocol`): progress, cancel,
 password prompts, the result. When that window cannot start, is not ready in time, or its pipe
 ends without the user closing it, `Win32OperationUi` takes over: the Windows Shell's
 `IProgressDialog` (`NativeProgressDialog.cs`, in-process), TaskDialog and MessageBoxW. Closing the
-window is a cancel, never a failover. An earlier helper, `Archiver.ProgressWindow`, was removed in
+window is a cancel, never a failover.
+
+**One shared window (T-F642)** — since v1.14.2 every Explorer command is a row of one
+`Archiver.OperationUi.exe --serve`. `SharedWindowLauncher` (Shell) joins it over a named pipe named for the protocol
+version, culture, integrity level, session and user (`SharedWindowName`), or starts it under a `Local\` mutex with no
+inherited handle; both ends check the program on the other side (`GetNamedPipeServerProcessId`/`ClientProcessId`, then
+`QueryFullProcessImageName`). `SharedWindowServer` accepts up to 64 rows, each with its own write queue, and answers
+`Refused(Full|Closing)`; `OperationListModel` (OperationUi.Core) owns the rows, the close-all question, focus, the
+taskbar's one indicator and `LeavingRows` (a row that ends clean stays put under the pointer, 3 s at most);
+`SharedOperationWindow` only renders it. Refused, timed out or not ours: the Shell falls back to its own window over two
+anonymous pipes (`--in/--out`), then to `Win32OperationUi`. An earlier helper, `Archiver.ProgressWindow`, was removed in
 T-F65 when its activation via `Process.Start` proved unreliable; T-F268 brought the design back
 with the fallback (`DECISIONS.md`).
 
@@ -353,6 +363,7 @@ src/
 │   ├── IOperationUi.cs                 ← T-F268: IOperationUi/IOperationSession/OperationMessage
 │   ├── Win32OperationUi.cs             ← T-F268: IOperationUi on IProgressDialog/TaskDialog/MessageBoxW
 │   ├── DeferredOperationSession.cs     ← T-F356: the window starts after 0.5 s, or at once for a prompt or a result
+│   ├── SharedWindowLauncher.cs         ← T-F642: joins or starts the one shared operation window, checks its program
 │   ├── HandleListProcess.cs            ← T-F356: a child that inherits only the handles named for it (the helper)
 │   ├── OperationMessages.cs            ← T-F268: pure result-text builder (errors, skips, hash, scan)
 │   ├── ProgressText.cs                 ← progress status, byte and speed text

@@ -35,6 +35,7 @@ zip cu parolă
 open source
 
 [What's new in this version]
+• Operațiile pornite din Explorer partajează acum o singură fereastră, fiecare pe rândul său.
 • „Anulează” oprește imediat o operațiune în curs, chiar și când este întreruptă.
 • Testarea unei arhive ZIP sau a unui fișier .gz ori .zst separat arată progresul de la început până la sfârșit.
 • Viteza imediat după „Reia” este reală încă din prima secundă.

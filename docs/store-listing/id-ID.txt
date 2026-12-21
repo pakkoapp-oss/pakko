@@ -35,6 +35,7 @@ zip dengan kata sandi
 sumber terbuka
 
 [What's new in this version]
+• Operasi yang dimulai dari File Explorer kini berbagi satu jendela, masing-masing di barisnya sendiri.
 • "Batal" menghentikan operasi yang berjalan seketika, juga saat sedang dijeda.
 • Menguji arsip ZIP, atau satu file .gz atau .zst, menampilkan kemajuannya dari awal sampai akhir.
 • Kecepatan tepat setelah "Lanjutkan" sudah nyata sejak detik pertama.
