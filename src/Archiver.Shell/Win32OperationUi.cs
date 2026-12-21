@@ -69,7 +69,7 @@ internal sealed partial class Win32OperationUi : IOperationUi
                 }
             }, null, TimeSpan.Zero, TimeSpan.FromMilliseconds(250));
 
-            Progress = new Progress<ProgressReport>(r =>
+            Progress = new InOrderProgress(r =>
             {
                 lock (_dialogLock)
                 {
