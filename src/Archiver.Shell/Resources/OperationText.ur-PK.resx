@@ -120,6 +120,15 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>روکا گیا</value>
   </data>
+  <data name="WindowCloseAllQuestion" xml:space="preserve">
+    <value>ابھی جاری آپریشنز: {0}۔ کیا انہیں منسوخ کریں؟</value>
+  </data>
+  <data name="WindowKeepRunning" xml:space="preserve">
+    <value>جاری رکھیں</value>
+  </data>
+  <data name="WindowEndedUnexpectedly" xml:space="preserve">
+    <value>آپریشن غیر متوقع طور پر ختم ہو گیا۔</value>
+  </data>
   <data name="WindowCancelling" xml:space="preserve">
     <value>منسوخ ہو رہا ہے...</value>
   </data>

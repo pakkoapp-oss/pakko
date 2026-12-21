@@ -152,6 +152,46 @@ public sealed class SharedWindowServerTests : IDisposable
         seen.Should().Be(Environment.ProcessPath);
     }
 
+    // The check Program gives the server: the test host is not Archiver.Shell.exe beside the window's exe.
+    [Fact]
+    public async Task TheRealAdmission_RefusesAProgramThatIsNotShell()
+    {
+        _owned.Add(SharedWindowServer.Start(_name, SharedWindowAdmission.IsShell, id => _connected.Enqueue(id), (_, _) => { }));
+        NamedPipeClientStream client = await ConnectAsync();
+
+        (await ReadAsync(client)).Should().BeNull();
+        _connected.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TheRealAdmission_TakesTheProgramItNames()
+    {
+        string host = Environment.ProcessPath!;
+        _owned.Add(SharedWindowServer.Start(
+            _name,
+            pipe => SharedWindowAdmission.IsProgramIn(pipe, Path.GetDirectoryName(host)!, Path.GetFileName(host)),
+            id => _connected.Enqueue(id),
+            (_, _) => { }));
+        await ConnectAsync();
+
+        (await NextConnectionAsync()).Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task TheRealAdmission_RefusesTheSameNameInAnotherFolder()
+    {
+        string host = Environment.ProcessPath!;
+        _owned.Add(SharedWindowServer.Start(
+            _name,
+            pipe => SharedWindowAdmission.IsProgramIn(pipe, Path.GetTempPath(), Path.GetFileName(host)),
+            id => _connected.Enqueue(id),
+            (_, _) => { }));
+        NamedPipeClientStream client = await ConnectAsync();
+
+        (await ReadAsync(client)).Should().BeNull();
+        _connected.Should().BeEmpty();
+    }
+
     [Fact]
     public void ASecondServerOfTheSameName_FailsToStart()
     {

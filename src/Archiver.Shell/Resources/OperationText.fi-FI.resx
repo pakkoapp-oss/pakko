@@ -120,6 +120,15 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>Keskeytetty</value>
   </data>
+  <data name="WindowCloseAllQuestion" xml:space="preserve">
+    <value>Käynnissä olevia toimintoja: {0}. Peruutetaanko ne?</value>
+  </data>
+  <data name="WindowKeepRunning" xml:space="preserve">
+    <value>Jatka</value>
+  </data>
+  <data name="WindowEndedUnexpectedly" xml:space="preserve">
+    <value>Toiminto päättyi odottamatta.</value>
+  </data>
   <data name="WindowCancelling" xml:space="preserve">
     <value>Peruutetaan...</value>
   </data>

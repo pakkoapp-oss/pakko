@@ -120,6 +120,15 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>Peatatud</value>
   </data>
+  <data name="WindowCloseAllQuestion" xml:space="preserve">
+    <value>Veel käimasolevaid toiminguid: {0}. Kas tühistada need?</value>
+  </data>
+  <data name="WindowKeepRunning" xml:space="preserve">
+    <value>Jätka</value>
+  </data>
+  <data name="WindowEndedUnexpectedly" xml:space="preserve">
+    <value>Toiming lõppes ootamatult.</value>
+  </data>
   <data name="WindowCancelling" xml:space="preserve">
     <value>Tühistamine...</value>
   </data>

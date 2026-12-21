@@ -120,6 +120,15 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>Призупинено</value>
   </data>
+  <data name="WindowCloseAllQuestion" xml:space="preserve">
+    <value>Операцій, що ще виконуються: {0}. Скасувати їх?</value>
+  </data>
+  <data name="WindowKeepRunning" xml:space="preserve">
+    <value>Не скасовувати</value>
+  </data>
+  <data name="WindowEndedUnexpectedly" xml:space="preserve">
+    <value>Операція несподівано завершилася.</value>
+  </data>
   <data name="WindowCancelling" xml:space="preserve">
     <value>Скасування...</value>
   </data>

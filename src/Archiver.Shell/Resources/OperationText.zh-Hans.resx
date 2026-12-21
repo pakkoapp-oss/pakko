@@ -120,6 +120,15 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>已暂停</value>
   </data>
+  <data name="WindowCloseAllQuestion" xml:space="preserve">
+    <value>仍在运行的操作：{0} 个。要取消吗？</value>
+  </data>
+  <data name="WindowKeepRunning" xml:space="preserve">
+    <value>继续运行</value>
+  </data>
+  <data name="WindowEndedUnexpectedly" xml:space="preserve">
+    <value>操作意外结束。</value>
+  </data>
   <data name="WindowCancelling" xml:space="preserve">
     <value>正在取消...</value>
   </data>

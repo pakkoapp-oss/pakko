@@ -9,11 +9,11 @@ public sealed class WindowFitTests
 {
     [Fact]
     public void NeverFitted_Fits() =>
-        WindowFit.ShouldFit(viewChanged: false, currentWidth: 522, currentHeight: 264, fitted: null).Should().BeTrue();
+        WindowFit.ShouldFit(viewChanged: false, currentWidth: 522, currentHeight: 264, scale: 1.0, fitted: null).Should().BeTrue();
 
     [Fact]
     public void StillAtTheFittedSize_FitsAgain_SoTheContentCanGrow() =>
-        WindowFit.ShouldFit(viewChanged: false, currentWidth: 522, currentHeight: 264, fitted: (522, 264)).Should().BeTrue();
+        WindowFit.ShouldFit(viewChanged: false, currentWidth: 522, currentHeight: 264, scale: 1.0, fitted: (522, 264)).Should().BeTrue();
 
     [Theory]
     [InlineData(786, 393)]
@@ -21,11 +21,24 @@ public sealed class WindowFitTests
     [InlineData(700, 264)]
     [InlineData(400, 200)]
     public void ResizedByTheUser_KeepsTheUsersSize(int width, int height) =>
-        WindowFit.ShouldFit(viewChanged: false, currentWidth: width, currentHeight: height, fitted: (522, 264)).Should().BeFalse();
+        WindowFit.ShouldFit(viewChanged: false, currentWidth: width, currentHeight: height, scale: 1.0, fitted: (522, 264)).Should().BeFalse();
 
     [Fact]
     public void ResizedByTheUser_ButTheViewChanged_FitsTheNewView() =>
-        WindowFit.ShouldFit(viewChanged: true, currentWidth: 786, currentHeight: 393, fitted: (522, 264)).Should().BeTrue();
+        WindowFit.ShouldFit(viewChanged: true, currentWidth: 786, currentHeight: 393, scale: 1.0, fitted: (522, 264)).Should().BeTrue();
+
+    // T-F642: the window moved to a monitor of another DPI; Windows scaled it, the user did not drag it. In physical
+    // pixels the new size differed from the fitted one and the window never fitted itself again.
+    [Theory]
+    [InlineData(1.5, 783, 396)]
+    [InlineData(2.0, 1044, 528)]
+    [InlineData(1.25, 653, 330)]
+    public void ScaledToAnotherDpi_FitsAgain(double scale, int width, int height) =>
+        WindowFit.ShouldFit(viewChanged: false, currentWidth: width, currentHeight: height, scale: scale, fitted: (522, 264)).Should().BeTrue();
+
+    [Fact]
+    public void ResizedByTheUser_OnAScaledMonitor_KeepsTheUsersSize() =>
+        WindowFit.ShouldFit(viewChanged: false, currentWidth: 900, currentHeight: 396, scale: 1.5, fitted: (522, 264)).Should().BeFalse();
 
     // --- T-F642: the stacked window's height and place ---
 

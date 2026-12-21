@@ -120,6 +120,15 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>일시 중지됨</value>
   </data>
+  <data name="WindowCloseAllQuestion" xml:space="preserve">
+    <value>아직 실행 중인 작업: {0}개. 취소하시겠습니까?</value>
+  </data>
+  <data name="WindowKeepRunning" xml:space="preserve">
+    <value>계속 실행</value>
+  </data>
+  <data name="WindowEndedUnexpectedly" xml:space="preserve">
+    <value>작업이 예기치 않게 종료되었습니다.</value>
+  </data>
   <data name="WindowCancelling" xml:space="preserve">
     <value>취소하는 중...</value>
   </data>

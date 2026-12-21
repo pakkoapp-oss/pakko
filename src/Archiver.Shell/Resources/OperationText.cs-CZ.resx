@@ -120,6 +120,15 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>Pozastaveno</value>
   </data>
+  <data name="WindowCloseAllQuestion" xml:space="preserve">
+    <value>Stále probíhající operace: {0}. Zrušit je?</value>
+  </data>
+  <data name="WindowKeepRunning" xml:space="preserve">
+    <value>Pokračovat</value>
+  </data>
+  <data name="WindowEndedUnexpectedly" xml:space="preserve">
+    <value>Operace neočekávaně skončila.</value>
+  </data>
   <data name="WindowCancelling" xml:space="preserve">
     <value>Rušení...</value>
   </data>

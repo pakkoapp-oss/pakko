@@ -120,6 +120,15 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>Imesitishwa</value>
   </data>
+  <data name="WindowCloseAllQuestion" xml:space="preserve">
+    <value>Shughuli ambazo bado zinaendelea: {0}. Zighairi?</value>
+  </data>
+  <data name="WindowKeepRunning" xml:space="preserve">
+    <value>Endelea</value>
+  </data>
+  <data name="WindowEndedUnexpectedly" xml:space="preserve">
+    <value>Shughuli iliisha bila kutarajiwa.</value>
+  </data>
   <data name="WindowCancelling" xml:space="preserve">
     <value>Inaghairi...</value>
   </data>

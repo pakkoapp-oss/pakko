@@ -120,6 +120,15 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>Pauzēts</value>
   </data>
+  <data name="WindowCloseAllQuestion" xml:space="preserve">
+    <value>Vēl notiekošās darbības: {0}. Vai atcelt tās?</value>
+  </data>
+  <data name="WindowKeepRunning" xml:space="preserve">
+    <value>Turpināt</value>
+  </data>
+  <data name="WindowEndedUnexpectedly" xml:space="preserve">
+    <value>Darbība negaidīti beidzās.</value>
+  </data>
   <data name="WindowCancelling" xml:space="preserve">
     <value>Notiek atcelšana...</value>
   </data>

@@ -120,6 +120,15 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>Satt på pause</value>
   </data>
+  <data name="WindowCloseAllQuestion" xml:space="preserve">
+    <value>Operasjoner som fortsatt kjører: {0}. Vil du avbryte dem?</value>
+  </data>
+  <data name="WindowKeepRunning" xml:space="preserve">
+    <value>Fortsett</value>
+  </data>
+  <data name="WindowEndedUnexpectedly" xml:space="preserve">
+    <value>Operasjonen ble avsluttet uventet.</value>
+  </data>
   <data name="WindowCancelling" xml:space="preserve">
     <value>Avbryter...</value>
   </data>

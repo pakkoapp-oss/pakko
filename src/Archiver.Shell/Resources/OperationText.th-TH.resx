@@ -120,6 +120,15 @@
   <data name="WindowPaused" xml:space="preserve">
     <value>หยุดชั่วคราวแล้ว</value>
   </data>
+  <data name="WindowCloseAllQuestion" xml:space="preserve">
+    <value>การดำเนินการที่ยังทำงานอยู่: {0} รายการ ยกเลิกหรือไม่</value>
+  </data>
+  <data name="WindowKeepRunning" xml:space="preserve">
+    <value>ทำงานต่อ</value>
+  </data>
+  <data name="WindowEndedUnexpectedly" xml:space="preserve">
+    <value>การดำเนินการสิ้นสุดลงโดยไม่คาดคิด</value>
+  </data>
   <data name="WindowCancelling" xml:space="preserve">
     <value>กำลังยกเลิก...</value>
   </data>

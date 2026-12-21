@@ -60,4 +60,13 @@ public static class WindowStrings
 
     /// <summary>T-F578: the status line while the run is paused.</summary>
     public const string Paused = "Paused";
+
+    /// <summary>T-F642: the shared window's X with operations unfinished. Composite format: {0} how many.</summary>
+    public const string CloseAllQuestion = "CloseAllQuestion";
+
+    /// <summary>T-F642: the close-all question's No.</summary>
+    public const string KeepRunning = "KeepRunning";
+
+    /// <summary>T-F642: a row whose Shell went away mid-run (decision 8).</summary>
+    public const string EndedUnexpectedly = "EndedUnexpectedly";
 }
