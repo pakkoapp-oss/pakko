@@ -11,7 +11,7 @@ paths:
 Moved out of the root `CLAUDE.md` (T-F369); loads when a file matching the paths above is read or edited.
 
 - **Any `Process.Start` of a system-provided executable must use an absolute path, not a bare
-  relative name** — same reasoning as the tar.exe rule above (PATH-hijack resistance), generalized
+  relative name** — same reasoning as `CLAUDE.md`'s tar.exe rule (PATH-hijack resistance), generalized
   after SonarCloud (S4036) caught 5 `Process.Start("explorer.exe", ...)` call sites doing exactly
   the relative-name thing the tar.exe rule was meant to prevent. See
   `Archiver.Core/Services/ExplorerLauncher.cs` for the shared helper (T-F136).
@@ -47,7 +47,7 @@ Moved out of the root `CLAUDE.md` (T-F369); loads when a file matching the paths
   public method gets rows in `CoreNeverThrowsContractTests` or its completeness test fails
   (`docs/CONVENTIONS.md`, "Errors at the boundary", T-F406).
 - If a change modifies a public interface, model, or contract in `Archiver.Core`, check whether
-  tests in other projects (`Archiver.Shell.Tests`, future `Archiver.CLI.Tests`) need to be updated
+  tests in other projects (`Archiver.Shell.Tests`, `Archiver.CLI.Tests`) need to be updated
   or extended. Internal implementation changes (private methods, buffers, sorting) require only
   `Archiver.Core.Tests` coverage.
 - Before threading a new `Archiver.Core` constructor parameter (e.g. a new cross-cutting service)
@@ -87,5 +87,5 @@ Moved out of the root `CLAUDE.md` (T-F369); loads when a file matching the paths
   ...)` before the parallel section, and prefer synchronous `Parallel.For`/`RandomAccess.Read`
   over `Parallel.ForAsync`/`RandomAccess.ReadAsync` for CPU+I/O-bound chunked work — avoids
   async-state-machine/completion-port scheduling entirely (same reasoning as the `useAsync: false`
-  `FileStream` convention already noted above). See `FileHashService.
+  `FileStream` convention in `docs/CONVENTIONS.md`). See `FileHashService.
   ComputeFileCrc32ParallelAsync`/`Crc32.Combine` (T-F128) for the working pattern.

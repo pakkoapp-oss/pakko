@@ -14,12 +14,8 @@ Target audience: Ukrainian government/defense — trust, auditability, minimal a
 
 ## Current State
 
-v1.1 through v1.4 (shell extension, tar.exe integration, Group Policy) and the v1.5-v1.7 waves
-are complete. **v1.8.0** (PAR2) was released 2026-10-11, **v1.8.1** (7z creation, Test for
-tar.exe's formats) 2026-10-16; **v1.9.0** (7-Zip's command line in `pakko`, a source never replaced
-by its archive, no tar over a hard-link pair) 2026-10-30. The Store bundle 1.7.2.0, the first
-Native AOT build, passed certification 2026-10-11; the 1.9.0 Store bundle
-went live 2026-10-31 (`docs/DECISIONS.md`). Store listing:
+What each version shipped: `CHANGELOG.md`; release and Store records: `docs/DECISIONS.md`. A version
+is released only once its `v*` tag exists. Store listing:
 https://apps.microsoft.com/detail/9p5mw010d8pr.
 
 Per-task detail lives in `docs/TASKS_DONE.md` and `docs/DECISIONS.md`, never here. The long
@@ -29,9 +25,6 @@ narrative this section used to hold is archived verbatim in `docs/DECISIONS.md`'
 **Test count:** run `dotnet test --filter "Category!=Slow&Category!=VeryLarge"` for current ground
 truth; never trust a count written in a doc.
 
-**v1.10.0** (the `archiveint.dll` helper) tagged 2026-11-11; **v1.11.0** (.NET 11/C# 15, bounded memory for large archives, a sandbox per
-operation, names Windows trims; SDK 11.0.100) 2026-11-20; v1.12.0 to v1.14.0: `CHANGELOG.md`; **v1.14.1**
-(7z and bzip2 on every core, 1 GiB per creation) 2026-12-19; **v1.14.2** (one owner of Pause and Cancel) 2026-12-21.
 **Next work:** the top of `docs/TASKS.md`.
 
 ## Roadmap Summary

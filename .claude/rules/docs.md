@@ -31,7 +31,7 @@ Moved out of the root `CLAUDE.md` (T-F369); loads when a file matching the paths
 | `README.md` | Public GitHub landing page | User-facing — not an agent instruction source | Public messaging changes; **owns the format support table**; links to `SECURITY.md`/`docs/SPEC.md`, never restates their tables |
 | `CONTRIBUTING.md` | Contributor onboarding summary | Before a contributor's first build | Build/deploy steps change — update `scripts/README.md` first, then sync the summary here |
 | `scripts/README.md` | **Canonical owner of build/sign/deploy steps** (`Deploy.ps1`, `Setup-DevCert.ps1`) | Running or changing the deploy scripts | `Deploy.ps1`/`Setup-DevCert.ps1` behavior changes |
-| `CHANGELOG.md` | **Canonical owner of per-release history** — one section per version tag, plain-language summary of the `T-Fxx` tasks shipped since the previous tag | Cutting a release | Every version tag — see this file's "Deployment" section |
+| `CHANGELOG.md` | **Canonical owner of per-release history** — one section per version tag, plain-language summary of the `T-Fxx` tasks shipped since the previous tag | Cutting a release | Every version tag — see `CLAUDE.md`'s "Deployment" section |
 | `docs/index.html` + `docs/uk/index.html` | Public project website — bilingual EN/UK landing page: trust model, what's implemented, download links. Served by `build.yml`'s `docs`/`deploy-pages` jobs (an explicit allowlist plus the DocFX site) on every push to `main` (T-F172) | User-facing — not an agent instruction source | Supported-format list changes, a major feature ships, download/release mechanics change, or roadmap/version-status changes — keep both language versions in sync with each other and with `README.md`'s "Formats"/"Status"; an unreleased feature is marked as such until its tag |
 | `docfx.json` + `toc.yml` + `index.md` + `api/index.md` (repo root) | DocFX config for the generated developer/API docs site (T-F172) — book content is the *existing* curated `docs/*.md`/root `*.md` files read in place (no duplication), API reference is generated from `Archiver.Core`/`Archiver.App.Core`'s own XML `///` comments. Live at `https://pakkoapp-oss.github.io/pakko/dev/` | Adding a new conceptual doc that should appear in the site's nav, or a new class library whose XML comments should be included in the API reference | The curated article list changes, or a new project's API should be included — remember to add its `.csproj` to `docfx.json`'s `metadata[0].src.files` too |
 | `tests/Archiver.Messages.Tests/Glossary.tsv` | The word each of 37 locales uses for ten concepts, and the words it replaced (T-F329); test data for `GlossaryTests` | Writing or changing any translated string | A term is chosen or replaced — same commit as the strings |
@@ -58,7 +58,7 @@ DI duplication happened).
 | Version scope/roadmap changes | `docs/SPEC.md` | `CLAUDE.md` (Roadmap Summary) |
 | Supported-format list or a major feature ships/changes | `README.md` (Formats / Status) | `docs/index.html` + `docs/uk/index.html` (What's Implemented section, kept identical in substance across both languages) |
 | `Deploy.ps1`/`Setup-DevCert.ps1` behavior changes | `scripts/README.md` | `CONTRIBUTING.md`, `CLAUDE.md` (Build Commands) |
-| A release is tagged (`vX.Y.Z`) | `CHANGELOG.md` | — (single owner, see "Deployment") |
+| A release is tagged (`vX.Y.Z`) | `CHANGELOG.md` | — (single owner, see `CLAUDE.md`'s "Deployment") |
 | A new entry point (CLI command or switch, Shell argument, Explorer command, App command, policy) | its own doc (`docs/CLI.md`, `docs/POLICIES.md`, ...) | `docs/SMOKE.md` (a row that names it in Covers) |
 | COM/shell, operation lifecycle, `ZipArchiveService` branching, or manifest changes | `docs/DIAGRAMS.md` | Per its own DoD table |
 | New test or fixture added | `docs/TESTING.md` | `tests/Archiver.Core.Tests.GenerateFixtures/README.md`, `CONTRIBUTING.md` |
@@ -66,8 +66,7 @@ DI duplication happened).
 | A root `.md` file is added, removed, or moved | `CLAUDE.md` (Documentation Map) | Re-run the dangling-link grep below |
 
 Before deleting or merging any `.md` file, grep the whole repo for its filename first — dead
-references are easy to miss otherwise (this session found 5 lingering mentions of `AGENT.md`/
-`BOOTSTRAP.md` after removing them).
+references are easy to miss otherwise.
 
 **Dangling-link grep after moving/renaming any `.md` file (T-F126):** markdown-link syntax only —
 `rg '\]\([A-Za-z0-9_./-]*\.md[^)]*\)' --glob '*.md'` from repo root. Real cross-references show up

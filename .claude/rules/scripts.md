@@ -29,7 +29,7 @@ Moved out of the root `CLAUDE.md` (T-F369); loads when a file matching the paths
 - **A build failing with a file-lock-shaped error** (`MSB3231`/`Access to the path ... is
   denied` on something under `bin`/`obj`/`AppPackages`) — first try `dotnet build-server
   shutdown` (kills lingering MSBuild/VBCSCompiler nodes that can hold output handles open)
-  before assuming a stuck folder needs an `obj` clean (see the `AppPackages` wedge note above).
+  before assuming a stuck folder needs an `obj` clean (see the `MSB3231` on `AppPackages` entry below).
 - **`git stash push -u` can silently half-fail**: if cleaning untracked content hits
   `Permission Denied` on an unrelated empty directory (e.g. leftover build-artifact folders),
   the stash entry is still created correctly, but the working tree may NOT actually revert —
@@ -52,4 +52,4 @@ Moved out of the root `CLAUDE.md` (T-F369); loads when a file matching the paths
   packages a new revision, so the output folder name is fresh (T-F368).
 - **`MSB4018` "GenerateDepsFile" with `Archiver.Core.deps.json` "being used by another process"**
   (2026-10-18, three Deploy runs in a row): `dotnet build-server shutdown` alone did not clear it;
-  deleting `src/Archiver.Core/bin/x64/Release/net10.0/win-x64` and rerunning did.
+  deleting `src/Archiver.Core/bin/x64/Release/net11.0/win-x64` and rerunning did.
