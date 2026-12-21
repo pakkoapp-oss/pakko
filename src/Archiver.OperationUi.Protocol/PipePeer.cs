@@ -13,11 +13,31 @@ public static partial class PipePeer
 {
     private const uint ProcessQueryLimitedInformation = 0x1000;
 
+    private const int ErrorPipeLocal = 229;
+
     // A path up to the longest a long-path-aware process may run from.
     private const int MostPathChars = 32_767;
 
-    /// <summary>The full path of the program on the client end, seen from the server; null when there is none.</summary>
-    public static string? ClientImage(SafePipeHandle pipe) => Image(pipe, client: true);
+    // A DNS name's most characters and its end.
+    private const int MostComputerNameChars = 256;
+
+    /// <summary>
+    /// The full path of the program on the client end, seen from the server; null when there is none, or when the client
+    /// came over the network: the process id is then only what that client says.
+    /// </summary>
+    public static string? ClientImage(SafePipeHandle pipe) => IsLocalClient(pipe) ? Image(pipe, client: true) : null;
+
+    /// <summary>
+    /// Whether the client opened the pipe on this computer, not through its network name (<c>\\localhost\pipe\</c>
+    /// included). Neither .NET's server nor <c>CurrentUserOnly</c> refuses the same user's network sign-in.
+    /// </summary>
+    public static unsafe bool IsLocalClient(SafePipeHandle pipe)
+    {
+        char* name = stackalloc char[MostComputerNameChars];
+        // For a local client there is no name, and this error says so; any other outcome is not proof of one.
+        return !GetNamedPipeClientComputerNameW(pipe, name, MostComputerNameChars * sizeof(char))
+            && Marshal.GetLastPInvokeError() == ErrorPipeLocal;
+    }
 
     /// <summary>The full path of the program on the server end, seen from the client; null when there is none.</summary>
     public static string? ServerImage(SafePipeHandle pipe) => Image(pipe, client: false);
@@ -64,6 +84,10 @@ public static partial class PipePeer
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint processId);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static unsafe partial bool GetNamedPipeClientComputerNameW(SafePipeHandle pipe, char* computerName, uint nameBytes);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -11,9 +11,8 @@ public sealed class LeavingRowsTests
     public void InTheStack_WithThePointerOver_TheRowIsHeld()
     {
         var leaving = new LeavingRows();
-        leaving.PointerMoved(inside: true);
 
-        leaving.Leave(3, stacked: true).Should().BeTrue();
+        leaving.Leave(3, stacked: true, pointerInside: true).Should().BeTrue();
 
         leaving.Held.Should().Equal(3);
     }
@@ -23,7 +22,7 @@ public sealed class LeavingRowsTests
     {
         var leaving = new LeavingRows();
 
-        leaving.Leave(3, stacked: true).Should().BeFalse();
+        leaving.Leave(3, stacked: true, pointerInside: false).Should().BeFalse();
 
         leaving.Held.Should().BeEmpty();
     }
@@ -32,18 +31,16 @@ public sealed class LeavingRowsTests
     public void OneOperationAlone_IsNeverHeld_NothingCanMoveUnderTheClick()
     {
         var leaving = new LeavingRows();
-        leaving.PointerMoved(inside: true);
 
-        leaving.Leave(3, stacked: false).Should().BeFalse();
+        leaving.Leave(3, stacked: false, pointerInside: true).Should().BeFalse();
     }
 
     [Fact]
     public void ThePointerLeaving_ReleasesEveryHeldRow()
     {
         var leaving = new LeavingRows();
-        leaving.PointerMoved(inside: true);
-        leaving.Leave(3, stacked: true);
-        leaving.Leave(5, stacked: true);
+        leaving.Leave(3, stacked: true, pointerInside: true);
+        leaving.Leave(5, stacked: true, pointerInside: true);
 
         leaving.PointerMoved(inside: false).Should().Equal(3, 5);
 
@@ -54,8 +51,7 @@ public sealed class LeavingRowsTests
     public void ThePointerMovingInside_ReleasesNothing()
     {
         var leaving = new LeavingRows();
-        leaving.PointerMoved(inside: true);
-        leaving.Leave(3, stacked: true);
+        leaving.Leave(3, stacked: true, pointerInside: true);
 
         leaving.PointerMoved(inside: true).Should().BeEmpty();
 
@@ -66,8 +62,7 @@ public sealed class LeavingRowsTests
     public void TheTimeLimit_ReleasesThemEvenWithThePointerStillOver()
     {
         var leaving = new LeavingRows();
-        leaving.PointerMoved(inside: true);
-        leaving.Leave(3, stacked: true);
+        leaving.Leave(3, stacked: true, pointerInside: true);
 
         leaving.Release().Should().Equal(3);
 
@@ -79,11 +74,23 @@ public sealed class LeavingRowsTests
     public void ReleasedTwice_GivesTheRowsOnce()
     {
         var leaving = new LeavingRows();
-        leaving.PointerMoved(inside: true);
-        leaving.Leave(3, stacked: true);
+        leaving.Leave(3, stacked: true, pointerInside: true);
         leaving.Release();
 
         leaving.Release().Should().BeEmpty();
         leaving.PointerMoved(inside: false).Should().BeEmpty();
+    }
+
+    // The second row ends after the pointer left and before the next look at it: the first one's place was forgotten
+    // while its dimmed row stayed on screen.
+    [Fact]
+    public void ARowEndingWithThePointerGone_LeavesTheHeldOnesToBeReleased()
+    {
+        var leaving = new LeavingRows();
+        leaving.Leave(3, stacked: true, pointerInside: true);
+
+        leaving.Leave(5, stacked: true, pointerInside: false).Should().BeFalse();
+
+        leaving.PointerMoved(inside: false).Should().Equal(3);
     }
 }

@@ -12,25 +12,22 @@ public sealed class LeavingRows
 
     private readonly List<int> _held = [];
 
-    public bool PointerInside { get; private set; }
-
     public IReadOnlyList<int> Held => _held;
 
-    /// <summary>A row ended clean. True when it is held in place; false when it goes now.</summary>
-    public bool Leave(int id, bool stacked)
+    /// <summary>
+    /// A row ended clean. True when it is held in place; false when it goes now. Rows held before stay held either way:
+    /// only <see cref="PointerMoved"/> and <see cref="Release"/> hand them back.
+    /// </summary>
+    public bool Leave(int id, bool stacked, bool pointerInside)
     {
-        if (!stacked || !PointerInside)
+        if (!stacked || !pointerInside)
             return false;
         _held.Add(id);
         return true;
     }
 
     /// <summary>The rows that go now: every held one once the pointer is outside.</summary>
-    public IReadOnlyList<int> PointerMoved(bool inside)
-    {
-        PointerInside = inside;
-        return inside ? [] : Release();
-    }
+    public IReadOnlyList<int> PointerMoved(bool inside) => inside ? [] : Release();
 
     /// <summary>The time limit, or the window emptied: every held row goes.</summary>
     public IReadOnlyList<int> Release()

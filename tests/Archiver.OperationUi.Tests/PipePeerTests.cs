@@ -10,11 +10,11 @@ public sealed class PipePeerTests
 {
     private static string NewName() => "Pakko.Test.PipePeer." + Guid.NewGuid().ToString("N");
 
-    private static async Task<(NamedPipeServerStream Server, NamedPipeClientStream Client)> ConnectedPairAsync(string name)
+    private static async Task<(NamedPipeServerStream Server, NamedPipeClientStream Client)> ConnectedPairAsync(string name, string host = ".")
     {
         var server = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        var client = new NamedPipeClientStream(host, name, PipeDirection.InOut, PipeOptions.Asynchronous | (host == "." ? PipeOptions.CurrentUserOnly : PipeOptions.None));
         Task accepted = server.WaitForConnectionAsync();
         await client.ConnectAsync(5000);
         await accepted;
@@ -37,6 +37,20 @@ public sealed class PipePeerTests
         using (server)
         using (client)
             PipePeer.ServerImage(client.SafePipeHandle).Should().Be(Environment.ProcessPath);
+    }
+
+    // The pipe can be opened over the network by the same user's sign-in; the process id such a client reports is not one
+    // this computer gave it, so it names nobody.
+    [Fact]
+    public async Task AClientOverTheNetwork_IsNobody()
+    {
+        (NamedPipeServerStream server, NamedPipeClientStream client) = await ConnectedPairAsync(NewName(), "localhost");
+        using (server)
+        using (client)
+        {
+            PipePeer.IsLocalClient(server.SafePipeHandle).Should().BeFalse();
+            PipePeer.ClientImage(server.SafePipeHandle).Should().BeNull();
+        }
     }
 
     [Fact]

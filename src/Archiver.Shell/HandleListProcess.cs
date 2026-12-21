@@ -86,7 +86,7 @@ internal sealed partial class HandleListProcess : IStartedWindow
     }
 
     /// <summary>T-F642: the shared window exits at once when its name is taken; the Shell that started it stops waiting.</summary>
-    public bool HasExited => WaitForSingleObject(_process, 0) == WaitObject0;
+    public bool WaitForExit(TimeSpan timeout) => WaitForSingleObject(_process, (uint)timeout.TotalMilliseconds) == WaitObject0;
 
     public void Dispose() => _process.Dispose();
 

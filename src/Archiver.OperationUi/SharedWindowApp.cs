@@ -31,6 +31,7 @@ internal sealed partial class SharedWindowApp : Application, IXamlMetadataProvid
     private readonly Dictionary<int, DispatcherQueueTimer> _showTimers = [];
     private SharedOperationWindow? _window;
     private DispatcherQueueTimer? _exitTimer;
+    private bool _progressToRender;
 
     public SharedWindowApp(SharedWindowServer server, UiInbox<ServerEvent> inbox)
     {
@@ -82,7 +83,25 @@ internal sealed partial class SharedWindowApp : Application, IXamlMetadataProvid
         }
         if (e.Message is Begin begin && _list.Row(e.Id) is { Phase: WindowPhase.Starting })
             StartShowTimer(e.Id, OperationWindowModel.ShowDelayFor(begin));
-        Execute(_list.Receive(e.Id, e.Message));
+        ListUpdate update = _list.Receive(e.Id, e.Message);
+        if (e.Message is Progress && update is { Command: ListCommand.Refresh, Send: [], EndConnections: [] })
+            RenderProgressSoon();
+        else
+            Execute(update);
+    }
+
+    // Many rows report many times a second, and a render draws them all: the reports waiting in the queue get one render
+    // together. Only progress waits; a question, a result or a click is drawn before anything else can be pressed.
+    private void RenderProgressSoon()
+    {
+        if (_progressToRender)
+            return;
+        _progressToRender = _window!.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            _progressToRender = false;
+            if (_list.VisibleRows.Count > 0)
+                _window!.Render();
+        });
     }
 
     private void Execute(ListUpdate update)
@@ -106,10 +125,13 @@ internal sealed partial class SharedWindowApp : Application, IXamlMetadataProvid
                 _window!.Show();
                 break;
             case ListCommand.Activate:
-                _window!.ActivatePrompt();
+                _window!.ActivatePrompt(update.AskingRow);
                 break;
             case ListCommand.AskCloseAll:
                 _window!.AskCloseAll();
+                break;
+            case ListCommand.Hide:
+                _window!.Hide();
                 break;
             case ListCommand.Close:
                 _window!.Hide();

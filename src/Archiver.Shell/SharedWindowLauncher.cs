@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using System.Security;
 using Archiver.OperationUi.Protocol;
 using Microsoft.Win32.SafeHandles;
 
@@ -10,7 +11,8 @@ namespace Archiver.Shell;
 /// <summary>A started shared window process, as far as the Shell that started it needs to know.</summary>
 internal interface IStartedWindow : IDisposable
 {
-    bool HasExited { get; }
+    /// <summary>Waits for its end, <paramref name="timeout"/> at most; true when it has exited.</summary>
+    bool WaitForExit(TimeSpan timeout);
 }
 
 /// <summary>
@@ -33,8 +35,11 @@ internal sealed partial class SharedWindowLauncher(
     Func<SafePipeHandle, bool> isWindow,
     IHelperLauncher ownWindow) : IHelperLauncher
 {
-    /// <summary>Another Shell starting the window holds the mutex for milliseconds: the window makes its pipe first thing.</summary>
-    public TimeSpan StartMutexTimeout { get; init; } = TimeSpan.FromSeconds(2);
+    /// <summary>
+    /// Another Shell starting the window holds the mutex for milliseconds, <see cref="StartedConnectTimeout"/> at most
+    /// (the window makes its pipe first thing), and never while it waits for the window's answer.
+    /// </summary>
+    public TimeSpan StartMutexTimeout { get; init; } = TimeSpan.FromSeconds(4);
 
     /// <summary>From starting the window to its pipe: an AOT exe's Main, before WinUI.</summary>
     public TimeSpan StartedConnectTimeout { get; init; } = TimeSpan.FromSeconds(3);
@@ -42,8 +47,11 @@ internal sealed partial class SharedWindowLauncher(
     /// <summary>Every instance of a running window's pipe taken: one is free again within milliseconds.</summary>
     public TimeSpan BusyTimeout { get; init; } = TimeSpan.FromMilliseconds(500);
 
-    /// <summary>A running window answers a new row on its UI thread, within milliseconds.</summary>
-    public TimeSpan HandshakeTimeout { get; init; } = TimeSpan.FromSeconds(2);
+    /// <summary>
+    /// A running window answers a new row on its UI thread, within milliseconds; one another Shell just started, once
+    /// WinUI runs, so as long as that Shell waits itself (<see cref="HelperOperationUi.ReadyTimeout"/>).
+    /// </summary>
+    public TimeSpan HandshakeTimeout { get; init; } = TimeSpan.FromSeconds(5);
 
     private static readonly TimeSpan ConnectStep = TimeSpan.FromMilliseconds(50);
     private const int ErrorFileNotFound = 2;
@@ -53,9 +61,21 @@ internal sealed partial class SharedWindowLauncher(
     {
         string culture = CultureInfo.CurrentUICulture.Name;
         string exe = Path.Combine(AppContext.BaseDirectory, HelperProcessLauncher.ExeName);
+        string pipeName;
+        string startMutexName;
+        try
+        {
+            pipeName = SharedWindowName.ForThisProcess(culture);
+            startMutexName = SharedWindowName.StartMutexForThisProcess(culture);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or SecurityException)
+        {
+            // This process's token could not be read: no name to meet at, so the operation's own window.
+            return ownWindow;
+        }
         return new SharedWindowLauncher(
-            SharedWindowName.ForThisProcess(culture),
-            SharedWindowName.StartMutexForThisProcess(culture),
+            pipeName,
+            startMutexName,
             () => StartProcess(exe, culture),
             pipe => PipePeer.IsProgram(PipePeer.ServerImage(pipe), exe),
             ownWindow);
@@ -84,7 +104,7 @@ internal sealed partial class SharedWindowLauncher(
                 Joined joined = Handshake(pipe);
                 if (joined.Connection is not null || joined.Refusal != RefusalReason.Closing)
                     return joined.Connection;
-                // Closing: it is about to exit; one new window takes this row.
+                // Closing, or gone without an answer: it is on its way out; one new window takes this row.
                 break;
             case NotOurs or Busy:
                 return null;
@@ -93,6 +113,16 @@ internal sealed partial class SharedWindowLauncher(
     }
 
     private HelperConnection? StartAndConnect()
+    {
+        // Outside the mutex: a window another Shell just started may take seconds to answer, and the others wait for it.
+        if (JoinableOrStarted() is not var (pipe, started))
+            return null;
+        return started
+            ? new HelperConnection(pipe, pipe, pipe.Dispose) { Ready = false }
+            : Handshake(pipe).Connection;
+    }
+
+    private (NamedPipeClientStream Pipe, bool Started)? JoinableOrStarted()
     {
         using var mutex = new Mutex(initiallyOwned: false, startMutexName);
         bool owned;
@@ -114,14 +144,12 @@ internal sealed partial class SharedWindowLauncher(
             switch (TryConnect())
             {
                 case Connected { Pipe: var pipe }:
-                    return Handshake(pipe).Connection;
+                    return (pipe, Started: false);
                 case NotOurs or Busy:
                     return null;
             }
 
-            return WaitForPipe() is { } connected
-                ? new HelperConnection(connected, connected, connected.Dispose) { Ready = false }
-                : null;
+            return WaitForPipe() is { } connected ? (connected, Started: true) : null;
         }
         finally
         {
@@ -151,16 +179,14 @@ internal sealed partial class SharedWindowLauncher(
                     return null;
                 // It exits at once when the name is taken: by a window on its way out (closing, or between two of
                 // its instances). Once more, then the own window.
-                if (started.HasExited)
+                if (started.WaitForExit(ConnectStep))
                 {
                     if (restarted)
                         return null;
                     restarted = true;
                     started.Dispose();
                     started = startWindow();
-                    continue;
                 }
-                Thread.Sleep(ConnectStep);
             }
         }
         finally
@@ -212,7 +238,12 @@ internal sealed partial class SharedWindowLauncher(
             using var timeout = new CancellationTokenSource(HandshakeTimeout);
             answer = FrameCodec.ReadAsync(pipe, timeout.Token).GetAwaiter().GetResult();
         }
-        catch (Exception ex) when (ex is OperationCanceledException or IOException or ProtocolException)
+        catch (IOException)
+        {
+            // Broken before an answer: the same as its end below.
+            answer = null;
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ProtocolException)
         {
             pipe.Dispose();
             return new Joined(null, null);
@@ -222,6 +253,10 @@ internal sealed partial class SharedWindowLauncher(
         {
             case HelperReady ready when ready.ProtocolVersion == FrameCodec.ProtocolVersion:
                 return new Joined(new HelperConnection(pipe, pipe, pipe.Dispose) { Ready = true }, null);
+            case null:
+                // The window exited with this row's connection taken but not looked at yet.
+                pipe.Dispose();
+                return new Joined(null, RefusalReason.Closing);
             case Refused refused:
                 pipe.Dispose();
                 return new Joined(null, refused.Reason);

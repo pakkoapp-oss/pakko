@@ -192,6 +192,20 @@ Add-SmokeStep 'OPW-010' {
             }
         }
     }
+    # Five at once with no window running: the four that do not start it wait for the same one (T-F642). A checksum
+    # keeps its result, so the rows stay to be counted.
+    $burst = @(foreach ($i in 1..5) { Start-ShellProcess -Arguments @('--hash', '--algorithm', 'crc32', (Join-Path $source "big-$i.txt")) })
+    $rows = [ref]$null
+    Wait-Smoke { $rows.Value = @(Get-RowNumbers); $rows.Value.Count -eq 5 } 'a row for each of five checksums started at once' 60
+    $windows = @(Get-Process -Name 'Archiver.OperationUi' -ErrorAction SilentlyContinue)
+    Assert-Smoke ($windows.Count -eq 1) "expected one operation window for the five started at once, found $($windows.Count)"
+    foreach ($row in $rows.Value) {
+        $close = [ref]$null
+        Wait-Smoke { $close.Value = Find-ById "Close-$row"; $close.Value } "the result of row $row" 60
+        $close.Value.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    }
+    foreach ($process in $burst) { Assert-Smoke ($process.WaitForExit(15000)) 'a checksum started at once did not end after its result was closed' }
+
     # One at a time, so each run knows its row: the row that came with it.
     foreach ($run in $runs) {
         $before = @(Get-RowNumbers)
