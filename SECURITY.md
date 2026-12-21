@@ -889,12 +889,28 @@ one-click and unencrypted.
   window (T-F199): it is not stored or logged, and the window drops its references after every
   operation, on unticking encryption, on a format change and on window close. A managed string
   cannot be wiped, so this means the text is no longer kept, not that its memory is erased.
-- **The Explorer prompt crosses a process boundary (T-F268).** Explorer commands ask for the
-  password in a separate window process (`Archiver.OperationUi.exe`, same package, same user),
-  which sends it back to `Archiver.Shell` over one of two unnamed anonymous pipes created for that
-  one operation — never on a command line, in a file, or through a named object another process
-  could open. Shell closes its copies of the helper's pipe ends as soon as the helper starts, and
-  every sandboxed `tar.exe` is started with an explicit inheritable-handle list
+- **The Explorer prompt crosses a process boundary (T-F268, T-F642).** Explorer commands ask for the
+  password in one shared window process (`Archiver.OperationUi.exe --serve`, same package, same
+  user), a row per command, which sends it back to the `Archiver.Shell` that asked over that
+  command's own connection to a named pipe — never on a command line or in a file. The pipe's name
+  carries the protocol version, the UI language, the integrity level, the session and a hash of the
+  user's SID, so an elevated Explorer, another session or an older Pakko during an update never
+  share a window. It is created with `PipeOptions.CurrentUserOnly`: an owner-only DACL, so other
+  users cannot open it. Programs of the same user can (the .NET source, quoted in `DECISIONS.md`'s
+  T-F642 step 0), so both ends check the program on the other side of every connection: the window
+  admits only `Archiver.Shell.exe` from its own folder, and Shell talks only to
+  `Archiver.OperationUi.exe` from its own folder (`GetNamedPipeClientProcessId` /
+  `GetNamedPipeServerProcessId`, `QueryFullProcessImageName`, then the pipe checked still connected
+  to that same process). Anything else gets not a byte, and the command uses its own window. This
+  keeps another program from showing a forged password prompt in Pakko's window or reading its
+  answers; a program already running as the same user can do other harm this does not cover, as
+  for any program of that user. Each row has its own write queue: a Shell that stops reading is
+  let go and cannot freeze the other rows, and a malformed frame ends only its own row. When the
+  shared window is not there for a command (full, refused, failed to start or to pass the check),
+  the command gets a window of its own over two unnamed anonymous pipes created for that one
+  operation (T-F268), and native dialogs after that. The shared window starts with no inherited
+  handle, Shell closes its copies of an own window's pipe ends as soon as it starts, and every
+  sandboxed `tar.exe` is started with an explicit inheritable-handle list
   (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`), so the untrusted-archive sandbox never holds a pipe end.
   The window empties its password box as soon as the text is read, and the message type prints
   the password as `***`. Shell does not trust the window with the answer's meaning: an unknown or

@@ -111,6 +111,8 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
             _pause = new OperationPause(pause);
             _owner = owner;
             _connection = connection;
+            // T-F642: a shared window already running answered while the launcher joined it.
+            _ready = connection.Ready;
             _writer = new MessageWriter(connection.ToHelper);
             _title = title;
             _style = style;
@@ -536,6 +538,11 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
                             break;
 
                         case HelperReady:
+                            Fail();
+                            return;
+
+                        // T-F642: a shared window just started, full already: this run goes on in the Win32 windows.
+                        case Refused:
                             Fail();
                             return;
 

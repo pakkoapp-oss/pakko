@@ -29,6 +29,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Archiver.Shell\Archiver.Shell.csproj" />
+    <!-- T-F642: the shared window's own pipe server and row model play the window in Shell's tests. -->
+    <ProjectReference Include="..\..\src\Archiver.OperationUi.Core\Archiver.OperationUi.Core.csproj" />
   </ItemGroup>
 
 </Project>

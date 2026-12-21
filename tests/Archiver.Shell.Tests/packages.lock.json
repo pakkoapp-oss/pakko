@@ -154,6 +154,12 @@
           "Archiver.Core": "[1.0.0, )"
         }
       },
+      "archiver.operationui.core": {
+        "type": "Project",
+        "dependencies": {
+          "Archiver.OperationUi.Protocol": "[1.0.0, )"
+        }
+      },
       "archiver.operationui.protocol": {
         "type": "Project"
       },

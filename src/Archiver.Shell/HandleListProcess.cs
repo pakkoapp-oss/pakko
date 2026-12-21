@@ -11,7 +11,7 @@ namespace Archiver.Shell;
 /// inheritable handle open at that moment; a helper started while tar.exe is being launched would
 /// then hold tar's pipe ends, and the read of tar's output would not end until the helper did.
 /// </summary>
-internal sealed partial class HandleListProcess : IDisposable
+internal sealed partial class HandleListProcess : IStartedWindow
 {
     private const uint ExtendedStartupInfoPresent = 0x00080000;
 
@@ -51,11 +51,12 @@ internal sealed partial class HandleListProcess : IDisposable
                 raw[i] = inherited[i].DangerousGetHandle(); // NOSONAR: S3869 — goes into the handle list; pinned by DangerousAddRef until CreateProcessW returns
             }
 
-            using var attributes = new HandleListAttribute(raw);
-            var startup = new STARTUPINFOEX { lpAttributeList = attributes.List };
+            // T-F642: no handle at all is no list (an empty one is invalid) and no inheritance.
+            using HandleListAttribute? attributes = raw.Length == 0 ? null : new HandleListAttribute(raw);
+            var startup = new STARTUPINFOEX { lpAttributeList = attributes?.List ?? IntPtr.Zero };
             startup.StartupInfo.cb = Marshal.SizeOf<STARTUPINFOEX>();
 
-            if (!CreateProcessW(exePath, commandLine, IntPtr.Zero, IntPtr.Zero, bInheritHandles: true,
+            if (!CreateProcessW(exePath, commandLine, IntPtr.Zero, IntPtr.Zero, bInheritHandles: attributes is not null,
                     ExtendedStartupInfoPresent, IntPtr.Zero, null, ref startup, out PROCESS_INFORMATION info))
             {
                 throw new Win32Exception(Marshal.GetLastPInvokeError());
@@ -83,6 +84,9 @@ internal sealed partial class HandleListProcess : IDisposable
             // Already disposed; nothing left to end.
         }
     }
+
+    /// <summary>T-F642: the shared window exits at once when its name is taken; the Shell that started it stops waiting.</summary>
+    public bool HasExited => WaitForSingleObject(_process, 0) == WaitObject0;
 
     public void Dispose() => _process.Dispose();
 
@@ -231,4 +235,9 @@ internal sealed partial class HandleListProcess : IDisposable
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool CloseHandle(IntPtr hObject);
+
+    private const uint WaitObject0 = 0;
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    private static partial uint WaitForSingleObject(SafeProcessHandle hHandle, uint dwMilliseconds);
 }

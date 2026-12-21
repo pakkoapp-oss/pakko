@@ -47,6 +47,28 @@ public sealed partial class HandleListProcessTests
         }
     }
 
+    // T-F642: the shared window gets no handle at all; it may start while tar.exe's pipes are inheritable.
+    [Fact]
+    public async Task Start_WithNoHandles_InheritsNone()
+    {
+        using var others = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
+
+        using var child = HandleListProcess.Start(Ping, UntilKilled, []);
+        try
+        {
+            others.DisposeLocalCopyOfClientHandle();
+
+            int read = await ReadOnOwnThread(others).WaitAsync(TimeSpan.FromSeconds(2));
+
+            read.Should().Be(0);
+            Process.GetProcessById(child.Id).HasExited.Should().BeFalse("the child is still running, so it is not what closed the pipe");
+        }
+        finally
+        {
+            child.Kill();
+        }
+    }
+
     [Fact]
     public async Task Start_ChildInheritsTheHandleItWasGiven()
     {
