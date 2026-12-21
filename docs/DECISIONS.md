@@ -15146,7 +15146,9 @@ late Shell starts a new one at once instead of waiting.
 - A prompt's row keeps its operation's name above the question (found on device: the question replaced it).
 - A row that ends clean stays, dimmed and not clickable, while the pointer is over a stack, until the pointer leaves or
   3 s pass (`LeavingRows`): rows moving up under a click could put a Close on another row's Overwrite. A row closed by
-  hand goes at once. A window shown under a resting pointer gets no `PointerEntered`, so the first move inside counts.
+  hand goes at once. The window asks Windows where the pointer is (`GetCursorPos`, `GetWindowRect`) when a row ends and
+  every 250 ms while one is held. XAML's pointer events were tried first and failed on device: an empty area of a panel
+  without a background gets none, and `PointerExited` bubbles up from every button the pointer leaves.
 
 **Rejected:** a row per archive of one multi-archive command (the command reads them in turn; its row says "Archive 1 of
 2" and Cancel ends all of them); a `ListView` with templates (AOT and `{Binding}`, and 64 rows need no virtualization);

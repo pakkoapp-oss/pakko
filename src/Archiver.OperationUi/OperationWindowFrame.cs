@@ -227,6 +227,39 @@ internal sealed partial class OperationWindowFrame
         titleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
     }
 
+    /// <summary>
+    /// T-F642: whether the pointer is over this window, its title bar included. Asked of Windows, not of XAML's pointer events:
+    /// an empty area of a panel without a background gets none, so the window would not know the pointer rests on it.
+    /// </summary>
+    public bool PointerIsOver() =>
+        // Either call failing: not over, so nothing is held; a row going at once is what happened before the hold.
+        GetCursorPos(out NativePoint at) && GetWindowRect(Hwnd, out NativeRect window)
+        && at.X >= window.Left && at.X < window.Right && at.Y >= window.Top && at.Y < window.Bottom;
+
     [LibraryImport("user32.dll")]
     private static partial uint GetDpiForWindow(IntPtr hwnd);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetCursorPos(out NativePoint point);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
 }
