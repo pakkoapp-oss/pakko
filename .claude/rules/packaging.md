@@ -16,16 +16,9 @@ Moved out of the root `CLAUDE.md` (T-F369); loads when a file matching the paths
   `AppxPackageSigningEnabled=true` is the only confirmed working signing method; manual
   `SignTool` calls fail on MSIX because `New-SelfSignedCertificate` generates CNG keys on modern
   Windows and SignTool cannot use CNG keys to sign MSIX directly.
-- **25+ locale resource packages force a `.msixbundle`, not a flat `.msix`** (found 2026-07-07
-  right after T-F91 added 24 locale folders, taking the app from 1 to 25 total resource
-  packages). MSBuild's packaging pipeline needs a bundle once there are enough per-language
-  resource packages that the device must selectively install a subset — a flat `.msix` can't
-  hold multiple resource-qualified sub-packages. `Deploy.ps1`'s "locate the final package" step
-  only searched `-Filter '*.msix'`, so it silently found nothing and failed with `No .msix file
-  found under ...AppPackages` even though `dotnet publish` had already succeeded and produced a
-  real `.msixbundle`. Fixed by widening that search to `-Include '*.msix', '*.msixbundle'` —
-  `Add-AppxPackage` installs either directly. If you ever reduce the shipped locale count back
-  down, expect the output to flip back to a flat `.msix` — both are handled now.
+- **25+ locale resource packages force a `.msixbundle`, not a flat `.msix`:** any step that locates
+  the final package searches for both, as `Deploy.ps1` does (`-Include '*.msix', '*.msixbundle'`).
+  `Add-AppxPackage` installs either; fewer locales can flip the output back to a flat `.msix`.
 ## Windows Packaging Best Practices
 
 Root-cause detail for the first six points below lives in `docs/DECISIONS.md` ("MSIX Satellite EXE
@@ -55,16 +48,10 @@ Two more, not duplicated elsewhere:
   the tracked file always is (T-F368, `PackagingManifestTests`); never commit a nonzero one.
 - **`src/Archiver.App/Assets/pakko-icon.svg` is the canonical vector source for every brand-mark
   asset** (Square44x44/150x150Logo, Wide310x150Logo, SplashScreen, StoreLogo). Regenerate raster
-  assets from this SVG's real geometry, never by upscaling an existing `.png` — confirmed via a
-  real regression this session (upscaling silently lost rounded corners present in the true
-  original, caught only by checking `git show HEAD:<path>` pixel values, not by eyeballing output).
+  assets from this SVG's real geometry, never by upscaling an existing `.png`: upscaling once lost
+  the original's rounded corners, and only a pixel comparison showed it.
 - **A satellite project's `TargetFramework` is embedded literally in other projects' `Content
-  Include` paths and in `Deploy.ps1`.** Bumping `Archiver.Shell.csproj`'s TFM (e.g. to
-  `net8.0-windows10.0.17763.0` for WinRT APIs) silently moved its real build output to a new
-  folder, but `Archiver.App.csproj`'s four `Content Include` items and `Deploy.ps1`'s
-  `$shellExeSourcePath` kept pointing at the old TFM segment — `Deploy.ps1` kept reporting
-  "installed successfully" with a fresh version number and a fresh `.exe` apphost timestamp while
-  silently installing a stale managed `.dll`. Caught only by comparing the `.dll`'s file *size*,
-  not the `.exe`'s timestamp (the apphost stub barely changes across builds). Grep every
+  Include` paths and in `Deploy.ps1`.** Changing one project's TFM moves its build output, and the
+  old paths then package a stale binary while `Deploy.ps1` still reports success. Grep every
   `net11.0-windows`-style TFM literal across `.csproj`/`.ps1` files before changing any project's
   TFM, not just the one project's own file (T-F128).

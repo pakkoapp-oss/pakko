@@ -42,24 +42,12 @@ Moved out of the root `CLAUDE.md` (T-F369); loads when a file matching the paths
 
 ## Known test gaps — manual verification required
 
-- **Observed test flakiness (2026-07-07):** `Extract_ValidUnicodeFilenames_Succeeds` and
-  `ExtractAsync_ZipWithMotw_PropagatesZoneIdentifierToExtractedFiles` each failed once in a
-  run, then passed immediately on rerun in isolation — looks like parallel-execution timing
-  noise, not a real regression. If a test fails once, rerun before treating it as caused by
-  your change.
-  **Root-caused and fixed 2026-07-24 (T-F130):** all 10 `Archiver.Core.IntegrationTests` classes
-  that drive real AppContainer/Job Object/quarantine ACL calls were racing against *each other*
-  under xUnit's default parallel-by-class execution — grouped into one
-  `[Collection("TarSandbox", DisableParallelization = true)]` (see `docs/TESTING.md`) so they run
-  sequentially relative to each other while still running in parallel with unrelated projects.
-  **Confirmed in a real CI run on the actual fix** (run `30037580723`, 2026-07-23: 60/60,
-  0 failures, 8s — not just the local `dotnet test` pass or the earlier pre-fix "clean rerun,"
-  which only demonstrated the intermittent-failure pattern, not this fix's effect). If this specific
-  flakiness class recurs
-  recurs anyway, the likely remaining vector is cross-*project* contention (`Archiver.CLI.Tests`'
-  `Subprocess/` layer launching real sandboxed subprocesses concurrently with this project, not
-  just within it) — that would need a similar fix scoped across both projects, not assumed already
-  covered by the single-project Collection above.
+- **Flaky tests:** if a test fails once, rerun it before treating it as caused by your change. Every
+  `Archiver.Core.IntegrationTests` class that drives real AppContainer/Job Object/quarantine ACL
+  calls goes in `[Collection("TarSandbox")]`, which does not run in parallel (T-F130,
+  `docs/TESTING.md`). If that kind of failure still recurs, the likely cause is contention with
+  another project (`Archiver.CLI.Tests`' `Subprocess/` layer runs sandboxed processes too), which
+  the collection does not cover.
   **T-F373 (2026-10-10):** a test that holds an inheritable handle and waits for its EOF fails when
   another class in the same assembly `Process.Start`s with redirected stdio meanwhile (the child
   inherits every inheritable handle); such a test goes in its own `DisableParallelization` collection.
@@ -76,7 +64,7 @@ Moved out of the root `CLAUDE.md` (T-F369); loads when a file matching the paths
   brittleness); best-effort estimation-helper `catch` blocks; duplicate `UnauthorizedAccessException`/
   generic-`Exception` catch variants where only the `IOException` sibling is tested (same code
   shape, marginal value); and `ZipArchiveService.ArchiveSingleSeparatePathAsync`'s "zero entries
-  written" branch (line ~448) plus `ParallelSingleArchiveWriter`'s CAS-retry-loop race — both left
+  written" branch plus `ParallelSingleArchiveWriter`'s CAS-retry-loop race — both left
   open questions, the exact real-world trigger for the former wasn't confirmed within that task's
   budget (T-F66 already makes plain empty folders write a placeholder entry, so what else still
   reaches it is unclear). See `docs/TASKS_DONE.md`'s T-F143 entry for the full triage and the 40 tests

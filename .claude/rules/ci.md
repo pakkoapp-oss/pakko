@@ -43,7 +43,7 @@ Moved out of the root `CLAUDE.md` (T-F369); loads when a file matching the paths
     the scratchpad for a real-artifact smoke test) — otherwise it fails with a misleading `fatal:
     not a git repository`, not a permissions/network error (T-F151/T-F153 smoke tests).
 - **Cutting a public release (a `vX.Y.Z` git tag, distinct from the internal MSIX packaging
-  number above):** before the `chore(release): bump to vX.Y.Z` commit, add a new section to
+  revision):** before the `chore(release): bump to vX.Y.Z` commit, add a new section to
   `CHANGELOG.md` (newest first) listing the `T-Fxx` tasks completed since the previous tag, in
   plain language — check `docs/TASKS_DONE.md`/`git log <prev-tag>..HEAD` for what actually shipped,
   don't guess from memory. Keep it in the same commit as the version bump. `CHANGELOG.md` is the
@@ -51,10 +51,9 @@ Moved out of the root `CLAUDE.md` (T-F369); loads when a file matching the paths
   per-release download blurb, not a task list.
   **The section header format is load-bearing, not just style (fixed 2026-08-04):** `build.yml`'s
   `release` job extracts the new tag's own `## v<tag> — <date>` section (sections split on a bare
-  `---` line) and prepends it to the actual GitHub Release notes, ahead of the static template —
-  before this fix, every prior release's GitHub-side notes were the template alone, with no
-  changelog content at all. Get the header wrong or omit a tag's section and that release's notes
-  silently fall back to template-only again.
+  `---` line) and prepends it to the actual GitHub Release notes, ahead of the static template. Get
+  the header wrong or omit a tag's section and that release's notes silently fall back to the
+  template alone.
   **Before tagging, run the nightly checks on the release commit (T-F240):** after pushing it,
   `gh workflow run canary.yml --ref main`, confirm the run's `headSha` is that commit, and read the
   verdict from `gh run view <id> --json jobs` — not the run's colour, since the masked jobs report

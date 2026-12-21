@@ -16,13 +16,13 @@ Moved out of the root `CLAUDE.md` (T-F369); loads when a file matching the paths
   HRESULT + hidden-`[out]`-param convention and silently misreads the return value. Real bug:
   `IProgressDialog.HasUserCancelled` always read back `false` (Cancel appeared to do nothing)
   until `[PreserveSig]` was added — see `Archiver.Shell/NativeProgressDialog.cs`.
-- **Console-frontend testing (`Archiver.Shell`, future `Archiver.CLI`):** extract argument
-  parsing into its own testable class (e.g. `ShellArgumentParser`) and unit-test it in-process —
-  never parse inline in `Main`. No test in this repo spawns a built `.exe` and asserts on a real
-  exit code/stdout yet — `Archiver.Shell.Tests` only unit-tests the parser, which is fine there
-  since its args are always generated programmatically, never typed by a person. A frontend a
-  user/script invokes directly (`Archiver.CLI`) needs that real-process layer too, since its
-  exit code/stdout *is* the public contract — see T-F09's acceptance criteria for the shape.
-- **NativeProgressDialog (Archiver.Shell)** — the `IProgressDialog` COM wrapper is not covered
-  by automated tests (COM UI object, not unit-testable). Manual verification required: progress
-  bar and status line update during Extract/Archive, Cancel button stops the operation.
+- **Console-frontend testing (`Archiver.Shell`, `Archiver.CLI`):** extract argument parsing into its
+  own testable class (e.g. `ShellArgumentParser`) and unit-test it in-process — never parse inline
+  in `Main`. A frontend a user or script invokes directly (`Archiver.CLI`) also needs tests that run
+  the built `.exe`, since its exit code and stdout are the public contract: those live in
+  `tests/Archiver.CLI.Tests/Subprocess/`. `Archiver.Shell`'s args are always generated
+  programmatically, so parser tests are enough there.
+- **NativeProgressDialog (Archiver.Shell)**, the `IProgressDialog` COM wrapper of the Win32 fallback
+  UI: `ShellComTests` covers creating it and `HasUserCancelled` without showing a window. The visible
+  part needs manual verification: progress bar and status line update during Extract/Archive, Cancel
+  button stops the operation.
