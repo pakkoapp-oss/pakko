@@ -1211,6 +1211,9 @@ sequenceDiagram
             HUI->>Cmd: session.Cancellation cancelled → OperationCanceledException → Dispose — no failover
             HUI->>H: Complete(null) once the run has stopped and cleaned up (Dispose)
             H-->>HUI: WindowClosed — waited for up to 3 s, then the helper is killed
+            opt a row closed before its Begin (Cancel all, T-F642)
+                H-->>HUI: CancelRequested, then WindowClosed at once - WindowClosed alone is a window gone, not a cancel
+            end
             opt Esc or the X again while cancelling
                 H-->>HUI: WindowClosed at once - a wind-down that never ends leaves no window nobody can close
             end
@@ -1234,7 +1237,7 @@ sequenceDiagram
         else operation finishes
             Cmd->>HUI: Complete(message)
             alt the window already closed (the user, as the operation finished) or the helper failed, with no takeover
-                HUI->>W: ShowMessage(message) when there is one, nothing sent to the helper
+                HUI->>W: ShowMessage(message) when there is one, nothing sent to the helper —<br/>after a cancel and a closed window only a warning or an error (T-F642)
             else null (a clean Extract/Archive) before HelperReady — nothing can be on screen yet
                 HUI->>H: Kill — no Complete is sent and nothing is waited for (T-F351)
             else null

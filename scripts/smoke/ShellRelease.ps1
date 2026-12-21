@@ -185,7 +185,7 @@ Add-SmokeStep 'OPW-010' {
             if ($found) { return $found }
         }
     }
-    function Get-RowNumbers {
+    function Get-RowNumber {
         foreach ($window in Get-ShellWindowText | Where-Object { $_.Element.Current.ProcessId -in @(Get-Process -Name 'Archiver.OperationUi' -ErrorAction SilentlyContinue).Id }) {
             foreach ($row in $window.Element.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
                 if ($row.Current.AutomationId -match '^(Cancel|Close)-(\d+)$') { $Matches[2] }
@@ -196,7 +196,7 @@ Add-SmokeStep 'OPW-010' {
     # keeps its result, so the rows stay to be counted.
     $burst = @(foreach ($i in 1..5) { Start-ShellProcess -Arguments @('--hash', '--algorithm', 'crc32', (Join-Path $source "big-$i.txt")) })
     $rows = [ref]$null
-    Wait-Smoke { $rows.Value = @(Get-RowNumbers); $rows.Value.Count -eq 5 } 'a row for each of five checksums started at once' 60
+    Wait-Smoke { $rows.Value = @(Get-RowNumber); $rows.Value.Count -eq 5 } 'a row for each of five checksums started at once' 60
     $windows = @(Get-Process -Name 'Archiver.OperationUi' -ErrorAction SilentlyContinue)
     Assert-Smoke ($windows.Count -eq 1) "expected one operation window for the five started at once, found $($windows.Count)"
     foreach ($row in $rows.Value) {
@@ -208,10 +208,10 @@ Add-SmokeStep 'OPW-010' {
 
     # One at a time, so each run knows its row: the row that came with it.
     foreach ($run in $runs) {
-        $before = @(Get-RowNumbers)
+        $before = @(Get-RowNumber)
         $run.Process = Start-ShellProcess -Arguments $run.Arguments
         $new = [ref]$null
-        Wait-Smoke { $new.Value = @(Get-RowNumbers | Where-Object { $before -notcontains $_ }); $new.Value.Count -gt 0 } "the row of '$($run.Name)'" 30
+        Wait-Smoke { $new.Value = @(Get-RowNumber | Where-Object { $before -notcontains $_ }); $new.Value.Count -gt 0 } "the row of '$($run.Name)'" 30
         $run.Row = $new.Value[0]
     }
     $windows = @(Get-Process -Name 'Archiver.OperationUi' -ErrorAction SilentlyContinue)
