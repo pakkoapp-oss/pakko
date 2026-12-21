@@ -1095,7 +1095,7 @@ public sealed class ZipArchiveServiceExtractTests : IDisposable
         }
 
         var reports = new List<ProgressReport>();
-        var progress = new Progress<ProgressReport>(r => reports.Add(r));
+        var progress = new SynchronousProgress<ProgressReport>(reports.Add);
 
         string destDir = Path.Combine(_temp.Path, "overshoot_output");
         var options = new ExtractOptions
@@ -1106,7 +1106,6 @@ public sealed class ZipArchiveServiceExtractTests : IDisposable
         };
 
         await _sut.ExtractAsync(options, progress);
-        await Task.Delay(50); // let Progress<ProgressReport> callbacks fire
 
         reports.Should().NotBeEmpty();
         reports.Last().Percent.Should().Be(100);
@@ -1125,7 +1124,7 @@ public sealed class ZipArchiveServiceExtractTests : IDisposable
             archive.CreateEntryFromFile(file, "data.txt", System.IO.Compression.CompressionLevel.NoCompression);
 
         var reports = new List<ProgressReport>();
-        var progress = new Progress<ProgressReport>(r => reports.Add(r));
+        var progress = new SynchronousProgress<ProgressReport>(reports.Add);
 
         string destDir = Path.Combine(_temp.Path, "extract_output");
         var options = new ExtractOptions
@@ -1136,7 +1135,6 @@ public sealed class ZipArchiveServiceExtractTests : IDisposable
         };
 
         await _sut.ExtractAsync(options, progress);
-        await Task.Delay(50); // let Progress<ProgressReport> callbacks fire
 
         reports.Should().NotBeEmpty();
         reports.Last().Percent.Should().Be(100);

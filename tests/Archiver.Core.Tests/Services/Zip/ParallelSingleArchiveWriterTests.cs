@@ -579,16 +579,12 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
         long totalBytes = content.Length;
 
         var reports = new List<ProgressReport>();
-        var progress = new Progress<ProgressReport>(reports.Add);
+        var progress = new InlineProgress(reports.Add);
 
         string archivePath = TempArchivePath;
         await ParallelSingleArchiveWriter.WriteAsync(
             archivePath, [sourceDir], CompressionLevel.Optimal, totalBytes,
             new ParallelSingleArchiveWriter.ReportCallbacks(_ => { }, _ => { }), progress, CancellationToken.None);
-
-        // Progress<T> marshals callbacks onto a captured SynchronizationContext asynchronously —
-        // give the final posted callbacks a moment to actually run before asserting on `reports`.
-        await WaitUntilAsync(() => reports.Count > 0 && reports[^1].Percent == 100, TimeSpan.FromSeconds(5));
 
         reports.Should().NotBeEmpty();
         reports.Select(r => r.Percent).Should().BeInAscendingOrder("percent must never visibly jump backward");
@@ -678,14 +674,12 @@ public sealed class ParallelSingleArchiveWriterTests : IDisposable
         File.WriteAllBytes(Path.Combine(sourceDir, "small.bin"), content);
 
         var reports = new List<ProgressReport>();
-        var progress = new Progress<ProgressReport>(reports.Add);
+        var progress = new InlineProgress(reports.Add);
 
         string archivePath = TempArchivePath;
         await ParallelSingleArchiveWriter.WriteAsync(
             archivePath, [sourceDir], CompressionLevel.Optimal, totalBytes: content.Length,
             new ParallelSingleArchiveWriter.ReportCallbacks(_ => { }, _ => { }), progress, CancellationToken.None);
-
-        await WaitUntilAsync(() => reports.Count > 0 && reports[^1].Percent == 100, TimeSpan.FromSeconds(5));
 
         reports.Should().Contain(r => r.CurrentFile == "source/small.bin");
     }
