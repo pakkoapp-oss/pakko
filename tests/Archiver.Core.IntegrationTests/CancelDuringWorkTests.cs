@@ -57,14 +57,19 @@ public sealed class CancelDuringWorkTests : IDisposable
     {
         string source = Path.Combine(_temp.Path, "source.bin");
         WriteContent(source);
-        string subject = operation is "create" or "hash" ? source : await PackAsync(source, kind, "packed", CancellationToken.None);
+        string subject = operation is "create" or "hash" ? source : await PackAsync(source, kind, "packed", null, CancellationToken.None);
 
         var clock = Stopwatch.StartNew();
-        await RunAsync(operation, kind, subject, "whole", CancellationToken.None);
+        await RunAsync(operation, kind, subject, "whole", null, CancellationToken.None);
         TimeSpan whole = clock.Elapsed;
 
+        // Cancelled once the file is being read: what comes before, a look at the sources, can be stalled
+        // by the OS (over a second on the CI runner, 2026-12-21) and is not what this checks (T-F644).
         using var cancel = new CancellationTokenSource();
-        var run = Task.Run(() => RunAsync(operation, kind, subject, "cancelled", cancel.Token));
+        var reading = new FirstBytes();
+        var run = Task.Run(() => RunAsync(operation, kind, subject, "cancelled", reading, cancel.Token));
+        if (operation != "list")
+            (await Task.WhenAny(reading.Seen, run)).Should().BeSameAs(reading.Seen, "the run reports the bytes it reads");
         await Task.Delay(whole / 10);
         clock.Restart();
         await cancel.CancelAsync();
@@ -74,6 +79,20 @@ public sealed class CancelDuringWorkTests : IDisposable
     }
 
     // Random, so every codec's time follows the bytes read.
+    // Set by the first report of bytes read; reported on the run's own thread, so never a Progress<T>.
+    private sealed class FirstBytes : IProgress<ProgressReport>
+    {
+        private readonly TaskCompletionSource _seen = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Seen => _seen.Task;
+
+        public void Report(ProgressReport value)
+        {
+            if (value.BytesTransferred > 0)
+                _seen.TrySetResult();
+        }
+    }
+
     private static void WriteContent(string path)
     {
         byte[] block = new byte[4 * 1024 * 1024];
@@ -86,7 +105,7 @@ public sealed class CancelDuringWorkTests : IDisposable
         }
     }
 
-    private async Task<string> PackAsync(string source, string kind, string name, CancellationToken token)
+    private async Task<string> PackAsync(string source, string kind, string name, IProgress<ProgressReport>? progress, CancellationToken token)
     {
         if (kind is "gz" or "zst")
         {
@@ -110,22 +129,22 @@ public sealed class CancelDuringWorkTests : IDisposable
                 _ => ArchiveContainerFormat.Zip,
             },
             ResolvePasswordAsync = kind == "aes" ? GivePassword : null,
-        }, cancellationToken: token);
+        }, progress, token);
         created.Errors.Should().BeEmpty();
         return created.CreatedFiles.Should().ContainSingle().Subject;
     }
 
-    private async Task RunAsync(string operation, string kind, string subject, string name, CancellationToken token)
+    private async Task RunAsync(string operation, string kind, string subject, string name, IProgress<ProgressReport>? progress, CancellationToken token)
     {
         if (operation == "create")
         {
-            await PackAsync(subject, kind, name, token);
+            await PackAsync(subject, kind, name, progress, token);
             return;
         }
         if (operation == "hash")
         {
             HashAlgorithmKind algorithm = kind == "crc32" ? HashAlgorithmKind.Crc32 : HashAlgorithmKind.Sha256;
-            (await FileHashService.ComputeAsync([subject], algorithm, progress: null, token)).Entries[0].Error.Should().BeNull();
+            (await FileHashService.ComputeAsync([subject], algorithm, progress, token)).Entries[0].Error.Should().BeNull();
             return;
         }
         if (operation == "list")
@@ -136,11 +155,11 @@ public sealed class CancelDuringWorkTests : IDisposable
         }
         IExtractionRouter router = await _services.CreateExtractionRouterAsync();
         ArchiveResult result = operation == "test"
-            ? await router.TestAsync([subject], resolvePasswordAsync: GivePassword, cancellationToken: token)
+            ? await router.TestAsync([subject], progress, resolvePasswordAsync: GivePassword, cancellationToken: token)
             : await router.ExtractAsync(new ExtractOptions
             {
                 ArchivePaths = [subject], DestinationFolder = Path.Combine(_temp.Path, name), ResolvePasswordAsync = GivePassword,
-            }, cancellationToken: token);
+            }, progress, token);
         result.Errors.Should().BeEmpty();
     }
 

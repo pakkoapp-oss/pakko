@@ -1854,7 +1854,7 @@ public sealed partial class TarSandboxedService : ITarService
             var sourceFiles = new List<string>();
             var unopened = new List<WalkEntry>();
             (long entries, long bytes, string? unrepresentable) = CountRecursiveEntriesAndBytes(
-                fullSource, links, names.LeaveOutBelow(fullSource, isDriveRoot ? "" : name), leftOut, sourceFiles, unopened);
+                fullSource, links, names.LeaveOutBelow(fullSource, isDriveRoot ? "" : name), leftOut, sourceFiles, unopened, cancellationToken);
             if (WalkRefusal(sourcePath, unopened, unrepresentable) is { } refusal)
             {
                 errors.Add(refusal);
@@ -2070,7 +2070,7 @@ public sealed partial class TarSandboxedService : ITarService
     // T-F509: every name Windows trims is added to unopened, and not entered; T-F559: every name it opens as a device too.
     internal static (long EntryCount, long TotalBytes, string? Unrepresentable) CountRecursiveEntriesAndBytes(
         string sourcePath, List<FileSystemInfo>? links = null, Func<FileSystemInfo, bool>? leaveOut = null, List<FileSystemInfo>? leftOut = null,
-        List<string>? files = null, List<WalkEntry>? unopened = null)
+        List<string>? files = null, List<WalkEntry>? unopened = null, CancellationToken cancellationToken = default)
     {
         // T-F467: the page read once for the whole walk.
         uint commandLinePage = TarCommandLineEncoding.AnsiCodePage;
@@ -2088,7 +2088,7 @@ public sealed partial class TarSandboxedService : ITarService
         // folders only make the progress estimate low — the Math.Min(99, ...) clamp tolerates it.
         long count = 0;
         long totalBytes = 0;
-        foreach (WalkEntry entry in DirectoryWalker.Walk(sourcePath, leaveOut))
+        foreach (WalkEntry entry in DirectoryWalker.Walk(sourcePath, leaveOut, cancellationToken: cancellationToken))
         {
             switch (entry.Kind)
             {

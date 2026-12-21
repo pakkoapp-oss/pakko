@@ -35,6 +35,33 @@ public sealed class DirectoryWalkerTests : IDisposable
             "Directory:B", "Directory:B/x", "File:B/x/deep.txt");
     }
 
+    // T-F645: a walk over the user's sources stops on the operation's cancel, at the next entry.
+    [Fact]
+    public void Walk_CancelledPartWay_StopsAtTheNextEntry()
+    {
+        for (int folder = 0; folder < 3; folder++)
+        {
+            Directory.CreateDirectory(Path.Combine(_temp.Path, $"d{folder}"));
+            for (int file = 0; file < 3; file++)
+                File.WriteAllText(Path.Combine(_temp.Path, $"d{folder}", $"f{file}.txt"), "x");
+        }
+        using var cancel = new CancellationTokenSource();
+        var seen = new List<WalkEntry>();
+
+        Action walk = () =>
+        {
+            foreach (WalkEntry entry in DirectoryWalker.Walk(_temp.Path, cancellationToken: cancel.Token))
+            {
+                seen.Add(entry);
+                if (seen.Count == 2)
+                    cancel.Cancel();
+            }
+        };
+
+        walk.Should().Throw<OperationCanceledException>();
+        seen.Should().HaveCount(2);
+    }
+
     [Fact]
     public void Walk_EmptyFolder_FlaggedOnlyWhenItHasNoEntriesAtAll()
     {

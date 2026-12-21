@@ -126,14 +126,14 @@ public sealed partial class TarSandboxedService
             return;
 
         string[] ownPaths = [Path.GetDirectoryName(tempPath)!, destPath];
-        if (PrepareFeed(options, names, new ArchiveResultLists(errors, skippedFiles), ownPaths, progress) is not var (sources, totalBytes, reading, fed))
+        if (PrepareFeed(options, names, new ArchiveResultLists(errors, skippedFiles), ownPaths, progress, cancellationToken) is not var (sources, totalBytes, reading, fed))
             return;
 
         try
         {
             ArchiveTempFile.RemoveOldArchiveInsideSources(destPath, options.SourcePaths);
             int errorsBeforeWriting = errors.Count;
-            string? failure = await write(tempPath, work, FeedItems(sources, errors, fed), reading, cancellationToken).ConfigureAwait(false);
+            string? failure = await write(tempPath, work, FeedItems(sources, errors, fed, cancellationToken), reading, cancellationToken).ConfigureAwait(false);
 
             // T-F411: -sse - a source that could not be read fails the archive, as on ZIP's path.
             bool stoppedAtUnreadable = options.StopOnUnreadableSource && errors.Count > errorsBeforeWriting;
@@ -174,9 +174,10 @@ public sealed partial class TarSandboxedService
     // The sources to feed, their bytes, how they are read (progress reported, an unopened file left
     // out with its error) and what was fed; null, with the reason added, when there is nothing to feed.
     private (List<HelperSource> Sources, long TotalBytes, DotNetTarWriter.SourceReading Reading, FedCount Fed)? PrepareFeed(
-        ArchiveOptions options, SourceEntryNames names, ArchiveResultLists lists, string[] ownPaths, IProgress<ProgressReport>? progress)
+        ArchiveOptions options, SourceEntryNames names, ArchiveResultLists lists, string[] ownPaths, IProgress<ProgressReport>? progress,
+        CancellationToken cancellationToken)
     {
-        if (PlanFeed(options, names, lists, ownPaths) is not var (sources, totalBytes))
+        if (PlanFeed(options, names, lists, ownPaths, cancellationToken) is not var (sources, totalBytes))
             return null;
 
         // Counts only: the feed waits for the gate and stops on the token itself.
@@ -218,7 +219,7 @@ public sealed partial class TarSandboxedService
         {
             errors.Add(CoreMessages.Error(label, MessageCode.UnexpectedError, "this archive cannot be sent to a stream as it is written"));
         }
-        else if (PrepareFeed(options, names, new ArchiveResultLists(errors, skippedFiles), [], progress) is var (sources, totalBytes, reading, fed))
+        else if (PrepareFeed(options, names, new ArchiveResultLists(errors, skippedFiles), [], progress, cancellationToken) is var (sources, totalBytes, reading, fed))
         {
             int window = ChunkChoice(options.Format, options.CompressionLevel) is { } choice
                 ? CompressionThreads.ForChunks(choice.Codec, choice.Level, CompressionThreads.Limit.ForCreation(options.MaxThreads, MemoryBudget.Creation(options)))
@@ -234,7 +235,7 @@ public sealed partial class TarSandboxedService
             };
             try
             {
-                await DotNetTarWriter.WriteToStreamAsync(options.OutputStream!, options, window, FeedItems(sources, errors, fed), stopping, cancellationToken)
+                await DotNetTarWriter.WriteToStreamAsync(options.OutputStream!, options, window, FeedItems(sources, errors, fed, cancellationToken), stopping, cancellationToken)
                     .ConfigureAwait(false);
                 streamed = fed.Items > fed.Unopened;
                 progress?.Report(new ProgressReport { Percent = 100, BytesTransferred = totalBytes, TotalBytes = totalBytes });
@@ -263,10 +264,10 @@ public sealed partial class TarSandboxedService
     // The sources to feed and their bytes; null, with the reason added, when there is none to archive
     // or one is gone since the walk.
     private (List<HelperSource> Sources, long TotalBytes)? PlanFeed(
-        ArchiveOptions options, SourceEntryNames names, ArchiveResultLists lists, string[] ownPaths)
+        ArchiveOptions options, SourceEntryNames names, ArchiveResultLists lists, string[] ownPaths, CancellationToken cancellationToken)
     {
         var sortedSourcePaths = options.SourcePaths.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
-        (List<HelperSource> sources, long totalBytes) = PlanHelperSources(sortedSourcePaths, names, lists, ownPaths);
+        (List<HelperSource> sources, long totalBytes) = PlanHelperSources(sortedSourcePaths, names, lists, ownPaths, cancellationToken);
         if (sources.Count == 0)
             return null;
         // T-F390, as on tar.exe's path: a source gone between the walk and the start fails the archive
@@ -312,7 +313,7 @@ public sealed partial class TarSandboxedService
     // root has no name (T-F344): each of its entries is a source of its own, as on tar.exe's path
     // (TryAppendDriveRootLines) - the OS's own entries and links at the root left out.
     private static (List<HelperSource> Sources, long TotalBytes) PlanHelperSources(
-        IReadOnlyList<string> sortedSourcePaths, SourceEntryNames names, ArchiveResultLists result, string[] ownPaths)
+        IReadOnlyList<string> sortedSourcePaths, SourceEntryNames names, ArchiveResultLists result, string[] ownPaths, CancellationToken cancellationToken)
     {
         var own = new HashSet<string>(ownPaths.Select(path => SubstDrive.Resolve(Path.GetFullPath(path))), StringComparer.OrdinalIgnoreCase);
         HashSet<string> taken = names.NewTakenNames();
@@ -327,20 +328,20 @@ public sealed partial class TarSandboxedService
             fullSource = SubstDrive.Resolve(fullSource);
             if (!isDriveRoot)
             {
-                totalBytes += PlanOne(sourcePath, fullSource, names.For(sourcePath), (names, own, taken), sources, result);
+                totalBytes += PlanOne(sourcePath, fullSource, names.For(sourcePath), (names, own, taken), sources, result, cancellationToken);
                 continue;
             }
             if (DriveRootEntries(sourcePath, fullSource, ownPaths, result) is not { } entries)
                 continue;
             foreach (FileSystemInfo entry in entries)
-                totalBytes += PlanOne(sourcePath, entry.FullName, entry.Name, (names, own, taken), sources, result);
+                totalBytes += PlanOne(sourcePath, entry.FullName, entry.Name, (names, own, taken), sources, result, cancellationToken);
         }
         return (sources, totalBytes);
     }
 
     private static long PlanOne(
         string sourcePath, string fullSource, string name, (SourceEntryNames Names, HashSet<string> Own, HashSet<string> Taken) run,
-        List<HelperSource> sources, ArchiveResultLists result)
+        List<HelperSource> sources, ArchiveResultLists result, CancellationToken cancellationToken)
     {
         (SourceEntryNames names, HashSet<string> own, HashSet<string> taken) = run;
         bool isFolder = Directory.Exists(fullSource);
@@ -351,7 +352,7 @@ public sealed partial class TarSandboxedService
         bool LeaveOut(FileSystemInfo info) => own.Contains(info.FullName) || (filter?.Invoke(info) ?? false);
         var links = new List<FileSystemInfo>();
         var unopened = new List<WalkEntry>();
-        (_, long bytes, _) = CountRecursiveEntriesAndBytes(fullSource, links, LeaveOut, leftOut: null, files: null, unopened);
+        (_, long bytes, _) = CountRecursiveEntriesAndBytes(fullSource, links, LeaveOut, leftOut: null, files: null, unopened, cancellationToken);
         if (WalkRefusal(sourcePath, unopened, unrepresentable: null) is { } refusal)
         {
             result.Errors.Add(refusal);
@@ -375,7 +376,7 @@ public sealed partial class TarSandboxedService
     // The entries, walked again as they are fed: nothing input-sized is held. A folder that cannot be
     // listed is one error and the rest is archived (T-F236, as the ZIP engine); a name that turned
     // into one Windows trims or opens as a device since the plan is left out with its error.
-    private static IEnumerable<HelperWriter.FeedItem> FeedItems(List<HelperSource> sources, List<ArchiveError> errors, FedCount fed)
+    private static IEnumerable<HelperWriter.FeedItem> FeedItems(List<HelperSource> sources, List<ArchiveError> errors, FedCount fed, CancellationToken cancellationToken)
     {
         foreach (HelperSource source in sources)
         {
@@ -385,7 +386,7 @@ public sealed partial class TarSandboxedService
                 yield return new HelperWriter.FeedItem(source.EntryName, source.Root, File.GetLastWriteTimeUtc(source.Root), source.SourcePath);
                 continue;
             }
-            foreach (WalkEntry entry in DirectoryWalker.Walk(source.Root, source.LeaveOut))
+            foreach (WalkEntry entry in DirectoryWalker.Walk(source.Root, source.LeaveOut, cancellationToken: cancellationToken))
             {
                 // The root by its path: the walk gives what it leaves out of a folder before the folder.
                 string relative = DirectoryWalker.RelativePath(source.Root, entry.Info.FullName).Replace('\\', '/');

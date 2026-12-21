@@ -129,7 +129,9 @@ public sealed class StackedOperationsTests : IDisposable
     {
         using var window = new PressedWindow(operation);
         var fallback = new FakeOperationUi();
-        var ui = new HelperOperationUi(window, fallback) { StartDelay = operation.WindowDelay, CloseTimeout = RoundLimit };
+        // A window late on a busy runner is not what is checked here (HelperOperationUiTests checks it): past
+        // ReadyTimeout the shell rightly goes on in its own window, which read as a lost one (CI, 2026-12-21).
+        var ui = new HelperOperationUi(window, fallback) { StartDelay = operation.WindowDelay, CloseTimeout = RoundLimit, ReadyTimeout = RoundLimit };
         var commands = new ShellCommands(ui, new ShellServices
         {
             CreateExtractionRouterAsync = _core.CreateExtractionRouterAsync,

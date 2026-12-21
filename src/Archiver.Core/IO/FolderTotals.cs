@@ -15,7 +15,7 @@ public readonly record struct FolderTotals(long Bytes, int Files)
         long bytes = 0;
         int files = 0;
         // T-F531: as ZIP walks it - a name Windows trims is archived, so it counts.
-        foreach (WalkEntry entry in DirectoryWalker.Walk(folder, spelledBelow: true))
+        foreach (WalkEntry entry in DirectoryWalker.Walk(folder, spelledBelow: true, cancellationToken: cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!IsCountedFile(entry.Kind))
