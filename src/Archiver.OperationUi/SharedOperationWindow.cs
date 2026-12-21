@@ -39,6 +39,7 @@ internal sealed partial class SharedOperationWindow : IDisposable
     private readonly Dictionary<int, Border> _held = [];
     private readonly HashSet<int> _closedByHand = [];
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _holdTimer;
+    private long _holdUntil;
 
     /// <param name="act">A row's view reported what the person did.</param>
     /// <param name="closeAll">The title bar's X or Alt+F4.</param>
@@ -69,16 +70,6 @@ internal sealed partial class SharedOperationWindow : IDisposable
         AutomationProperties.SetAutomationId(_keepRunning, "KeepRunning");
         _scroll.Content = _rows;
         Grid.SetRow(_scroll, 1);
-        content.PointerEntered += (_, _) => _leaving.PointerMoved(inside: true);
-        // A window shown or brought forward under a resting pointer gets no PointerEntered: its first move counts too.
-        content.PointerMoved += (_, _) => _leaving.PointerMoved(inside: true);
-        // PointerExited bubbles up from every button and text the pointer leaves: only a point outside the content is outside.
-        content.PointerExited += (_, e) =>
-        {
-            Windows.Foundation.Point at = e.GetCurrentPoint(content).Position;
-            if (at.X < 0 || at.Y < 0 || at.X >= content.ActualWidth || at.Y >= content.ActualHeight)
-                Drop(_leaving.PointerMoved(inside: false));
-        };
         content.Children.Add(_question);
         content.Children.Add(_scroll);
         _frame.SetContent(content);
@@ -224,6 +215,7 @@ internal sealed partial class SharedOperationWindow : IDisposable
             Border container = _views[gone].Container;
             _views.Remove(gone);
             // A row closed by hand goes at once: the click that closed it is the one the person aimed.
+            _leaving.PointerMoved(inside: _frame.PointerIsOver());
             if (!_closedByHand.Remove(gone) && _leaving.Leave(gone, _list.IsStacked))
             {
                 container.IsHitTestVisible = false;
@@ -259,12 +251,21 @@ internal sealed partial class SharedOperationWindow : IDisposable
         if (_holdTimer is null)
         {
             _holdTimer = DispatcherQueue.CreateTimer();
-            _holdTimer.Interval = LeavingRows.HoldAtMost;
-            _holdTimer.IsRepeating = false;
-            _holdTimer.Tick += (_, _) => Drop(_leaving.Release());
+            _holdTimer.Interval = TimeSpan.FromMilliseconds(250);
+            _holdTimer.IsRepeating = true;
+            _holdTimer.Tick += (_, _) =>
+            {
+                if (Environment.TickCount64 >= _holdUntil)
+                    Drop(_leaving.Release());
+                else
+                    Drop(_leaving.PointerMoved(inside: _frame.PointerIsOver()));
+            };
         }
         if (!_holdTimer.IsRunning)
+        {
+            _holdUntil = Environment.TickCount64 + (long)LeavingRows.HoldAtMost.TotalMilliseconds;
             _holdTimer.Start();
+        }
     }
 
     // The held rows go together, and the stack is fitted once for all of them.
