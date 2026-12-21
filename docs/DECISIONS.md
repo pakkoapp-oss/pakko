@@ -15084,6 +15084,46 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
 
+## T-F642 - one window for every Explorer operation: step 0, the gate (2026-12-21)
+
+**Asked by:** the user, 2026-12-21: five commands from Explorer open five windows; Explorer's own copy shows one window with
+a row per operation. Planned for the next release, moved into v1.14.2 by the user the same day, together with a yes to
+change `SECURITY.md`'s promise that no Pakko process talks through a named object.
+
+**What .NET gives, read in dotnet/runtime (main, `System.IO.Pipes`):**
+- `NamedPipeServerStream.Windows.cs`, `Create`: with `PipeOptions.CurrentUserOnly` the pipe gets a new DACL, one rule
+  `new PipeAccessRule(identifier, PipeAccessRights.FullControl, AccessControlType.Allow)` and `SetOwner(identifier)`, where
+  `identifier` is `WindowsIdentity.GetCurrent().Owner`; then `options &= ~PipeOptions.CurrentUserOnly`.
+- `NamedPipeClientStream.Windows.cs`, `ValidateRemotePipeUser`: after the connect the client compares the pipe's owner SID
+  with its own `currentIdentity.Owner` and throws `UnauthorizedAccessException` on a mismatch. Nothing else is checked.
+- `PipeOptions.FirstPipeInstance = 0x00080000` is a public value; the constructor accepts it.
+
+So `CurrentUserOnly` keeps out other users, nothing more. FullControl includes creating instances: any process of the same
+user can add its own instance of the same name and take the next Shell's connection. The guards against that are the
+plan's image checks on both ends (`GetNamedPipeServerProcessId`/`GetNamedPipeClientProcessId`, then
+`QueryFullProcessImageName`), made on every connection, not once per process. `Owner` of an elevated token is
+Administrators, not the user; the pipe name carries the integrity level, so the two never meet.
+
+**Checked on this machine (Windows 11 26300, Pakko 1.14.1.24 installed):**
+- The real processes, started by Explorer's menu ("Test archive" on a small ZIP): `Archiver.Shell.exe` and
+  `Archiver.OperationUi.exe` are both medium integrity (0x2000), not in an AppContainer, session 1, package identity
+  `PavloRybchenko.Pakko_..._9hkd8feqeqbr4`; `QueryFullProcessImageName` from an ordinary process returns their
+  `C:\Program Files\WindowsApps\...\` paths.
+- A pipe made with `CurrentUserOnly | FirstPipeInstance` and a `Local\` mutex in one packaged full-trust process (MSIX
+  PowerShell 7, .NET 11) are seen and joined from another packaged process and from an unpackaged Windows PowerShell 5.1;
+  both PIDs read back and match. Launching inside Pakko's package with `Invoke-CommandInDesktopPackage` gives pwsh its own
+  package's identity, not Pakko's, so the in-package proof is the real processes above.
+- A second server with `FirstPipeInstance` fails ("Access to the path is denied"); a second instance without it is created.
+  So the window's accept loop makes instance 1 with `FirstPipeInstance` and instances 2..64 without it, all with
+  `CurrentUserOnly`.
+- Explorer's copy window, one operation, details shown: 463 x 294, per operation a Pause and a Cancel button, a status
+  line, the current name, time and items left. Three `CopyHere` calls from one script ran one after another, so the stacked
+  form was not reproduced here; the sizes for the stack come from the plan's design pass, the X behaviour from the user's
+  choice (asks "Cancel N operations?").
+
+**Verdict:** go. Nothing found contradicts the plan; the two facts it lacked (FirstPipeInstance only on the first
+instance, `CurrentUserOnly` no guard against the same user) are now rules of steps 3 and 4, each with a test.
+
 ## T-F641 - a file that came during an extraction (2026-12-20)
 
 **Found by:** T-F639's random test: two "Extract to folder" of the same ZIP at once chose one folder, and the second commit
