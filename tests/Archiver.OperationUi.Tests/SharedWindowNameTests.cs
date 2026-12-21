@@ -98,4 +98,22 @@ public sealed class SharedWindowNameTests
 
         act.Should().Throw<ArgumentException>();
     }
+
+    // --- This process ---
+
+    [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public void ForThisProcess_IsThePipeOfItsOwnSessionUserAndLevel()
+    {
+        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        int session = System.Diagnostics.Process.GetCurrentProcess().SessionId;
+
+        string name = SharedWindowName.ForThisProcess("uk-UA");
+
+        name.Should().Be(SharedWindowName.Pipe("uk-UA", SharedWindowName.ThisProcessIntegrityLevel(), session, identity.User!.Value));
+    }
+
+    [Fact]
+    public void ThisProcessIntegrityLevel_IsARealLevel() =>
+        SharedWindowName.ThisProcessIntegrityLevel().Should().BeOneOf(0x1000, 0x2000, 0x2100, 0x3000, 0x4000);
 }
