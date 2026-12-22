@@ -28,6 +28,10 @@ internal static class DotNetTarWriter
     /// <param name="OnUnopened">Called for a file that cannot be opened, which is left out.</param>
     internal sealed record SourceReading(PauseGate? Pause, FileShare Share, Action<long, string> OnBytes, Action<HelperWriter.FeedItem, Exception> OnUnopened);
 
+    /// <summary>T-F624: one bzip2 chunk compressed by the archive helper, the bytes written returned; T-F647:
+    /// <paramref name="progress"/> is told what the helper took.</summary>
+    internal delegate Task<int> Bzip2Chunk(ReadOnlyMemory<byte> input, Memory<byte> output, ChunkProgress progress, CancellationToken cancellationToken);
+
     /// <summary>
     /// Writes <paramref name="items"/> in <paramref name="options"/>' format and level into <paramref name="archivePath"/>, which
     /// is made new here. <paramref name="window"/> chunks compress at once. T-F624: a tar.bz2 or .bz2's
@@ -35,7 +39,7 @@ internal static class DotNetTarWriter
     /// </summary>
     internal static async Task WriteAsync(
         string archivePath, ArchiveOptions options, int window, IEnumerable<HelperWriter.FeedItem> items, SourceReading reading,
-        Func<ReadOnlyMemory<byte>, Memory<byte>, CancellationToken, Task<int>>? bzip2, CancellationToken cancellationToken)
+        Bzip2Chunk? bzip2, CancellationToken cancellationToken)
     {
         await using var archive = new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16);
         await WriteToAsync(archive, options, window, items, reading, bzip2, cancellationToken).ConfigureAwait(false);
@@ -55,7 +59,7 @@ internal static class DotNetTarWriter
 
     private static async Task WriteToAsync(
         Stream archive, ArchiveOptions options, int window, IEnumerable<HelperWriter.FeedItem> items, SourceReading reading,
-        Func<ReadOnlyMemory<byte>, Memory<byte>, CancellationToken, Task<int>>? bzip2, CancellationToken cancellationToken)
+        Bzip2Chunk? bzip2, CancellationToken cancellationToken)
     {
         if (TarSandboxedService.ChunkChoice(options.Format, options.CompressionLevel) is not { } choice)
         {
@@ -63,18 +67,23 @@ internal static class DotNetTarWriter
         }
         else
         {
+            var progress = new ChunkProgress(reading.Pause, reading.OnBytes);
+            SourceReading counted = reading with { OnBytes = progress.Read };
             await using ChunkedCompressionStream chunked = choice.Codec == ChunkCodec.Bzip2
-                ? ChunkedCompressionStream.CreateBzip2(archive, window, bzip2 ?? throw new ArgumentNullException(nameof(bzip2)))
-                : ChunkedCompressionStream.Create(archive, choice.Codec, choice.Level, window);
+                ? CreateBzip2(archive, window, bzip2 ?? throw new ArgumentNullException(nameof(bzip2)), progress)
+                : ChunkedCompressionStream.Create(archive, choice.Codec, choice.Level, window, progress);
             if (ArchiveFormatPolicy.IsSingleFileFormat(options.Format))
-                await WriteFileAsync(chunked, items, reading, cancellationToken).ConfigureAwait(false);
+                await WriteFileAsync(chunked, items, counted, cancellationToken).ConfigureAwait(false);
             else
-                await WriteTarAsync(chunked, writeSynchronously: false, items, reading, cancellationToken).ConfigureAwait(false);
+                await WriteTarAsync(chunked, writeSynchronously: false, items, counted, cancellationToken).ConfigureAwait(false);
             await chunked.CompleteAsync(cancellationToken).ConfigureAwait(false);
         }
         // Disk full surfaces here, before the commit, as an IOException the caller reports.
         await archive.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    private static ChunkedCompressionStream CreateBzip2(Stream archive, int window, Bzip2Chunk compress, ChunkProgress progress) =>
+        ChunkedCompressionStream.CreateBzip2(archive, window, (input, output, stop) => compress(input, output, progress, stop), progress);
 
     private static async Task WriteTarAsync(
         Stream output, bool writeSynchronously, IEnumerable<HelperWriter.FeedItem> items, SourceReading reading, CancellationToken cancellationToken)

@@ -72,7 +72,10 @@ public sealed class StackedOperationsTests : IDisposable
 
         var failures = new List<string>();
         // To the first round that fails: an operation that never ended would hold its files in the next one too.
-        for (int round = 0; round < rounds && failures.Count == 0; round++)
+        // Past the rounds asked for only until a pause and a cancel have met a running operation: on a slow machine every
+        // press of four rounds came too early or too late (CI, 2026-12-22).
+        bool PressesMet() => _pausesTaken > 0 && _cancelsTaken > 0;
+        for (int round = 0; (round < rounds || (only is null && !PressesMet() && round < rounds * 4)) && failures.Count == 0; round++)
         {
             if (only is { } one && one != round)
                 continue;

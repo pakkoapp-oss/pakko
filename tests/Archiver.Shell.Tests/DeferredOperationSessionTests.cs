@@ -193,8 +193,11 @@ public sealed class DeferredOperationSessionTests
     // --- Concurrency ---
 
     // T-F642: joining the shared window takes a pipe connection and its answer; a run reporting meanwhile must not wait.
+    private readonly TaskCompletionSource _startEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     private DeferredOperationSession CreateSlowStart(TimeSpan delay, ManualResetEventSlim release) => new((_, _) =>
     {
+        _startEntered.TrySetResult();
         release.Wait(WaitLimit);
         return _ui.Begin("Extracting: a.zip", ProgressStyle.Bytes);
     }, delay);
@@ -204,7 +207,7 @@ public sealed class DeferredOperationSessionTests
     {
         using var release = new ManualResetEventSlim();
         using DeferredOperationSession session = CreateSlowStart(TimeSpan.FromMilliseconds(10), release);
-        await Task.Delay(200);
+        await _startEntered.Task.WaitAsync(WaitLimit);
 
         var report = Task.Run(() => session.Progress!.Report(new ProgressReport { Percent = 40 }));
         bool returned;
@@ -232,7 +235,7 @@ public sealed class DeferredOperationSessionTests
     {
         using var release = new ManualResetEventSlim();
         DeferredOperationSession session = CreateSlowStart(TimeSpan.FromMilliseconds(10), release);
-        await Task.Delay(200);
+        await _startEntered.Task.WaitAsync(WaitLimit);
 
         session.Complete(null);
         session.Dispose();
@@ -251,7 +254,7 @@ public sealed class DeferredOperationSessionTests
     {
         using var release = new ManualResetEventSlim();
         using DeferredOperationSession session = CreateSlowStart(TimeSpan.FromMilliseconds(10), release);
-        await Task.Delay(200);
+        await _startEntered.Task.WaitAsync(WaitLimit);
         _ui.ConfirmAnswer = true;
 
         Task<bool> answer = Task.Run(() => session.ConfirmAsync(new ConfirmPrompt("t", "m", "yes", "no")));

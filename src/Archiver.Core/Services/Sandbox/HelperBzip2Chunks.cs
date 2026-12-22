@@ -1,3 +1,4 @@
+using Archiver.Core.IO;
 using Archiver.Core.Models;
 using Microsoft.Win32.SafeHandles;
 
@@ -16,6 +17,9 @@ namespace Archiver.Core.Services.Sandbox;
 /// </summary>
 internal sealed class HelperBzip2Chunks : IDisposable
 {
+    // A share of a chunk small enough for its progress to move evenly.
+    private const int SliceBytes = 256 << 10;
+
     private readonly TarSandboxScope _scope;
     private readonly IReadOnlyList<string> _arguments;
     private readonly Func<string> _newChunkFile;
@@ -44,12 +48,13 @@ internal sealed class HelperBzip2Chunks : IDisposable
     /// One chunk: <paramref name="input"/> compressed by one helper run into <paramref name="output"/>,
     /// returning the bytes written. A run that fails, or writes more than <paramref name="output"/> holds
     /// (bzip2's own bound, so only a helper that misbehaves), throws <see cref="IOException"/>;
-    /// <paramref name="cancellationToken"/> ends the run.
+    /// <paramref name="cancellationToken"/> ends the run. T-F647: <paramref name="progress"/> is told each slice the helper
+    /// takes, which on its one thread is as it compresses it.
     /// </summary>
-    internal async Task<int> CompressAsync(ReadOnlyMemory<byte> input, Memory<byte> output, CancellationToken cancellationToken)
+    internal async Task<int> CompressAsync(ReadOnlyMemory<byte> input, Memory<byte> output, ChunkProgress progress, CancellationToken cancellationToken)
     {
         await using var file = new FileStream(_newChunkFile(), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
-        if (await HelperWriter.CreateAsync(_scope, _arguments, file.SafeFileHandle, _runMemoryBytes, (stdin, token) => FeedAsync(stdin, input, token), cancellationToken)
+        if (await HelperWriter.CreateAsync(_scope, _arguments, file.SafeFileHandle, _runMemoryBytes, (stdin, token) => FeedAsync(stdin, input, progress, token), cancellationToken)
             .ConfigureAwait(false) is { } failure)
         {
             throw new IOException(failure);
@@ -58,12 +63,17 @@ internal sealed class HelperBzip2Chunks : IDisposable
     }
 
     // One file frame named "data", as raw takes it; raw writes only the data.
-    private static async Task FeedAsync(Stream stdin, ReadOnlyMemory<byte> input, CancellationToken cancellationToken)
+    private static async Task FeedAsync(Stream stdin, ReadOnlyMemory<byte> input, ChunkProgress progress, CancellationToken cancellationToken)
     {
         try
         {
             await stdin.WriteAsync(HelperWriter.Header("data", DateTime.UnixEpoch, input.Length), cancellationToken).ConfigureAwait(false);
-            await stdin.WriteAsync(input, cancellationToken).ConfigureAwait(false);
+            for (int at = 0; at < input.Length; at += SliceBytes)
+            {
+                ReadOnlyMemory<byte> slice = input.Slice(at, Math.Min(SliceBytes, input.Length - at));
+                await stdin.WriteAsync(slice, cancellationToken).ConfigureAwait(false);
+                progress.Compressed(slice.Length);
+            }
             await stdin.WriteAsync(HelperWriter.End, cancellationToken).ConfigureAwait(false);
             await stdin.FlushAsync(cancellationToken).ConfigureAwait(false);
         }

@@ -328,7 +328,8 @@ public sealed class DotNetTarCreationTests : IDisposable
         string folder = Path.Combine(_temp.Path, "changing");
         Directory.CreateDirectory(folder);
         string file = Path.Combine(folder, "log.bin");
-        File.WriteAllBytes(file, Pattern(3 << 20));
+        // One worker reads two 4 MiB chunks ahead at most, so the first report comes with most of the file unread.
+        File.WriteAllBytes(file, Pattern(16 << 20));
         bool changed = false;
         var progress = new SyncProgress(report =>
         {
@@ -336,14 +337,14 @@ public sealed class DotNetTarCreationTests : IDisposable
                 return;
             changed = true;
             using var writer = new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
-            writer.SetLength(grows ? (4 << 20) : (1 << 20));
+            writer.SetLength(grows ? (20 << 20) : (1 << 20));
         });
         string destination = Path.Combine(_temp.Path, "out");
 
         ArchiveResult result = await Service().CompressAsync(new ArchiveOptions
         {
             SourcePaths = [folder], DestinationFolder = destination, Format = ArchiveContainerFormat.TarGz, ArchiveName = "a",
-            ReadFilesOpenForWriting = true,
+            ReadFilesOpenForWriting = true, MaxThreads = 1,
         }, progress);
 
         changed.Should().BeTrue();
@@ -482,7 +483,8 @@ public sealed class DotNetTarCreationTests : IDisposable
         Task<ArchiveResult> create = Service().CompressAsync(new ArchiveOptions
         {
             SourcePaths = [folder], DestinationFolder = Path.Combine(_temp.Path, "out"), Format = ArchiveContainerFormat.TarGz, ArchiveName = "a",
-            Pause = gate,
+            // One worker reads two 4 MiB chunks ahead at most: the pause finds the file half read.
+            Pause = gate, MaxThreads = 1,
         }, progress);
         using (var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60)))
         {

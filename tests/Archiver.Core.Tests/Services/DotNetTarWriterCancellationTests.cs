@@ -55,18 +55,19 @@ public sealed class DotNetTarWriterCancellationTests : IDisposable
     }
 
     // T-F602: the sources and a plain tar's archive are read and written synchronously; a cancel must
-    // still stop the copy at the next chunk, not at the end of a file of any size.
+    // still stop the copy at the next chunk, not at the end of a file of any size. T-F647: a compressed format reports what
+    // its workers compressed, so with one worker no more than the chunk in work can follow the cancel.
     [Theory]
-    [InlineData(ArchiveContainerFormat.Tar)]
-    [InlineData(ArchiveContainerFormat.TarGz)]
-    [InlineData(ArchiveContainerFormat.TarZst)]
-    [InlineData(ArchiveContainerFormat.GZip)]
-    [InlineData(ArchiveContainerFormat.Zstd)]
-    public async Task CancelledAtTheFirstChunk_StopsWithinTheFile(ArchiveContainerFormat format)
+    [InlineData(ArchiveContainerFormat.Tar, 2)]
+    [InlineData(ArchiveContainerFormat.TarGz, 4)]
+    [InlineData(ArchiveContainerFormat.TarZst, 16)]
+    [InlineData(ArchiveContainerFormat.GZip, 4)]
+    [InlineData(ArchiveContainerFormat.Zstd, 16)]
+    public async Task CancelledAtTheFirstReport_StopsWithinTheFile(ArchiveContainerFormat format, int mostReportedMiB)
     {
-        const int Chunk = 1 << 20;
+        const int MiB = 1 << 20;
         string large = Path.Combine(_temp.Path, "large.bin");
-        byte[] bytes = new byte[16 * Chunk];
+        byte[] bytes = new byte[3 * mostReportedMiB * MiB];
         new Random(602).NextBytes(bytes);
         await File.WriteAllBytesAsync(large, bytes);
         HelperWriter.FeedItem[] items = [new("large.bin", large, DateTime.UtcNow, large)];
@@ -79,9 +80,9 @@ public sealed class DotNetTarWriterCancellationTests : IDisposable
         }, (_, _) => { });
         var options = new ArchiveOptions { SourcePaths = [large], DestinationFolder = _temp.Path, ArchiveName = "out", Format = format };
 
-        Func<Task> write = () => DotNetTarWriter.WriteAsync(Path.Combine(_temp.Path, "out.bin"), options, 4, items, reading, bzip2: null, cancellation.Token);
+        Func<Task> write = () => DotNetTarWriter.WriteAsync(Path.Combine(_temp.Path, "out.bin"), options, 1, items, reading, bzip2: null, cancellation.Token);
 
         await write.Should().ThrowAsync<OperationCanceledException>();
-        reported.Should().BeLessThanOrEqualTo(2L * Chunk);
+        reported.Should().BeLessThanOrEqualTo((long)mostReportedMiB * MiB);
     }
 }

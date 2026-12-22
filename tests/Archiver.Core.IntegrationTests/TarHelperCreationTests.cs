@@ -71,6 +71,35 @@ public sealed class TarHelperCreationTests : IDisposable
         return process.ExitCode;
     }
 
+    // T-F647: xz on several threads and .NET's chunks take a small folder in at once, so counted by the bytes taken the
+    // run stood at its first or its last percent for all of its time.
+    [HelperWriterTheory("xz", "bzip2")]
+    [InlineData(ArchiveContainerFormat.SevenZip, System.IO.Compression.CompressionLevel.Optimal)]
+    [InlineData(ArchiveContainerFormat.TarXz, System.IO.Compression.CompressionLevel.Optimal)]
+    [InlineData(ArchiveContainerFormat.TarZst, System.IO.Compression.CompressionLevel.SmallestSize)]
+    [InlineData(ArchiveContainerFormat.Zstd, System.IO.Compression.CompressionLevel.SmallestSize)]
+    [InlineData(ArchiveContainerFormat.TarBz2, System.IO.Compression.CompressionLevel.Optimal)]
+    public async Task BlocksTakenAtOnce_AreReportedAsTheyAreCompressed(ArchiveContainerFormat format, System.IO.Compression.CompressionLevel level)
+    {
+        string source = Path.Combine(_temp.Path, "numbers.txt");
+        var random = new Random(647);
+        await File.WriteAllLinesAsync(source, Enumerable.Range(0, 900_000).Select(_ => random.Next(10_000).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        var reports = new List<ProgressReport>();
+        var clock = Stopwatch.StartNew();
+
+        ArchiveResult result = await new TarSandboxedService(Policy, Gate.Value).CompressAsync(
+            new ArchiveOptions { SourcePaths = [source], DestinationFolder = _temp.Path, ArchiveName = "a", Format = format, CompressionLevel = level },
+            new SynchronousProgress(reports.Add));
+        clock.Stop();
+
+        result.Errors.Should().BeEmpty();
+        reports.Select(r => r.Percent).Should().BeInAscendingOrder();
+        // A run reports at most every 200 ms, and CI writes the bzip2 one in half a second.
+        int due = (int)Math.Min(5, clock.Elapsed / TimeSpan.FromMilliseconds(600));
+        reports.Count(r => r.Percent is > 0 and < 99).Should().BeGreaterThanOrEqualTo(due, $"the run took {clock.Elapsed.TotalSeconds:N1} s");
+        reports[^1].Percent.Should().Be(100);
+    }
+
     // --- Happy path ---
 
     [HelperWriterFact]

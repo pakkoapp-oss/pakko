@@ -23,7 +23,7 @@ internal static class HelperWriterProbe
         string archive = ArchiveintGate.NewProbePath(Path.GetTempPath());
         try
         {
-            if (await HelperWriter.CreateAsync(helper.HelperPath, ["--format", HelperWriter.TarWriterName], archive, null,
+            if (await HelperWriter.CreateAsync(helper.HelperPath, ["--format", HelperWriter.TarWriterName], (archive, null),
                 MemoryBudget.Writer(MemoryBudget.DefaultCreation), FeedAsync, cancellationToken)
                     .ConfigureAwait(false) is not null)
                 return false;

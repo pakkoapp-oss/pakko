@@ -82,19 +82,27 @@ public sealed partial class TarSandboxedService
     private static FeedWriter WithHelper(ArchiveOptions options, HelperSetup writer, Action? streamWritten, Action<string>? headerRunStarting) =>
         (tempPath, work, items, reading, cancellationToken) =>
         {
+            HelperWorkEstimate? estimate = WorkEstimate(options, writer, reading);
+            Action<long, string> onBytes = estimate is null ? reading.OnBytes : estimate.Accept;
             // T-F616: LZMA2 on several threads: the helper's raw xz, the 7z around it Pakko's.
             if (SevenZipStreamWriter.Applies(options, writer.Capabilities))
             {
                 streamWritten?.Invoke();
-                return SevenZipStreamWriter.CreateAsync(writer.HelperPath, options, tempPath, work.Folder("7z"),
-                    entries => new HelperWriter.Feed(items, reading.Pause, reading.Share, reading.OnBytes, reading.OnUnopened, entries),
-                    cancellationToken, headerRunStarting);
+                return SevenZipStreamWriter.CreateAsync(writer.HelperPath, options, (tempPath, work.Folder("7z")),
+                    entries => new HelperWriter.Feed(items, reading.Pause, reading.Share, onBytes, reading.OnUnopened, entries),
+                    cancellationToken, headerRunStarting, estimate);
             }
-            var feed = new HelperWriter.Feed(items, reading.Pause, reading.Share, reading.OnBytes, reading.OnUnopened);
+            var feed = new HelperWriter.Feed(items, reading.Pause, reading.Share, onBytes, reading.OnUnopened);
             // T-F342: the 7z writer's spool stays in the destination's work root, never %TEMP%.
             string? spool = options.Format == ArchiveContainerFormat.SevenZip ? work.Folder("7z") : null;
-            return HelperWriter.CreateAsync(writer.HelperPath, HelperWriter.Arguments(options), tempPath, spool, MemoryBudget.Writer(options), feed.WriteAsync, cancellationToken);
+            return HelperWriter.CreateAsync(writer.HelperPath, HelperWriter.Arguments(options), (tempPath, spool), MemoryBudget.Writer(options), feed.WriteAsync, cancellationToken, estimate);
         };
+
+    // T-F647: the formats the helper writes as an xz on several threads; every other takes a byte in as it works on it.
+    private static HelperWorkEstimate? WorkEstimate(ArchiveOptions options, HelperSetup writer, DotNetTarWriter.SourceReading reading) =>
+        options.Format is ArchiveContainerFormat.TarXz or ArchiveContainerFormat.Xz || SevenZipStreamWriter.Applies(options, writer.Capabilities)
+            ? HelperWorkEstimate.ForXz(CompressionLevels.Level(LevelCodec.Lzma, options.CompressionLevel), SevenZipStreamWriter.Threads(options), reading.Pause, reading.OnBytes)
+            : null;
 
     // T-F624: with bzip2Helper, a tar.bz2's or .bz2's chunks go to the helper, in one sandbox for the
     // archive; each chunk's output is a file of the operation's work root, never %TEMP% (T-F342).
