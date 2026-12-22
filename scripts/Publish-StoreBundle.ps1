@@ -57,7 +57,7 @@ try {
     $notes = Join-Path $folder 'notes.md'
     Set-Content -LiteralPath $notes -Value @"
 The bundle the Microsoft Store installs, for x64 and ARM64, version $($package.Version). Microsoft signed it: Windows installs it
-without a certificate step, and the Store app updates it if this PC has one.
+without a certificate step.
 
 - Package: ``$($package.FullName)``
 - SHA-256: ``$($package.Sha256.ToLowerInvariant())``
@@ -79,7 +79,9 @@ other files of each version, and its notes, are on that version's own release. H
         [void](Invoke-Gh @('api', '--method', 'DELETE', "repos/$Repository/releases/assets/$($old.id)"))
     }
     [void](Invoke-Gh @('api', '--method', 'PATCH', "repos/$Repository/releases/assets/$($new.id)", '-f', "name=$assetName"))
-    [void](Invoke-Gh @('release', 'edit', $Tag, '--repo', $Repository, '--title', $title, '--notes-file', $notes))
+    [void](Invoke-Gh @('release', 'edit', $Tag, '--repo', $Repository, '--latest=false', '--title', $title, '--notes-file', $notes))
+    $latest = Invoke-Gh @('api', "repos/$Repository/releases/latest", '--jq', '.tag_name')
+    if ($latest -eq $Tag) { throw "$Tag is the latest release now: every releases/latest link is dead until a version's release is marked latest again." }
     Write-Host "The $Tag release has the Store's $($package.Version) now."
 } finally {
     Remove-Item -LiteralPath $folder -Recurse -Force

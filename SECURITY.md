@@ -1037,8 +1037,7 @@ to CI at all. Tracked as a T-F10 Phase 1 follow-up, not solved by this task.
 
 ## The Microsoft-Signed Bundle and Self-Updating Installs (T-F646)
 
-**`Pakko.store.msixbundle`**, on the `store` release, is the file the Microsoft Store itself installs, for PCs
-where the Store app cannot be used. Partner Center offers no download of it, so
+**`Pakko.store.msixbundle`**, on the `store` release, is the file the Microsoft Store itself installs. Partner Center offers no download of it, so
 `.github/workflows/store-bundle.yml` takes it from Microsoft's own delivery service, the one the Store app
 asks, without an account; no third-party site is involved. The service is not documented for this use and
 hands the file over plain http, so nothing it says is trusted. The file is published only when all three

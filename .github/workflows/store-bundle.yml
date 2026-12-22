@@ -1,12 +1,12 @@
 name: Store bundle
 
 # T-F646: keeps the bundle Microsoft signed, the one the Store installs, on this repository's `store` release, for people who
-# cannot use the Store app. Certification ends hours or days after a tag, so this looks at the Store's catalogue on a
-# schedule instead of running with the release. A separate release and not the version's own: the site's link must work
-# between a tag and its certification too. Why and how the file is checked: SECURITY.md, "The Microsoft-signed bundle".
+# cannot use the Store app. Certification ends hours or days after a tag, so this does not run with the release.
+# A separate release and not the version's own: the site's link must work between a tag and its certification too.
+# How the file is checked: SECURITY.md, "The Microsoft-Signed Bundle and Self-Updating Installs".
+# By hand only until the bundle, installed from a file, has been seen to start on a signed-in desktop; then add
+#   schedule: [{ cron: "41 5,17 * * *" }]
 on:
-  schedule:
-    - cron: "41 5,17 * * *"
   workflow_dispatch:
 
 permissions:
