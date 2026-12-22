@@ -142,9 +142,11 @@ public sealed class ArchiveCreationRouter(
     private async Task<ArchiveResult> ArchiveRemovingEarlierSetsAsync(ArchiveOptions options, IProgress<ProgressReport>? progress, CancellationToken cancellationToken)
     {
         ArchiveResult archived = await Engine(options with { OpenDestinationFolder = false }, progress, cancellationToken).ConfigureAwait(false);
+        // CancellationToken.None: the archives are written, so a cancel this late finds a finished run. Only reading an
+        // earlier set, which may be large, still stops on it.
         ArchiveResult result = archived.CreatedFiles.Count == 0
             ? archived
-            : await Task.Run(() => RecoveryDataWriter.RemoveEarlierSets(archived, cancellationToken), cancellationToken).ConfigureAwait(false);
+            : await Task.Run(() => RecoveryDataWriter.RemoveEarlierSets(archived, cancellationToken), CancellationToken.None).ConfigureAwait(false);
         if (result.Success && options.OpenDestinationFolder)
             ExplorerLauncher.OpenFolder(options.DestinationFolder);
         return result;

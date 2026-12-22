@@ -741,6 +741,28 @@ public sealed class ArchiveCreationRouterRecoveryTests
         progress.Reports.First(r => r.Phase == ProgressPhase.CreatingRecoveryData).Percent.Should().Be(archiveEnd);
     }
 
+    // The archive is in its place already: called cancelled, it would stay there and nobody would be told.
+    [Fact]
+    public async Task CancelledOnceTheArchiveIsWritten_TheRunIsReportedFinished()
+    {
+        using var temp = new TempDirectory();
+        string archive = Path.Combine(temp.Path, "a.zip");
+        using var cts = new CancellationTokenSource();
+        var engine = new RecoveryWritingEngine
+        {
+            Produce = (o, _) =>
+            {
+                ArchiveResult written = Written(archive, o.SourcePaths[0]);
+                cts.Cancel();
+                return written;
+            },
+        };
+
+        ArchiveResult result = await Router(engine).ArchiveAsync(Options(temp, 0), null, cts.Token);
+
+        result.CreatedFiles.Should().Equal(archive);
+    }
+
     [Fact]
     public async Task RewrittenWithRecoveryData_CancelledWhileCreating_EarlierSetGone()
     {
