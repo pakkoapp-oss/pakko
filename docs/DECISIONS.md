@@ -15124,9 +15124,18 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
 - **The two packages do not live side by side.** Same name, another publisher: Windows refuses the second one: "a
   different package ... with the same name is already installed. Remove package ... before installing".
   Whoever changes from one to the other removes Pakko first.
-- **Open:** the Microsoft-signed bundle installed from a file (`SignatureKind` Store), but in a session with no
-  signed-in desktop its programs did not start (error 1920, AppModel status 0x20), and the Store's update scan failed for
-  the missing logon session. Whether it runs, and is updated, on a signed-in desktop decides if the site may offer it.
+- **The Microsoft-signed bundle from a file does not start where the Store has never put Pakko** (2026-12-22, signed-in desktop).
+  1.13.1.0 minutes after a restart and 1.14.1.0 later both installed (`SignatureKind` Store, status Ok) and did not run: error
+  1920 for `pakko`, 0x80270254 for all three programs, no window and no text for the person. The Store then installed the same
+  1.14.1.0 and a licence with it (Client-Licensing events 116, 117); it still did not start until Windows was restarted. From
+  then on the file starts too, also right after the self-signed package or one installed through an `.appinstaller`. NanaZip from
+  the Store ran at once. So the missing desktop was not the cause. The licence is the one cause that fits every run, inferred
+  and not shown apart from the restart; not tried on Windows 11.
+- **The update Windows makes itself, seen:** 1.14.0.0 started from the Start menu's entry asked for the `.appinstaller`, fetched
+  1.14.1.0 in about six seconds with no question and left the open Pakko alone; the next start opened 1.14.1.0. With no server
+  Pakko started as usual. Not seen: a first start by an Explorer command or `pakko` in a script.
+- **Found beside it:** the built package says `Windows.Desktop` 10.0.17763.0 for both `MinVersion` and `MaxVersionTested`; the
+  source manifest says 19041 and 22621. `TargetPlatformMinVersion` and the TFM in the project are 17763. Not changed here.
 
 ---
 
