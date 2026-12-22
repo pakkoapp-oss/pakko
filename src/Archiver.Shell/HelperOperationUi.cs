@@ -87,6 +87,11 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
         // or it failed. Complete waits on it the way MessageBoxW blocks until dismissed.
         private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        // Whether the result went out to the window; false once nothing more can be written.
+        private readonly TaskCompletionSource<bool> _resultWritten = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        private readonly Task _reading;
+
         // Everything below is guarded by _lock. The pump sends queued messages in order; progress
         // is coalesced into one pending slot so a slow helper never blocks the operation.
         private readonly Lock _lock = new();
@@ -126,10 +131,10 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
                 (int)Math.Min(int.MaxValue, elapsed.TotalMilliseconds)));
             // The operation's own token is not passed anywhere here: after Cancel the window still
             // has to be told to close, and its WindowClosed still has to be read.
-            _ = Task.Run(PumpAsync, CancellationToken.None);
             // T-F456: its own thread, as the pipe is synchronous and a pool thread would wait in it.
             // A task, not a bare Thread: an unexpected exception faults it as before instead of ending Shell.
-            _ = Task.Factory.StartNew(ReadFrames, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            _reading = Task.Factory.StartNew(ReadFrames, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            _ = Task.Run(PumpAsync, CancellationToken.None);
             _readyTimer = new Timer(_ => OnReadyTimeout(), null, owner.ReadyTimeout, Timeout.InfiniteTimeSpan);
         }
 
@@ -262,8 +267,13 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
             _ended.Task.Wait(CancellationToken.None);
             bool failed;
             lock (_lock)
+            {
                 failed = _failed;
-            if (failed)
+                dismissed = _windowClosed && _cancelRequested;
+            }
+            // T-F642: a window closed before the result reached it showed nobody that result.
+            bool shown = !failed && _resultWritten.Task.Wait(_owner.CloseTimeout, CancellationToken.None) && _resultWritten.Task.Result;
+            if (!shown && !(dismissed && message.Severity == MessageSeverity.Information))
                 _owner._fallbackUi.ShowMessage(message);
         }
 
@@ -518,14 +528,26 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
                     }
 
                     foreach (ProtocolMessage message in batch)
+                    {
                         await _writer.WriteAsync(message, CancellationToken.None).ConfigureAwait(false);
+                        if (message is CompleteMessage)
+                            _resultWritten.TrySetResult(true);
+                    }
                     if (batch.Count > 0 && batch[^1] is ProgressMessage)
                         await Task.Delay(_owner.ProgressInterval, CancellationToken.None).ConfigureAwait(false);
                 }
             }
             catch (Exception ex) when (ex is IOException or ObjectDisposedException)
             {
+                _resultWritten.TrySetResult(false);
+                // T-F642: the window may have said Cancel and closed just before; the reader still has that to read, and
+                // it fails the session itself when it reads nothing of the kind.
+                await Task.WhenAny(_reading, Task.Delay(_owner.CloseTimeout, CancellationToken.None)).ConfigureAwait(false);
                 Fail();
+            }
+            finally
+            {
+                _resultWritten.TrySetResult(false);
             }
         }
 

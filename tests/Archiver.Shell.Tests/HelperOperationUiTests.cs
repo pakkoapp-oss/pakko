@@ -343,6 +343,27 @@ public sealed partial class HelperOperationUiTests : IDisposable
         _fallback.Messages.Should().HaveCount(shown);
     }
 
+    // The window cancelled, closed and went away, and Shell's own write finds that out before its reader has read why.
+    [Theory]
+    [InlineData(nameof(MessageSeverity.Information), 0)]
+    [InlineData(nameof(MessageSeverity.Error), 1)]
+    public async Task AWriteThatFindsTheWindowGone_StillHearsThatItWasCancelled(string severity, int shown)
+    {
+        using var launcher = new ClosedWindowLauncher();
+        var ui = new HelperOperationUi(launcher, _fallback) { ReadyTimeout = WaitLimit, CloseTimeout = WaitLimit, StartDelay = TimeSpan.Zero };
+        using IOperationSession session = ui.Begin("Testing: a.zip", ProgressStyle.Bytes);
+        var complete = Task.Run(() => session.Complete(new OperationMessage("Test", Enum.Parse<MessageSeverity>(severity), "text")));
+        await launcher.WriteFailed.WaitAsync(WaitLimit);
+        await Task.Delay(200);
+
+        launcher.LetShellRead();
+
+        await complete.WaitAsync(WaitLimit);
+        await WaitUntilAsync(() => session.Cancellation.IsCancellationRequested);
+        _fallback.Sessions.Should().BeEmpty();
+        _fallback.Messages.Should().HaveCount(shown);
+    }
+
     [Fact]
     public async Task CancelInTheWindow_CancelsTheOperationWithoutFailover()
     {
@@ -879,5 +900,59 @@ public sealed partial class HelperOperationUiTests : IDisposable
 
         _helper.Killed.Should().BeTrue();
         _fallback.Sessions.Should().BeEmpty();
+    }
+
+    /// <summary>A window that is gone already: writing to it fails, and what it said last is still to be read.</summary>
+    private sealed class ClosedWindowLauncher : IHelperLauncher, IDisposable
+    {
+        private readonly ManualResetEventSlim _mayRead = new();
+        private readonly TaskCompletionSource _writeFailed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task WriteFailed => _writeFailed.Task;
+
+        public void LetShellRead() => _mayRead.Set();
+
+        public HelperConnection Launch() => new(
+            new BrokenPipe(_writeFailed),
+            new HeldBack(_mayRead, [.. FrameCodec.Encode(new CancelRequested()), .. FrameCodec.Encode(new WindowClosed())]),
+            () => { }) { Ready = true };
+
+        public void Dispose()
+        {
+            _mayRead.Set();
+            _mayRead.Dispose();
+        }
+
+        private sealed class BrokenPipe(TaskCompletionSource failed) : MemoryStream
+        {
+            public override void Write(byte[] buffer, int offset, int count) => throw Broken();
+
+            public override void Write(ReadOnlySpan<byte> buffer) => throw Broken();
+
+            public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => throw Broken();
+
+            public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => throw Broken();
+
+            private IOException Broken()
+            {
+                failed.TrySetResult();
+                return new IOException("The pipe has been ended.");
+            }
+        }
+
+        private sealed class HeldBack(ManualResetEventSlim mayRead, byte[] said) : MemoryStream(said)
+        {
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                mayRead.Wait();
+                return base.Read(buffer, offset, count);
+            }
+
+            public override int Read(Span<byte> buffer)
+            {
+                mayRead.Wait();
+                return base.Read(buffer);
+            }
+        }
     }
 }
