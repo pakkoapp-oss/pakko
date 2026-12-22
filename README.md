@@ -19,7 +19,7 @@
 <p align="center">
   <a href="https://pakkoapp-oss.github.io/pakko/">🌐 Project website</a> ·
   <a href="https://apps.microsoft.com/detail/9p5mw010d8pr">🛒 Get it from Microsoft Store</a> ·
-  <a href="https://github.com/microsoft/winget-pkgs/pull/449503">⌨️ <code>pakko</code> command line on winget (in review)</a> ·
+  <a href="https://github.com/microsoft/winget-pkgs/pull/449503">⌨️ <code>pakko</code> command line on winget</a> ·
   <a href="https://ko-fi.com/pakko_app">☕ Support the project on Ko-fi</a> ·
   <a href="README.uk.md">🇺🇦 Українською</a>
 </p>
@@ -50,9 +50,8 @@ fixed upstream.
   installing; the newest bundle and that certificate are always at the same links, with the steps,
   on the [project site](https://pakkoapp-oss.github.io/pakko/#without-store) ([`scripts/README.md`](scripts/README.md); a publicly trusted certificate is planned,
   see [`docs/SIGNING.md`](docs/SIGNING.md)).
-- **winget (command line only)**: the `pakko` zip is submitted to the winget catalog as
-  `PavloRybchenko.PakkoCLI` ([pull request](https://github.com/microsoft/winget-pkgs/pull/449503)) and waits for a moderator; once it is
-  accepted, `winget install PavloRybchenko.PakkoCLI`. Until then use the zip from GitHub Releases. See [`docs/CLI.md`](docs/CLI.md),
+- **winget (command line only)**: `winget install PavloRybchenko.PakkoCLI`. The catalog can be some versions behind
+  (1.7.2 on 2026-12-22); the newest zip is on GitHub Releases. See [`docs/CLI.md`](docs/CLI.md),
   "Distribution".
 
 ---
