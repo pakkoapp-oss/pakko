@@ -232,7 +232,7 @@ This release (the user, 2026-12-22): before the first self-updating install, so 
 - [x] On device: refused while not trusted, the older Pakko goes on working; trusted, it goes over 1.14.1; the old one can go.
 - [ ] The site, after the tag: the new thumbprint in both languages, and a notice to whoever trusted the old one.
 - [ ] The user keeps a copy of the key's backup off this PC.
-- [ ] SignPath Foundation again (T-F10), as the Store listing is live now.
+- [ ] SignPath Foundation again (T-F10), as the Store listing is live now: `docs/SIGNING.md` and the site made ready 2026-12-22, the user submits.
 
 ### T-F647 - a 7z of a large text folder looks stuck (P2, user, 2026-12-21)
 
@@ -575,6 +575,7 @@ here — see the `**Root:**` notes on T-F209, T-F236/T-F237/T-F251 and T-F204/T-
 
 ### T-F317 — `pakko` in the terminal for Store and winget users (P2, user-requested)
 
+- **In the winget catalog since 2026-12-07** (PR #449503, version 1.7.2). Left: an update to the current version, and `winget install pakko-cli` checked.
 - **Deferred past 1.9.0 (2026-10-24):** the winget-pkgs PR #446296 was closed unmerged; a new one needs the user's CLA and Microsoft's review.
 - **2026-10-31:** in the v1.10.0 wave (stream F, the user). #446296 was closed by us as superseded
   by #449503 (1.7.2), open, validated, CLA signed, waiting for a moderator.

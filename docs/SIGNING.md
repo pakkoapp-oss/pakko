@@ -1,14 +1,15 @@
 # Pakko — Code Signing Policy
 
-> **Status: draft, prepared for the SignPath Foundation application (T-F124/T-F10).** Linked from
-> `README.md`; not yet submitted as part of an actual application. See `TASKS.md`'s T-F124/T-F10
-> entries for the full plan.
+> **Status (2026-12-22): releases are signed with the project's own self-signed certificate; the Store
+> re-signs the package it delivers.** Pakko is applying to SignPath Foundation for a free certificate. Once
+> it is granted, this page and the site will carry: "Free code signing provided by SignPath.io,
+> certificate by SignPath Foundation".
 
 Pakko's release binaries — the WinUI 3 desktop app's MSIX package (`Archiver.App`, bundling the
 satellite `Archiver.Shell.exe` and the `Archiver.ShellExtension.dll` COM shell extension) and the
 standalone command-line tool `pakko.exe` (published separately via `scripts/Publish-Cli.ps1`) —
-are code-signed via [SignPath.io](https://signpath.io), using a certificate provided by
-[SignPath Foundation](https://signpath.org) for qualifying open source projects.
+are covered by this policy. The MSIX package is signed with the project's certificate; `pakko.exe` is
+not signed yet, and its checksum is in the release's `SHA256SUMS`.
 
 ## Artifacts covered
 
@@ -44,7 +45,7 @@ one person holds all three — those roles are:
 - **Approver** (must give explicit approval before any signing request for a release is
   submitted): Paul R ([@pakkoapp-oss](https://github.com/pakkoapp-oss))
 
-All SignPath and GitHub account access for the above uses multi-factor authentication.
+GitHub account access for the above uses multi-factor authentication, and SignPath access will.
 
 ## Privacy
 
