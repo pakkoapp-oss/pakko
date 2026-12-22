@@ -21,9 +21,11 @@ are code-signed via [SignPath.io](https://signpath.io), using a certificate prov
 
 Every signed artifact is built from this repository's own source — no third-party or
 pre-compiled binaries are ever signed. Builds run through the project's public, auditable GitHub
-Actions workflow (`.github/workflows/build.yml`), triggered on tagged releases. Each release is
-signed only after an explicit, manual approval step (see "Team & roles" below) — signing is never
-fully automatic.
+Actions workflow (`.github/workflows/build.yml`), triggered on tagged releases. Only the repository's
+administrator can create a `v*` tag (ruleset `release-tags-create`), nobody can move or delete one
+(ruleset `release-tags`), and a release is published only after an explicit, manual approval by the
+Approver (see "Team & roles" below; the `release` environment). Every push to `main` is built and
+signed with the interim certificate as a check of the build; those packages are not published.
 
 See `SECURITY.md`'s "CI Signing Secret" section for the current interim signing model (a
 self-signed `CN=Pakko Dev` dev certificate, pending this SignPath Foundation application) and
@@ -47,7 +49,7 @@ All SignPath and GitHub account access for the above uses multi-factor authentic
 ## Privacy
 
 Pakko collects no data, makes no network requests, and has no telemetry, analytics, crash
-reporting, or update checks. See the full
+reporting, or update checks of its own. See the full
 [Privacy Policy](https://pakkoapp-oss.github.io/pakko/privacy.html) for details.
 
 ## Reporting a concern

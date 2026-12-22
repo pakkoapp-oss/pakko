@@ -344,7 +344,7 @@ jobs:
         run: |
           # T-F317: the packaged pakko.exe prints the release on a tag, like build-cli's zip.
           $cliVersion = if ("${{ github.ref }}".StartsWith("refs/tags/v")) { "${{ github.ref_name }}".TrimStart('v') } else { '' }
-          .\scripts\CI-Build-Msix.ps1 -Architecture ${{ matrix.architecture }} -Thumbprint $env:PAKKO_DEV_CERT_THUMBPRINT -MsBuildPath msbuild -CliVersion $cliVersion
+          .\scripts\CI-Build-Msix.ps1 -Architecture ${{ matrix.architecture }} -Thumbprint $env:PAKKO_DEV_CERT_THUMBPRINT -MsBuildPath msbuild -CliVersion $cliVersion -TimestampUrl http://timestamp.digicert.com
 
       - name: Attest build provenance (SLSA, T-F125)
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -652,6 +652,8 @@ jobs:
   release:
     needs: [build-msix, build-cli]
     if: startsWith(github.ref, 'refs/tags/')
+    # T-F646: waits for the owner's approval (docs/SIGNING.md): installed copies update themselves from what this publishes.
+    environment: release
     runs-on: windows-latest
     timeout-minutes: 15
     permissions:
@@ -750,7 +752,9 @@ jobs:
             throw "Expected 4 SBOMs under artifacts/sbom, found $(@($sbomAssets).Count)."
           }
           $assets += $sbomAssets
-          gh release create "${{ github.ref_name }}" @assets `
+          # Installed copies ask the latest release for an update; GitHub never makes a prerelease the latest one.
+          $prerelease = if ("${{ github.ref_name }}" -like '*-*') { @('--prerelease') } else { @() }
+          gh release create "${{ github.ref_name }}" @assets @prerelease `
             --title "${{ github.ref_name }}" `
             --notes-file $env:NOTES_PATH
 
