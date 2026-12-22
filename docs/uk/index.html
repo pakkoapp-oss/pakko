@@ -231,16 +231,17 @@
         </div>
         <div class="dl-card" id="without-store">
           <h3>Застосунок без Store</h3>
-          <p>Той самий застосунок з останнього релізу на GitHub, підписаний власним сертифікатом проєкту. Windows встановить його, щойно ви довіритесь цьому сертифікату.</p>
+          <p>Той самий застосунок з останнього релізу на GitHub, підписаний власним сертифікатом проєкту. Windows встановить його, щойно ви довіритесь цьому сертифікату, а далі оновлюватиме сама.</p>
+          <p class="notice"><strong>У v1.14.2 змінився сертифікат.</strong> Якщо ви встановлювали попередню версію звідси або з GitHub, один раз довіртеся новому (крок 2), а потім відкрийте файл із кроку 1 поверх наявного Pakko. Новий сертифікат діє до грудня 2031 року. Старим, <code>D2EC5F2C…</code>, нові релізи вже не підписуються: видаліть його з «Довірених осіб» у <code>certlm.msc</code>.</p>
           <ol class="steps">
-            <li>Завантажте пакет для свого ПК (Параметри, Система, Про систему, «Тип системи» підкаже який):
-              <span class="step-actions"><a class="btn btn-primary" href="https://github.com/pakkoapp-oss/pakko/releases/latest/download/Pakko-x64.msixbundle">x64</a><a class="btn btn-ghost" href="https://github.com/pakkoapp-oss/pakko/releases/latest/download/Pakko-arm64.msixbundle">ARM64</a></span></li>
-            <li>Завантажте <a href="https://github.com/pakkoapp-oss/pakko/releases/latest/download/Pakko-signing.cer">сертифікат підпису</a> в ту саму теку. У PowerShell від імені адміністратора перевірте, що перша команда виводить <code>D2EC5F2C451ED0EBE94B8168A68E5B813954CC75</code>, потім виконайте другу:
+            <li>Завантажте файл встановлення для свого ПК (Параметри, Система, Про систему, «Тип системи» підкаже який):
+              <span class="step-actions"><a class="btn btn-primary" href="https://github.com/pakkoapp-oss/pakko/releases/latest/download/Pakko-x64.appinstaller">x64</a><a class="btn btn-ghost" href="https://github.com/pakkoapp-oss/pakko/releases/latest/download/Pakko-arm64.appinstaller">ARM64</a></span></li>
+            <li>Завантажте <a href="https://github.com/pakkoapp-oss/pakko/releases/latest/download/Pakko-signing.cer">сертифікат підпису</a> в ту саму теку. У PowerShell від імені адміністратора перевірте, що перша команда виводить <code>C017D2086430F3B498F8B4DFDC986C731EF9D1D1</code>, потім виконайте другу:
               <pre><code>(Get-PfxCertificate .\Pakko-signing.cer).Thumbprint
 Import-Certificate -FilePath .\Pakko-signing.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople</code></pre></li>
-            <li>Відкрийте <code>.msixbundle</code> і виберіть «Установити».</li>
+            <li>Відкрийте файл <code>.appinstaller</code> і виберіть «Установити».</li>
           </ol>
-          <p class="note">Довіра до сертифіката дозволяє Windows встановлювати будь-який підписаний ним пакет; щоб скасувати, видаліть його з «Довірених осіб» у <code>certlm.msc</code>. Оновлення вручну: завантажте знову звідси. Якщо Windows повідомить про відсутній Windows App Runtime, встановіть версію 2.5 зі <a href="https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads">сторінки завантажень Microsoft</a>.</p>
+          <p class="note">Довіра до сертифіката дозволяє Windows встановлювати будь-який підписаний ним пакет; щоб скасувати, видаліть його з «Довірених осіб» у <code>certlm.msc</code>. Під час запуску Pakko, але не частіше ніж раз на добу, Windows шукає новий реліз і встановлює його без запиту. Щоб самостійно вирішувати щодо кожного оновлення, встановіть натомість <code>.msixbundle</code> з <a href="https://github.com/pakkoapp-oss/pakko/releases/latest">релізу</a>. Якщо у вас Pakko зі Store, спершу видаліть його. Якщо Windows повідомить про відсутній Windows App Runtime, встановіть версію 2.5 зі <a href="https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads">сторінки завантажень Microsoft</a>.</p>
         </div>
         <div class="dl-card dl-wide">
           <h3>Командний рядок (pakko.exe)</h3>

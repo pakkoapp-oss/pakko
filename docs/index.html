@@ -230,16 +230,17 @@
         </div>
         <div class="dl-card" id="without-store">
           <h3>App without the Store</h3>
-          <p>The same app from the latest GitHub release, signed with the project's own certificate. Windows installs it once you trust that certificate.</p>
+          <p>The same app from the latest GitHub release, signed with the project's own certificate. Windows installs it once you trust that certificate, and then updates it by itself.</p>
+          <p class="notice"><strong>The certificate changed in v1.14.2.</strong> If you installed an earlier version from here or from GitHub, trust the new one once (step 2), then open the file from step 1 over the Pakko you have. The new certificate is valid until December 2031. The old one, <code>D2EC5F2C…</code>, signs no more releases: delete it from Trusted People in <code>certlm.msc</code>.</p>
           <ol class="steps">
-            <li>Download the bundle for your PC (Settings, System, About, "System type" says which):
-              <span class="step-actions"><a class="btn btn-primary" href="https://github.com/pakkoapp-oss/pakko/releases/latest/download/Pakko-x64.msixbundle">x64</a><a class="btn btn-ghost" href="https://github.com/pakkoapp-oss/pakko/releases/latest/download/Pakko-arm64.msixbundle">ARM64</a></span></li>
-            <li>Download <a href="https://github.com/pakkoapp-oss/pakko/releases/latest/download/Pakko-signing.cer">the signing certificate</a> into the same folder. In PowerShell as administrator, check that the first command prints <code>D2EC5F2C451ED0EBE94B8168A68E5B813954CC75</code>, then run the second:
+            <li>Download the installer file for your PC (Settings, System, About, "System type" says which):
+              <span class="step-actions"><a class="btn btn-primary" href="https://github.com/pakkoapp-oss/pakko/releases/latest/download/Pakko-x64.appinstaller">x64</a><a class="btn btn-ghost" href="https://github.com/pakkoapp-oss/pakko/releases/latest/download/Pakko-arm64.appinstaller">ARM64</a></span></li>
+            <li>Download <a href="https://github.com/pakkoapp-oss/pakko/releases/latest/download/Pakko-signing.cer">the signing certificate</a> into the same folder. In PowerShell as administrator, check that the first command prints <code>C017D2086430F3B498F8B4DFDC986C731EF9D1D1</code>, then run the second:
               <pre><code>(Get-PfxCertificate .\Pakko-signing.cer).Thumbprint
 Import-Certificate -FilePath .\Pakko-signing.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople</code></pre></li>
-            <li>Open the <code>.msixbundle</code> and choose Install.</li>
+            <li>Open the <code>.appinstaller</code> file and choose Install.</li>
           </ol>
-          <p class="note">Trusting the certificate lets Windows install any package it signs; to undo, delete it from Trusted People in <code>certlm.msc</code>. Updates are manual: download again from here. If Windows reports a missing Windows App Runtime, install version 2.5 from <a href="https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads">Microsoft's download page</a>.</p>
+          <p class="note">Trusting the certificate lets Windows install any package it signs; to undo, delete it from Trusted People in <code>certlm.msc</code>. Windows looks for a new release when Pakko starts, at most once a day, and installs it without asking. To decide on each update yourself, install the <code>.msixbundle</code> from <a href="https://github.com/pakkoapp-oss/pakko/releases/latest">the release</a> instead. If you have Pakko from the Store, uninstall it first. If Windows reports a missing Windows App Runtime, install version 2.5 from <a href="https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads">Microsoft's download page</a>.</p>
         </div>
         <div class="dl-card dl-wide">
           <h3>Command line (pakko.exe)</h3>
