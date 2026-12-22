@@ -145,13 +145,14 @@ internal static class HelperWriter
         string helperPath, IReadOnlyList<string> arguments, (string ArchivePath, string? SpoolFolder) target, long memoryLimitBytes,
         Func<Stream, CancellationToken, Task> feed, CancellationToken cancellationToken, HelperWorkEstimate? work = null)
     {
+        (string archivePath, string? spoolFolder) = target;
         using var scope = TarSandboxScope.CreateForWriter(helperPath);
-        if (target.SpoolFolder is { } spoolFolder)
+        if (spoolFolder is not null)
             scope.SpoolIn(spoolFolder);
         var output = new ArchiveHelperOutput(ArchiveHelperMode.Create);
         ArchiveHelperExit exit;
         string limitHit;
-        await using (var archive = new FileStream(target.ArchivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        await using (var archive = new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
             (exit, limitHit) = await scope.RunWriterAsync(arguments, archive.SafeFileHandle, feed, output, memoryLimitBytes, cancellationToken,
                 work is null ? null : work.Used).ConfigureAwait(false);
