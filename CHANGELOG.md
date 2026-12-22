@@ -49,7 +49,8 @@ window, and a file that appears in the folder during an extraction is no longer 
   free name beside it, as a new archive does.
 - **T-F645** - Cancel while Pakko looked through a large folder before compressing or hashing it (the
   count of its files and bytes) waited for that look to end; the look now stops on Cancel. A Cancel that comes once the archive is
-  written no longer calls the run cancelled while the archive stays there.
+  written no longer calls the run cancelled while the archive stays there, unless Pakko is then reading
+  the recovery data of an earlier archive of that name.
 - **T-F644** - Cancel during the creation of a large tar.gz, tar.zst or ZIP at the Best level waited for
   every piece being compressed (4 MiB, or 16 MiB for tar.zst), seconds each at that level; each piece now
   looks at Cancel every 256 KiB. The archives' bytes are the same.
