@@ -179,6 +179,16 @@ Backlog. `OperationWindowFrame` sets `IsResizable = false`, while OPW-009 and T-
 size. Decide which one is right: a resizable window (the one-operation form and the stack, with `WindowFit` respecting a
 dragged size) or OPW-009 rewritten to what the window does. A test either way.
 
+### T-F649 - tests for the faults that give an encrypted ZIP away unseen (P1, user, 2026-12-22)
+
+The user asked whether a nonce that stops depending on its message, or another critical value, would be seen. Pakko signs nothing;
+its nonce is the AES entry's salt, as every entry's counter starts at 1. Eight faults were planted in a copy and the encryption
+tests run: four went unseen (12 of the salt's 16 bytes fixed; the salt from `System.Random`; the keys not wiped; the tag compared
+up to its first wrong byte). The code itself is right in all of them; only the tests were missing.
+
+- [x] `WinZipAesSecrecyTests`: each salt byte is random, `System.Random` is used nowhere in `src`, any one wrong byte of the tag is
+  refused, the tag is compared in constant time, the keystream, the keys and the password's bytes are wiped.
+
 ### T-F643 - a "./" entry is called unsafe (P3, found by T-F641's device check, 2026-12-21)
 
 Next release. Windows' own `tar -a -cf x.zip -C folder .` writes a `./` entry before the files; extracting it
