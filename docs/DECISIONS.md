@@ -15084,7 +15084,7 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
 
-## T-F646 - the Microsoft-signed bundle, and updates of the self-signed package (2026-12-22)
+## T-F646 - updates of the self-signed package, and why not the Microsoft-signed one (2026-12-22)
 
 **Request shapes** (all anonymous, checked 2026-12-22 with 1.13.1.0 and 1.14.1.0):
 - `GET https://displaycatalog.mp.microsoft.com/v7.0/products/9P5MW010D8PR?market=US&languages=en-US&fieldsTemplate=Details`:
@@ -15097,29 +15097,27 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   only: the certificate of the https side is for another host.
 - StoreLib (MPL-2.0) showed the message names; its device ticket is not used and not needed.
 
-**Choices made without the user (2026-12-22), to be looked at together:**
-- *One `store` release, not an asset on each version's own.* From a tag to its certification `releases/latest` has no
-  Microsoft-signed file, so a link there would be dead for days after each release. `store` always has what the Store has.
-- *Not a step of the tag's run*, as certification ends hours or days later: a schedule, twice a day. It stays off, the
-  workflow by hand only, until the point left open below is settled.
-- *The update check only when Pakko starts, no background task.* Nothing runs while Pakko is not in use. The prompt is asked
+**Decided with the user (2026-12-22):**
+- *The Microsoft-signed bundle is not offered.* It was built (a workflow that fetched it as above and checked hash, signature and
+  Identity; commits up to dfb29ade) and dropped once it was seen not to start, below. It was meant for people without the Store,
+  and they are the ones it fails for, with no message, as no program of Pakko's runs to show one.
+- *The self-signed package updates itself through an `.appinstaller`, only when Pakko starts,* no background task. The prompt is asked
   for, but the `OnLaunch` page says it "currently shows a prompt for UWP applications but not for desktop applications", whose
   update is "silent", and that it has no effect on a start from a desktop shortcut or the taskbar
-  (learn.microsoft.com/uwp/schemas/appinstallerschema/element-onlaunch). `SECURITY.md` says so.
-
-**An independent review (2026-12-22)** found no way for a wrong file past the checks. Changed after it:
-- *The `store` release is a prerelease,* which GitHub never makes the latest; `--latest=false` alone was a flag beside a release that
-  could win by its date once the newest version's release is withdrawn. It is a draft until its file is there.
-- *A stopped run is ended by the next one:* the old file is renamed, not deleted, before the new one takes its name; the title and
-  notes are compared on every run, as is the latest release. An older version in the catalogue is refused.
-- *The chain is built from the certificates in the bundle's own signature,* not fetched by the runner; the real 1.14.1.0
-  certificates are a test fixture, as every earlier test passed with a check that refused everything.
+  (learn.microsoft.com/uwp/schemas/appinstallerschema/element-onlaunch).
+- *As that update is silent, publishing takes the owner twice:* the ruleset `release-tags-create` lets only a repository
+  administrator create a `v*` tag, and the `release` environment waits for the owner's approval. A ruleset of its own, as whoever
+  may bypass one may bypass all of it, and `release-tags` (no move, no deletion) is to have no bypass. The signing key stays a
+  repository secret: the build signs on every push to `main`, and moving it to an environment would need an approval for each.
+- *A `-rc` tag is a prerelease.* It would have been the latest release, with no `.appinstaller`, so every installed copy's check
+  would have failed until the next one.
+- *A timestamp from DigiCert's public server,* over http as RFC 3161 servers are: the answer is itself signed. The build fails without
+  it. Not in the Store's build, which Microsoft signs again, nor in `Deploy.ps1`.
 
 **On the PakkoW10 VM (Windows 10 19045):**
 - Installed through an `.appinstaller` behind a redirect, as GitHub answers, with the bundles of the real v1.14.0 and
   v1.14.1 releases: 1.14.0.0 installed, then 1.14.1.0 over it. Both times `Add-AppxPackage -AppInstallerFile` was run by hand: the check Windows
-  makes itself when Pakko starts needs a signed-in desktop and has not been seen yet, nor what it does when the first
-  start is an Explorer command or `pakko` in a script. The address Windows recorded (`Package.GetAppInstallerInfo`) is the
+  makes itself is below. The address Windows recorded (`Package.GetAppInstallerInfo`) is the
   lasting one, not the one it was redirected to.
 - **The two packages do not live side by side.** Same name, another publisher: Windows refuses the second one: "a
   different package ... with the same name is already installed. Remove package ... before installing".
@@ -15134,8 +15132,14 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
 - **The update Windows makes itself, seen:** 1.14.0.0 started from the Start menu's entry asked for the `.appinstaller`, fetched
   1.14.1.0 in about six seconds with no question and left the open Pakko alone; the next start opened 1.14.1.0. With no server
   Pakko started as usual. Not seen: a first start by an Explorer command or `pakko` in a script.
-- **Found beside it:** the built package says `Windows.Desktop` 10.0.17763.0 for both `MinVersion` and `MaxVersionTested`; the
-  source manifest says 19041 and 22621. `TargetPlatformMinVersion` and the TFM in the project are 17763. Not changed here.
+- **An install made from the `.msixbundle`** (1.14.1, and the new 1.14.2 itself) takes the `.appinstaller` over it, no removal
+  needed, and updates itself from then on (`GetAppInstallerInfo` empty before, the address after).
+- **The timestamp, with the VM's clock at 2027-04-20:** 1.14.1 without one is refused (0x800B0101, "not within its validity
+  period"); 1.14.2 built with one installs and runs.
+- **Found beside it, fixed:** the built package said `Windows.Desktop` 10.0.17763.0 for both `MinVersion` and `MaxVersionTested`; the
+  manifest says 19041 and 22621. The packaging tools put the TFM's version over the manifest's unless
+  `AppxOSMinVersionReplaceManifestVersion` and `AppxOSMaxVersionTestedReplaceManifestVersion` are false. Partner Center's boxes for
+  device families have no part in it: the GitHub package had the same. `CI-Build-Msix.ps1` compares the built manifest.
 
 ---
 

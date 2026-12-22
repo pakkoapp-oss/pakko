@@ -45,6 +45,9 @@
       the bundle's one inner package's own <Resources> block lists all 37 languages).
     -->
     <AppxBundle>Always</AppxBundle>
+    <!-- T-F646: the manifest's own Windows versions; otherwise the TFM's 17763 replaces both of them. -->
+    <AppxOSMinVersionReplaceManifestVersion>false</AppxOSMinVersionReplaceManifestVersion>
+    <AppxOSMaxVersionTestedReplaceManifestVersion>false</AppxOSMaxVersionTestedReplaceManifestVersion>
     <Nullable>enable</Nullable>
     <!-- T-F355: Native AOT. CsWinRT's generated marshalling code needs unsafe blocks (without them
          an x:Bind ItemsSource throws under AOT); warning level 2 makes every class that crosses

@@ -21,6 +21,9 @@
     same way Deploy.ps1 does; pass this to use whatever microsoft/setup-msbuild resolved instead.
 .PARAMETER CliVersion
     Release version for the packaged pakko.exe (T-F317), e.g. 1.7.0. Omit outside a release.
+.PARAMETER TimestampUrl
+    An RFC 3161 timestamp server for the signature (T-F646): with a timestamp the package can still be installed once its
+    certificate has ended. Omit for a package that is signed again elsewhere (the Store).
 .EXAMPLE
     .\CI-Build-Msix.ps1 -Architecture x64 -Thumbprint D2EC5F2C451ED0EBE94B8168A68E5B813954CC75
 #>
@@ -31,7 +34,8 @@ param(
     [Parameter(Mandatory = $true)]
     [string] $Thumbprint,
     [string] $MsBuildPath,
-    [string] $CliVersion
+    [string] $CliVersion,
+    [string] $TimestampUrl
 )
 
 Set-StrictMode -Version Latest
@@ -110,6 +114,7 @@ if ($LASTEXITCODE -ne 0) { Write-Error "Archiver.ArchiveHelper build failed (exi
 Write-Host ""
 Write-Host "Publishing Pakko ($Architecture)..." -ForegroundColor Cyan
 
+$timestampArgs = @(if ($TimestampUrl) { "/p:AppxPackageSigningTimestampServerUrl=$TimestampUrl", '/p:AppxPackageSigningTimestampDigestAlgorithm=SHA256' })
 $env:PAKKO_DEPLOYING = '1'
 & dotnet publish $csprojPath `
     /p:Configuration=Release `
@@ -118,7 +123,7 @@ $env:PAKKO_DEPLOYING = '1'
     /p:SelfContained=true `
     /p:GenerateAppxPackageOnBuild=true `
     /p:AppxPackageSigningEnabled=true `
-    "/p:PackageCertificateThumbprint=$Thumbprint"
+    "/p:PackageCertificateThumbprint=$Thumbprint" @timestampArgs
 $publishExitCode = $LASTEXITCODE
 $env:PAKKO_DEPLOYING = $null
 if ($publishExitCode -ne 0) { Write-Error "dotnet publish failed (exit $publishExitCode)."; exit $publishExitCode }
@@ -139,6 +144,14 @@ if (-not $msix) {
 # what the packaging pipeline actually produced: the three satellite exes, pakko's alias, and no
 # JIT runtime or managed satellite left over (each would mean a non-AOT build slipped in). A .msixbundle holds the app package as an inner
 # .msix next to the resource packages, so look inside every inner package for the one with pakko.
+if ($TimestampUrl -and -not (Get-AuthenticodeSignature -LiteralPath $msix.FullName).TimeStamperCertificate) {
+    throw "$($msix.Name) carries no timestamp from $TimestampUrl."
+}
+$windowsVersions = {
+    param([xml] $manifest)
+    @($manifest.Package.Dependencies.TargetDeviceFamily | ForEach-Object { "$($_.Name) $($_.MinVersion) $($_.MaxVersionTested)" }) -join '; '
+}
+$expectedWindows = & $windowsVersions (Get-Content -LiteralPath (Join-Path $repoRoot 'src\Archiver.App\Package.appxmanifest') -Raw)
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 function Test-PakkoInPackage([System.IO.Compression.ZipArchive] $package) {
@@ -156,6 +169,8 @@ function Test-PakkoInPackage([System.IO.Compression.ZipArchive] $package) {
     }
     $reader = New-Object System.IO.StreamReader(($package.GetEntry('AppxManifest.xml')).Open())
     try { $manifestText = $reader.ReadToEnd() } finally { $reader.Dispose() }
+    $builtWindows = & $windowsVersions $manifestText
+    if ($builtWindows -ne $expectedWindows) { throw "The package is for '$builtWindows', the manifest says '$expectedWindows' (T-F646)." }
     return $manifestText.Contains('Alias="pakko.exe"')
 }
 

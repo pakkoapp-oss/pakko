@@ -54,6 +54,9 @@ Moved out of the root `CLAUDE.md` (T-F369); loads when a file matching the paths
   `---` line) and prepends it to the actual GitHub Release notes, ahead of the static template. Get
   the header wrong or omit a tag's section and that release's notes silently fall back to the
   template alone.
+  **Only the owner tags and publishes (T-F646):** the `release-tags-create` ruleset refuses a `v*` tag from anyone but a
+  repository administrator (`gh auth switch --user pakkoapp-oss` for the push, and back), and the `release` job waits for
+  the approval of the `release` environment. Installed copies update themselves from the latest release, without asking.
   **Before tagging, run the nightly checks on the release commit (T-F240):** after pushing it,
   `gh workflow run canary.yml --ref main`, confirm the run's `headSha` is that commit, and read the
   verdict from `gh run view <id> --json jobs` — not the run's colour, since the masked jobs report

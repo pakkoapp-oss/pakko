@@ -38,7 +38,7 @@ on the project site: https://pakkoapp-oss.github.io/pakko/#without-store
 
 `Pakko-x64.appinstaller` and `Pakko-arm64.appinstaller` install the same bundles, and Windows then looks for
 a newer release when Pakko starts, at most once a day, and may install it without asking. They need the
-certificate trusted first too. What that means for trust: `SECURITY.md`, "The Microsoft-Signed Bundle and Self-Updating Installs".
+certificate trusted first too. What that means for trust: `SECURITY.md`, "Self-Updating Installs".
 
 The package needs the Windows App SDK 2.5 runtime (framework package
 `Microsoft.WindowsAppRuntime.2`, 2.5.1 or later). A Store install brings it along; if a sideloaded

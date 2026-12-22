@@ -100,7 +100,7 @@ in-process inside `explorer.exe`, so a crash in the extension cannot bring down 
 **No network access**
 The application makes no network requests of its own: no telemetry, no update checks, no cloud
 storage. Windows itself looks for updates of a Store install, and of one made through an
-`.appinstaller` file ("The Microsoft-Signed Bundle and Self-Updating Installs" below). Pakko registers no URI scheme; it opens only paths handed to it by Explorer (context menu,
+`.appinstaller` file ("Self-Updating Installs" below). Pakko registers no URI scheme; it opens only paths handed to it by Explorer (context menu,
 file association) or picked by the user in Pakko. A network path (UNC) handed over this way is
 accessed by Windows with the user's credentials, as for any other application. See "Advisory:
 `pakko://` Links in Earlier Versions" below.
@@ -1036,40 +1036,31 @@ to CI at all. Tracked as a T-F10 Phase 1 follow-up, not solved by this task.
 
 ---
 
-## The Microsoft-Signed Bundle and Self-Updating Installs (T-F646)
-
-**`Pakko.store.msixbundle`**, on the `store` release, is the file the Microsoft Store itself installs. Partner Center offers no download of it, so
-`.github/workflows/store-bundle.yml` takes it from Microsoft's own delivery service, the one the Store app
-asks, without an account; no third-party site is involved. The service is not documented for this use and
-hands the file over plain http, so nothing it says is trusted. The file is published only when all three
-hold (`scripts/StoreBundle.ps1`): its SHA-256 is the one in the Store's catalogue, read over https; Windows
-finds its signature valid, and the certificate is Pakko's, for Store signing, under Microsoft Root
-Certificate Authority 2011; its Identity is Pakko's at the catalogue's version. Anything else never
-reaches the release. The job holds no signing key and no secret but the repository's own token.
-
-You can check a downloaded copy yourself: `Get-AuthenticodeSignature .\Pakko.store.msixbundle` must say
-`Valid`, and its `SignerCertificate` must have the subject `CN=EF3EC84C-8287-4FC3-BB4F-FCCEBA116BCE`, which
-is Pakko's in the Store, and an issuer that starts with `CN=Microsoft Marketplace CA`. The issuer alone
-says only that some Store app was signed.
+## Self-Updating Installs (T-F646)
 
 **`Pakko-<arch>.appinstaller`** installs the self-signed package and makes Windows look for a newer release
-when Pakko starts, at most once a day. The request goes from Windows to github.com. **Take it that an update
-installs without asking:** the file asks Windows for a prompt, but Microsoft documents that prompt for UWP
-apps only and calls the update of a desktop app silent.
+when Pakko starts, at most once a day. The request goes from Windows to github.com. **An update installs
+without asking:** the file asks Windows for a prompt, but Microsoft documents that prompt for UWP apps only,
+and on Windows 10 the update was seen to come without a word. The new version is there at the next start.
 
 This makes the project's GitHub account matter more than it does for a file downloaded by hand:
-- Whoever can push a `v*` tag here can reach the PCs installed this way: the tag's build signs and publishes
-  by itself (see "CI Signing Secret" above). The signing key is not needed separately.
+- A release is published in two steps, both the owner's: only the repository's administrator can create a
+  `v*` tag, and the job that publishes waits for the administrator's approval (`docs/SIGNING.md`).
+- That does not guard the signing key itself: it is a repository secret, which a workflow changed by anyone
+  who can push a branch could read (see "CI Signing Secret" above). A package signed so would still have to
+  reach the latest release before an installed Pakko took it, and whoever can push can also edit a release.
 - Whoever can only replace a release's files cannot sign a package, but could offer an older Pakko that is
   signed already: the file itself may allow a downgrade.
 - A release found bad is replaced by a newer version only; PCs that took it do not go back.
 
 An update must have the same name and publisher, and a signature the PC trusts. The certificate is valid
-until 2027-03-16 and the bundles carry no timestamp, so after that date they no longer install, though an
-installed Pakko goes on working; a package signed with a new certificate needs that certificate trusted first.
+until 2027-03-16. From v1.14.2 on the packages carry a timestamp, so those signed before that date can still be
+installed after it; earlier ones cannot, though an installed Pakko goes on working. A package signed with a new
+certificate needs that certificate trusted first.
 
-Install the `.msixbundle` itself to keep every update a decision of your own; the Microsoft-signed bundle
-does not depend on that key at all.
+Install the `.msixbundle` itself to keep every update a decision of your own, or take Pakko from the
+Microsoft Store, where Microsoft signs and updates it. The file the Store installs is not offered here: put on
+a PC on which the Store never installed Pakko, it did not start (`docs/DECISIONS.md`, "T-F646").
 
 ---
 

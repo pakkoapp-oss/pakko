@@ -44,6 +44,20 @@ public sealed class PackagingManifestTests
         Version.Parse(version).Revision.Should().Be(0);
     }
 
+    // T-F646: the packaging tools put the TFM's Windows version (17763) over the manifest's own unless told not to, so
+    // 1.14.1 could be installed on a Windows that Pakko does not support. CI-Build-Msix.ps1 checks the built package.
+    [Fact]
+    public void TheManifestsWindowsVersions_AreKeptInThePackage()
+    {
+        var project = XDocument.Load(Path.Combine(RepoRoot, "src", "Archiver.App", "Archiver.App.csproj"));
+        foreach (string name in (string[])["AppxOSMinVersionReplaceManifestVersion", "AppxOSMaxVersionTestedReplaceManifestVersion"])
+            project.Descendants().Where(e => e.Name.LocalName == name).Select(e => e.Value).Should().Equal(["false"], name);
+
+        var manifest = XDocument.Load(Path.Combine(RepoRoot, "src", "Archiver.App", "Package.appxmanifest"));
+        manifest.Descendants().Where(e => e.Name.LocalName == "TargetDeviceFamily").Select(e => (string?)e.Attribute("MinVersion"))
+            .Should().NotBeEmpty().And.OnlyContain(v => v == "10.0.19041.0");
+    }
+
     [Fact]
     public void AppProject_PackagesPakkoAsItsExeAlone()
     {

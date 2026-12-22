@@ -213,20 +213,14 @@ signature valid, issued by Microsoft Marketplace CA. It is one bundle for x64 an
 and may change; no third-party site is involved. StoreLib (MPL-2.0) carries somebody's device ticket in its source: not used,
 and not needed.
 
-- [x] `scripts/Get-StoreBundle.ps1`: fetch the bundle of a given version; it is kept only when its SHA-256 is the catalogue's, its
-  signature is valid and Microsoft's, and its Identity is ours at that version. Tests for each refusal.
-- [ ] For the user, before the `.appinstaller` files ship (review, 2026-12-22): the certificate ends 2027-03-16 and the bundles have
-  no timestamp; a `v*` tag can be created by anyone who can push, and is signed and published with no approval; a `-rc` tag would
-  become the latest release, with no `.appinstaller` on it.
-- [ ] A workflow step once the Store publishes the version: attach `Pakko.store.msixbundle` to that GitHub release. A failure
-  leaves the release as it was. The live version is read from the catalogue, never assumed from the tag.
-- [ ] The site's link only after the first asset is attached (`releases/latest/download/...` is a 404 until then, and again from
-  each tag to its certification: the page must not offer a dead button).
-- [ ] Self-signed auto-update: an `.appinstaller` per architecture on the release. Only an install made through that file updates
-  itself; the site says so. Check on device that an installed version updates, and how the two packages (same name, different
-  publisher) live side by side.
-- [ ] The site in both languages (the designer's proposal: two `h4` groups, Microsoft-signed first); README if it mentions
-  downloads; `SECURITY.md` on where the Microsoft-signed file comes from and how it is checked.
+- [x] The Microsoft-signed bundle: dropped (the user, 2026-12-22). From a file it does not start on a PC on which the Store never
+  put Pakko (`docs/DECISIONS.md`, "T-F646").
+- [x] An `.appinstaller` per architecture on the release. Only an install made through that file updates itself.
+- [x] Before they ship (the user's yes, 2026-12-22): a timestamp in the signature; a `-rc` tag published as a prerelease; `v*` tags
+  only by the owner, and an approval before publishing; the package's oldest Windows is 19041, as the manifest says.
+- [x] On device: an install made by `.msixbundle` is taken over by the `.appinstaller`, also at the same version.
+- [ ] The site in both languages, once the files are on the latest release (a 404 until then).
+- [ ] For the user, before 2027-03-16: what follows the certificate, as every PC must trust the new one by hand first.
 
 ### T-F647 - a 7z of a large text folder looks stuck (P2, user, 2026-12-21)
 
