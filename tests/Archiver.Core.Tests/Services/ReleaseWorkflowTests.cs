@@ -46,6 +46,31 @@ public sealed class ReleaseWorkflowTests
         script.Should().Contain("TimeStamperCertificate");
     }
 
+    // T-F650: the key that installed copies trust is reached by a tag's build only, once the owner has approved it.
+    [Fact]
+    public void OnlyATagsApprovedBuild_ReachesTheReleaseKey()
+    {
+        string[] users = [.. WorkflowJobs.Parse(RepoRoot, "build.yml")
+            .Where(j => j.Body.Contains("secrets.PAKKO_RELEASE_CERT", StringComparison.Ordinal)).Select(j => j.Name)];
+        string job = WorkflowJobs.Job(RepoRoot, "build.yml", "build-msix");
+
+        users.Should().Equal("build-msix");
+        job.Should().Contain("\n    environment: ${{ startsWith(github.ref, 'refs/tags/') && 'release' || '' }}\n");
+        foreach (string name in (string[])["PAKKO_RELEASE_CERT_PFX_BASE64", "PAKKO_RELEASE_CERT_PASSWORD"])
+            job.Should().Contain($"startsWith(github.ref, 'refs/tags/') && secrets.{name} || ");
+    }
+
+    // A release signed with the wrong one of the two keys would be refused on every PC that trusts the other.
+    [Fact]
+    public void TheImportedKey_IsTheOneMeantForTheBuild()
+    {
+        string job = WorkflowJobs.Job(RepoRoot, "build.yml", "build-msix");
+
+        job.Should().Contain("startsWith(github.ref, 'refs/tags/') && env.PAKKO_RELEASE_CERT_THUMBPRINT || env.PAKKO_DEV_CERT_THUMBPRINT");
+        job.Should().Contain("if ($imported.Thumbprint -ne $env:EXPECTED_THUMBPRINT) { throw");
+        job.Should().Contain("-Thumbprint $env:SIGNING_THUMBPRINT ");
+    }
+
     private static string FindRepoRoot()
     {
         DirectoryInfo? dir = new(AppContext.BaseDirectory);

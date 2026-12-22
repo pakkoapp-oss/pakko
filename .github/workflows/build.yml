@@ -28,13 +28,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ ((github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')) || github.event_name == 'pull_request') && github.ref || github.run_id }}
   cancel-in-progress: true
 
-# ── Interim signing identity (T-F122) ──────────────────────────────────────────────────────────
-# Signs with the same local self-signed "CN=Pakko Dev" dev cert Deploy.ps1 already uses
-# (thumbprint below), stored as two repo secrets. TODO(T-F10): once SignPath Foundation issues a
-# real cert, swap PAKKO_DEV_CERT_PFX_BASE64 / PAKKO_DEV_CERT_PASSWORD for the new cert's export
-# and update PAKKO_DEV_CERT_THUMBPRINT below — nothing else in this file should need to change.
-#   PAKKO_DEV_CERT_PFX_BASE64 (secret) — base64-encoded, password-protected PFX export
-#   PAKKO_DEV_CERT_PASSWORD   (secret) — the PFX export password
+# ── Interim signing identities (T-F122, T-F650) ────────────────────────────────────────────────
+# Two self-signed certificates with one subject, "CN=Pakko Dev", so Windows takes both for one app.
+# A push to main signs with the local dev cert Deploy.ps1 uses (two repo secrets); it is not published.
+# A v* tag signs with the release cert, whose secrets are in the `release` environment: a job gets them
+# only after the owner's approval. TODO(T-F10): a certificate from a public CA replaces the second one.
+#   PAKKO_DEV_CERT_PFX_BASE64, PAKKO_DEV_CERT_PASSWORD         (repo secrets) — PFX export, its password
+#   PAKKO_RELEASE_CERT_PFX_BASE64, PAKKO_RELEASE_CERT_PASSWORD (secrets of the environment `release`)
 #
 # ── Store-submission signing identity (T-F129) ─────────────────────────────────────────────────
 # build-store-msix (workflow_dispatch only) signs with a second, separate self-signed cert whose
@@ -55,6 +55,7 @@ concurrency:
 #   via SonarCloud's public API (api/components/show?component=pakkoapp-oss-1_pakko) 2026-07-27.
 env:
   PAKKO_DEV_CERT_THUMBPRINT: D2EC5F2C451ED0EBE94B8168A68E5B813954CC75
+  PAKKO_RELEASE_CERT_THUMBPRINT: C017D2086430F3B498F8B4DFDC986C731EF9D1D1
   PAKKO_STORE_CERT_THUMBPRINT: CD8DE1646CBF5A52046001FB32B0B60B797E7497
   SONAR_PROJECT_KEY: pakkoapp-oss-1_pakko
   SONAR_ORGANIZATION: pakkoapp-oss-1
@@ -294,6 +295,8 @@ jobs:
   build-msix:
     needs: [test, lint-ps1, sbom]
     if: github.event_name == 'push'
+    # T-F650: a tag's build waits for the owner's approval, which also gives it the release key.
+    environment: ${{ startsWith(github.ref, 'refs/tags/') && 'release' || '' }}
     runs-on: windows-2025-vs2026
     timeout-minutes: 30
     # T-F364: deterministic source paths (/_/) in the shipped binaries and PDBs; not in `test`,
@@ -327,24 +330,28 @@ jobs:
       - name: Import signing certificate
         shell: pwsh
         env:
-          PFX_BASE64: ${{ secrets.PAKKO_DEV_CERT_PFX_BASE64 }}
-          PFX_PASSWORD: ${{ secrets.PAKKO_DEV_CERT_PASSWORD }}
+          PFX_BASE64: ${{ startsWith(github.ref, 'refs/tags/') && secrets.PAKKO_RELEASE_CERT_PFX_BASE64 || secrets.PAKKO_DEV_CERT_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/') && secrets.PAKKO_RELEASE_CERT_PASSWORD || secrets.PAKKO_DEV_CERT_PASSWORD }}
+          EXPECTED_THUMBPRINT: ${{ startsWith(github.ref, 'refs/tags/') && env.PAKKO_RELEASE_CERT_THUMBPRINT || env.PAKKO_DEV_CERT_THUMBPRINT }}
         run: |
           if (-not $env:PFX_BASE64 -or -not $env:PFX_PASSWORD) {
-            throw "PAKKO_DEV_CERT_PFX_BASE64 / PAKKO_DEV_CERT_PASSWORD secrets are not set. See scripts/README.md's Continuous Integration section."
+            throw "The signing certificate's secrets (PAKKO_DEV_CERT_*, for a tag PAKKO_RELEASE_CERT_*) are not set. See scripts/README.md's Continuous Integration section."
           }
           $pfxPath = Join-Path $env:RUNNER_TEMP "PakkoDev.pfx"
           [System.IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:PFX_BASE64))
           $securePassword = ConvertTo-SecureString -String $env:PFX_PASSWORD -AsPlainText -Force
-          Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation Cert:\CurrentUser\My -Password $securePassword | Out-Null
+          $imported = Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation Cert:\CurrentUser\My -Password $securePassword
           Remove-Item $pfxPath -Force
+          # The expressions above fall back to the dev key where the release one is missing.
+          if ($imported.Thumbprint -ne $env:EXPECTED_THUMBPRINT) { throw "The certificate imported is $($imported.Thumbprint), not $env:EXPECTED_THUMBPRINT." }
+          "SIGNING_THUMBPRINT=$($imported.Thumbprint)" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Build and sign MSIX
         shell: pwsh
         run: |
           # T-F317: the packaged pakko.exe prints the release on a tag, like build-cli's zip.
           $cliVersion = if ("${{ github.ref }}".StartsWith("refs/tags/v")) { "${{ github.ref_name }}".TrimStart('v') } else { '' }
-          .\scripts\CI-Build-Msix.ps1 -Architecture ${{ matrix.architecture }} -Thumbprint $env:PAKKO_DEV_CERT_THUMBPRINT -MsBuildPath msbuild -CliVersion $cliVersion -TimestampUrl http://timestamp.digicert.com
+          .\scripts\CI-Build-Msix.ps1 -Architecture ${{ matrix.architecture }} -Thumbprint $env:SIGNING_THUMBPRINT -MsBuildPath msbuild -CliVersion $cliVersion -TimestampUrl http://timestamp.digicert.com
 
       - name: Attest build provenance (SLSA, T-F125)
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

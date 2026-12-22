@@ -36,6 +36,10 @@ same in every release, so `releases/latest/download/<name>` always gives the new
 is the public certificate they are signed with, taken from their signature. The steps to trust it are
 on the project site: https://pakkoapp-oss.github.io/pakko/#without-store
 
+The certificate is a new one since v1.14.2 (`C017D2086430F3B498F8B4DFDC986C731EF9D1D1`, valid until December 2031). If you
+trusted the one before it (`D2EC5F2C451ED0EBE94B8168A68E5B813954CC75`), trust the new one once; the old one signs no more
+releases and can be deleted.
+
 `Pakko-x64.appinstaller` and `Pakko-arm64.appinstaller` install the same bundles, and Windows then looks for
 a newer release when Pakko starts, at most once a day, and may install it without asking. They need the
 certificate trusted first too. What that means for trust: `SECURITY.md`, "Self-Updating Installs".

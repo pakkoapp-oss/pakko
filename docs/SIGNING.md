@@ -23,9 +23,9 @@ Every signed artifact is built from this repository's own source — no third-pa
 pre-compiled binaries are ever signed. Builds run through the project's public, auditable GitHub
 Actions workflow (`.github/workflows/build.yml`), triggered on tagged releases. Only the repository's
 administrator can create a `v*` tag (ruleset `release-tags-create`), nobody can move or delete one
-(ruleset `release-tags`), and a release is published only after an explicit, manual approval by the
-Approver (see "Team & roles" below; the `release` environment). Every push to `main` is built and
-signed with the interim certificate as a check of the build; those packages are not published.
+(ruleset `release-tags`), and a release is signed, and then published, only after an explicit, manual approval by the
+Approver (see "Team & roles" below; the `release` environment, which also holds the release key). Every push to `main` is built and
+signed with a development certificate as a check of the build; those packages are not published.
 
 See `SECURITY.md`'s "CI Signing Secret" section for the current interim signing model (a
 self-signed `CN=Pakko Dev` dev certificate, pending this SignPath Foundation application) and

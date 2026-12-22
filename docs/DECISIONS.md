@@ -15143,6 +15143,26 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
 
 ---
 
+## T-F650 - a release certificate until 2031, its key behind the owner's approval (2026-12-22)
+
+**Why now:** the certificate of every release so far ends 2027-03-16, and a PC takes an update only from a certificate it trusts.
+With the first `.appinstaller` in v1.14.2 nobody updates by himself yet, so changing it now stops nobody's updates; in March it
+would have stopped everyone's.
+
+**Decided with the user:** self-signed for five years, and SignPath Foundation asked again meanwhile (T-F10). Certum's open source
+certificate (about 49 euro a year, the holder's own name in it; not known whether for Ukraine) and Azure Artifact Signing (private
+persons in the USA and Canada only) were looked at. Any of them changes the publisher and so the package family; MSIX's persistent
+identity can bridge that only while the old certificate is still valid.
+
+**The same subject, `CN=Pakko Dev`:** Windows makes the family name of name and publisher, so it is one app. The development
+certificate stays for `Deploy.ps1` and `main`; only a tag's build gets the new key, from the `release` environment. A missing
+release secret would fall back to the development key, so the imported thumbprint is compared.
+
+**On the PakkoW10 VM** (1.14.1 with the old certificate, 1.14.2 signed with the new one, through an `.appinstaller`): not trusted,
+refused with 0x800B0109 and 1.14.1 still ran; trusted, 1.14.2 went over it in the same family; with the old one deleted it ran on.
+
+---
+
 ## T-F647 - progress follows the work done, not the input taken in (2026-12-22)
 
 **Found by:** the user, 2026-12-21: "Add to t599.7z" on 2 GB of text ran at 74 MB/s for seconds, then at 5-9 MB/s, in jumps.

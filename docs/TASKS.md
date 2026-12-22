@@ -222,7 +222,17 @@ and not needed.
 - [ ] Before the Store submission: Pakko installed by the Store itself on a Windows 10 that never had it. On PakkoW10 the Store's
   1.14.1 did not start until a restart, but there the Microsoft-signed file had been installed first.
 - [ ] The site in both languages, once the files are on the latest release (a 404 until then).
-- [ ] For the user, before 2027-03-16: what follows the certificate, as every PC must trust the new one by hand first.
+- [x] What follows the certificate that ends 2027-03-16: T-F650.
+
+### T-F650 - a release certificate until 2031, and its key behind the owner's approval (P1, user, 2026-12-22)
+
+This release (the user, 2026-12-22): before the first self-updating install, so that those PCs trust the new one from the start.
+
+- [x] A self-signed certificate for five years with the same subject; its key in the `release` environment; a tag's build uses it.
+- [x] On device: refused while not trusted, the older Pakko goes on working; trusted, it goes over 1.14.1; the old one can go.
+- [ ] The site, after the tag: the new thumbprint in both languages, and a notice to whoever trusted the old one.
+- [ ] The user keeps a copy of the key's backup off this PC.
+- [ ] SignPath Foundation again (T-F10), as the Store listing is live now.
 
 ### T-F647 - a 7z of a large text folder looks stuck (P2, user, 2026-12-21)
 

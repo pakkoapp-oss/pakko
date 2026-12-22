@@ -1011,11 +1011,14 @@ the full design rationale.
 
 ## CI Signing Secret: New Supply-Chain Surface (T-F122)
 
-`.github/workflows/build.yml` signs the MSIX with the same local self-signed `CN=Pakko Dev`
-development certificate `Deploy.ps1` uses, exported once as a PFX and stored as two GitHub
-Actions repo secrets (`PAKKO_DEV_CERT_PFX_BASE64`, `PAKKO_DEV_CERT_PASSWORD`). This is a new
-supply-chain surface worth naming explicitly: a compromised repository or organization secret
-could be used to sign a malicious build that carries this project's dev-cert identity.
+`.github/workflows/build.yml` signs the MSIX of a push to `main`, which is not published, with the same
+local self-signed `CN=Pakko Dev` development certificate `Deploy.ps1` uses, exported once as a PFX and
+stored as two GitHub Actions repo secrets (`PAKKO_DEV_CERT_PFX_BASE64`, `PAKKO_DEV_CERT_PASSWORD`).
+From v1.14.2 on a release is signed with another certificate of the same subject (T-F650), whose key is in
+the `release` environment: only a `v*` tag's build gets it, after the owner's approval. This is a
+supply-chain surface worth naming explicitly: a compromised secret could be used to sign a malicious
+build that carries this project's identity. Up to v1.14.1 releases were signed with the development
+certificate, so a PC that still trusts it accepts what that key signs: delete it from Trusted People.
 
 **Why the residual risk is limited today:** the cert is the same self-signed, sideload-only
 certificate already described above — it carries no elevated trust of its own. It is not in the
@@ -1046,16 +1049,17 @@ and on Windows 10 the update was seen to come without a word. The new version is
 This makes the project's GitHub account matter more than it does for a file downloaded by hand:
 - A release is published in two steps, both the owner's: only the repository's administrator can create a
   `v*` tag, and the job that publishes waits for the administrator's approval (`docs/SIGNING.md`).
-- That does not guard the signing key itself: it is a repository secret, which a workflow changed by anyone
-  who can push a branch could read (see "CI Signing Secret" above). A package signed so would still have to
-  reach the latest release before an installed Pakko took it, and whoever can push can also edit a release.
-- Whoever can only replace a release's files cannot sign a package, but could offer an older Pakko that is
-  signed already: the file itself may allow a downgrade.
+- The key that signs a release is out of reach of a branch or a changed workflow: its environment serves `v*`
+  tags only, after that approval (see "CI Signing Secret" above).
+- A release's files and tag cannot be changed once it is published (GitHub's immutable releases, on since
+  2026-12-22). Whoever can push could still publish another release on an existing tag that has none; without
+  the key it can offer nothing but a Pakko that is signed already, such as an older one.
 - A release found bad is replaced by a newer version only; PCs that took it do not go back.
 
-An update must have the same name and publisher, and a signature the PC trusts. The certificate is valid
-until 2027-03-16. From v1.14.2 on the packages carry a timestamp, so those signed before that date can still be
-installed after it; earlier ones cannot, though an installed Pakko goes on working. A package signed with a new
+An update must have the same name and publisher, and a signature the PC trusts. The certificate of v1.14.2
+and later is `C017D2086430F3B498F8B4DFDC986C731EF9D1D1`, valid until 2031-12-22; its packages carry a timestamp, so
+they can still be installed after that date. Those up to v1.14.1 cannot be installed after 2027-03-16, when the
+certificate before it ends, though an installed Pakko goes on working. A package signed with a new
 certificate needs that certificate trusted first.
 
 Install the `.msixbundle` itself to keep every update a decision of your own, or take Pakko from the
