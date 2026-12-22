@@ -30,8 +30,8 @@ window, and a file that appears in the folder during an extraction is no longer 
 - **T-F646** - `Pakko-x64.appinstaller` and `Pakko-arm64.appinstaller`: the self-signed package, installed
   through one of them, is updated by Windows from the newest release. Windows may do so without asking:
   `SECURITY.md`, "Self-Updating Installs". The packages now carry a timestamp, so they can still be installed
-  after their certificate has ended, and say Windows 10 2004 as their oldest Windows, as the documents do;
-  they said 1809, on which Pakko was never supported.
+  after their certificate has ended, and Windows older than Windows 10 2004, the oldest one Pakko supports,
+  refuses them; they still named 1809.
 - **T-F647** - the progress of a 7z, tar.xz, tar.zst, tar.gz and tar.bz2 follows what is compressed, not
   what was read: xz and Zstandard take their blocks in at once, so a small folder stood at one percent for
   its whole run, and a large one promised 74 MB/s for two seconds and 6 MB/s after them.

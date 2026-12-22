@@ -30,7 +30,7 @@ public sealed class ReleaseWorkflowTests
     {
         string job = WorkflowJobs.Job(RepoRoot, "build.yml", "release");
 
-        job.Should().Contain("$prerelease = if (\"${{ github.ref_name }}\" -like '*-*') { @('--prerelease') } else { @() }");
+        job.Should().Contain("$prerelease = @(if (\"${{ github.ref_name }}\" -like '*-*') { '--prerelease' })");
         job.Should().Contain("gh release create \"${{ github.ref_name }}\" @assets @prerelease `");
     }
 
