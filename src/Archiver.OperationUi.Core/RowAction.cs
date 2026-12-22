@@ -9,26 +9,15 @@ namespace Archiver.OperationUi.Core;
 /// </summary>
 public abstract record RowAction
 {
-    public sealed record TogglePause : RowAction
-    {
-        public override WindowUpdate ApplyTo(OperationWindowModel model) => model.TogglePause();
-    }
+    public sealed record TogglePause : RowAction;
 
     /// <summary>The row's Cancel or Close button.</summary>
-    public sealed record Close : RowAction
-    {
-        public override WindowUpdate ApplyTo(OperationWindowModel model) => model.UserClosed();
-    }
+    public sealed record Close : RowAction;
 
-    public sealed record Conflict(ConflictChoice Choice, bool ApplyToAll) : RowAction
-    {
-        public override WindowUpdate ApplyTo(OperationWindowModel model) => model.AnswerConflict(Choice, ApplyToAll);
-    }
+    public sealed record Conflict(ConflictChoice Choice, bool ApplyToAll) : RowAction;
 
     public sealed record Password(string Value, bool ApplyToRemaining) : RowAction
     {
-        public override WindowUpdate ApplyTo(OperationWindowModel model) => model.SubmitPassword(Value, ApplyToRemaining);
-
         // A record's generated ToString prints every member; a password must never reach a log that way.
         protected override bool PrintMembers(StringBuilder builder)
         {
@@ -37,21 +26,22 @@ public abstract record RowAction
         }
     }
 
-    public sealed record DeclinePassword : RowAction
-    {
-        public override WindowUpdate ApplyTo(OperationWindowModel model) => model.DeclinePassword();
-    }
+    public sealed record DeclinePassword : RowAction;
 
-    public sealed record Confirm(bool Yes) : RowAction
-    {
-        public override WindowUpdate ApplyTo(OperationWindowModel model) => model.AnswerConfirm(Yes);
-    }
+    public sealed record Confirm(bool Yes) : RowAction;
 
-    public sealed record Escape(bool ApplyToAllChecked) : RowAction
-    {
-        public override WindowUpdate ApplyTo(OperationWindowModel model) => model.Escape(ApplyToAllChecked);
-    }
+    public sealed record Escape(bool ApplyToAllChecked) : RowAction;
 
     /// <summary>The own window (T-F268): one model, Esc without a prompt cancels as it always did.</summary>
-    public abstract WindowUpdate ApplyTo(OperationWindowModel model);
+    public WindowUpdate ApplyTo(OperationWindowModel model) => this switch
+    {
+        TogglePause => model.TogglePause(),
+        Close => model.UserClosed(),
+        Conflict c => model.AnswerConflict(c.Choice, c.ApplyToAll),
+        Password p => model.SubmitPassword(p.Value, p.ApplyToRemaining),
+        DeclinePassword => model.DeclinePassword(),
+        Confirm c => model.AnswerConfirm(c.Yes),
+        Escape e => model.Escape(e.ApplyToAllChecked),
+        _ => throw new InvalidOperationException($"No window action for {GetType().Name}"),
+    };
 }

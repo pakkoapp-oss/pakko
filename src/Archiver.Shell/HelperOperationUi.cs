@@ -242,10 +242,8 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
             }
             if (helperGone)
             {
-                // Closed by the user as the operation finished, or failed before any takeover. Cancelled and closed, only
-                // what went wrong is still news (T-F642).
-                if (message is not null && !(dismissed && message.Severity == MessageSeverity.Information))
-                    _owner._fallbackUi.ShowMessage(message);
+                // Closed by the user as the operation finished, or failed before any takeover.
+                ShowInFallback(message, dismissed);
                 return;
             }
 
@@ -273,7 +271,14 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
             }
             // T-F642: a window closed before the result reached it showed nobody that result.
             bool shown = !failed && _resultWritten.Task.Wait(_owner.CloseTimeout, CancellationToken.None) && _resultWritten.Task.Result;
-            if (!shown && !(dismissed && message.Severity == MessageSeverity.Information))
+            if (!shown)
+                ShowInFallback(message, dismissed);
+        }
+
+        // Cancelled and closed, only what went wrong is still news (T-F642).
+        private void ShowInFallback(OperationMessage? message, bool dismissed)
+        {
+            if (message is not null && !(dismissed && message.Severity == MessageSeverity.Information))
                 _owner._fallbackUi.ShowMessage(message);
         }
 
@@ -504,6 +509,24 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
                 _signal.Release();
         }
 
+        // What waits to be written; null when nothing will be written any more.
+        private List<ProtocolMessage>? TakeBatch()
+        {
+            lock (_lock)
+            {
+                if (_failed)
+                    return null;
+                List<ProtocolMessage> batch = [.. _queue];
+                _queue.Clear();
+                if (_pendingProgress is { } progress)
+                {
+                    batch.Add(progress);
+                    _pendingProgress = null;
+                }
+                return batch.Count == 0 && _disposed ? null : batch;
+            }
+        }
+
         private async Task PumpAsync()
         {
             try
@@ -511,21 +534,8 @@ internal sealed class HelperOperationUi(IHelperLauncher launcher, IOperationUi f
                 while (true)
                 {
                     await _signal.WaitAsync(CancellationToken.None).ConfigureAwait(false);
-                    List<ProtocolMessage> batch;
-                    lock (_lock)
-                    {
-                        if (_failed)
-                            return;
-                        batch = [.. _queue];
-                        _queue.Clear();
-                        if (_pendingProgress is { } progress)
-                        {
-                            batch.Add(progress);
-                            _pendingProgress = null;
-                        }
-                        if (batch.Count == 0 && _disposed)
-                            return;
-                    }
+                    if (TakeBatch() is not { } batch)
+                        return;
 
                     foreach (ProtocolMessage message in batch)
                     {
