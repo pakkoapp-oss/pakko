@@ -219,6 +219,8 @@ and not needed.
 - [x] Before they ship (the user's yes, 2026-12-22): a timestamp in the signature; a `-rc` tag published as a prerelease; `v*` tags
   only by the owner, and an approval before publishing; the package's oldest Windows is 19041, as the manifest says.
 - [x] On device: an install made by `.msixbundle` is taken over by the `.appinstaller`, also at the same version.
+- [ ] Before the Store submission: Pakko installed by the Store itself on a Windows 10 that never had it. On PakkoW10 the Store's
+  1.14.1 did not start until a restart, but there the Microsoft-signed file had been installed first.
 - [ ] The site in both languages, once the files are on the latest release (a 404 until then).
 - [ ] For the user, before 2027-03-16: what follows the certificate, as every PC must trust the new one by hand first.
 

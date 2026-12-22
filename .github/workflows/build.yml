@@ -753,7 +753,7 @@ jobs:
           }
           $assets += $sbomAssets
           # Installed copies ask the latest release for an update; GitHub never makes a prerelease the latest one.
-          $prerelease = if ("${{ github.ref_name }}" -like '*-*') { @('--prerelease') } else { @() }
+          $prerelease = @(if ("${{ github.ref_name }}" -like '*-*') { '--prerelease' })
           gh release create "${{ github.ref_name }}" @assets @prerelease `
             --title "${{ github.ref_name }}" `
             --notes-file $env:NOTES_PATH
