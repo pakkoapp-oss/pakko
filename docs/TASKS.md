@@ -232,7 +232,7 @@ This release (the user, 2026-12-22): before the first self-updating install, so 
 - [x] On device: refused while not trusted, the older Pakko goes on working; trusted, it goes over 1.14.1; the old one can go.
 - [ ] The site, after the tag: the new thumbprint in both languages, and a notice to whoever trusted the old one.
 - [ ] The user keeps a copy of the key's backup off this PC.
-- [ ] SignPath Foundation again (T-F10), as the Store listing is live now: `docs/SIGNING.md` and the site made ready 2026-12-22, the user submits.
+- [ ] SignPath Foundation again (T-F10), as the Store listing is live now: submitted by the user 2026-12-22, waiting for the answer.
 
 ### T-F647 - a 7z of a large text folder looks stuck (P2, user, 2026-12-21)
 
