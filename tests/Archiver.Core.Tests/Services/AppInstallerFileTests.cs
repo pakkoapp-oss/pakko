@@ -33,9 +33,10 @@ public sealed class AppInstallerFileTests : IDisposable
         bundle.Attribute("Uri")!.Value.Should().Be($"https://github.com/pakkoapp-oss/pakko/releases/download/v1.14.2/Pakko-{architecture}.msixbundle");
     }
 
-    // The person sees that an update is there, and nothing looks for one while Pakko is not in use.
+    // Nothing looks for an update while Pakko is not in use. ShowPrompt is what is asked of Windows, which may still update a
+    // desktop app without a word (SECURITY.md).
     [Fact]
-    public void Updates_AreLookedForOnlyWhenPakkoStarts_AndAreShown()
+    public void Updates_AreLookedForOnlyWhenPakkoStarts()
     {
         Run(Bundle(), "v1.14.2", "x64").ExitCode.Should().Be(0);
 
@@ -45,6 +46,14 @@ public sealed class AppInstallerFileTests : IDisposable
         onLaunch.Attribute("HoursBetweenUpdateChecks")!.Value.Should().Be("24");
         onLaunch.Attribute("ShowPrompt")!.Value.Should().Be("true");
         onLaunch.Attribute("UpdateBlocksActivation")!.Value.Should().Be("false");
+    }
+
+    [Fact]
+    public void APublisherWithMarkup_IsWrittenAsText()
+    {
+        Run(Bundle("CN=A &amp; &quot;B&quot;"), "v1.14.2", "x64").ExitCode.Should().Be(0);
+
+        XDocument.Load(Target).Root!.Element(Schema + "MainBundle")!.Attribute("Publisher")!.Value.Should().Be("CN=A & \"B\"");
     }
 
     // A file that names another version than its bundle has would fail on every PC that asks.
@@ -60,12 +69,12 @@ public sealed class AppInstallerFileTests : IDisposable
 
     private string Target => Path.Combine(_temp.FullName, "Pakko.appinstaller");
 
-    private string Bundle()
+    private string Bundle(string publisher = "CN=Pakko Dev")
     {
         string path = Path.Combine(_temp.FullName, "test.msixbundle");
         using ZipArchive zip = ZipFile.Open(path, ZipArchiveMode.Create);
         using var writer = new StreamWriter(zip.CreateEntry("AppxMetadata/AppxBundleManifest.xml").Open());
-        writer.Write("<Bundle xmlns=\"http://schemas.microsoft.com/appx/2013/bundle\"><Identity Name=\"PavloRybchenko.Pakko\" Publisher=\"CN=Pakko Dev\" Version=\"1.14.2.0\"/></Bundle>");
+        writer.Write($"<Bundle xmlns=\"http://schemas.microsoft.com/appx/2013/bundle\"><Identity Name=\"PavloRybchenko.Pakko\" Publisher=\"{publisher}\" Version=\"1.14.2.0\"/></Bundle>");
         return path;
     }
 

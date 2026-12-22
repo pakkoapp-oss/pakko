@@ -15102,9 +15102,18 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   Microsoft-signed file, so a link there would be dead for days after each release. `store` always has what the Store has.
 - *Not a step of the tag's run*, as certification ends hours or days later: a schedule, twice a day. It stays off, the
   workflow by hand only, until the point left open below is settled.
-- *The update check only when Pakko starts, with the prompt, no background task.* Nothing runs while Pakko is not in use,
-  and the person sees that an update is there. Windows still installs it later when the prompt is passed over, so
-  `SECURITY.md` says what an install through the file means.
+- *The update check only when Pakko starts, no background task.* Nothing runs while Pakko is not in use. The prompt is asked
+  for, but the `OnLaunch` page says it "currently shows a prompt for UWP applications but not for desktop applications", whose
+  update is "silent", and that it has no effect on a start from a desktop shortcut or the taskbar
+  (learn.microsoft.com/uwp/schemas/appinstallerschema/element-onlaunch). `SECURITY.md` says so.
+
+**An independent review (2026-12-22)** found no way for a wrong file past the checks. Changed after it:
+- *The `store` release is a prerelease,* which GitHub never makes the latest; `--latest=false` alone was a flag beside a release that
+  could win by its date once the newest version's release is withdrawn. It is a draft until its file is there.
+- *A stopped run is ended by the next one:* the old file is renamed, not deleted, before the new one takes its name; the title and
+  notes are compared on every run, as is the latest release. An older version in the catalogue is refused.
+- *The chain is built from the certificates in the bundle's own signature,* not fetched by the runner; the real 1.14.1.0
+  certificates are a test fixture, as every earlier test passed with a check that refused everything.
 
 **On the PakkoW10 VM (Windows 10 19045):**
 - Installed through an `.appinstaller` behind a redirect, as GitHub answers, with the bundles of the real v1.14.0 and

@@ -205,6 +205,9 @@ and not needed.
 
 - [x] `scripts/Get-StoreBundle.ps1`: fetch the bundle of a given version; it is kept only when its SHA-256 is the catalogue's, its
   signature is valid and Microsoft's, and its Identity is ours at that version. Tests for each refusal.
+- [ ] For the user, before the `.appinstaller` files ship (review, 2026-12-22): the certificate ends 2027-03-16 and the bundles have
+  no timestamp; a `v*` tag can be created by anyone who can push, and is signed and published with no approval; a `-rc` tag would
+  become the latest release, with no `.appinstaller` on it.
 - [ ] A workflow step once the Store publishes the version: attach `Pakko.store.msixbundle` to that GitHub release. A failure
   leaves the release as it was. The live version is read from the catalogue, never assumed from the tag.
 - [ ] The site's link only after the first asset is attached (`releases/latest/download/...` is a 404 until then, and again from

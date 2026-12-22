@@ -28,7 +28,8 @@ window, and a file that appears in the folder during an extraction is no longer 
   the checksums and the tar paths each had their own clock, and each failed in its own way (T-F632 to
   T-F634). The time of twelve paths is the same as before.
 - **T-F646** - `Pakko-x64.appinstaller` and `Pakko-arm64.appinstaller`: the self-signed package, installed
-  through one of them, looks for a newer release when it starts and offers it.
+  through one of them, is updated by Windows from the newest release. Windows may do so without asking:
+  `SECURITY.md`, "The Microsoft-Signed Bundle and Self-Updating Installs".
 - **T-F647** - the progress of a 7z, tar.xz, tar.zst, tar.gz and tar.bz2 follows what is compressed, not
   what was read: xz and Zstandard take their blocks in at once, so a small folder stood at one percent for
   its whole run, and a large one promised 74 MB/s for two seconds and 6 MB/s after them.
