@@ -381,6 +381,7 @@ section.divider { border-top: 1px solid var(--line); }
 }
 .dl-card h3 { font-size: 1.15rem; }
 .dl-card .note { font-size: 0.85rem; margin-top: auto; }
+.dl-card .notice { font-size: 0.9rem; border-left: 3px solid var(--accent); padding-left: var(--space-3); }
 .dl-card code { font-family: var(--mono); background: var(--accent-tint); padding: 2px 6px; border-radius: 4px; font-size: 0.85em; color: var(--accent-ink); }
 .dl-wide { grid-column: 1 / -1; }
 .dl-card .cta-row + .note { margin-top: 0; }
