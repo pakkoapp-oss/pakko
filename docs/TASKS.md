@@ -257,6 +257,10 @@ cannot spool beside. Without it those formats outside .NET would be refused in t
 Explorer menu snapshot, `pakko i`, Group Policy and the tests that pin tar.exe change with it.
 
 ### T-F10 — Code Signing
+- **Decided 2026-12-22 (user), once SignPath Foundation grants the certificate:** two levels. Our own `.exe` and `.dll` files are signed
+  first and the package is built from them, for the Store too, where Microsoft signs only the package around them; the MSIX of the site
+  and GitHub, and the standalone `pakko.exe`, are signed with the same certificate. The self-signed package's publisher changes with it,
+  so those installs need one reinstall; Store and site packages stay two different apps for Windows. Not part of v1.14.2.
 - **Batch 12 (2026-11-23):** stays open past the v1.12.0 wave: it waits on a signing provider (SignPath rejected 2026-07-23), the user's choice (`docs/DECISIONS.md`, "Batch 12 (v1.12.0)")
 - [ ] **Status:** future. **SignPath Foundation eligibility resolved 2026-07-23: rejected** (see
       T-F124's Status and `DECISIONS.md`'s T-F124 rejection entry) — insufficient public-visibility
