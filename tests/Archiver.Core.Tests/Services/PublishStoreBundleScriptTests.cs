@@ -34,6 +34,19 @@ public sealed class PublishStoreBundleScriptTests : IDisposable
         exitCode.Should().Be(0, output);
         Assets().Should().Equal([("Pakko.store.msixbundle", New)]);
         Calls().Should().NotContain(c => c.StartsWith("release create", StringComparison.Ordinal));
+        Calls().Should().ContainSingle(c => c.StartsWith("release edit", StringComparison.Ordinal)).Which.Should().Contain("--latest=false");
+    }
+
+    // The site, and every self-updating install, ask the latest release for their files.
+    [Fact]
+    public void AStoreReleaseThatBecameTheLatest_IsAnError()
+    {
+        Given(assets: [("Pakko.store.msixbundle", Old)]);
+
+        (int exitCode, string output) = Run("latest");
+
+        exitCode.Should().NotBe(0);
+        output.Should().Contain("is the latest release now");
     }
 
     [Fact]
@@ -105,6 +118,7 @@ public sealed class PublishStoreBundleScriptTests : IDisposable
                 Get-Content -Raw "$PSScriptRoot/release.json"
                 exit 0
             }
+            if ($line -like 'api repos/o/r/releases/latest *') { $env:FAULT -eq 'latest' ? 'store' : 'v1'; exit 0 }
             if ($line -like 'release create*') { [void]$releases.Add([pscustomobject]@{ tag_name = 'store'; assets = @() }) }
             elseif ($line -like 'release upload*') {
                 if ($env:FAULT -eq 'upload') { exit 1 }

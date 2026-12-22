@@ -15100,14 +15100,18 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
 **Choices made without the user (2026-12-22), to be looked at together:**
 - *One `store` release, not an asset on each version's own.* From a tag to its certification `releases/latest` has no
   Microsoft-signed file, so a link there would be dead for days after each release. `store` always has what the Store has.
-- *A schedule (twice a day), not a step of the tag's run.* Certification ends hours or days later.
+- *Not a step of the tag's run*, as certification ends hours or days later: a schedule, twice a day. It stays off, the
+  workflow by hand only, until the point left open below is settled.
 - *The update check only when Pakko starts, with the prompt, no background task.* Nothing runs while Pakko is not in use,
   and the person sees that an update is there. Windows still installs it later when the prompt is passed over, so
   `SECURITY.md` says what an install through the file means.
 
 **On the PakkoW10 VM (Windows 10 19045):**
 - Installed through an `.appinstaller` behind a redirect, as GitHub answers, with the bundles of the real v1.14.0 and
-  v1.14.1 releases: 1.14.0.0 installed, then 1.14.1.0 over it.
+  v1.14.1 releases: 1.14.0.0 installed, then 1.14.1.0 over it. Both times `Add-AppxPackage -AppInstallerFile` was run by hand: the check Windows
+  makes itself when Pakko starts needs a signed-in desktop and has not been seen yet, nor what it does when the first
+  start is an Explorer command or `pakko` in a script. The address Windows recorded (`Package.GetAppInstallerInfo`) is the
+  lasting one, not the one it was redirected to.
 - **The two packages do not live side by side.** Same name, another publisher: Windows refuses the second one: "a
   different package ... with the same name is already installed. Remove package ... before installing".
   Whoever changes from one to the other removes Pakko first.
