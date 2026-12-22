@@ -32,6 +32,9 @@ window, and a file that appears in the folder during an extraction is no longer 
   `SECURITY.md`, "Self-Updating Installs". The packages now carry a timestamp, so they can still be installed
   after their certificate has ended, and Windows older than Windows 10 2004, the oldest one Pakko supports,
   refuses them; they still named 1809.
+- **T-F650** - the self-signed packages are signed with a new certificate, valid until December 2031; the one
+  before it ends in March 2027. Whoever installed Pakko from the site or from GitHub trusts the new one once;
+  the Store's Pakko is not affected. The new key is used only for a release the owner has approved.
 - **T-F647** - the progress of a 7z, tar.xz, tar.zst, tar.gz and tar.bz2 follows what is compressed, not
   what was read: xz and Zstandard take their blocks in at once, so a small folder stood at one percent for
   its whole run, and a large one promised 74 MB/s for two seconds and 6 MB/s after them.

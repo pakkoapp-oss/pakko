@@ -202,12 +202,19 @@ path alongside everything above, not a replacement for local `Deploy.ps1`/`Publi
   sideload-only self-signed cert — see below); it stays a workflow-run artifact, downloaded
   manually to hand to testers, same as today.
 
-**Signing identity:** CI signs with the exact same local `CN=Pakko Dev` dev cert `Deploy.ps1`
+**Signing identity:** a push to `main` signs with the exact same local `CN=Pakko Dev` dev cert `Deploy.ps1`
 uses (thumbprint `D2EC5F2C451ED0EBE94B8168A68E5B813954CC75`), exported once as a PFX and stored
 as two repo secrets, `PAKKO_DEV_CERT_PFX_BASE64` and `PAKKO_DEV_CERT_PASSWORD`. See
-`build.yml`'s header comment for the exact swap point once T-F10 (SignPath Foundation) issues a
-real certificate — only those two secrets (and the thumbprint constant next to them) need to
-change, nothing else in the workflow.
+`build.yml`'s header comment.
+
+A `v*` tag signs with the release certificate (T-F650, thumbprint `C017D2086430F3B498F8B4DFDC986C731EF9D1D1`,
+until 2031-12-22, the same subject, so an update goes over an older install). Its secrets,
+`PAKKO_RELEASE_CERT_PFX_BASE64` and `PAKKO_RELEASE_CERT_PASSWORD`, are in the `release` environment, which
+gives them out only after the owner's approval. Do not keep it in `Cert:\CurrentUser\My`: `Setup-DevCert.ps1`
+deletes every `CN=Pakko Dev` there. The owner keeps a backup of the PFX outside the repository; without it and
+the secret no update can be signed. The next one: `New-SelfSignedCertificate -Subject 'CN=Pakko Dev' -Type
+CodeSigningCert -KeyUsage DigitalSignature -KeyLength 3072 -HashAlgorithm SHA256 -KeyExportPolicy Exportable
+-NotAfter (Get-Date).AddYears(5)`, the two secrets, the thumbprint in `build.yml` and on both site pages.
 
 ---
 
