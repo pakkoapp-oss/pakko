@@ -32,7 +32,7 @@ concurrency:
 # Two self-signed certificates with one subject, "CN=Pakko Dev", so Windows takes both for one app.
 # A push to main signs with the local dev cert Deploy.ps1 uses (two repo secrets); it is not published.
 # A v* tag signs with the release cert, whose secrets are in the `release` environment: a job gets them
-# only after the owner's approval. TODO(T-F10): a certificate from a public CA replaces the second one.
+# only after the owner's approval. A certificate from a public CA is to replace the second one (T-F10).
 #   PAKKO_DEV_CERT_PFX_BASE64, PAKKO_DEV_CERT_PASSWORD         (repo secrets) — PFX export, its password
 #   PAKKO_RELEASE_CERT_PFX_BASE64, PAKKO_RELEASE_CERT_PASSWORD (secrets of the environment `release`)
 #
