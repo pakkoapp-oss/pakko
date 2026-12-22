@@ -85,14 +85,18 @@ public sealed class TarHelperCreationTests : IDisposable
         var random = new Random(647);
         await File.WriteAllLinesAsync(source, Enumerable.Range(0, 900_000).Select(_ => random.Next(10_000).ToString(System.Globalization.CultureInfo.InvariantCulture)));
         var reports = new List<ProgressReport>();
+        var clock = Stopwatch.StartNew();
 
         ArchiveResult result = await new TarSandboxedService(Policy, Gate.Value).CompressAsync(
             new ArchiveOptions { SourcePaths = [source], DestinationFolder = _temp.Path, ArchiveName = "a", Format = format, CompressionLevel = level },
             new SynchronousProgress(reports.Add));
+        clock.Stop();
 
         result.Errors.Should().BeEmpty();
         reports.Select(r => r.Percent).Should().BeInAscendingOrder();
-        reports.Count(r => r.Percent is > 0 and < 99).Should().BeGreaterThan(5);
+        // A run reports at most every 200 ms, and CI writes the bzip2 one in half a second.
+        int due = (int)Math.Min(5, clock.Elapsed / TimeSpan.FromMilliseconds(600));
+        reports.Count(r => r.Percent is > 0 and < 99).Should().BeGreaterThanOrEqualTo(due, $"the run took {clock.Elapsed.TotalSeconds:N1} s");
         reports[^1].Percent.Should().Be(100);
     }
 
