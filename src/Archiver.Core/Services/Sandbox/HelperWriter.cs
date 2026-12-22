@@ -134,24 +134,24 @@ internal static class HelperWriter
     internal static ReadOnlyMemory<byte> End { get; } = new[] { EndFrame };
 
     /// <summary>
-    /// One creation: the helper, in a sandbox of its own, writes <paramref name="archivePath"/> (made new
+    /// One creation: the helper, in a sandbox of its own, writes <paramref name="target"/>'s archive (made new
     /// here and handed over as a handle, so the sandbox has no right on its folder) from what
-    /// <paramref name="feed"/> sends. A 7z spools in <paramref name="spoolFolder"/> (T-F342: never the
+    /// <paramref name="feed"/> sends. A 7z spools in its spool folder (T-F342: never the
     /// system drive's temporary folder; <see cref="TarSandboxScope.SpoolIn"/>). The helper's job holds it to
     /// <paramref name="memoryLimitBytes"/> (T-F618, <see cref="MemoryBudget.Writer(long)"/>). Null when the
     /// helper wrote the whole archive, else why not. <paramref name="work"/> follows the run (T-F647).
     /// </summary>
     internal static async Task<string?> CreateAsync(
-        string helperPath, IReadOnlyList<string> arguments, string archivePath, string? spoolFolder, long memoryLimitBytes,
+        string helperPath, IReadOnlyList<string> arguments, (string ArchivePath, string? SpoolFolder) target, long memoryLimitBytes,
         Func<Stream, CancellationToken, Task> feed, CancellationToken cancellationToken, HelperWorkEstimate? work = null)
     {
         using var scope = TarSandboxScope.CreateForWriter(helperPath);
-        if (spoolFolder is not null)
+        if (target.SpoolFolder is { } spoolFolder)
             scope.SpoolIn(spoolFolder);
         var output = new ArchiveHelperOutput(ArchiveHelperMode.Create);
         ArchiveHelperExit exit;
         string limitHit;
-        await using (var archive = new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        await using (var archive = new FileStream(target.ArchivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
             (exit, limitHit) = await scope.RunWriterAsync(arguments, archive.SafeFileHandle, feed, output, memoryLimitBytes, cancellationToken,
                 work is null ? null : work.Used).ConfigureAwait(false);

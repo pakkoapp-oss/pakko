@@ -88,14 +88,14 @@ public sealed partial class TarSandboxedService
             if (SevenZipStreamWriter.Applies(options, writer.Capabilities))
             {
                 streamWritten?.Invoke();
-                return SevenZipStreamWriter.CreateAsync(writer.HelperPath, options, tempPath, work.Folder("7z"),
+                return SevenZipStreamWriter.CreateAsync(writer.HelperPath, options, (tempPath, work.Folder("7z")),
                     entries => new HelperWriter.Feed(items, reading.Pause, reading.Share, onBytes, reading.OnUnopened, entries),
                     cancellationToken, headerRunStarting, estimate);
             }
             var feed = new HelperWriter.Feed(items, reading.Pause, reading.Share, onBytes, reading.OnUnopened);
             // T-F342: the 7z writer's spool stays in the destination's work root, never %TEMP%.
             string? spool = options.Format == ArchiveContainerFormat.SevenZip ? work.Folder("7z") : null;
-            return HelperWriter.CreateAsync(writer.HelperPath, HelperWriter.Arguments(options), tempPath, spool, MemoryBudget.Writer(options), feed.WriteAsync, cancellationToken, estimate);
+            return HelperWriter.CreateAsync(writer.HelperPath, HelperWriter.Arguments(options), (tempPath, spool), MemoryBudget.Writer(options), feed.WriteAsync, cancellationToken, estimate);
         };
 
     // T-F647: the formats the helper writes as an xz on several threads; every other takes a byte in as it works on it.

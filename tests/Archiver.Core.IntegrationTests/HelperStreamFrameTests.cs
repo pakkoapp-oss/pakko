@@ -154,7 +154,7 @@ public sealed class HelperStreamFrameTests : IDisposable
     private async Task<(string? Failure, string Archive)> CreateAsync(string[] arguments, params byte[][] frames)
     {
         string archive = Path.Combine(_temp.Path, Guid.NewGuid().ToString("N")[..8] + ".out");
-        string? failure = await HelperWriter.CreateAsync(ArchiveHelperBuild.ExePath, arguments, archive, null, MemoryBudget.Writer(MemoryBudget.DefaultCreation), async (pipe, ct) =>
+        string? failure = await HelperWriter.CreateAsync(ArchiveHelperBuild.ExePath, arguments, (archive, null), MemoryBudget.Writer(MemoryBudget.DefaultCreation), async (pipe, ct) =>
         {
             try
             {
