@@ -731,6 +731,13 @@ jobs:
             $copy = Join-Path $stable "Pakko-$architecture.msixbundle"
             Copy-Item -LiteralPath $bundle[0] -Destination $copy
             $assets += $copy
+            # T-F646: installed through this file, the package updates itself. Not for a prerelease tag
+            # (vX.Y.Z-rc.N): nobody who installed a release is to be moved to one.
+            if ("${{ github.ref_name }}" -notlike '*-*') {
+              $installer = Join-Path $stable "Pakko-$architecture.appinstaller"
+              .\scripts\New-AppInstaller.ps1 -BundlePath $copy -Tag "${{ github.ref_name }}" -Architecture $architecture -OutputPath $installer
+              $assets += $installer
+            }
           }
           $signer = (Get-AuthenticodeSignature -LiteralPath $msixAssets[0]).SignerCertificate
           if (-not $signer) { throw "No signer certificate on $($msixAssets[0])." }

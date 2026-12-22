@@ -1035,6 +1035,30 @@ to CI at all. Tracked as a T-F10 Phase 1 follow-up, not solved by this task.
 
 ---
 
+## The Microsoft-Signed Bundle and Self-Updating Installs (T-F646)
+
+**`Pakko.store.msixbundle`**, on the `store` release, is the file the Microsoft Store itself installs, for PCs
+where the Store app cannot be used. Partner Center offers no download of it, so
+`.github/workflows/store-bundle.yml` takes it from Microsoft's own delivery service, the one the Store app
+asks, without an account; no third-party site is involved. The service is not documented for this use and
+hands the file over plain http, so nothing it says is trusted. The file is published only when all three
+hold (`scripts/StoreBundle.ps1`): its SHA-256 is the one in the Store's catalogue, read over https; Windows
+finds its signature valid, and the certificate is Pakko's, for Store signing, under Microsoft Root
+Certificate Authority 2011; its Identity is Pakko's at the catalogue's version. Anything else leaves the
+release as it was. The job holds no signing key and no secret but the repository's own token.
+
+You can check a downloaded copy yourself: `Get-AuthenticodeSignature .\Pakko.store.msixbundle` must say
+`Valid`, with an issuer `Microsoft Marketplace CA`.
+
+**`Pakko-<arch>.appinstaller`** installs the self-signed package and makes Windows look for a newer release
+when Pakko starts, at most once a day, and tell the person when there is one. An update must carry the
+same certificate, or Windows refuses it. This widens what is said above about the signing secret: whoever
+held both that key and the right to publish a release here could reach the PCs installed this way without
+anyone downloading a file again. Install the `.msixbundle` itself to keep every update a decision of
+your own; the Microsoft-signed bundle does not depend on that key at all.
+
+---
+
 ## Component List (SBOM) and Build Attestations (T-F125, T-F365)
 
 Every GitHub Release carries, next to each MSIX and CLI zip, a CycloneDX 1.6 SBOM

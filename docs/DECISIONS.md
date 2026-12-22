@@ -15084,6 +15084,39 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
 
+## T-F646 - the Microsoft-signed bundle, and updates of the self-signed package (2026-12-22)
+
+**Request shapes** (all anonymous, checked 2026-12-22 with 1.13.1.0 and 1.14.1.0):
+- `GET https://displaycatalog.mp.microsoft.com/v7.0/products/9P5MW010D8PR?market=US&languages=en-US&fieldsTemplate=Details`:
+  `Product.DisplaySkuAvailabilities[0].Sku.Properties` has `Packages[]` (`PackageFullName`, `Hash` = base64 SHA-256,
+  `MaxDownloadSizeInBytes`), the newest two versions, and `FulfillmentData.WuCategoryId`.
+- `POST https://fe3.delivery.mp.microsoft.com/ClientWebService/client.asmx`, SOAP 1.2 with an empty MSA ticket: `GetCookie`;
+  `SyncUpdates` for the `WuCategoryId`, repeated with every update id returned so far in `InstalledNonLeafUpdateIDs` until
+  a `PackageMoniker` is the wanted full name (the third round); then `/secured` `GetExtendedUpdateInfo2` for the file's
+  addresses. It names two files; the bundle is the one whose SHA-256 is the catalogue's. The addresses answer over http
+  only: the certificate of the https side is for another host.
+- StoreLib (MPL-2.0) showed the message names; its device ticket is not used and not needed.
+
+**Choices made without the user (2026-12-22), to be looked at together:**
+- *One `store` release, not an asset on each version's own.* From a tag to its certification `releases/latest` has no
+  Microsoft-signed file, so a link there would be dead for days after each release. `store` always has what the Store has.
+- *A schedule (twice a day), not a step of the tag's run.* Certification ends hours or days later.
+- *The update check only when Pakko starts, with the prompt, no background task.* Nothing runs while Pakko is not in use,
+  and the person sees that an update is there. Windows still installs it later when the prompt is passed over, so
+  `SECURITY.md` says what an install through the file means.
+
+**On the PakkoW10 VM (Windows 10 19045):**
+- Installed through an `.appinstaller` behind a redirect, as GitHub answers, with the bundles of the real v1.14.0 and
+  v1.14.1 releases: 1.14.0.0 installed, then 1.14.1.0 over it.
+- **The two packages do not live side by side.** Same name, another publisher: Windows refuses the second one: "a
+  different package ... with the same name is already installed. Remove package ... before installing".
+  Whoever changes from one to the other removes Pakko first.
+- **Open:** the Microsoft-signed bundle installed from a file (`SignatureKind` Store), but in a session with no
+  signed-in desktop its programs did not start (error 1920, AppModel status 0x20), and the Store's update scan failed for
+  the missing logon session. Whether it runs, and is updated, on a signed-in desktop decides if the site may offer it.
+
+---
+
 ## T-F647 - progress follows the work done, not the input taken in (2026-12-22)
 
 **Found by:** the user, 2026-12-21: "Add to t599.7z" on 2 GB of text ran at 74 MB/s for seconds, then at 5-9 MB/s, in jumps.

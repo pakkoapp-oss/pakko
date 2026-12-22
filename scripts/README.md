@@ -150,6 +150,15 @@ name):
 The command is winget's symlink in `%LOCALAPPDATA%\Microsoft\WinGet\Links` (T-F361); the
 install folder no longer goes on `PATH` (see `docs/CLI.md`, Distribution).
 
+### The Store's bundle and self-updating installs (T-F646)
+
+`Get-StoreBundle.ps1` downloads the bundle Microsoft signed, the newest or `-Version 1.14.1.0`, and keeps it
+only when hash, signature and Identity are right (`SECURITY.md`, "The Microsoft-Signed Bundle and
+Self-Updating Installs"). `.github/workflows/store-bundle.yml` runs `Publish-StoreBundle.ps1` twice a day, and
+by hand after a certification: `gh workflow run store-bundle.yml`. It keeps `Pakko.store.msixbundle` on
+the release tagged `store`, which is never the latest one. `New-AppInstaller.ps1` writes the release's
+`Pakko-<arch>.appinstaller` in `build.yml`.
+
 ### PAR2 test oracles (T-F275)
 
 ```powershell
