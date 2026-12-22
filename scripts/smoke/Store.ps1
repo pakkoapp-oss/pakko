@@ -188,6 +188,10 @@ Add-SmokeStep 'REL-008' {
         $bundle = Get-ReleaseFile $release "Archiver.App_$($release.Version).0_$architecture.msixbundle"
         $copy = Get-ReleaseFile $release "Pakko-$architecture.msixbundle"
         Assert-Smoke ((Get-FileHash -LiteralPath $copy).Hash -eq (Get-FileHash -LiteralPath $bundle).Hash) "Pakko-$architecture.msixbundle is not the tag's $architecture bundle"
+        # T-F646: what an installed package reads when it looks for an update.
+        $installer = ([xml](Get-Content -LiteralPath (Get-ReleaseFile $release "Pakko-$architecture.appinstaller") -Raw)).AppInstaller
+        Assert-Smoke ($installer.Version -eq "$($release.Version).0" -and $installer.MainBundle.Version -eq $installer.Version) "Pakko-$architecture.appinstaller is for version $($installer.Version)"
+        Assert-Smoke ($installer.MainBundle.Uri -like "*/$($release.Tag)/Pakko-$architecture.msixbundle") "Pakko-$architecture.appinstaller installs $($installer.MainBundle.Uri)"
         $signer = (Get-AuthenticodeSignature -LiteralPath $bundle).SignerCertificate
     }
     $cer = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new((Get-ReleaseFile $release 'Pakko-signing.cer'))

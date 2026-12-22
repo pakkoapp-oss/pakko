@@ -213,7 +213,7 @@ signature valid, issued by Microsoft Marketplace CA. It is one bundle for x64 an
 and may change; no third-party site is involved. StoreLib (MPL-2.0) carries somebody's device ticket in its source: not used,
 and not needed.
 
-- [ ] `scripts/Get-StoreBundle.ps1`: fetch the bundle of a given version; it is kept only when its SHA-256 is the catalogue's, its
+- [x] `scripts/Get-StoreBundle.ps1`: fetch the bundle of a given version; it is kept only when its SHA-256 is the catalogue's, its
   signature is valid and Microsoft's, and its Identity is ours at that version. Tests for each refusal.
 - [ ] A workflow step once the Store publishes the version: attach `Pakko.store.msixbundle` to that GitHub release. A failure
   leaves the release as it was. The live version is read from the catalogue, never assumed from the tag.
