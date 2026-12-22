@@ -125,9 +125,25 @@ function Assert-StoreFileHash([string] $Path, [string] $Sha256) {
     if ($actual -ne $Sha256) { throw "The file's SHA-256 is $actual, the Store's catalogue has $Sha256." }
 }
 
+# The certificates a bundle's signature carries: with them the chain is built without asking the network for one.
+function Get-BundleCertificate([string] $Path) {
+    $bundle = [System.IO.Compression.ZipFile]::OpenRead($Path)
+    try {
+        $entry = $bundle.GetEntry('AppxSignature.p7x')
+        if (-not $entry) { throw 'The bundle has no AppxSignature.p7x.' }
+        $bytes = [System.IO.MemoryStream]::new()
+        $stream = $entry.Open()
+        try { $stream.CopyTo($bytes) } finally { $stream.Dispose() }
+    } finally { $bundle.Dispose() }
+    $signature = [System.Security.Cryptography.Pkcs.SignedCms]::new()
+    # The four bytes before the signature are the format's own mark, "PKCX".
+    $signature.Decode([byte[]]($bytes.ToArray() | Select-Object -Skip 4))
+    return $signature.Certificates
+}
+
 # The Store signs with a certificate valid for days, so its chain is built for the time it was issued; whether the
 # signature held when it was made is Windows' own verdict, the status.
-function Assert-StoreSignature([string] $Status, [System.Security.Cryptography.X509Certificates.X509Certificate2] $Signer) {
+function Assert-StoreSignature([string] $Status, [System.Security.Cryptography.X509Certificates.X509Certificate2] $Signer, $Others = @()) {
     if ($Status -ne 'Valid' -or -not $Signer) { throw "The file's signature is not valid: $Status." }
     if ($Signer.Subject -ne $script:StorePublisher) { throw "The file is signed for $($Signer.Subject), not $script:StorePublisher." }
     $chain = [System.Security.Cryptography.X509Certificates.X509Chain]::new()
@@ -135,10 +151,11 @@ function Assert-StoreSignature([string] $Status, [System.Security.Cryptography.X
         $chain.ChainPolicy.RevocationMode = 'NoCheck'
         $chain.ChainPolicy.VerificationTime = $Signer.NotBefore.AddMinutes(1)
         [void]$chain.ChainPolicy.ApplicationPolicy.Add([System.Security.Cryptography.Oid]::new($script:StoreSigningUsage))
+        foreach ($other in $Others) { [void]$chain.ChainPolicy.ExtraStore.Add($other) }
         $built = $chain.Build($Signer)
         $root = $chain.ChainElements[$chain.ChainElements.Count - 1].Certificate.Thumbprint
         if (-not $built -or $root -ne $script:MicrosoftRootThumbprint) {
-            throw "The file is not signed by the Microsoft Store: $($Signer.Issuer) $(-join $chain.ChainStatus.StatusInformation)".TrimEnd() + '.'
+            throw "The file is not signed by the Microsoft Store: $($Signer.Issuer) $(-join ($chain.ChainStatus | ForEach-Object StatusInformation))".TrimEnd() + '.'
         }
     } finally { $chain.Dispose() }
 }
@@ -160,7 +177,8 @@ function Assert-StoreBundleIdentity([string] $Path, [version] $Version) {
 function Assert-StoreBundle([string] $Path, $Package) {
     Assert-StoreFileHash $Path $Package.Sha256
     $signature = Get-AuthenticodeSignature -LiteralPath $Path
-    Assert-StoreSignature $signature.Status $signature.SignerCertificate
+    $others = $signature.Status -eq 'Valid' ? (Get-BundleCertificate $Path) : @()
+    Assert-StoreSignature -Status $signature.Status -Signer $signature.SignerCertificate -Others $others
     Assert-StoreBundleIdentity $Path $Package.Version
 }
 

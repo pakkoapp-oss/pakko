@@ -99,7 +99,8 @@ in-process inside `explorer.exe`, so a crash in the extension cannot bring down 
 
 **No network access**
 The application makes no network requests of its own: no telemetry, no update checks, no cloud
-storage. Pakko registers no URI scheme; it opens only paths handed to it by Explorer (context menu,
+storage. Windows itself looks for updates of a Store install, and of one made through an
+`.appinstaller` file ("The Microsoft-Signed Bundle and Self-Updating Installs" below). Pakko registers no URI scheme; it opens only paths handed to it by Explorer (context menu,
 file association) or picked by the user in Pakko. A network path (UNC) handed over this way is
 accessed by Windows with the user's credentials, as for any other application. See "Advisory:
 `pakko://` Links in Earlier Versions" below.
@@ -1043,18 +1044,32 @@ asks, without an account; no third-party site is involved. The service is not do
 hands the file over plain http, so nothing it says is trusted. The file is published only when all three
 hold (`scripts/StoreBundle.ps1`): its SHA-256 is the one in the Store's catalogue, read over https; Windows
 finds its signature valid, and the certificate is Pakko's, for Store signing, under Microsoft Root
-Certificate Authority 2011; its Identity is Pakko's at the catalogue's version. Anything else leaves the
-release as it was. The job holds no signing key and no secret but the repository's own token.
+Certificate Authority 2011; its Identity is Pakko's at the catalogue's version. Anything else never
+reaches the release. The job holds no signing key and no secret but the repository's own token.
 
 You can check a downloaded copy yourself: `Get-AuthenticodeSignature .\Pakko.store.msixbundle` must say
-`Valid`, with an issuer `Microsoft Marketplace CA`.
+`Valid`, and its `SignerCertificate` must have the subject `CN=EF3EC84C-8287-4FC3-BB4F-FCCEBA116BCE`, which
+is Pakko's in the Store, and an issuer that starts with `CN=Microsoft Marketplace CA`. The issuer alone
+says only that some Store app was signed.
 
 **`Pakko-<arch>.appinstaller`** installs the self-signed package and makes Windows look for a newer release
-when Pakko starts, at most once a day, and tell the person when there is one. An update must carry the
-same certificate, or Windows refuses it. This widens what is said above about the signing secret: whoever
-held both that key and the right to publish a release here could reach the PCs installed this way without
-anyone downloading a file again. Install the `.msixbundle` itself to keep every update a decision of
-your own; the Microsoft-signed bundle does not depend on that key at all.
+when Pakko starts, at most once a day. The request goes from Windows to github.com. **Take it that an update
+installs without asking:** the file asks Windows for a prompt, but Microsoft documents that prompt for UWP
+apps only and calls the update of a desktop app silent.
+
+This makes the project's GitHub account matter more than it does for a file downloaded by hand:
+- Whoever can push a `v*` tag here can reach the PCs installed this way: the tag's build signs and publishes
+  by itself (see "CI Signing Secret" above). The signing key is not needed separately.
+- Whoever can only replace a release's files cannot sign a package, but could offer an older Pakko that is
+  signed already: the file itself may allow a downgrade.
+- A release found bad is replaced by a newer version only; PCs that took it do not go back.
+
+An update must have the same name and publisher, and a signature the PC trusts. The certificate is valid
+until 2027-03-16 and the bundles carry no timestamp, so after that date they no longer install, though an
+installed Pakko goes on working; a package signed with a new certificate needs that certificate trusted first.
+
+Install the `.msixbundle` itself to keep every update a decision of your own; the Microsoft-signed bundle
+does not depend on that key at all.
 
 ---
 

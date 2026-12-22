@@ -72,6 +72,21 @@ public sealed class StoreBundleScriptTests : IDisposable
         ShouldRefuse($"Assert-StoreSignature '{status}' ([Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadCertificateFromFile('{cer}'))", reason);
     }
 
+    // The certificates of the real 1.14.1.0: without them, a check that refuses everything would pass every test here.
+    [Fact]
+    public void TheStoresOwnSignature_IsTaken()
+    {
+        (int exitCode, string output) = Run($"{StoreCertificates} Assert-StoreSignature 'Valid' $certificates[0] $certificates");
+
+        exitCode.Should().Be(0, output);
+    }
+
+    [Theory]
+    [InlineData("MicrosoftRootThumbprint", "0000")]
+    [InlineData("StoreSigningUsage", "1.3.6.1.4.1.311.76.3.99")]
+    public void TheStoresSignature_UnderAnotherRootOrForAnotherUse_IsRefused(string expected, string value) =>
+        ShouldRefuse($"{StoreCertificates} $script:{expected} = '{value}'; Assert-StoreSignature 'Valid' $certificates[0] $certificates", "not signed by the Microsoft Store");
+
     // --- The bundle's identity ---
 
     [Fact]
@@ -89,6 +104,29 @@ public sealed class StoreBundleScriptTests : IDisposable
     [InlineData(null, null, null, "not an app bundle")]
     public void AnotherBundle_IsRefused(string? name, string? publisher, string? version, string reason) =>
         ShouldRefuse($"Assert-StoreBundleIdentity '{Bundle(name, publisher, version)}' '1.14.1.0'", reason);
+
+    // --- The service's answers ---
+
+    // Each answer opens the next: the app is offered only once the updates before it are named.
+    [Fact]
+    public void TheFilesAddress_IsFoundInALaterRound()
+    {
+        const string Service = """
+            $script:rounds = 0
+            function Invoke-DeliveryService([string] $Address, [string] $Action, [string] $Body) {
+                if ($Action -eq 'GetCookie') { return [xml]'<r><Expiration>e</Expiration><EncryptedData>d</EncryptedData></r>' }
+                if ($Action -eq 'GetExtendedUpdateInfo2') { return [xml]'<r><FileLocation><Url>http://h/one</Url></FileLocation><FileLocation><Url>http://h/two</Url></FileLocation></r>' }
+                $script:rounds++
+                if ($Body -notlike '*<int>7</int>*') { return [xml]'<r><NewUpdates><UpdateInfo><ID>7</ID></UpdateInfo></NewUpdates></r>' }
+                return [xml]'<r><NewUpdates><UpdateInfo><ID>8</ID><Xml>&lt;UpdateIdentity UpdateID="22222222-2222-2222-2222-222222222222" RevisionNumber="1" /&gt;&lt;AppxMetadata PackageMoniker="p" /&gt;</Xml></UpdateInfo></NewUpdates></r>'
+            }
+            """;
+
+        (int exitCode, string output) = Run($"{Service}\n$a = Get-StoreFileAddress ([pscustomobject]@{{ FullName = 'p'; Category = [guid]::Empty }}); \"$script:rounds $a\"");
+
+        exitCode.Should().Be(0, output);
+        output.Trim().Should().Be("2 http://h/one http://h/two");
+    }
 
     // --- The download: whatever is refused, the bundle already there stays ---
 
@@ -116,6 +154,49 @@ public sealed class StoreBundleScriptTests : IDisposable
         (await File.ReadAllTextAsync(target)).Should().Be("the old one");
         Directory.GetFiles(Path.GetDirectoryName(target)!).Should().ContainSingle();
     }
+
+    // The service names more files than the bundle.
+    [Fact]
+    public async Task TheRightFile_AfterAWrongOne_TakesTheOldOnesPlace()
+    {
+        byte[] served = await File.ReadAllBytesAsync(Bundle());
+        string target = Path.Combine(_temp.FullName, "Pakko.store.msixbundle");
+        await File.WriteAllTextAsync(target, "the old one");
+        using HttpListener listener = Listen(out string address);
+        var serving = Task.Run(async () =>
+        {
+            await ServeOneAsync(listener, [1, 2, 3]);
+            await ServeOneAsync(listener, served);
+        });
+
+        (int exitCode, string output) = await Task.Run(() => Run(Save(served, address, "1.14.1.0", target)));
+
+        exitCode.Should().Be(0, output);
+        await serving;
+        (await File.ReadAllBytesAsync(target)).Should().Equal(served);
+    }
+
+    [Fact]
+    public async Task ADownloadOfAnotherVersion_IsRefused()
+    {
+        byte[] served = await File.ReadAllBytesAsync(Bundle());
+        string target = Path.Combine(_temp.FullName, "Pakko.store.msixbundle");
+        using HttpListener listener = Listen(out string address);
+        Task serving = ServeOneAsync(listener, served);
+
+        await Task.Run(() => ShouldRefuse(Save(served, address, "1.15.0.0", target), "is version 1.14.1.0"));
+
+        await serving;
+        File.Exists(target).Should().BeFalse();
+    }
+
+    // No bundle of ours can carry the Store's signature, so here that one check is set aside.
+    private static string Save(byte[] served, string address, string version, string target) =>
+        "function Get-BundleCertificate { } function Assert-StoreSignature { } "
+        + $"Save-StoreBundle ([pscustomobject]@{{ FullName = 'p'; Version = [version]'{version}'; Sha256 = '{Convert.ToHexString(SHA256.HashData(served))}'; Size = {served.Length} }}) @([uri]'{address}', [uri]'{address}') '{target}'";
+
+    private static string StoreCertificates =>
+        $"$certificates = [Security.Cryptography.X509Certificates.X509Certificate2Collection]::new(); $certificates.ImportFromPemFile('{Path.Combine(RepoRoot, "tests", "Archiver.Core.Tests", "Fixtures", "files", "store-1.14.1.0-signer.pem")}');";
 
     private static HttpListener Listen(out string address)
     {
