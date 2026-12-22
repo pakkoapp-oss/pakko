@@ -53,16 +53,17 @@ internal static class SevenZipStreamWriter
     ];
 
     /// <summary>
-    /// Writes <paramref name="archivePath"/> (made new here) from <paramref name="feed"/>'s sources: the
-    /// helper's xz and the entries go to <paramref name="spoolFolder"/>, then the 7z is assembled, its header
+    /// Writes <paramref name="target"/>'s archive (made new here) from <paramref name="feed"/>'s sources: the
+    /// helper's xz and the entries go to its spool folder, then the 7z is assembled, its header
     /// compressed by a second helper run (T-F629). <paramref name="work"/> follows the run over the data (T-F647).
     /// Null when the archive is whole, else why not.
     /// </summary>
     internal static async Task<string?> CreateAsync(
-        string helperPath, ArchiveOptions options, string archivePath, string spoolFolder,
+        string helperPath, ArchiveOptions options, (string ArchivePath, string SpoolFolder) target,
         Func<SevenZipEntrySpool, HelperWriter.Feed> feed, CancellationToken cancellationToken, Action<string>? headerRunStarting = null,
         HelperWorkEstimate? work = null)
     {
+        (string archivePath, string spoolFolder) = target;
         string xzPath = Path.Combine(spoolFolder, "lzma2.xz");
         string headerPath = Path.Combine(spoolFolder, "header.bin");
         string headerXzPath = Path.Combine(spoolFolder, "header.xz");
@@ -70,7 +71,7 @@ internal static class SevenZipStreamWriter
         {
             using var entries = new SevenZipEntrySpool(Path.Combine(spoolFolder, "entries.bin"));
             HelperWriter.Feed fed = feed(entries);
-            if (await HelperWriter.CreateAsync(helperPath, Arguments(options), xzPath, null, MemoryBudget.Writer(options), fed.WriteAsync, cancellationToken, work)
+            if (await HelperWriter.CreateAsync(helperPath, Arguments(options), (xzPath, null), MemoryBudget.Writer(options), fed.WriteAsync, cancellationToken, work)
                     .ConfigureAwait(false) is { } failure)
                 return failure;
 
@@ -94,7 +95,7 @@ internal static class SevenZipStreamWriter
             await using (var plain = new FileStream(headerPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16))
                 (plainBytes, plainCrc) = SevenZipHeaderWriter.WriteHeader(plain, entries, data.PackedBytes, data.UnpackedBytes, data.DictionaryProperty);
             headerRunStarting?.Invoke(headerPath);
-            if (await HelperWriter.CreateAsync(helperPath, HeaderArguments(options), headerXzPath, null, MemoryBudget.Writer(options),
+            if (await HelperWriter.CreateAsync(helperPath, HeaderArguments(options), (headerXzPath, null), MemoryBudget.Writer(options),
                     (stdin, token) => FeedHeaderAsync(stdin, headerPath, plainBytes, token), cancellationToken).ConfigureAwait(false) is { } headerFailure)
             {
                 return headerFailure;
