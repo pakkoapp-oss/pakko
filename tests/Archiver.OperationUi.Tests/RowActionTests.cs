@@ -92,8 +92,8 @@ public sealed class RowActionTests
         model.Receive(new Begin("op", ProgressKind.Bytes));
         model.Receive(new AskConfirm(5, "?", "?", "Так", "Ні"));
 
-        new RowAction.Confirm(Yes: false).ApplyTo(model).Send.Should().Equal(new ConfirmAnswer(5, false));
-        new RowAction.Close().ApplyTo(model).Send.Should().Equal(new CancelRequested());
+        model.Act(new RowAction.Confirm(Yes: false)).Send.Should().Equal(new ConfirmAnswer(5, false));
+        model.Act(new RowAction.Close()).Send.Should().Equal(new CancelRequested());
     }
 
     // --- Security & boundary ---
@@ -121,7 +121,7 @@ public sealed class RowActionTests
         model.Receive(Hello());
         model.Receive(new Begin("op", ProgressKind.Bytes));
 
-        new RowAction.Escape(ApplyToAllChecked: false).ApplyTo(model).Send.Should().Equal(new CancelRequested());
+        model.Act(new RowAction.Escape(ApplyToAllChecked: false)).Send.Should().Equal(new CancelRequested());
     }
 
     // --- Misuse ---

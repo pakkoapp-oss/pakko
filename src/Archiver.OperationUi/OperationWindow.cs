@@ -28,7 +28,7 @@ internal sealed partial class OperationWindow : IDisposable
         _model = model;
         _execute = execute;
         _frame = new OperationWindowFrame();
-        _view = new OperationView(model, action => _execute(action.ApplyTo(_model)));
+        _view = new OperationView(model, action => _execute(model.Act(action)));
         _frame.SetContent(_view.Root);
         _frame.ThemeChanged += _view.ApplyThemeBrushes;
         _view.ApplyThemeBrushes();
