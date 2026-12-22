@@ -15148,6 +15148,12 @@ not work.
 0.5 s at 99 % for 160 MB, at most 0.5 s without a report. A 7z of 160 MB: no standing, but up to 22 % off the time passed, since
 its last blocks run on fewer threads than its first. How the bytes are compressed is not touched.
 
+**2 GB of text in the deployed window (1.14.2.12, normal level, below normal priority, the first 63 %, then ended):** about 2.3 MB/s
+all the way, no first rush, the percent never still for over about 25 s, the time left between 5 and 15 minutes and going down.
+Paused at 7 %, it stood; resumed, it took 75 MB at once (the blocks finished meanwhile) and showed 3 minutes left for some
+seconds. The shown speed swings, 42 KB/s to 11 MB/s: a block that costs more than the run's average nears its end ever
+slower, then the next ones jump. Not smoothed here.
+
 **Against 7-Zip** (the same 160 MB of text, 3 threads each, below normal priority): Pakko 58.6 MB in 80 s, `7za` 58.2 MB in 162 s
 at `-mx5` and 57.8 MB in 192 s at `-mx7`. So 5-9 MB/s is what xz costs on text here, not a fault of Pakko's.
 
