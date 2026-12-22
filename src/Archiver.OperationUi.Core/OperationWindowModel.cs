@@ -270,6 +270,19 @@ public sealed class OperationWindowModel
         }
     }
 
+    /// <summary>What a person did in the own window (T-F268): Esc without a prompt cancels as it always did.</summary>
+    public WindowUpdate Act(RowAction action) => action switch
+    {
+        RowAction.TogglePause => TogglePause(),
+        RowAction.Close => UserClosed(),
+        RowAction.Conflict c => AnswerConflict(c.Choice, c.ApplyToAll),
+        RowAction.Password p => SubmitPassword(p.Value, p.ApplyToRemaining),
+        RowAction.DeclinePassword => DeclinePassword(),
+        RowAction.Confirm c => AnswerConfirm(c.Yes),
+        RowAction.Escape e => Escape(e.ApplyToAllChecked),
+        _ => throw new InvalidOperationException($"No input for {action.GetType().Name}."),
+    };
+
     /// <summary>
     /// T-F578: Pause or Resume pressed. Asks Shell for the other state and changes nothing here: the
     /// button changes when Shell's <see cref="PauseState"/> says the gate did.
