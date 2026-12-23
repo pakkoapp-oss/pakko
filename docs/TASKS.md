@@ -251,9 +251,9 @@ This release (the user, 2026-12-22): before the first self-updating install, so 
 
 - [x] A self-signed certificate for five years with the same subject; its key in the `release` environment; a tag's build uses it.
 - [x] On device: refused while not trusted, the older Pakko goes on working; trusted, it goes over 1.14.1; the old one can go.
-- [ ] The site, after the tag: the new thumbprint in both languages, and a notice to whoever trusted the old one.
+- [x] The site, after the tag: the new thumbprint in both languages, and a notice to whoever trusted the old one (2026-12-23, v1.14.2 published).
 - [ ] The user keeps a copy of the key's backup off this PC.
-- [ ] SignPath Foundation again (T-F10), as the Store listing is live now: submitted by the user 2026-12-22, waiting for the answer.
+- [x] SignPath Foundation again (T-F10): submitted by the user 2026-12-22, rejected 2026-12-23 for too little public visibility.
 
 ### T-F647 - a 7z of a large text folder looks stuck (P2, user, 2026-12-21)
 
@@ -278,6 +278,8 @@ cannot spool beside. Without it those formats outside .NET would be refused in t
 Explorer menu snapshot, `pakko i`, Group Policy and the tests that pin tar.exe change with it.
 
 ### T-F10 — Code Signing
+- **Second application rejected 2026-12-23**, for the reason of July: too few outside signals (stars, forks, contributors, articles, discussions),
+  not quality. Releases stay signed with the project's own certificate (T-F650). Apply again once those signals have grown; no date set.
 - **Decided 2026-12-22 (user), once SignPath Foundation grants the certificate:** two levels. Our own `.exe` and `.dll` files are signed
   first and the package is built from them, for the Store too, where Microsoft signs only the package around them; the MSIX of the site
   and GitHub, and the standalone `pakko.exe`, are signed with the same certificate. The self-signed package's publisher changes with it,
