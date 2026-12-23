@@ -20,6 +20,39 @@ public sealed class CliSubprocessTests
     // can be caught while it is deleted or gets its permissions: access denied (CI, PR #323), not missing.
     private static readonly EnumerationOptions WhileTheRunWrites = new() { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = true };
 
+    // Kills pakko once it has come to a point of its work; true when the kill landed there. On a loaded runner a run can
+    // end before this process looks again: the folder is then put back as it was, and the run starts anew.
+    private static async Task<bool> RunAndKillAsync(string folder, string[] args, Func<bool> hasComeThere)
+    {
+        const int Attempts = 5;
+        Dictionary<string, byte[]> before = Directory.GetFiles(folder).ToDictionary(file => file, File.ReadAllBytes);
+        for (int attempt = 1; ; attempt++)
+        {
+            var startInfo = new System.Diagnostics.ProcessStartInfo(CliProcessRunner.ExePath, args)
+            {
+                RedirectStandardInput = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            using System.Diagnostics.Process process = System.Diagnostics.Process.Start(startInfo)!;
+            process.StandardInput.Close();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            bool there = false;
+            while (!process.HasExited && clock.Elapsed < TimeSpan.FromSeconds(60) && !(there = hasComeThere()))
+                await Task.Delay(2);
+            bool landed = there && !process.HasExited;
+            process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync();
+            if (landed || attempt == Attempts)
+                return landed;
+
+            foreach (string file in Directory.GetFiles(folder))
+                File.Delete(file);
+            foreach ((string file, byte[] bytes) in before)
+                File.WriteAllBytes(file, bytes);
+        }
+    }
+
     // --- x: happy path ---
 
     [Fact]
@@ -795,29 +828,8 @@ public sealed class CliSubprocessTests
         for (int i = 0; i < 150; i++)
             Overwrite(archivePath, 1000 + (long)i * (good.Length / 160), 8);
         byte[] damaged = File.ReadAllBytes(archivePath);
-        var startInfo = new System.Diagnostics.ProcessStartInfo(CliProcessRunner.ExePath)
-        {
-            RedirectStandardInput = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        foreach (string arg in new[] { "r", archivePath })
-            startInfo.ArgumentList.Add(arg);
-
-        bool killedWhileBuilding;
-        using (System.Diagnostics.Process process = System.Diagnostics.Process.Start(startInfo)!)
-        {
-            process.StandardInput.Close();
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (!process.HasExited && clock.Elapsed < TimeSpan.FromSeconds(60)
-                && !Directory.EnumerateFiles(scratchDir, "a-*.tmp", WhileTheRunWrites).Any())
-            {
-                await Task.Delay(2);
-            }
-            killedWhileBuilding = !process.HasExited;
-            process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync();
-        }
+        bool killedWhileBuilding = await RunAndKillAsync(scratchDir, ["r", archivePath],
+            () => Directory.EnumerateFiles(scratchDir, "a-*.tmp", WhileTheRunWrites).Any());
 
         killedWhileBuilding.Should().BeTrue("the kill has to land before the copy is finished");
         Directory.GetFiles(scratchDir, "*repaired*").Should().BeEmpty();
@@ -898,31 +910,10 @@ public sealed class CliSubprocessTests
         byte[] noise = new byte[24 * 1024 * 1024];
         new Random(373).NextBytes(noise);
         File.WriteAllBytes(big, noise);
-        var startInfo = new System.Diagnostics.ProcessStartInfo(CliProcessRunner.ExePath)
-        {
-            RedirectStandardInput = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        foreach (string arg in new[] { "a", "-y", "-rr100", "-mx=0", "-tzip", archivePath, big })
-            startInfo.ArgumentList.Add(arg);
-
-        bool killedWhileWriting;
-        using (System.Diagnostics.Process process = System.Diagnostics.Process.Start(startInfo)!)
-        {
-            process.StandardInput.Close();
-            // The new archive is in place and the set's temporary files exist: the set is being written.
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (!process.HasExited && clock.Elapsed < TimeSpan.FromSeconds(60)
-                && !(new FileInfo(archivePath) is { Exists: true } info && info.Length > earlierLength
-                    && Directory.EnumerateFiles(folder, "a-*.tmp", WhileTheRunWrites).Any()))
-            {
-                await Task.Delay(2);
-            }
-            killedWhileWriting = !process.HasExited;
-            process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync();
-        }
+        // The new archive is in place and the set's temporary files exist: the set is being written.
+        bool killedWhileWriting = await RunAndKillAsync(folder, ["a", "-y", "-rr100", "-mx=0", "-tzip", archivePath, big],
+            () => new FileInfo(archivePath) is { Exists: true } info && info.Length > earlierLength
+                && Directory.EnumerateFiles(folder, "a-*.tmp", WhileTheRunWrites).Any());
 
         killedWhileWriting.Should().BeTrue("the kill has to land before the set is finished");
         (int exitCode, string stdOut, string stdErr) = CliProcessRunner.Run("t", archivePath);
