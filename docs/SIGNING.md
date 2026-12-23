@@ -1,9 +1,9 @@
 # Pakko — Code Signing Policy
 
-> **Status (2026-12-22): releases are signed with the project's own self-signed certificate; the Store
-> re-signs the package it delivers.** Pakko is applying to SignPath Foundation for a free certificate. Once
-> it is granted, this page and the site will carry: "Free code signing provided by SignPath.io,
-> certificate by SignPath Foundation".
+> **Status (2026-12-23): releases are signed with the project's own self-signed certificate; the Store
+> re-signs the package it delivers.** SignPath Foundation did not grant Pakko a
+> free certificate (July and December 2026): it asks for wider public recognition of a project first, and
+> invites a new application then. Nothing here is signed by SignPath.
 
 Pakko's release binaries — the WinUI 3 desktop app's MSIX package (`Archiver.App`, bundling the
 satellite `Archiver.Shell.exe` and the `Archiver.ShellExtension.dll` COM shell extension) and the
@@ -29,7 +29,7 @@ Approver (see "Team & roles" below; the `release` environment, which also holds 
 signed with a development certificate as a check of the build; those packages are not published.
 
 See `SECURITY.md`'s "CI Signing Secret" section for the current interim signing model (a
-self-signed `CN=Pakko Dev` dev certificate, pending this SignPath Foundation application) and
+self-signed `CN=Pakko Dev` certificate) and
 `TASKS.md`'s T-F10 entry for the full migration plan once SignPath access is granted.
 
 ## Team & roles
