@@ -38,6 +38,7 @@ açık kaynak
 • Dosya Gezgini'nden başlatılan işlemler artık tek bir pencerede, her biri kendi satırında görünür.
 • "İptal", süren bir işlemi duraklatılmış olsa bile hemen durdurur.
 • Bir ZIP arşivini ya da tek bir .gz veya .zst dosyasını test etmek, ilerlemeyi baştan sona gösterir.
+• 7z, tar.xz veya tar.gz arşivi oluşturmak gerçek ilerlemeyi gösterir.
 • "Sürdür" sonrasında gösterilen hız ilk saniyeden itibaren gerçektir.
 • Düzeltildi: ayıklama sırasında klasörde beliren bir dosya artık değiştirilmiyor; ayıklanan kopya yanında boş bir ad alıyor.
 • Düzeltildi: "Pakko Hakkında" gibi başka bir pencere açıkken bir işlem bittiğinde uygulama meşgul kalıyordu.

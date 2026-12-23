@@ -38,6 +38,7 @@ zip med passord
 • Handlinger startet fra Filutforsker deler nå ett vindu, med én rad hver.
 • «Avbryt» stopper en pågående handling med en gang, også når den står på pause.
 • Testing av et ZIP-arkiv, eller en enkelt .gz- eller .zst-fil, viser fremdriften fra start til slutt.
+• Oppretting av et 7z-, tar.xz- eller tar.gz-arkiv viser den reelle fremdriften.
 • Hastigheten rett etter «Fortsett» er reell fra første sekund.
 • Rettet: en fil som dukker opp i mappen mens Pakko pakker ut, blir ikke lenger erstattet; den utpakkede kopien får et ledig navn ved siden av.
 • Rettet: når en handling ble ferdig mens et annet vindu som «Om Pakko» var åpent, ble appen stående opptatt.

@@ -38,6 +38,7 @@ sumber terbuka
 • Operasi yang dimulai dari File Explorer kini berbagi satu jendela, masing-masing di barisnya sendiri.
 • "Batal" menghentikan operasi yang berjalan seketika, juga saat sedang dijeda.
 • Menguji arsip ZIP, atau satu file .gz atau .zst, menampilkan kemajuannya dari awal sampai akhir.
+• Membuat arsip 7z, tar.xz, atau tar.gz menampilkan kemajuan yang sebenarnya.
 • Kecepatan tepat setelah "Lanjutkan" sudah nyata sejak detik pertama.
 • Diperbaiki: file yang muncul di folder saat Pakko mengekstrak tidak lagi diganti; salinan yang diekstrak mendapat nama bebas di sebelahnya.
 • Diperbaiki: saat operasi selesai ketika jendela lain seperti "Tentang Pakko" terbuka, aplikasi tetap sibuk.

@@ -38,6 +38,7 @@ mã nguồn mở
 • Các thao tác bắt đầu từ File Explorer giờ dùng chung một cửa sổ, mỗi thao tác một hàng.
 • "Hủy" dừng thao tác đang chạy ngay lập tức, kể cả khi đang tạm dừng.
 • Kiểm tra tệp nén ZIP, hoặc một tệp .gz hay .zst riêng lẻ, hiển thị tiến độ từ đầu đến cuối.
+• Tạo tệp nén 7z, tar.xz hoặc tar.gz hiển thị tiến độ thực tế.
 • Tốc độ ngay sau khi "Tiếp tục" là thực ngay từ giây đầu tiên.
 • Đã sửa: tệp xuất hiện trong thư mục khi Pakko đang giải nén không còn bị thay thế; bản giải nén nhận một tên còn trống bên cạnh.
 • Đã sửa: khi một thao tác kết thúc trong lúc cửa sổ khác như "Giới thiệu về Pakko" đang mở, ứng dụng vẫn ở trạng thái bận.

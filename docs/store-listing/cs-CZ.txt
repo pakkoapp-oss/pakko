@@ -38,6 +38,7 @@ ZIP kompresní nástroj
 • Operace spuštěné z Průzkumníka souborů nyní sdílejí jedno okno, každá na vlastním řádku.
 • „Zrušit“ zastaví běžící operaci okamžitě, i když je pozastavená.
 • Test archivu ZIP nebo samostatného souboru .gz či .zst ukazuje průběh od začátku do konce.
+• Vytváření archivu 7z, tar.xz nebo tar.gz ukazuje skutečný průběh.
 • Rychlost hned po „Pokračovat“ je skutečná od první sekundy.
 • Opraveno: soubor, který se ve složce objeví během extrakce, se už nenahrazuje; extrahovaná kopie dostane volný název vedle něj.
 • Opraveno: když operace skončila, zatímco bylo otevřené jiné okno, například „O aplikaci Pakko“, aplikace zůstala zaneprázdněná.

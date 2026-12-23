@@ -38,6 +38,7 @@ chanzo huria
 • Shughuli zinazoanzishwa kutoka File Explorer sasa zinashiriki dirisha moja, kila moja kwenye safu yake.
 • "Ghairi" husimamisha operesheni inayoendelea mara moja, hata ikiwa imesitishwa.
 • Kujaribu kumbukumbu ya ZIP, au faili moja ya .gz au .zst, huonyesha maendeleo kuanzia mwanzo hadi mwisho.
+• Kuunda kumbukumbu ya 7z, tar.xz au tar.gz huonyesha maendeleo halisi.
 • Kasi inayoonyeshwa mara baada ya "Endelea" ni halisi tangu sekunde ya kwanza.
 • Imerekebishwa: faili inayotokea kwenye folda wakati Pakko inatoa haibadilishwi tena; nakala iliyotolewa hupata jina huru kando yake.
 • Imerekebishwa: operesheni ilipoisha wakati dirisha jingine kama "Kuhusu Pakko" lilikuwa wazi, programu ilibaki ikiwa na shughuli.

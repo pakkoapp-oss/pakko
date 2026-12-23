@@ -38,6 +38,7 @@ zip met wachtwoord
 • Bewerkingen die vanuit Verkenner worden gestart, delen nu één venster, elk met een eigen rij.
 • "Annuleren" stopt een lopende bewerking meteen, ook als die onderbroken is.
 • Het testen van een ZIP-archief, of een los .gz- of .zst-bestand, toont de voortgang van begin tot eind.
+• Het maken van een 7z-, tar.xz- of tar.gz-archief toont de werkelijke voortgang.
 • De snelheid direct na "Hervatten" klopt vanaf de eerste seconde.
 • Opgelost: een bestand dat tijdens het uitpakken in de map verschijnt, wordt niet meer vervangen; de uitgepakte kopie krijgt een vrije naam ernaast.
 • Opgelost: als een bewerking eindigde terwijl een ander venster zoals "Over Pakko" open was, bleef de app bezet.

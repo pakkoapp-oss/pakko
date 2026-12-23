@@ -38,6 +38,7 @@ open source
 • Operațiile pornite din Explorer partajează acum o singură fereastră, fiecare pe rândul său.
 • „Anulează” oprește imediat o operațiune în curs, chiar și când este întreruptă.
 • Testarea unei arhive ZIP sau a unui fișier .gz ori .zst separat arată progresul de la început până la sfârșit.
+• Crearea unei arhive 7z, tar.xz sau tar.gz arată progresul real.
 • Viteza imediat după „Reia” este reală încă din prima secundă.
 • Remediat: un fișier care apare în folder în timpul extragerii nu mai este înlocuit; copia extrasă primește un nume liber alături.
 • Remediat: când o operațiune se încheia în timp ce era deschisă altă fereastră, precum „Despre Pakko”, aplicația rămânea ocupată.

@@ -38,6 +38,7 @@ otvorený zdrojový kód
 • Operácie spustené z Prieskumníka súborov teraz zdieľajú jedno okno, každá vo vlastnom riadku.
 • „Zrušiť“ okamžite zastaví prebiehajúcu operáciu, aj keď je pozastavená.
 • Test archívu ZIP alebo samostatného súboru .gz či .zst ukazuje priebeh od začiatku do konca.
+• Vytváranie archívu 7z, tar.xz alebo tar.gz ukazuje skutočný priebeh.
 • Rýchlosť hneď po „Pokračovať“ je skutočná od prvej sekundy.
 • Opravené: súbor, ktorý sa v priečinku objaví počas extrahovania, sa už nenahrádza; extrahovaná kópia dostane voľný názov vedľa neho.
 • Opravené: keď operácia skončila, kým bolo otvorené iné okno, napríklad „O aplikácii Pakko“, aplikácia zostala zaneprázdnená.

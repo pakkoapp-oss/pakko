@@ -38,6 +38,7 @@ código aberto
 • As operações iniciadas a partir do Explorador de Ficheiros partilham agora uma janela, cada uma na sua linha.
 • «Cancelar» para uma operação em curso de imediato, também quando está em pausa.
 • Testar um arquivo ZIP, ou um ficheiro .gz ou .zst isolado, mostra o progresso do início ao fim.
+• Criar um arquivo 7z, tar.xz ou tar.gz mostra o progresso real.
 • A velocidade logo após «Retomar» é real desde o primeiro segundo.
 • Corrigido: um ficheiro que aparece na pasta durante a extração já não é substituído; a cópia extraída recebe um nome livre ao lado.
 • Corrigido: quando uma operação terminava com outra janela aberta, como «Acerca do Pakko», a aplicação ficava ocupada.

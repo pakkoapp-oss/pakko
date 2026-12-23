@@ -38,6 +38,7 @@ jelszavas zip
 • A Fájlkezelőből indított műveletek most egy ablakban jelennek meg, mindegyik a saját sorában.
 • A „Mégse” azonnal leállítja a futó műveletet, szüneteltetés közben is.
 • Egy ZIP-archívum vagy egy különálló .gz- vagy .zst-fájl tesztelése az elejétől a végéig mutatja a folyamatot.
+• Egy 7z-, tar.xz- vagy tar.gz-archívum létrehozása a tényleges folyamatot mutatja.
 • A „Folytatás” utáni sebesség az első másodperctől valós.
 • Javítva: a kibontás közben a mappában megjelenő fájlt a program már nem cseréli le; a kibontott másolat szabad nevet kap mellette.
 • Javítva: ha egy művelet akkor ért véget, amikor egy másik ablak, például „A Pakko névjegye” nyitva volt, az alkalmazás foglalt maradt.

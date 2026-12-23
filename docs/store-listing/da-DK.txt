@@ -38,6 +38,7 @@ open source
 • Handlinger startet fra Stifinder deler nu ét vindue med én række hver.
 • "Annuller" stopper en igangværende handling med det samme, også mens den er sat på pause.
 • Test af et ZIP-arkiv eller en enkelt .gz- eller .zst-fil viser fremskridtet fra start til slut.
+• Oprettelse af et 7z-, tar.xz- eller tar.gz-arkiv viser det reelle fremskridt.
 • Hastigheden lige efter "Genoptag" er reel fra første sekund.
 • Rettet: en fil, der dukker op i mappen under udpakning, erstattes ikke længere; den udpakkede kopi får et ledigt navn ved siden af.
 • Rettet: når en handling sluttede, mens et andet vindue som "Om Pakko" var åbent, forblev appen optaget.

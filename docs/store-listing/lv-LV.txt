@@ -38,6 +38,7 @@ atvērtais pirmkods
 • No failu pārlūka sāktās darbības tagad tiek rādītas vienā logā, katra savā rindā.
 • “Atcelt” uzreiz aptur notiekošu darbību, arī tad, kad tā ir pauzēta.
 • ZIP arhīva vai atsevišķa .gz vai .zst faila testēšana rāda progresu no sākuma līdz beigām.
+• 7z, tar.xz vai tar.gz arhīva izveide rāda patieso progresu.
 • Ātrums tūlīt pēc “Turpināt” ir patiess jau no pirmās sekundes.
 • Labots: fails, kas mapē parādās izvilkšanas laikā, vairs netiek aizstāts; izvilktā kopija saņem brīvu nosaukumu blakus tam.
 • Labots: ja darbība beidzās, kamēr bija atvērts cits logs, piemēram, “Par Pakko”, lietotne palika aizņemta.

@@ -38,6 +38,7 @@ avoin lähdekoodi
 • Resurssienhallinnasta aloitetut toiminnot näkyvät nyt yhdessä ikkunassa, kukin omalla rivillään.
 • ”Peruuta” pysäyttää käynnissä olevan toiminnon heti, myös kun se on keskeytetty.
 • ZIP-arkiston tai yksittäisen .gz- tai .zst-tiedoston testaus näyttää edistymisen alusta loppuun.
+• 7z-, tar.xz- tai tar.gz-arkiston luominen näyttää todellisen edistymisen.
 • Nopeus heti ”Jatka”-painalluksen jälkeen on todellinen ensimmäisestä sekunnista.
 • Korjattu: purun aikana kansioon ilmestyvää tiedostoa ei enää korvata; purettu kopio saa vapaan nimen sen viereen.
 • Korjattu: kun toiminto päättyi toisen ikkunan, kuten ”Tietoja Pakko-sovelluksesta”, ollessa auki, sovellus jäi varatuksi.
