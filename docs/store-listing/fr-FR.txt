@@ -38,6 +38,7 @@ open source
 • Les opérations lancées depuis l’Explorateur de fichiers partagent désormais une seule fenêtre, une ligne chacune.
 • « Annuler » arrête une opération en cours immédiatement, même pendant une pause.
 • Le test d’une archive ZIP, ou d’un fichier .gz ou .zst seul, affiche sa progression du début à la fin.
+• La création d’une archive 7z, tar.xz ou tar.gz affiche sa progression réelle.
 • La vitesse juste après « Reprendre » est réelle dès la première seconde.
 • Corrigé : un fichier qui apparaît dans le dossier pendant l’extraction n’est plus remplacé ; la copie extraite reçoit un nom libre à côté.
 • Corrigé : quand une opération se terminait alors qu’une autre fenêtre comme « À propos de Pakko » était ouverte, l’application restait occupée.

@@ -38,6 +38,7 @@ avatud lähtekood
 • File Explorerist alustatud toimingud jagavad nüüd ühte akent, igaüks oma real.
 • „Tühista“ peatab käimasoleva toimingu kohe, ka siis, kui see on peatatud.
 • ZIP-arhiivi või üksiku .gz- või .zst-faili testimine näitab edenemist algusest lõpuni.
+• 7z-, tar.xz- või tar.gz-arhiivi loomine näitab tegelikku edenemist.
 • Kiirus kohe pärast nuppu „Jätka“ on tõeline esimesest sekundist.
 • Parandatud: faili, mis ilmub kausta lahtipakkimise ajal, enam ei asendata; lahtipakitud koopia saab selle kõrvale vaba nime.
 • Parandatud: kui toiming lõppes ajal, mil oli avatud mõni muu aken, nt „Teave Pakko kohta“, jäi rakendus hõivatuks.

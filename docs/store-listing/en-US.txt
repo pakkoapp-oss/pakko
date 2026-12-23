@@ -38,6 +38,7 @@ open source
 • Operations started from File Explorer now share one window, one row each.
 • "Cancel" stops a running operation at once, also while it is paused.
 • Testing a ZIP archive, or a single .gz or .zst file, shows its progress from start to end.
+• Creating a 7z, tar.xz or tar.gz archive shows its real progress.
 • The speed shown right after "Resume" is real from the first second.
 • Fixed: a file that appears in the folder while Pakko extracts is no longer replaced; the extracted copy gets a free name beside it.
 • Fixed: when an operation ended while another window such as "About Pakko" was open, the app stayed busy.

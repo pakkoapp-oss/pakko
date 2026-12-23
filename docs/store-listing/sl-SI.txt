@@ -38,6 +38,7 @@ odprta koda
 • Operacije, zagnane iz Raziskovalca, so zdaj v enem oknu, vsaka v svoji vrstici.
 • »Prekliči« takoj ustavi potekajočo operacijo, tudi ko je začasno ustavljena.
 • Preizkus arhiva ZIP ali posamezne datoteke .gz ali .zst prikaže napredek od začetka do konca.
+• Ustvarjanje arhiva 7z, tar.xz ali tar.gz prikaže dejanski napredek.
 • Hitrost takoj po »Nadaljuj« je resnična že od prve sekunde.
 • Popravljeno: datoteka, ki se med razširjanjem pojavi v mapi, se ne zamenja več; razširjena kopija dobi prosto ime poleg nje.
 • Popravljeno: ko se je operacija končala, medtem ko je bilo odprto drugo okno, na primer »O programu Pakko«, je aplikacija ostala zasedena.

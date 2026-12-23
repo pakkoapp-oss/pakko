@@ -38,6 +38,7 @@ gratis zip-program
 • Åtgärder som startas från Utforskaren delar nu ett fönster, med en rad var.
 • ”Avbryt” stoppar en pågående åtgärd direkt, även när den är pausad.
 • Test av ett ZIP-arkiv, eller en enskild .gz- eller .zst-fil, visar förloppet från början till slut.
+• När du skapar ett 7z-, tar.xz- eller tar.gz-arkiv visas det verkliga förloppet.
 • Hastigheten direkt efter ”Återuppta” är verklig från första sekunden.
 • Åtgärdat: en fil som dyker upp i mappen medan Pakko extraherar ersätts inte längre; den extraherade kopian får ett ledigt namn bredvid.
 • Åtgärdat: när en åtgärd avslutades medan ett annat fönster som ”Om Pakko” var öppet förblev appen upptagen.

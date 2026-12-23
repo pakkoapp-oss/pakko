@@ -38,6 +38,7 @@ Open Source
 • Vorgänge aus dem Datei-Explorer teilen sich jetzt ein Fenster, jeder in seiner eigenen Zeile.
 • „Abbrechen“ beendet einen laufenden Vorgang sofort, auch wenn er angehalten ist.
 • Das Testen eines ZIP-Archivs oder einer einzelnen .gz- oder .zst-Datei zeigt den Fortschritt vom Anfang bis zum Ende.
+• Das Erstellen eines 7z-, tar.xz- oder tar.gz-Archivs zeigt den tatsächlichen Fortschritt.
 • Die Geschwindigkeit direkt nach „Fortsetzen“ ist von der ersten Sekunde an echt.
 • Behoben: Eine Datei, die während des Extrahierens im Ordner erscheint, wird nicht mehr ersetzt; die extrahierte Kopie erhält daneben einen freien Namen.
 • Behoben: Endete ein Vorgang, während ein anderes Fenster wie „Über Pakko“ offen war, blieb die App beschäftigt.

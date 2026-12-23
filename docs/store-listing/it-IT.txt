@@ -38,6 +38,7 @@ open source
 • Le operazioni avviate da Esplora file ora condividono un’unica finestra, ciascuna nella propria riga.
 • «Annulla» interrompe subito un’operazione in corso, anche mentre è sospesa.
 • Il test di un archivio ZIP, o di un singolo file .gz o .zst, mostra l’avanzamento dall’inizio alla fine.
+• La creazione di un archivio 7z, tar.xz o tar.gz mostra l’avanzamento reale.
 • La velocità subito dopo «Riprendi» è reale fin dal primo secondo.
 • Corretto: un file che compare nella cartella durante l’estrazione non viene più sostituito; la copia estratta riceve un nome libero accanto.
 • Corretto: se un’operazione terminava mentre era aperta un’altra finestra come «Informazioni su Pakko», l’app restava occupata.

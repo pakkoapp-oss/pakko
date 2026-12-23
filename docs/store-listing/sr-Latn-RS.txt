@@ -38,6 +38,7 @@ otvoreni kod
 • Operacije pokrenute iz Istraživača datoteka sada dele jedan prozor, svaka u svom redu.
 • „Otkaži” odmah zaustavlja operaciju koja je u toku, i dok je pauzirana.
 • Testiranje ZIP arhive ili zasebne datoteke .gz ili .zst prikazuje napredak od početka do kraja.
+• Pravljenje arhive 7z, tar.xz ili tar.gz prikazuje stvarni napredak.
 • Brzina odmah posle „Nastavi” stvarna je od prve sekunde.
 • Ispravljeno: datoteka koja se pojavi u fascikli tokom raspakivanja više se ne zamenjuje; raspakovana kopija dobija slobodno ime pored nje.
 • Ispravljeno: kada se operacija završavala dok je bio otvoren drugi prozor poput „O programu Pakko”, aplikacija je ostajala zauzeta.

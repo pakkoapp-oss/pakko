@@ -38,6 +38,7 @@ código abierto
 • Las operaciones iniciadas desde el Explorador de archivos comparten ahora una ventana, cada una en su propia fila.
 • «Cancelar» detiene una operación en curso al instante, también mientras está en pausa.
 • Probar un archivo ZIP, o un archivo .gz o .zst suelto, muestra el progreso de principio a fin.
+• Crear un archivo 7z, tar.xz o tar.gz muestra el progreso real.
 • La velocidad justo después de «Reanudar» es real desde el primer segundo.
 • Corregido: un archivo que aparece en la carpeta mientras Pakko extrae ya no se reemplaza; la copia extraída recibe un nombre libre a su lado.
 • Corregido: si una operación terminaba mientras otra ventana como «Acerca de Pakko» estaba abierta, la aplicación se quedaba ocupada.

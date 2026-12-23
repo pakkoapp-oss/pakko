@@ -38,6 +38,7 @@ otvoreni kod
 • Operacije pokrenute iz Eksplorera za datoteke sada dijele jedan prozor, svaka u svom retku.
 • „Odustani” odmah zaustavlja operaciju koja traje, i dok je pauzirana.
 • Testiranje ZIP arhive ili zasebne datoteke .gz ili .zst prikazuje napredak od početka do kraja.
+• Stvaranje arhive 7z, tar.xz ili tar.gz prikazuje stvarni napredak.
 • Brzina odmah nakon „Nastavi” stvarna je od prve sekunde.
 • Ispravljeno: datoteka koja se pojavi u mapi tijekom raspakiravanja više se ne zamjenjuje; raspakirana kopija dobiva slobodan naziv pokraj nje.
 • Ispravljeno: kad je operacija završila dok je bio otvoren drugi prozor poput „O aplikaciji Pakko”, aplikacija je ostajala zauzeta.
