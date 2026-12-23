@@ -33,7 +33,7 @@ public sealed class SharedWindowLauncherTests : IDisposable
     }
 
     private SharedWindowLauncher Launcher(Func<IStartedWindow>? start = null, Func<SafePipeHandle, bool>? isWindow = null,
-        TimeSpan? handshake = null) => new(
+        TimeSpan? handshake = null, TimeSpan? startMutex = null) => new(
         _pipe,
         _mutex,
         () =>
@@ -44,12 +44,16 @@ public sealed class SharedWindowLauncherTests : IDisposable
         isWindow ?? (_ => true),
         _ownWindow)
     {
-        StartMutexTimeout = TimeSpan.FromMilliseconds(500),
+        StartMutexTimeout = startMutex ?? TimeSpan.FromMilliseconds(500),
         BusyTimeout = TimeSpan.FromMilliseconds(500),
         StartedConnectTimeout = TimeSpan.FromSeconds(2),
         // Long enough for a loaded machine; the test of a window that never answers sets its own.
         HandshakeTimeout = handshake ?? TimeSpan.FromSeconds(5),
     };
+
+    // Shells that race for one window wait for each other as long as the product lets them: with a shorter limit a loaded
+    // runner sent five of eight to their own windows.
+    private static readonly TimeSpan ProductStartMutexTimeout = TimeSpan.FromSeconds(4);
 
     private StartedFake StartFake()
     {
@@ -252,12 +256,14 @@ public sealed class SharedWindowLauncherTests : IDisposable
         FakeSharedWindow? started = null;
         Func<IStartedWindow> start = () =>
         {
+            // A loaded machine: the Shell that starts the window holds the mutex this long.
+            Task.Delay(TimeSpan.FromMilliseconds(700)).Wait();
             started = Window();
             return new StartedFake(() => false);
         };
 
         HelperConnection[] connections = await Task.WhenAll(Enumerable.Range(0, 8)
-            .Select(_ => LaunchAsAProcessOfItsOwn(Launcher(start: start))));
+            .Select(_ => LaunchAsAProcessOfItsOwn(Launcher(start: start, startMutex: ProductStartMutexTimeout))));
         foreach (HelperConnection connection in connections)
             Own(connection);
 
@@ -279,7 +285,7 @@ public sealed class SharedWindowLauncherTests : IDisposable
         };
 
         HelperConnection[] connections = await Task.WhenAll(Enumerable.Range(0, 5)
-            .Select(_ => LaunchAsAProcessOfItsOwn(Launcher(start: start))));
+            .Select(_ => LaunchAsAProcessOfItsOwn(Launcher(start: start, startMutex: ProductStartMutexTimeout))));
         foreach (HelperConnection connection in connections)
             Own(connection);
 
