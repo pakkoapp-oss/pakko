@@ -179,6 +179,27 @@ Backlog. `OperationWindowFrame` sets `IsResizable = false`, while OPW-009 and T-
 size. Decide which one is right: a resizable window (the one-operation form and the stack, with `WindowFit` respecting a
 dragged size) or OPW-009 rewritten to what the window does. A test either way.
 
+### T-F651 - files kept only in the cloud may be left out of an archive (P2 until measured, 2026-12-23)
+
+Backlog, next release. A comment in `ArchiveEntrySecurity.IsReparsePoint` (SonarCloud S1135) says that a OneDrive file
+kept only in the cloud has `FILE_ATTRIBUTE_REPARSE_POINT`, so Pakko takes it for a link and skips it. That was never
+measured: Windows may hide the placeholder's attribute from an ordinary process.
+
+- [ ] Measure first, on the VM with a cloud provider signed in (the Cloud Files API sample is enough): the attributes the
+      packaged App, Shell and `pakko` see on an online-only file and folder, and what each does with them for ZIP and tar.gz
+- [ ] If they are skipped: only a symbolic link and a junction are links, decided by the reparse tag in one owner
+      (`IsReparsePoint` lives in both `ArchiveEntrySecurity` and `DirectoryWalker`); a download that fails is an error of
+      that file; a security review, since the rule also guards extraction
+- [ ] If they are not: replace the TODO with what was measured, and a smoke row
+
+### T-F652 - Windows App SDK 2.7.2 and eight other packages (P3, Dependabot #318, 2026-12-23)
+
+Backlog, next release. #318 fails with NU1004: Dependabot restores on Linux, so the lock files must be restored on
+Windows (`scripts/README.md`). The Windows App SDK draws the whole App and the operation window.
+
+- [ ] One branch with the nine bumps and the restored lock files; package size and the shipped file list compared with v1.14.2
+- [ ] `Deploy.ps1`, then the App and operation window rows of `docs/SMOKE.md`, ARM64 build included
+
 ### T-F649 - tests for the faults that give an encrypted ZIP away unseen (P1, user, 2026-12-22)
 
 The user asked whether a nonce that stops depending on its message, or another critical value, would be seen. Pakko signs nothing;
