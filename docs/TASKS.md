@@ -125,53 +125,12 @@ batches 10 to 12. T-F10 and T-F144 stay open past it (batch 12: a signing provid
 
 ## Future Tasks
 
-### T-F644 - Cancel waited for every chunk in compression (P2, found by the nightly checks, 2026-12-21)
+### T-F653 - the speed stands still while extracted files are put in place (P3, found by v1.14.2's smoke, 2026-12-22)
 
-In this release. Each 4 MiB gzip or 16 MiB Zstandard chunk went to its coder in one call that never looked at the cancel, and the
-stream's disposal waited for every chunk in flight: seconds at the Best level. Found while chasing a failure of `CancelDuringWorkTests`
-(`Category=Slow`) on the nightly runner for the creation of a tar.gz (cancel 1.1 to 1.9 s); a traced run there showed that failure was
-not this: the run stood 1 s in its look at the sources before any chunk (T-F645's note), and the test now cancels once bytes are read.
+Backlog. At the end of an extraction the files move from the staging folder to their place. For those seconds the operation window
+shows the last speed unchanged (36.1 MB/s for 5 s, measured) and Pause is off, so it looks stuck.
 
-- [x] The coder is fed in slices of 256 KiB with the cancel looked at between them; the bytes are those of one write
-  (`ChunkedCompressionStreamTests`: a chunk at Zstandard's top level disposed in under 1 s, red before; the same bytes at four levels).
-- [x] ZIP's 4 MiB chunks of a large file, the same: `DeflateEncoderPool`'s chunk is deflated in slices with the cancel between them
-  (`ChunkedDeflateTests`: a cancelled chunk stops before its first slice, red before; the same bytes as one call at three levels).
-- [x] OPW-010 failed on v1.14.2's build: one press of the tar.gz's Pause was lost (logged as nothing), so it stayed paused. The row
-  logs a press it could not make, and resumes at the end a run left paused that was to finish.
-- [x] `StackedOperationsTests` failed on the CI runner with "its window was lost": the test window was not ready within the
-  shell's 5 s `ReadyTimeout`, and the shell rightly went on in its own window (the same text with a 1 ms timeout). The test gives
-  its window the round's limit, as `HelperOperationUiTests` do.
-- [ ] The nightly checks on the release commit, `CancelDuringWorkTests` included.
-
-### T-F645 - Cancel during the look at the sources before an operation (P2, found with T-F644, 2026-12-21)
-
-Before a creation or a hash reads a byte, the walk over the sources (`DirectoryWalker.Walk`, the one walker) counts files and
-bytes and finds links, and on 8 of its 11 callers nothing looks at Cancel: a folder of hundreds of thousands of files is walked to
-its end after Cancel. The invariant: a walk over the user's sources stops on the operation's cancel. Its owner is the walker: it
-takes the token and looks at it per entry; each caller with a token passes it (tar's `PlanHelperSources` and the feed,
-`WorkItemEnumerator`, ZIP's totals). Four run outside an operation and have none: the CLI's two selections, `SourceTree`, and
-`NewestSourceTime` (after the archive is written).
-
-- [x] `DirectoryWalker.Walk` takes the token and looks at it before each entry; tar's planning and feed, ZIP's totals and work
-  items pass it, and ZIP's two best-effort catches around the totals no longer take the cancel for an unreadable source
-  (`DirectoryWalkerTests`, `SourceWalkCancelTests`, all red before; `DirectoryWalkerOwnerTests` fails a new walk without a token).
-- [x] A creation cancelled at any moment, the walk included, leaves nothing beside the destination: ZIP, tar.gz, tar.zst
-  (`CancelledCreationLeavesNothingTests`, eight moments each; the run's work root takes the temporary archive with it).
-
-Seen with it, not this task: on the CI runner one look at one file's metadata stalled 1 s before a tar.gz creation (likely the
-antivirus); no token stops an OS call, so `CancelDuringWorkTests` now cancels once the bytes are being read.
-
-### T-F642 - one window for every running operation (P2, user, 2026-12-20)
-
-This release (the user, 2026-12-21); done on branch `wave/t-f642-one-window`, graduates with the release. Each command from Explorer opened its own window, so five at once are five windows. As Explorer's own copy
-dialog: one window, one row per operation with its percent, speed, Pause and Cancel, a scroll bar when they do not fit.
-
-- [x] The first `Archiver.Shell.exe` starts the window, a later one adds its row: a named pipe open only to the same user in the same
-  session, in place of one anonymous pipe per window.
-- [x] A question (conflict, password, bomb) and a result are shown in their operation's row; a finished row folds or shows its result.
-- [x] The taskbar shows one progress over all rows, red when any of them failed.
-- [x] The window crashed or was killed: each operation goes on in its own Win32 dialog, as now (T-F268); one crash never stops the others.
-- [x] Tests: T-F639's random orders over one shared window; a smoke row as OPW-010 that checks there is one window.
+- [ ] Say in the status what is being done and show no speed then; Pause works, or its absence is explained by the text. Tests first.
 
 ### T-F648 - the operation window cannot be resized, though OPW-009 drags it (P3, found by T-F642's plan, 2026-12-21)
 
@@ -199,16 +158,6 @@ Windows (`scripts/README.md`). The Windows App SDK draws the whole App and the o
 
 - [ ] One branch with the nine bumps and the restored lock files; package size and the shipped file list compared with v1.14.2
 - [ ] `Deploy.ps1`, then the App and operation window rows of `docs/SMOKE.md`, ARM64 build included
-
-### T-F649 - tests for the faults that give an encrypted ZIP away unseen (P1, user, 2026-12-22)
-
-The user asked whether a nonce that stops depending on its message, or another critical value, would be seen. Pakko signs nothing;
-its nonce is the AES entry's salt, as every entry's counter starts at 1. Eight faults were planted in a copy and the encryption
-tests run: four went unseen (12 of the salt's 16 bytes fixed; the salt from `System.Random`; the keys not wiped; the tag compared
-up to its first wrong byte). The code itself is right in all of them; only the tests were missing.
-
-- [x] `WinZipAesSecrecyTests`: each salt byte is random, `System.Random` is used nowhere in `src`, any one wrong byte of the tag is
-  refused, the tag is compared in constant time, the keystream, the keys and the password's bytes are wiped.
 
 ### T-F643 - a "./" entry is called unsafe (P3, found by T-F641's device check, 2026-12-21)
 
@@ -242,7 +191,7 @@ and not needed.
 - [x] On device: an install made by `.msixbundle` is taken over by the `.appinstaller`, also at the same version.
 - [ ] Before the Store submission: Pakko installed by the Store itself on a Windows 10 that never had it. On PakkoW10 the Store's
   1.14.1 did not start until a restart, but there the Microsoft-signed file had been installed first.
-- [ ] The site in both languages, once the files are on the latest release (a 404 until then).
+- [x] The site in both languages, once the files are on the latest release (2026-12-23).
 - [x] What follows the certificate that ends 2027-03-16: T-F650.
 
 ### T-F650 - a release certificate until 2031, and its key behind the owner's approval (P1, user, 2026-12-22)
@@ -254,20 +203,6 @@ This release (the user, 2026-12-22): before the first self-updating install, so 
 - [x] The site, after the tag: the new thumbprint in both languages, and a notice to whoever trusted the old one (2026-12-23, v1.14.2 published).
 - [ ] The user keeps a copy of the key's backup off this PC.
 - [x] SignPath Foundation again (T-F10): submitted by the user 2026-12-22, rejected 2026-12-23 for too little public visibility.
-
-### T-F647 - a 7z of a large text folder looks stuck (P2, user, 2026-12-21)
-
-This release (the user, 2026-12-21). From Explorer, "Add to t599.7z" (2 GB of text, normal level): 74 MB/s for the first seconds, then 5-9 MB/s, the percent moving
-in 24 MB steps every few seconds with the remaining time going up. Not hung: xz 6 within the 1 GiB creation budget gets 3
-threads (`CompressionThreads.Fit`: (1024 - 256 Pakko's share - 128 margin - 112 base) / 160 per thread), the 3 cores measured,
-and 5-9 MB/s is their speed on text. The progress counts the bytes the helper's stdin accepted: the first 72 MB fill the three
-threads' blocks at once, then the pipe takes one 24 MiB block (3 x the 8 MiB dictionary) each time a thread finishes one. More
-threads would mean a larger creation budget, the user's v1.14.1 choice, not this task.
-
-- [x] Progress that follows the work done, not the bytes the helper's stdin accepted, so the first seconds do not promise a speed
-  the rest never reaches and the remaining time does not climb. Also .NET's gzip and Zstandard chunks and the helper's bzip2 ones,
-  which stood still the same way (`docs/DECISIONS.md`, "T-F647").
-- [x] Compare with 7-Zip at equal archive size (`feedback`: never equal -mx alone): 58.6 MB in 80 s against 58.2 MB in 162 s.
 
 ### T-F626 - no tar.exe (backlog, 2026-12-18)
 

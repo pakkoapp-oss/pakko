@@ -15401,6 +15401,32 @@ extraction made the T-F280 pass too, after its last file.
   it reads the whole archive as a Test does, and the disk is the cost; on a mismatch the Test would
   still have to read everything to name the file; without a signature it proves nothing against a change.
 
+## v1.14.2 - the release record (2026-12-23)
+
+- **The tag** `v1.14.2` is on `82ebf7cc`; the canary (run 51104987051) green. The tag's run 51200954047 waited for the owner twice, for
+  signing and for publishing, as T-F650 asks; the user held it for SignPath Foundation's answer (T-F10) and approved both on
+  2026-12-23, after the refusal. Published 15:49 UTC with 14 files.
+- **SignPath's refusal, the second:** "purely about the level of public visibility", not quality; a new application is welcome once
+  the project is better known. The paid subscription was not taken: the Store's package is signed by Microsoft anyway.
+- **Between signing and publishing:** both bundles carry certificate C017D208..., timestamped, 1.14.2.0, 37 languages, Windows 10
+  19041 or later; every exe names the tag's commit; attestations and SHA256SUMS hold. The published files have the same hashes.
+- **On the PakkoW10 VM, with the published files:** 1.14.2.0 went over 1.14.1.0 once its certificate was trusted; the
+  `.appinstaller` from the site's link then took it over and is where it looks for updates. ZIP and tar.gz written, tested and read
+  back; 7z and tar.xz refused, as this Windows' libarchive 3.5.2 has no LZMA (known).
+- **Release rows on the published files:** `REL-003`, `REL-005..008` and `CLI-017` (273 tests) OK. `REL-004` fails on the development PC,
+  which does not trust the new certificate; its signature check was made on the VM: both bundles valid.
+- **The smoke** ran on the dev package 1.14.2.13, built from the tag's commit: 134 scripted rows; `PKG-006..009`; the operation window,
+  App and `POL-*` rows, `PKG-005` and `PKG-010` with the user at the UAC prompt; `SHL-017`, `SHL-018` on the VM.
+- **The Store bundle** (dispatch run 51218652626, third attempt; two tests of races failed the first two, #352): 131 rows OK, 97 quick
+  and 34 release. `STO-001`, `STO-003` OK; `STO-002` differs from the last package only in the oldest Windows, 19041 for 17763, which
+  is meant (T-F646). Uploading it is the user's step.
+- **Memory, `CLI-098`** (1.2 GB, bound 1 GB), levels 5/9: zip 148/141 MB, tar.gz 129/128, tar.zst 317/643, 7z 488/688.
+- **Speed against 1.14.1** on one 160 MB file: tar.zst 9, 7z 5, zip 5 and 9 within 0.8 s, the same sizes; `pakko t` within 3 %.
+- **Not run:** `CLI-023`, `CLI-032`, `CLI-035`, `CLI-042`, `CLI-043`; `EXP-*` by mouse; App rows whose code did not change; `PAR-010`,
+  `PAR-011`, `PRF-006`, `PRF-007`, `CLI-013`, `CLI-083`, `SHL-019`, `OPW-009` (T-F648); `CLI-098` with `-mmemuse=p80`; `POL-010` with
+  tar or lzip blocked; the ARM64 package on a device. `STO-005`, `STO-006`, `STO-008` wait for the certification.
+- **Found:** T-F653.
+
 ## v1.14.1 - the release record (2026-12-19)
 
 - **Certified and published:** the public Store catalog lists 1.14.1.0 (x64, ARM64) above 1.13.1.0, updated
