@@ -537,7 +537,7 @@ here — see the `**Root:**` notes on T-F209, T-F236/T-F237/T-F251 and T-F204/T-
 
 ### T-F317 — `pakko` in the terminal for Store and winget users (P2, user-requested)
 
-- **In the winget catalog since 2026-12-07** (PR #449503, version 1.7.2). Left: an update to the current version, and `winget install pakko-cli` checked.
+- **In the winget catalog since 2026-12-07** (PR #449503, version 1.7.2). 1.14.2 submitted 2026-12-24: microsoft/winget-pkgs#516402. Left: that PR merged, then `winget upgrade` from 1.7.2 checked from the catalog.
 - **Deferred past 1.9.0 (2026-10-24):** the winget-pkgs PR #446296 was closed unmerged; a new one needs the user's CLA and Microsoft's review.
 - **2026-10-31:** in the v1.10.0 wave (stream F, the user). #446296 was closed by us as superseded
   by #449503 (1.7.2), open, validated, CLA signed, waiting for a moderator.

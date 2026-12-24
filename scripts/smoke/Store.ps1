@@ -254,16 +254,25 @@ Add-SmokeStep 'REL-007' {
         Assert-Smoke ($installed.ExitCode -eq 0) "winget install --manifest: exit $($installed.ExitCode) $($installed.Text.Trim())"
         $exe = Get-ChildItem -LiteralPath $packages -Recurse -Filter 'pakko.exe' -ErrorAction SilentlyContinue | Where-Object FullName -Like "*$id*" | Select-Object -First 1
         Assert-Smoke $exe "winget installed no pakko.exe under $packages"
-        # T-F361: the command is winget's symlink in WinGet\Links, not the install folder on PATH.
-        Assert-Smoke ((Test-Path -LiteralPath $link) -and (Get-Item -LiteralPath $link).LinkType -eq 'SymbolicLink') "winget made no symlink $link"
-        $version = Invoke-Tool -Exe $link -Arguments @('-v')
-        Assert-Smoke ($version.Output.Trim() -eq "pakko $($release.Version)") "pakko through $link printed '$($version.Output.Trim())', not 'pakko $($release.Version)'"
-        Assert-Smoke (-not ((& $userPath) -split ';' -contains $exe.DirectoryName)) "the user's PATH holds the install folder $($exe.DirectoryName)"
+        # T-F654: the command is the exe in its install folder, on PATH; through a link pakko up to 1.14.2 misses its helper.
+        Assert-Smoke ((& $userPath) -split ';' -contains $exe.DirectoryName) "the user's PATH does not hold the install folder $($exe.DirectoryName)"
+        Assert-Smoke (-not (Test-Path -LiteralPath $link)) "winget made the link $link"
+        $version = Invoke-Tool -Exe $exe.FullName -Arguments @('-v')
+        Assert-Smoke ($version.Output.Trim() -eq "pakko $($release.Version)") "the installed pakko printed '$($version.Output.Trim())', not 'pakko $($release.Version)'"
+        $formats = Invoke-Tool -Exe $exe.FullName -Arguments @('i')
+        Assert-Smoke ($formats.Output -match 'tar-family reader: archive helper;') "the installed pakko does not read with its archive helper: $(($formats.Output -split '\r?\n' -match '^tar-family reader') -join '')"
+        $work = Get-StepFolder 'rel007-work'
+        $archive = Join-Path $work 'winget.7z'
+        foreach ($arguments in @('a', '-t7z', $archive, (Join-Path $folder "$id.yaml")), @('t', $archive), @('x', $archive, "-o$(Join-Path $work 'back')")) {
+            $step = Invoke-Tool -Exe $exe.FullName -Arguments $arguments
+            Assert-Smoke ($step.ExitCode -eq 0) "the installed pakko $($arguments[0]): exit $($step.ExitCode) $($step.Text.Trim())"
+        }
+        Assert-Smoke ((Get-Sha256 (Join-Path $work "back\$id.yaml")) -eq (Get-Sha256 (Join-Path $folder "$id.yaml"))) 'the file came back changed'
+        $installFolder = $exe.DirectoryName
     }
     finally {
         $removed = Invoke-Tool -Exe $winget -Arguments @('uninstall', '--manifest', $folder, '--disable-interactivity', '--accept-source-agreements')
-        # The first portable install on a machine adds WinGet\Links to the user's PATH and winget
-        # keeps it; the step writes back the value it found either way.
+        # winget leaves the install folder on the user's PATH; the step writes back the value it found.
         $pathAfter = & $userPath
         if ($pathAfter -cne $pathBefore) {
             Set-ItemProperty -LiteralPath 'HKCU:\Environment' -Name Path -Value $pathBefore -Type (Get-Item -LiteralPath 'HKCU:\Environment').GetValueKind('Path')
@@ -275,9 +284,9 @@ Add-SmokeStep 'REL-007' {
     Assert-Smoke (-not (Test-Path -LiteralPath $link)) "the uninstall left the symlink $link"
 
     $changed = @(Compare-Object ($pathBefore -split ';') ($pathAfter -split ';') | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
-    $links = "=> $(Split-Path -Parent $link)"
-    Assert-Smoke (-not ($changed | Where-Object { $_ -ne $links })) "the install and uninstall changed the user's PATH in more than winget's Links folder: $($changed -join ' // ')"
-    $changed ? 'winget added its Links folder to PATH (first portable install); the step put the PATH back' : 'the PATH is as before'
+    # An empty entry is the separator winget adds at the end.
+    Assert-Smoke (-not ($changed | Where-Object { $_ -notin "=> $installFolder", '=> ' })) "the install and uninstall changed the user's PATH in more than the install folder: $($changed -join ' // ')"
+    $changed ? 'winget left the install folder on PATH, as it does; the step put the PATH back' : 'the PATH is as before'
 }
 
 Add-SmokeStep 'STO-001' {

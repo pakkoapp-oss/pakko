@@ -5,7 +5,7 @@
 .DESCRIPTION
     T-F317. The CLI zips on a GitHub Release (pakko-win-x64.zip, pakko-win-arm64.zip) are
     self-contained folders with pakko.exe at the root. winget installs them as a portable zip and
-    links pakko.exe into WinGet\Links (on PATH), so "pakko" works. The hashes come from the release's own SHA256SUMS, so the
+    puts the install folder on PATH, so "pakko" works. The hashes come from the release's own SHA256SUMS, so the
     manifest describes exactly the published files.
 
     Only writes files. Submitting them to microsoft/winget-pkgs is a separate, manual step (see
@@ -79,9 +79,10 @@ $installerYaml = @(
     'NestedInstallerType: portable',
     'NestedInstallerFiles:',
     '- RelativeFilePath: pakko.exe',
-    # T-F361: winget's own symlink in WinGet\Links. The pre-AOT apphost looked for pakko.dll next
-    # to the link and failed (T-F317), so the folder used to go on PATH; the AOT exe (T-F355) is
-    # one file and runs through the link.
+    # T-F654: the install folder on PATH, no symlink in WinGet\Links. Every pakko up to 1.14.2 looked
+    # for Archiver.ArchiveHelper.exe beside the link and fell back to tar.exe; and winget makes the
+    # link only in Developer Mode or elevated, so installs would differ from PC to PC.
+    'ArchiveBinariesDependOnPath: true',
     'Commands:',
     '- pakko',
     "ReleaseDate: $ReleaseDate",
@@ -110,7 +111,7 @@ $localeYaml = @(
     'License: Apache-2.0',
     'LicenseUrl: https://github.com/pakkoapp-oss/pakko/blob/main/LICENSE',
     'ShortDescription: Command-line ZIP and tar archiver with 7-Zip-style commands, built on .NET System.IO.Compression.',
-    'Description: pakko is the command line of Pakko, a Windows archiver with a small, auditable attack surface. It creates and extracts ZIP (including WinZip AES) and the tar family, and reads 7z/RAR through the sandboxed Windows tar.exe.',
+    'Description: pakko is the command line of Pakko, a Windows archiver with a small, auditable attack surface. It creates and extracts ZIP (including WinZip AES) and the tar family, creates 7z where Windows supports it, and reads 7z and RAR. Formats .NET does not read are handled by Windows'' own libarchive in a sandbox.',
     'Moniker: pakko-cli',
     'Tags:',
     '- archiver',

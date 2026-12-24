@@ -21,23 +21,30 @@ internal static class CliProcessRunner
         RunIn(workingDirectory: null, args);
 
     // T-F206: `x` without -o extracts into the current directory, so a test needs to pick it.
-    public static (int ExitCode, string StdOut, string StdErr) RunIn(string? workingDirectory, params string[] args)
+    public static (int ExitCode, string StdOut, string StdErr) RunIn(string? workingDirectory, params string[] args) =>
+        RunExe(ExePath, workingDirectory, args);
+
+    // T-F654: another copy of the exe, or a link to it.
+    public static (int ExitCode, string StdOut, string StdErr) RunExe(string exePath, string? workingDirectory, params string[] args)
     {
-        var startInfo = new ProcessStartInfo(ExePath)
-        {
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
+        var startInfo = new ProcessStartInfo(exePath);
         if (workingDirectory is not null)
             startInfo.WorkingDirectory = workingDirectory;
         foreach (string arg in args)
             startInfo.ArgumentList.Add(arg);
+        return Run(startInfo);
+    }
+
+    public static (int ExitCode, string StdOut, string StdErr) Run(ProcessStartInfo startInfo)
+    {
+        startInfo.RedirectStandardInput = true;
+        startInfo.RedirectStandardOutput = true;
+        startInfo.RedirectStandardError = true;
+        startInfo.UseShellExecute = false;
+        startInfo.CreateNoWindow = true;
 
         using Process process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException($"Failed to start {ExePath}");
+            ?? throw new InvalidOperationException($"Failed to start {startInfo.FileName}");
         // T-F191: without this, the child inherits whatever stdin handle this test host process
         // itself has — an interactive `dotnet test` run would leave Console.IsInputRedirected
         // false in the child, so a test that (deliberately or by a bug) reaches pakko's masked

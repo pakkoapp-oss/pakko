@@ -15084,6 +15084,24 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
 
+## T-F654 - pakko started through a link, and winget's PATH entry (2026-12-24)
+
+**Measured on 1.14.2 (x64, Developer Mode on):** a manifest without `ArchiveBinariesDependOnPath` gives `WinGet\Links\pakko.exe`, and
+`pakko i` through it says "no archive helper beside Pakko". `AppContext.BaseDirectory` of a Native AOT exe is the folder of the
+path it was started by, the link's. REL-007 saw only `pakko -v`, which needs no helper.
+
+**In the code:** `IO/ProgramFolder` asks `PathIdentity.Resolve` for the exe the link leads to. This also closes a planting: a file named
+`Archiver.ArchiveHelper.exe` beside a link was run. Only for an exe that is a link: resolving every one would also rewrite the SUBST and network
+paths of a pakko that is none. A hard link cannot be followed: `tar.exe`, as for a copy alone. The Shell, the App and the operation
+window run only from the package, where the exe is no link; they keep `AppContext.BaseDirectory`, listed in `ProgramFolderTests`.
+
+**In the manifest:** back to the install folder on `PATH`, which T-F361 had left. winget makes the link only in Developer Mode or
+elevated and otherwise puts the folder on `PATH` anyway, so the flag gives every PC the same install, and it is how 1.7.2 is
+installed. The price is T-F361's: `winget uninstall` leaves the entry behind. Checked with 1.14.2: a fresh install and an upgrade from 1.7.2, one
+`PATH` entry each, the helper found, ZIP, tar.xz and 7z whole.
+
+---
+
 ## T-F646 - updates of the self-signed package, and why not the Microsoft-signed one (2026-12-22)
 
 **Request shapes** (all anonymous, checked 2026-12-22 with 1.13.1.0 and 1.14.1.0):

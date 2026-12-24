@@ -18942,3 +18942,14 @@ threads would mean a larger creation budget, the user's v1.14.1 choice, not this
   the rest never reaches and the remaining time does not climb. Also .NET's gzip and Zstandard chunks and the helper's bzip2 ones,
   which stood still the same way (`docs/DECISIONS.md`, "T-F647").
 - [x] Compare with 7-Zip at equal archive size (`feedback`: never equal -mx alone): 58.6 MB in 80 s against 58.2 MB in 162 s.
+
+### T-F654 - pakko started through a link does not find its archive helper (P1, found while submitting 1.14.2 to winget, 2026-12-24)
+
+Since T-F361 the winget manifest made a symbolic link to `pakko.exe`, and since T-F470 pakko needs `Archiver.ArchiveHelper.exe` beside
+it. It looked beside the link: without a word it used `tar.exe`, refused names outside the ANSI code page, and ran a helper that lay
+beside the link, whoever put it there. No winget user had it: the catalog held 1.7.2, whose manifest put the folder on `PATH`.
+
+- [x] `IO/ProgramFolder` follows the link; the helper is looked for only beside the real exe.
+- [x] `New-WingetManifest.ps1` puts the install folder on `PATH`, as the submitted 1.14.2 does; its description names 7z creation.
+- [x] Tests, 14 of them red on the released 1.14.2: `CliLinkedExeSubprocessTests`, `ProgramFolderTests`, `WingetManifestTests`; smoke
+  `REL-007` checks the helper and a 7z, not only `pakko -v`.
