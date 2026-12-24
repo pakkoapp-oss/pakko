@@ -143,10 +143,16 @@ hands back to the helper or `tar.exe`. Measured 2026-12-16, 3,000 files of about
 4.0-4.1 s, 7za's ZIP 3.2-3.4 s. The DECISIONS entry of that day ("T-F565 - the per-file move out of the quarantine") blames the
 AppContainer for tar too, which is not so since T-F579: correct it with a note.
 
+Measured again 2026-12-24 on 1.14.2's code (3,000 files of 64 KB, C:, below normal priority on a PC in use, the second and third of three
+runs, seconds): ZIP 8.8-10.1, tar 12.4-12.5, 7z 10.4-11.4; 7za 8.8-9.4, 5.1-5.3, 9.1-10.5. With the download mark on the archive: ZIP
+16.3-17.7, tar 21.8-24.1, 7z 20.9-22.1, so the mark costs about 2.5-3.5 ms a file, more than the move can.
+
 - [ ] Measure first, every row of the table: each pass, the `q` write, the move, the commit; many small files and a few large ones, with
       and without the download mark, 7za beside them. Go on only with what the numbers show
 - [ ] The extra move: `DotNetTarReader` writes each file straight into staging under the name the shared owners give it
       (`ExtractionNameRegistry.PlaceAsync`, `EntryDiskName`), as ZIP does; one path for both engines, not a copy of ZIP's
+- [ ] The download mark's cost per file, in every engine: what of it is the write of `Zone.Identifier` and what the antivirus reading a
+      marked file; whether a cheaper way to write it exists. The mark itself stays
 - [ ] The second read: whether one pass can check and write a tar.gz, tar.xz and the others. The first pass decides whether .NET reads the
       archive at all, and gives the bomb gate, the free space check and the one-root rule their totals before anything is written
 - [ ] The single .gz and .zst: the same question about their second read. ZIP and AES: look for a leftover, and say so here where there is none. The AES check before
