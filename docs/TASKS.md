@@ -155,10 +155,12 @@ PC in use, the second of two runs, seconds):
 | tar | 0.15 | 1.86 | 1.44 | 0.28 | 0.21 (no mark: a failed open a file) | 0.04 | 5.0 |
 | tar with the download mark | 0.15 | 1.72 | 1.39 | 0.28 | 3.88 | 0.05 | 8.5 |
 | tar.gz | 1.12 | 2.76 | 1.40 | 0.27 | 0.19 | 0.05 | 6.8 |
-| tar.xz | 10.06 | 8.89 | 2.41 | 1.44 | 0.34 | 0.06 | 24.5 |
 
-ZIP took 5.1 s and 7za's tar 2.4 s in the same round. So the second read is the largest cost of a tar.xz, and the move with its permissions
-about a third of a tar. The mark's own cost was measured before: T-F358 (about 1.5 ms a file, Defender reading the new stream).
+ZIP took 5.1 s and 7za's tar 2.4 s in the same round. The scratch build had no archive helper beside it, so it cannot speak for tar.xz.
+The published build (helper in use), the same files, three runs, `pakko l` (one read) and `pakko x`, seconds: tar 0.3-0.4 and 5.6-5.9;
+tar.gz 0.8-1.0 and 6.1-7.9; tar.xz 2.4-2.6 and 7.8-9.4; tar.bz2 3.1-3.4 and 8.6-10.3; ZIP 0.1 and 4.3-5.3. So the move with its
+permissions is about a third of a tar, and the second read up to a third of a tar.xz or tar.bz2 of small files (more when the files are few and large).
+The mark's own cost was measured before: T-F358 (about 1.5 ms a file, Defender reading the new stream).
 
 - [ ] Measure first, every row of the table: each pass, the `q` write, the move, the commit; many small files and a few large ones, with
       and without the download mark, 7za beside them. Go on only with what the numbers show
