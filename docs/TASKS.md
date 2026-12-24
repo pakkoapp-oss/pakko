@@ -147,12 +147,26 @@ Measured again 2026-12-24 on 1.14.2's code (3,000 files of 64 KB, C:, below norm
 runs, seconds): ZIP 8.8-10.1, tar 12.4-12.5, 7z 10.4-11.4; 7za 8.8-9.4, 5.1-5.3, 9.1-10.5. With the download mark on the archive: ZIP
 16.3-17.7, tar 21.8-24.1, 7z 20.9-22.1, so the mark costs about 2.5-3.5 ms a file, more than the move can.
 
+By step, stopwatches on a scratch copy never merged (2026-12-24; 1,000 files of 64 KB of text, C:, a JIT build, below normal priority on a
+PC in use, the second of two runs, seconds):
+
+| Archive | First pass (open and scan) | Pass that writes `q` | Move out of `q` | Permissions | Mark | Commit | Total |
+|---|---|---|---|---|---|---|---|
+| tar | 0.15 | 1.86 | 1.44 | 0.28 | 0.21 (no mark: a failed open a file) | 0.04 | 5.0 |
+| tar with the download mark | 0.15 | 1.72 | 1.39 | 0.28 | 3.88 | 0.05 | 8.5 |
+| tar.gz | 1.12 | 2.76 | 1.40 | 0.27 | 0.19 | 0.05 | 6.8 |
+| tar.xz | 10.06 | 8.89 | 2.41 | 1.44 | 0.34 | 0.06 | 24.5 |
+
+ZIP took 5.1 s and 7za's tar 2.4 s in the same round. So the second read is the largest cost of a tar.xz, and the move with its permissions
+about a third of a tar. The mark's own cost was measured before: T-F358 (about 1.5 ms a file, Defender reading the new stream).
+
 - [ ] Measure first, every row of the table: each pass, the `q` write, the move, the commit; many small files and a few large ones, with
       and without the download mark, 7za beside them. Go on only with what the numbers show
 - [ ] The extra move: `DotNetTarReader` writes each file straight into staging under the name the shared owners give it
       (`ExtractionNameRegistry.PlaceAsync`, `EntryDiskName`), as ZIP does; one path for both engines, not a copy of ZIP's
-- [ ] The download mark's cost per file, in every engine: what of it is the write of `Zone.Identifier` and what the antivirus reading a
-      marked file; whether a cheaper way to write it exists. The mark itself stays
+- [ ] The download mark as ZIP writes it since T-F358: read once per archive (`ArchiveEntrySecurity.ReadMotw`) and written before the
+      file's one close; today the tar family and the single .gz read it from the archive again for every file. The rest of its cost is
+      Defender's and stays, as the mark does
 - [ ] The second read: whether one pass can check and write a tar.gz, tar.xz and the others. The first pass decides whether .NET reads the
       archive at all, and gives the bomb gate, the free space check and the one-root rule their totals before anything is written
 - [ ] The single .gz and .zst: the same question about their second read. ZIP and AES: look for a leftover, and say so here where there is none. The AES check before
