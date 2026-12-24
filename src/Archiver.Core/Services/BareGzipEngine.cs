@@ -44,6 +44,7 @@ internal sealed class BareGzipEngine(GroupPolicyOptions policy)
                 names.CurrentArchive = archivePath;
                 int errorsBefore = errors.Count, skippedBefore = skipped.Count;
                 string? landed = await ExtractOneAsync(archivePath, options, conflictResolver, names, (errors, skipped), meter, cancellationToken).ConfigureAwait(false);
+                names.EndArchive();
                 if (landed is not null)
                 {
                     created.Add(options.DestinationFolder);
@@ -123,6 +124,7 @@ internal sealed class BareGzipEngine(GroupPolicyOptions policy)
                 MoveAside(plan.FinalPath, renamed);
             string landed = await ArchiveTempFile.CommitAsync(tempPath, plan.FinalPath, plan.Replace, test: null, password: null, cancellationToken).ConfigureAwait(false);
             tempPath = null;
+            names.CommitStarts();
             return landed;
         }
         catch (IOException ex)

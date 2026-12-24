@@ -24,7 +24,10 @@ internal sealed record Placement(string? Path, bool EarlierRenamedAway = false, 
 /// Windows writes as one (T-F419: "a.txt." and "a.txt", "a?b" and "a_b", an 8.3 alias) is kept
 /// apart as Rename, Overwrite or not; an entry that replaced an earlier one marks the archive the
 /// earlier came from as not wholly on disk, so it is not deletable - in one archive (a.txt twice)
-/// and across archives into one folder (x *.zip, Explorer's "Extract here").
+/// and across archives into one folder (x *.zip, Explorer's "Extract here"). T-F655: a path is an
+/// archive's only once a file of it is there: <see cref="EndArchive"/> gives back what it claimed and
+/// never wrote, so a damaged archive neither keeps a name from the next one nor makes an earlier one
+/// look replaced.
 /// </summary>
 internal sealed class ExtractionNameRegistry
 {
@@ -32,14 +35,14 @@ internal sealed class ExtractionNameRegistry
     private readonly Dictionary<string, string> _owner = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly HashSet<string> _notWhollyOnDisk = [with(StringComparer.OrdinalIgnoreCase)];
 
-    /// <summary>The archive being extracted; setting it starts the paths it wrote afresh.</summary>
+    /// <summary>The archive being extracted; setting it ends the one before (<see cref="EndArchive"/>).</summary>
     public string CurrentArchive
     {
         get;
         set
         {
+            EndArchive();
             field = value;
-            _claimedInThisArchive.Clear();
         }
     } = string.Empty;
 
@@ -49,6 +52,15 @@ internal sealed class ExtractionNameRegistry
     // The paths CurrentArchive wrote. -aot asks this: an earlier archive's file is on disk, and it is
     // that file that is renamed.
     private readonly HashSet<string> _claimedInThisArchive = [with(StringComparer.OrdinalIgnoreCase)];
+
+    // T-F655: what EndArchive needs to give back what CurrentArchive claimed and never wrote: who had a
+    // path before it, whether that file is replaced (not renamed away, T-F411), the paths known to be
+    // unwritten, and the folders and kept-apart paths it added.
+    private readonly Dictionary<string, (string Owner, bool Replaced)> _ownerBefore = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly HashSet<string> _notWritten = [with(StringComparer.OrdinalIgnoreCase)];
+    private readonly List<string> _foldersInThisArchive = [];
+    private readonly List<string> _keptApartInThisArchive = [];
+    private bool _committed;
 
     // T-F570: every folder written so far. Only a new name avoids them; a file meeting one is not a
     // conflict here (the commit reports a folder in the way, as before).
@@ -64,7 +76,54 @@ internal sealed class ExtractionNameRegistry
     internal bool WrittenByCurrentArchive(string finalPath) => _claimedInThisArchive.Contains(finalPath);
 
     /// <summary>A path where twins meet, known before the first is written (tar's listing).</summary>
-    public void KeepApart(string finalPath) => _keptApart.Add(finalPath);
+    public void KeepApart(string finalPath)
+    {
+        if (_keptApart.Add(finalPath))
+            _keptApartInThisArchive.Add(finalPath);
+    }
+
+    /// <summary>T-F655: the files of <see cref="CurrentArchive"/> go to the destination now. Without
+    /// this call <see cref="EndArchive"/> takes it that none of them did.</summary>
+    public void CommitStarts() => _committed = true;
+
+    /// <summary>T-F655: nothing was written at <paramref name="finalPath"/>, which
+    /// <see cref="CurrentArchive"/> claimed. It stays taken for the rest of this archive, so what
+    /// happens to a later copy of the name does not depend on the damage.</summary>
+    public void NotWritten(string finalPath) => _notWritten.Add(finalPath);
+
+    /// <summary>T-F655: ends <see cref="CurrentArchive"/>: the paths it claimed and never wrote go back
+    /// to whoever had them, and only the files it did replace mark the archive they came from. To be
+    /// called before <see cref="NotWhollyOnDisk"/> is asked.</summary>
+    public void EndArchive()
+    {
+        foreach (string path in _committed ? _notWritten : _claimedInThisArchive)
+        {
+            if (_ownerBefore.Remove(path, out (string Owner, bool Replaced) before))
+            {
+                _owner[path] = before.Owner;
+            }
+            else
+            {
+                _claimed.Remove(path);
+                _owner.Remove(path);
+            }
+        }
+        foreach (string path in _keptApartInThisArchive)
+        {
+            if (!_committed || _notWritten.Contains(path) || !_claimedInThisArchive.Contains(path))
+                _keptApart.Remove(path);
+        }
+        if (!_committed)
+            _folders.ExceptWith(_foldersInThisArchive);
+        _notWhollyOnDisk.UnionWith(_ownerBefore.Values.Where(before => before.Replaced).Select(before => before.Owner));
+
+        _claimedInThisArchive.Clear();
+        _ownerBefore.Clear();
+        _notWritten.Clear();
+        _foldersInThisArchive.Clear();
+        _keptApartInThisArchive.Clear();
+        _committed = false;
+    }
 
     /// <summary>T-F570: whether a new name must avoid <paramref name="fullPath"/>: this run writes
     /// there.</summary>
@@ -86,6 +145,7 @@ internal sealed class ExtractionNameRegistry
             // A folder already claimed had its own parents claimed with it.
             if (!_folders.Add(folder))
                 break;
+            _foldersInThisArchive.Add(folder);
             folder = Path.GetDirectoryName(folder);
         }
     }
@@ -182,12 +242,16 @@ internal sealed class ExtractionNameRegistry
     /// file away (<paramref name="earlierRenamedAway"/>), which keeps it on disk.</summary>
     public void Claim(string finalPath, bool namedDifferently, bool earlierRenamedAway = false)
     {
-        if (!_claimed.Add(finalPath) && !earlierRenamedAway)
-            _notWhollyOnDisk.Add(_owner[finalPath]);
+        bool taken = !_claimed.Add(finalPath);
+        if (taken && !_claimedInThisArchive.Contains(finalPath))
+            _ownerBefore[finalPath] = (_owner[finalPath], Replaced: !earlierRenamedAway);
+        else if (taken && !earlierRenamedAway)
+            _notWhollyOnDisk.Add(CurrentArchive);
         _owner[finalPath] = CurrentArchive;
         _claimedInThisArchive.Add(finalPath);
+        _notWritten.Remove(finalPath);
         if (namedDifferently)
-            _keptApart.Add(finalPath);
+            KeepApart(finalPath);
     }
 
     /// <summary>Whether an entry of <paramref name="archivePath"/> was replaced by a later one, so

@@ -336,6 +336,7 @@ public sealed partial class TarSandboxedService : ITarService
             sink.Names.CurrentArchive = options.ArchivePaths[i];
             await ExtractArchiveAtIndexAsync(
                 options, i, total, conflictResolver, sink, progress, cancellationToken).ConfigureAwait(false);
+            sink.Names.EndArchive();
 
             // T-F265: a subset extraction never makes the whole archive deletable.
             // T-F216: nor does an entry the user chose to skip, though it is not listed.
@@ -695,6 +696,7 @@ public sealed partial class TarSandboxedService : ITarService
                 commit.Report(1, Path.GetRelativePath(actualDest, landedPath));
             };
         }
+        plan.Names.CommitStarts();
         foreach (string relativePath in staging.CommitInto(actualDest, committed: committed))
         {
             context.Errors.Add(CoreMessages.Error(archivePath, MessageCode.DestinationFileLocked, relativePath));
@@ -896,19 +898,30 @@ public sealed partial class TarSandboxedService : ITarService
             CoreText detail = CoreMessages.Detail(ex, text => text.Replace(
                 Path.TrimEndingDirectorySeparator(plan.Staging.Path), Path.TrimEndingDirectorySeparator(actualDest), StringComparison.OrdinalIgnoreCase));
             context.Errors.Add(CoreMessages.Error(archivePath, CoreMessages.Text(MessageCode.CannotExtractEntry, relativePath, detail), ex));
+            NotWritten(plan, stagedFilePath, finalFilePath);
             return (false, relativePath);
         }
         if (!tookOut)
             throw new CoreTextIOException(CoreMessages.Text(MessageCode.CannotReadArchive, "the sandbox left a file with a second name, a named stream, a link or its own permissions"));
 
         if (!TryTakeDestinationPermissions(stagedFilePath, relativePath, archivePath, context))
+        {
+            NotWritten(plan, stagedFilePath, finalFilePath);
             return (false, relativePath);
+        }
 
         // T-F45: propagate Zone.Identifier ADS from the archive the user chose to the extracted
         // file — MOTW must reflect the real source. The stream moves with the file at commit.
         ArchiveEntrySecurity.TryPropagateMotw(archivePath, stagedFilePath, context.MotwMode);
 
         return (true, relativePath);
+    }
+
+    // T-F655: as ZIP's WriteEntryAsync: an earlier copy of the name may still be staged.
+    private static void NotWritten(TarCommitPlan plan, string stagedFilePath, string finalFilePath)
+    {
+        if (!File.Exists(stagedFilePath))
+            plan.Names.NotWritten(finalFilePath);
     }
 
     // T-F389: tar.exe created the file inside the sandbox; the move kept the quarantine folder's
