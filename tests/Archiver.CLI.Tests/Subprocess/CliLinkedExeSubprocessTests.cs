@@ -134,18 +134,25 @@ public sealed class CliLinkedExeSubprocessTests : IAsyncLifetime
     [InlineData("zip")]
     [InlineData("tar")]
     [InlineData("tar.gz")]
-    [InlineData("tar.bz2")]
-    [InlineData("tar.xz")]
     [InlineData("tar.zst")]
-    [InlineData("tar.lzma")]
-    [InlineData("7z")]
-    public void EveryFormat_ThroughTheLink_ComesBackWhole(string format) =>
-        RoundTrip(Link(Folder("Links"), "pakko.exe", Install("Packages")), format);
+    public void EveryFormat_ThroughTheLink_ComesBackWhole(string format) => RoundTripThroughALink(format);
+
+    [PublishedExeFact("bz2")]
+    public void TarBz2_ThroughTheLink_ComesBackWhole() => RoundTripThroughALink("tar.bz2");
+
+    [PublishedExeFact("xz")]
+    public void TarXz_ThroughTheLink_ComesBackWhole() => RoundTripThroughALink("tar.xz");
+
+    [PublishedExeFact("lzma")]
+    public void TarLzma_ThroughTheLink_ComesBackWhole() => RoundTripThroughALink("tar.lzma");
+
+    [PublishedExeFact("7z")]
+    public void SevenZip_ThroughTheLink_ComesBackWhole() => RoundTripThroughALink("7z");
 
     // T-F470's name fidelity needs the helper: outside every ANSI code page tar.exe loses the name.
-    [PublishedExeFact]
+    [PublishedExeFact("xz")]
     public void ANameOutsideTheAnsiPage_ThroughTheLink_ComesBackWhole() =>
-        RoundTrip(Link(Folder("Links"), "pakko.exe", Install("Packages")), "tar.xz", "\u6F22\u5B57-\u0437\u0432\u0456\u0442.txt");
+        RoundTripThroughALink("tar.xz", "\u6F22\u5B57-\u0437\u0432\u0456\u0442.txt");
 
     [PublishedExeFact]
     public void TheVersion_ThroughTheLink_IsTheExes()
@@ -160,15 +167,14 @@ public sealed class CliLinkedExeSubprocessTests : IAsyncLifetime
 
     [PublishedExeTheory]
     [InlineData("zip")]
-    [InlineData("tar.xz")]
-    [InlineData("7z")]
-    public void AnExeWithoutItsHelper_WorksWithTarExe(string format)
-    {
-        string exe = Install("Alone", helper: false);
+    [InlineData("tar.gz")]
+    public void AnExeWithoutItsHelper_WorksWithTarExe(string format) => RoundTripWithoutTheHelper(format);
 
-        Formats(exe).Should().Contain(WithoutHelper);
-        RoundTrip(exe, format);
-    }
+    [PublishedExeFact("xz")]
+    public void TarXz_WithoutTheHelper_ComesBackWhole() => RoundTripWithoutTheHelper("tar.xz");
+
+    [PublishedExeFact("7z")]
+    public void SevenZip_WithoutTheHelper_ComesBackWhole() => RoundTripWithoutTheHelper("7z");
 
     // A hard link is the file itself under a second name: nothing says where the first one is.
     [PublishedExeFact]
@@ -178,7 +184,7 @@ public sealed class CliLinkedExeSubprocessTests : IAsyncLifetime
         File.CreateHardLink(link, Install("Packages"));
 
         Formats(link).Should().Contain(WithoutHelper);
-        RoundTrip(link, "tar.xz");
+        RoundTrip(link, "tar.gz");
     }
 
     private static string HelperBesideTheExe => Path.Combine(Path.GetDirectoryName(CliProcessRunner.ExePath)!, HelperName);
@@ -209,6 +215,17 @@ public sealed class CliLinkedExeSubprocessTests : IAsyncLifetime
         return stdOut;
     }
 
+    private void RoundTripThroughALink(string format, string name = "a.txt") =>
+        RoundTrip(Link(Folder("Links"), "pakko.exe", Install("Packages")), format, name);
+
+    private void RoundTripWithoutTheHelper(string format)
+    {
+        string exe = Install("Alone", helper: false);
+
+        Formats(exe).Should().Contain(WithoutHelper);
+        RoundTrip(exe, format);
+    }
+
     private void RoundTrip(string exe, string format, string name = "a.txt")
     {
         string source = Path.Combine(Folder("src"), name);
@@ -234,6 +251,10 @@ public sealed class CliLinkedExeSubprocessTests : IAsyncLifetime
 public sealed class PublishedExeFactAttribute : FactAttribute
 {
     public PublishedExeFactAttribute() => Skip = Reason();
+
+    /// <summary>Also needs a Windows that writes <paramref name="format"/>: "bz2", "xz", "lzma" or "7z", which 10's does not.</summary>
+    public PublishedExeFactAttribute(string format) =>
+        Skip = Reason() ?? (format == "7z" ? new SevenZipWriterFactAttribute().Skip : new RequiresTarCapabilityAttribute(format).Skip);
 
     internal static string? Reason()
     {
