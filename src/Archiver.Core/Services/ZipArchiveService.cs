@@ -992,6 +992,7 @@ public sealed class ZipArchiveService : IArchiveService
                 await ExtractOneZipWithErrorMappingAsync(
                     archivePath, options, conflictResolver, password, sink, archiveProgress, cancellationToken).ConfigureAwait(false);
             }
+            names.EndArchive();
 
             // T-F265: a subset extraction never makes the whole archive deletable.
             sources.Add(SourceOutcomeRules.Classify(archivePath,
@@ -2157,6 +2158,7 @@ public sealed class ZipArchiveService : IArchiveService
         cancellationToken.ThrowIfCancellationRequested();
         PlaceKeptFiles(plan, context, archivePath);
 
+        names.CommitStarts();
         foreach (string relativePath in staging.CommitInto(actualDest, committed: context.OnItemExtracted))
         {
             context.Errors.Add(CoreMessages.Error(archivePath, CoreMessages.Text(MessageCode.DestinationFileLocked, relativePath)));
@@ -2475,7 +2477,25 @@ public sealed class ZipArchiveService : IArchiveService
         }
         names.ClaimParents(finalFilePath, actualDest);
 
-        // T-F189: entry names are never encrypted by the ZIP format itself, so every check above
+        try
+        {
+            return await WritePlacedEntryAsync(named, relativePath, archivePath, plan, context, (destFilePath, entryFinalPath), cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            // T-F655: damaged, unreadable or held aside: the name is not this archive's. An earlier copy
+            // of it may still be staged, and then it is.
+            if (!File.Exists(destFilePath))
+                names.NotWritten(finalFilePath);
+        }
+    }
+
+    private static async Task<(bool Extracted, long BytesConsumed)> WritePlacedEntryAsync(
+        NamedZipEntry named, string relativePath, string archivePath, ExtractionPlan plan,
+        ZipExtractionContext context, (string Staged, string Meant) path, CancellationToken cancellationToken)
+    {
+        // T-F189: entry names are never encrypted by the ZIP format itself, so every check before this
         // (ADS/reserved-name, traversal, reparse-point, conflict) already ran unmodified before
         // this point — decryption plugs in only here, exactly where entry.Open() used to be
         // called directly. See the ZIP Password Support design's "no second extraction path"
@@ -2487,9 +2507,9 @@ public sealed class ZipArchiveService : IArchiveService
             return (false, named.Entry.Length);
         }
 
-        InvalidDataException? damage = await CopyEntryToDestinationAsync(named, entryStream!, destFilePath, plan,
+        InvalidDataException? damage = await CopyEntryToDestinationAsync(named, entryStream!, path.Staged, plan,
             context, cancellationToken).ConfigureAwait(false);
-        KeepIfDamaged(damage, named, relativePath, destFilePath, entryFinalPath, plan);
+        KeepIfDamaged(damage, named, relativePath, path.Staged, path.Meant, plan);
 
         return (true, named.Entry.Length);
     }
@@ -2539,6 +2559,7 @@ public sealed class ZipArchiveService : IArchiveService
             {
                 context.Errors.Add(CoreMessages.Error(archivePath,
                     CoreMessages.Text(MessageCode.CannotExtractEntry, kept.EntryName, CoreMessages.Detail(ex)), ex));
+                plan.Names.NotWritten(Path.Combine(Path.GetDirectoryName(kept.FinalPath)!, keptName));
                 continue;
             }
             context.Errors.Add(CoreMessages.Error(archivePath, CoreMessages.Text(MessageCode.EntryKeptDamaged,

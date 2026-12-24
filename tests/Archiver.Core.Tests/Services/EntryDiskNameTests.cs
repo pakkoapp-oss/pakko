@@ -186,10 +186,13 @@ public sealed class EntryDiskNameTests
     {
         var names = new ExtractionNameRegistry { CurrentArchive = @"C:\a1.zip" };
         names.Claim(@"C:\o\a.txt", namedDifferently: false);
+        names.CommitStarts();
         names.CurrentArchive = @"C:\a2.tar";
 
         bool renamedAsInThisArchive = names.WrittenByCurrentArchive(@"C:\o\a.txt");
         names.Claim(@"C:\o\a.txt", namedDifferently: false);
+        names.CommitStarts();
+        names.EndArchive();
 
         renamedAsInThisArchive.Should().BeFalse("-aot renames the earlier archive's file, which is on disk");
         names.NotWhollyOnDisk(@"C:\a1.zip").Should().BeTrue();

@@ -31,6 +31,7 @@ public sealed partial class QuarantineFilesOwnerTests
         ("TarSandboxedService.cs", "Path.GetFullPath(Path.Combine(actualDest, relativePath))", 1, "the destination, a path Pakko chose; the trim it makes is detected right after (trimmedHere)"),
         ("TarSandboxedService.cs", "Path.GetRelativePath(actualDest, finalFilePath)", 1, "the destination, a path Pakko chose"),
         ("TarSandboxedService.cs", "Directory.CreateDirectory(Path.GetDirectoryName(stagedFilePath)!)", 1, "the staging folder, Pakko's names"),
+        ("TarSandboxedService.cs", "File.Exists(stagedFilePath)", 1, "the staging folder, Pakko's names (T-F655)"),
         ("TarSandboxedService.cs", "File.Exists(archivePath)", 1, "the archive itself"),
         ("TarSandboxedService.cs", "ArchiveEntrySecurity.TryPropagateMotw(archivePath, stagedFilePath, context.MotwMode)", 1, "the staging folder, under the destination name already checked for a trim (trimmedHere)"),
         ("TarSandboxedService.cs", "QuarantineAcl.CarriesSandboxSecurity(stagedFilePath)", 1, "the staging folder, under the destination name already checked for a trim (trimmedHere)"),
