@@ -125,6 +125,40 @@ batches 10 to 12. T-F10 and T-F144 stay open past it (batch 12: a signing provid
 
 ## Future Tasks
 
+### T-F655 - every format .NET extracts: the shortest safe way to disk (P2, user, 2026-12-24)
+
+Backlog, next release. Extraction of the tar family moved from libarchive to .NET (T-F579, T-F622), but its files kept the order the
+sandbox needs. What the code does today, read 2026-12-24:
+
+| Format | Reads of the archive | A file's way to disk |
+|---|---|---|
+| ZIP | the catalog, then each entry once | staging under its own name, commit |
+| ZIP with a WinZip AES password | each entry twice (the authentication code first) | as ZIP |
+| tar, tar.gz, tar.zst | whole, at least twice: the headers' pass decompresses everything, then the pass that writes | `q` under its number, moved to staging, commit |
+| tar.xz, tar.bz2, tar.lzma, tar.lz, tar.Z | the same, and each pass is a new helper run that decompresses again | the same |
+| a single .gz or .zst (`BareGzipEngine`) | whole, twice: its length and checks first, then the pass that writes | one temporary file, commit |
+
+A single .bz2, .xz or .lz, 7z, RAR, ISO, CAB and the rest are libarchive's work in the sandbox and keep the quarantine; so does a tar .NET
+hands back to the helper or `tar.exe`. Measured 2026-12-16, 3,000 files of about 200 MB: tar 8.4-8.6 s, ZIP 4.5-4.8 s, 7za's tar
+4.0-4.1 s, 7za's ZIP 3.2-3.4 s. The DECISIONS entry of that day ("T-F565 - the per-file move out of the quarantine") blames the
+AppContainer for tar too, which is not so since T-F579: correct it with a note.
+
+- [ ] Measure first, every row of the table: each pass, the `q` write, the move, the commit; many small files and a few large ones, with
+      and without the download mark, 7za beside them. Go on only with what the numbers show
+- [ ] The extra move: `DotNetTarReader` writes each file straight into staging under the name the shared owners give it
+      (`ExtractionNameRegistry.PlaceAsync`, `EntryDiskName`), as ZIP does; one path for both engines, not a copy of ZIP's
+- [ ] The second read: whether one pass can check and write a tar.gz, tar.xz and the others. The first pass decides whether .NET reads the
+      archive at all, and gives the bomb gate, the free space check and the one-root rule their totals before anything is written
+- [ ] The single .gz and .zst: the same question about their second read. ZIP and AES: look for a leftover, and say so here where there is none. The AES check before
+      anything is written stays
+- [ ] A conflict, a password or Pause that waits while the stream is open: the helper's processor time limit and its pipe
+- [ ] What must stay: nothing reaches the destination before the archive was read to its end and its checks passed (gzip's CRC, a
+      Zstandard checksum, the helper's exit and byte count); links refused, names Windows trims, case twins, `-aot`, filters, a kept
+      damaged entry, folder times, "delete afterwards", MOTW, Cancel with nothing left behind
+- [ ] Tests red first, one table of cases run for every format above; the antivirus scan, which reads through `q`, looked at separately
+- [ ] An opus reviewer with the user's yes (names from untrusted input); `SECURITY.md` only if its text stops being true, asked separately
+- [ ] The time before and after; T-F653 looked at again, as a shorter move is a shorter standstill
+
 ### T-F653 - the speed stands still while extracted files are put in place (P3, found by v1.14.2's smoke, 2026-12-22)
 
 Backlog. At the end of an extraction the files move from the staging folder to their place. For those seconds the operation window
