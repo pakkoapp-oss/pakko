@@ -58,7 +58,7 @@ stderr message and in `--help`'s own `USAGE:` line.
 | Install | How `pakko` gets on `PATH` | `pakko -v` prints |
 |---|---|---|
 | Pakko from the Microsoft Store or an MSIX | The package's execution alias `pakko.exe` in `%LOCALAPPDATA%\Microsoft\WindowsApps` (on every user's `PATH`) | `pakko X.Y.Z (package PavloRybchenko.Pakko_...)` |
-| `winget install pakko-cli` (package `PavloRybchenko.PakkoCLI`, the CLI zip; the catalog can be some versions behind) | winget's symlink `pakko.exe` in `%LOCALAPPDATA%\Microsoft\WinGet\Links` (on the user `PATH`, T-F361) | `pakko X.Y.Z` |
+| `winget install pakko-cli` (package `PavloRybchenko.PakkoCLI`, the CLI zip; the catalog can be some versions behind) | winget puts the package's folder under `%LOCALAPPDATA%\Microsoft\WinGet\Packages` on the user `PATH` (T-F654) | `pakko X.Y.Z` |
 | The zip from GitHub Releases | Not added — extract it and add the folder to `PATH` yourself, or call it by full path (like ripgrep/fd/bat zips) | `pakko X.Y.Z` |
 
 - **Inside the MSIX** `pakko.exe` is its own hidden `<Application Id="Cli">` with a `uap3`
@@ -66,11 +66,12 @@ stderr message and in `--help`'s own `USAGE:` line.
   program as the zip, built from the same project — one native exe (T-F355) — and runs with the
   package identity — tar.exe still goes through the
   same AppContainer sandbox.
-- **winget runs `pakko` through its `WinGet\Links` symlink (T-F361):** the AOT exe (T-F355) is one
-  file and runs through the link. Before 1.9.0 the manifest put the install folder on `PATH`
-  instead (the pre-AOT apphost looked for `pakko.dll` next to the link and failed), and `winget
-  uninstall` left that `PATH` entry behind; a 1.8.x install upgraded to 1.9.0 may still carry it,
-  pointing nowhere, harmless.
+- **winget puts the install folder on `PATH` (T-F654)**, and `winget uninstall` leaves that entry
+  behind, pointing nowhere, harmless.
+- **A symbolic link to `pakko.exe` works after 1.14.2 (T-F654):** `pakko` looks for
+  `Archiver.ArchiveHelper.exe` beside the exe the link leads to. Up to 1.14.2 it looked beside the
+  link and, without it, used `tar.exe` (`pakko i` says which). A copy or a hard link of
+  `pakko.exe` alone has no helper and uses `tar.exe`.
 - **Both installed:** a bare `pakko` runs whichever folder comes first in `PATH`. `WindowsApps` is
   usually ahead of user entries, so the Store copy wins; `pakko -v` shows which one ran.
 - **Known difference of the packaged copy (T-F320):** MSIX write virtualization. Creating a *new

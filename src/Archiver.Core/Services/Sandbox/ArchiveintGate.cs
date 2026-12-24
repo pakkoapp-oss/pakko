@@ -36,7 +36,7 @@ public sealed partial class ArchiveintGate
 
     /// <summary>The gate for this process: the helper beside Pakko's own binaries.</summary>
     public ArchiveintGate(GroupPolicyOptions policy)
-        : this(policy, Path.Combine(AppContext.BaseDirectory, HelperFileName))
+        : this(policy, Path.Combine(IO.ProgramFolder.Own, HelperFileName))
     {
     }
 

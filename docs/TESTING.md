@@ -1437,6 +1437,13 @@ driving a conhost console, see T-F295).
   `%LOCALAPPDATA%\Microsoft\WindowsApps\pakko.exe` to run the whole `Subprocess/` layer against the
   installed package (68/68 on 2026-10-03). The `-v` pattern accepts the package suffix.
 
+### `pakko` Started Through a Link (T-F654)
+
+- `CliLinkedExeSubprocessTests` (`[PublishedExeFact]`: `PAKKO_CLI_EXE` names a published exe with its helper beside it;
+  `build-cli` and the canary run it): which reader pakko gets through a link, a link to a link, a relative link, a linked
+  folder, the bare name on `PATH`; that nothing beside the link is run; every format through the link; a copy and a hard
+  link without the helper. `ProgramFolderTests` is the rule itself, `WingetManifestTests` the manifest.
+
 ### PAR2 Speed of the AOT Exe (T-F375)
 
 - T-F375, the AOT exe's speed. `CliSubprocessTests.Archive_RecoveryData_TakesNoLongerThanTwiceParTwoCmdLine`

@@ -147,8 +147,8 @@ name):
 2. Open a PR to `microsoft/winget-pkgs` adding the folder under
    `manifests/p/PavloRybchenko/PakkoCLI/<version>/` (from the `pakkoapp-oss` account).
 
-The command is winget's symlink in `%LOCALAPPDATA%\Microsoft\WinGet\Links` (T-F361); the
-install folder no longer goes on `PATH` (see `docs/CLI.md`, Distribution).
+The install folder goes on `PATH`, with no symlink in `WinGet\Links` (T-F654; `docs/CLI.md`,
+Distribution). Before the PR, smoke `REL-007` checks the installed `pakko` and its archive helper.
 
 ### Self-updating installs (T-F646)
 
