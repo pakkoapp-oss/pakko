@@ -125,11 +125,7 @@ internal sealed class ExtractionNameRegistry
                 _owner.Remove(path);
             }
         }
-        foreach (string path in _keptApartInThisArchive)
-        {
-            if (!_committed || _notWritten.Contains(path) || !_claimedInThisArchive.Contains(path))
-                _keptApart.Remove(path);
-        }
+        _keptApart.ExceptWith(_keptApartInThisArchive.Where(path => !_committed || _notWritten.Contains(path) || !_claimedInThisArchive.Contains(path)));
         if (!_committed)
             _folders.ExceptWith(_foldersInThisArchive);
         _notWhollyOnDisk.UnionWith(_ownerBefore.Values.Where(before => before.Replaced).Select(before => before.Owner));
