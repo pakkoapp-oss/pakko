@@ -125,6 +125,14 @@ batches 10 to 12. T-F10 and T-F144 stay open past it (batch 12: a signing provid
 
 ## Future Tasks
 
+### T-F657 - two tests that fail by timing (P3, found by v1.14.3's canary and smoke, 2026-12-25)
+
+- [x] `StackedOperationsTests`: an operation may end its window between the window's HelperReady and its first read (T-F351), and the test's
+      window then threw `ObjectDisposedException`. The fake now reads that as the end of the pipe, as a real helper would.
+- [ ] `CancelDuringWorkTests` compares one Cancel with a fifth of one run, so a single stall fails it: creating a tar.gz on the CI runner (2.2 s
+      for 0.4 s), extracting a tar.zst here. Pakko's Cancel is not slower: 465 cancels, a process for each version, took 10-32 ms at the median, 78 ms at
+      most, the same in v1.14.2 and v1.14.3. What stalled is not known. Make the test tell a stall from an operation that reads on.
+
 ### T-F656 - the second read of a tar.gz, tar.xz and the others (P3, split from T-F655, 2026-12-25)
 
 Backlog. .NET reads an archive twice: the first pass checks it, the second writes. For tar.xz and tar.bz2 of small files the second

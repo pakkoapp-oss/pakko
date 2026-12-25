@@ -36,13 +36,26 @@ internal sealed class FakeHelper : IHelperLauncher, IDisposable
         return new HelperConnection(_toHelperServer, _fromHelperServer, Kill);
     }
 
-    /// <summary>The next message Shell sent, or null at EOF.</summary>
+    /// <summary>The next message Shell sent, or null at EOF or once Shell has ended this window.</summary>
     /// <remarks>On its own thread: ReadAsync on this synchronous pipe would hold a pool thread (T-F456).</remarks>
     public Task<ProtocolMessage?> ReadAsync()
     {
         AnonymousPipeClientStream input = _in!;
-        return Task.Factory.StartNew(() => FrameCodec.Read(input), CancellationToken.None,
+        return Task.Factory.StartNew(() => ReadFrame(input), CancellationToken.None,
             TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(ReadTimeout);
+    }
+
+    private ProtocolMessage? ReadFrame(AnonymousPipeClientStream input)
+    {
+        try
+        {
+            return FrameCodec.Read(input);
+        }
+        catch (ObjectDisposedException) when (Killed)
+        {
+            // T-F657: a real helper that Shell ended reads nothing more; this one still runs and finds its pipe closed.
+            return null;
+        }
     }
 
     /// <summary>Skips progress until a message of type <typeparamref name="T"/>.</summary>
