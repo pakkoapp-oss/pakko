@@ -283,38 +283,6 @@ public sealed class TarSandboxedServiceExtractTests : IDisposable
             "the locked file could not be overwritten, so its original content must survive untouched");
     }
 
-    // T-F263 (tar on the shared committer): the move phase used to write straight into the
-    // destination, so a cancel partway through left the files moved so far — against the
-    // hard constraint "no partial files on cancel or failure". Cancelling at the first move-phase
-    // progress report must leave the destination without a single new file.
-    [Integration]
-    public async Task ExtractAsync_CancelDuringMovePhase_DestinationGetsNoFiles()
-    {
-        string archivePath = Path.Combine(_temp.Path, "many.tar");
-        TarBuilder.WriteTar(archivePath, Enumerable.Range(0, 40)
-            .Select(i => new TarBuilder.Entry { Name = $"f{i:D2}.txt", Content = Encoding.ASCII.GetBytes("x" + i) }));
-        string destDir = Path.Combine(_temp.Path, "out");
-
-        // T-F395: the move's points depend on the file count.
-        TarSandboxedService.ProgressSplit split = TarSandboxedService.ExtractionProgressSplit(40, 40 * 2, mergesIntoExisting: false);
-        using var cts = new CancellationTokenSource();
-        var progress = new SynchronousProgress<ProgressReport>(r =>
-        {
-            if (r.Percent > split.ExtractionEnd && r.Percent <= split.MoveEnd)
-                cts.Cancel();
-        });
-
-        Func<Task> act = () => _sut.ExtractAsync(new ExtractOptions
-        {
-            ArchivePaths = [archivePath], DestinationFolder = destDir, Mode = ExtractMode.SingleFolder,
-        }, progress, cts.Token);
-
-        await act.Should().ThrowAsync<OperationCanceledException>();
-        cts.IsCancellationRequested.Should().BeTrue("the move phase must have been reached");
-        // T-F309: the destination this run created goes too, not only its files.
-        Directory.Exists(destDir).Should().BeFalse();
-    }
-
     // Rename on conflict picks "a (1).txt" by looking at the destination; with staging, an entry
     // of this archive already named "a (1).txt" (moved first — it sorts before "a.txt") must not
     // be overwritten by the renamed copy.

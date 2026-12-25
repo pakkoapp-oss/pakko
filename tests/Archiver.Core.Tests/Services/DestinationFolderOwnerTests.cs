@@ -31,7 +31,7 @@ public sealed partial class DestinationFolderOwnerTests
         ("Archiver.Core/Services/TarCapabilitySnapshot.cs", "Directory.CreateDirectory(folder)", 1, "Pakko's LocalAppData folder"),
         ("Archiver.Core/Services/TarSandboxedService.cs", "Directory.CreateDirectory(destDir)", 1, "the destination after TryCreate, or its subfolder named by ArchiveNaming.GetFolderName"),
         ("Archiver.Core/Services/TarSandboxedService.cs", "Directory.CreateDirectory(Path.GetDirectoryName(stagedFilePath)!)", 1, "the staging folder, entry names by EntryDiskName"),
-        ("Archiver.Core/Services/TarSandboxedService.cs", "Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!)", 1, "creation's staging folder, Pakko's name"),
+        ("Archiver.Core/Services/TarSandboxedService.cs", "Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!)", 2, "creation's staging folder, Pakko's name; and an entry's folder in extraction's, named by EntryDiskName (T-F655)"),
         ("Archiver.Core/Services/ZipArchiveService.cs", "Directory.CreateDirectory(destDir)", 1, "the destination after TryCreate, or its subfolder named by ArchiveNaming.GetFolderName"),
         ("Archiver.Core/Services/ZipArchiveService.cs", "Directory.CreateDirectory(folder)", 1, "an entry's folder in the staging, named by EntryDiskName"),
         ("Archiver.Core/Services/ZipArchiveService.cs", "Directory.CreateDirectory(Path.GetDirectoryName(destFilePath)!)", 1, "an entry's folder in the staging, named by EntryDiskName"),

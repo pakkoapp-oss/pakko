@@ -2158,7 +2158,9 @@ public sealed class ZipArchiveService : IArchiveService
         cancellationToken.ThrowIfCancellationRequested();
         PlaceKeptFiles(plan, context, archivePath);
 
-        names.CommitStarts();
+        IReadOnlyList<ArchiveError> gone = staging.CommitStarts(names, archivePath, actualDest);
+        context.Errors.AddRange(gone);
+        extractedCount -= gone.Count;
         foreach (string relativePath in staging.CommitInto(actualDest, committed: context.OnItemExtracted))
         {
             context.Errors.Add(CoreMessages.Error(archivePath, CoreMessages.Text(MessageCode.DestinationFileLocked, relativePath)));
@@ -2660,7 +2662,7 @@ public sealed class ZipArchiveService : IArchiveService
                 bufferSize: 0, // T-F505: CopyToAsync writes in its own 80 KiB chunks; a FileStream buffer was 80 KiB more per file
                 useAsync: false); // T-F505: MarkAndSetTime's Flush is synchronous; on an async handle it waits per write
             InvalidDataException? damage = await CopyKeepingDamageAsync(ps, fileStream, keepFrom, context.Pause, cancellationToken).ConfigureAwait(false);
-            MarkAndSetTime(fileStream, destFilePath, named.ModifiedUtc, plan.Motw, context.MotwMode);
+            ArchiveEntrySecurity.MarkAndSetTime(fileStream, destFilePath, named.ModifiedUtc, plan.Motw, context.MotwMode);
             return damage;
         }
         else
@@ -2675,7 +2677,7 @@ public sealed class ZipArchiveService : IArchiveService
                     bufferSize: 0,
                     useAsync: false);
                 InvalidDataException? damage = await CopyKeepingDamageAsync(entryStream, fileStream, keepFrom, context.Pause, cancellationToken).ConfigureAwait(false);
-                MarkAndSetTime(fileStream, destFilePath, named.ModifiedUtc, plan.Motw, context.MotwMode);
+                ArchiveEntrySecurity.MarkAndSetTime(fileStream, destFilePath, named.ModifiedUtc, plan.Motw, context.MotwMode);
                 return damage;
             }
         }
@@ -2697,20 +2699,6 @@ public sealed class ZipArchiveService : IArchiveService
             await file.WriteAsync(keepFrom.DamagedTail, CancellationToken.None).ConfigureAwait(false);
             return ex;
         }
-    }
-
-    // T-F45, T-F298: the archive's mark, then the entry's own time, as 7-Zip restores it - the
-    // mark changes the time, so the time goes last; the commit's moves keep both. T-F358: both
-    // before the file's one close. Each file used to be opened three times (content, mark, time),
-    // and under an antivirus filter the opens and closes are most of a small file's cost.
-    private static void MarkAndSetTime(FileStream fileStream, string destFilePath, DateTime modifiedUtc, byte[]? motw, MotwMode motwMode)
-    {
-        // NTFS keeps a time set through a handle when that handle writes later; a file system that
-        // does not (a share) would take the time of the buffered tail written at the close.
-        fileStream.Flush();
-        if (motw is not null)
-            ArchiveEntrySecurity.TryWriteMotw(motw, destFilePath, motwMode);
-        FileTimes.TrySetFile(fileStream.SafeFileHandle, modifiedUtc);
     }
 
     private static WorkMeter? CreationMeter(IProgress<ProgressReport>? progress, long totalBytes, CancellationToken cancellationToken) =>

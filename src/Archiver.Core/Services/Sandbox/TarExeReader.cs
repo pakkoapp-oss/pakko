@@ -132,7 +132,7 @@ internal sealed class TarExeReader : ISandboxedArchiveReader
     }
 
     public async Task<IQuarantinedEntries> ExtractAsync(
-        ExtractionPoll? poll, PauseGate? pause, List<SkippedFile> skippedFiles, CancellationToken cancellationToken)
+        ExtractionPoll? poll, List<SkippedFile> skippedFiles, CancellationToken cancellationToken)
     {
         string[] allNames = _allNames ?? throw new InvalidOperationException(ScanFirst);
         TarCatalog catalog = _catalog!;

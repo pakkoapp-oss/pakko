@@ -156,9 +156,13 @@ internal static partial class ArchiveEntrySecurity
     // Best-effort — swallows all exceptions. Never fatal.
     // Silently no-ops if the archive has no Zone.Identifier ADS, if mode is Disabled, or (under
     // UnsafeExtensionsOnly, T-F51) if destFilePath's extension isn't in the unsafe-extension list.
-    public static void TryPropagateMotw(string archivePath, string destFilePath, MotwMode mode = MotwMode.AllFiles)
+    public static void TryPropagateMotw(string archivePath, string destFilePath, MotwMode mode = MotwMode.AllFiles) =>
+        TryMarkKeepingTime(ReadMotw(archivePath, mode), destFilePath, mode);
+
+    // T-F655: the same for a run of files, with the archive's mark read once (T-F358).
+    public static void TryMarkKeepingTime(byte[]? mark, string destFilePath, MotwMode mode)
     {
-        if (ReadMotw(archivePath, mode) is not { } mark || !MotwAppliesTo(destFilePath, mode))
+        if (mark is null || !MotwAppliesTo(destFilePath, mode))
             return;
 
         try
@@ -209,6 +213,22 @@ internal static partial class ArchiveEntrySecurity
         {
             // MOTW propagation is best-effort — never surfaces to caller
         }
+    }
+
+    // T-F45, T-F298: the archive's mark, then the entry's own time, as 7-Zip restores it - the
+    // mark changes the time, so the time goes last; the commit's moves keep both. T-F358: both
+    // before the file's one close. Each file used to be opened three times (content, mark, time),
+    // and under an antivirus filter the opens and closes are most of a small file's cost.
+    // T-F655: ZIP's and .NET's tar files alike; a null time leaves the file the time of its writing.
+    public static void MarkAndSetTime(FileStream file, string destFilePath, DateTime? modifiedUtc, byte[]? mark, MotwMode mode)
+    {
+        // NTFS keeps a time set through a handle when that handle writes later; a file system that
+        // does not (a share) would take the time of the buffered tail written at the close.
+        file.Flush();
+        if (mark is not null)
+            TryWriteMotw(mark, destFilePath, mode);
+        if (modifiedUtc is { } utc)
+            FileTimes.TrySetFile(file.SafeFileHandle, utc);
     }
 
     private static bool MotwAppliesTo(string destFilePath, MotwMode mode) =>

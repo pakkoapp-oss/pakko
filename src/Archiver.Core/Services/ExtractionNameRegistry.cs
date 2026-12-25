@@ -12,9 +12,11 @@ internal sealed record PlaceRequest(string FinalPath, bool NamedDifferently, boo
 
 /// <summary>T-F570: where an item goes (null: skipped), and why it was skipped.
 /// <paramref name="EarlierRenamedAway"/>: -aot renames what is there - in the commit, or, with no
-/// staging, to <paramref name="MovedAsideTo"/> before the item is written.</summary>
+/// staging, to <paramref name="MovedAsideTo"/> before the item is written.
+/// <paramref name="ReplacesOwnCopy"/>: T-F655, an earlier entry of the same archive claimed the path,
+/// so a file staged there is that entry's.</summary>
 internal sealed record Placement(string? Path, bool EarlierRenamedAway = false, bool SkippedByUser = false, bool SkippedInRun = false,
-    string? MovedAsideTo = null);
+    string? MovedAsideTo = null, bool ReplacesOwnCopy = false);
 
 /// <summary>
 /// T-F420: every path one extraction writes, over all its archives and both engines (the router
@@ -85,6 +87,17 @@ internal sealed class ExtractionNameRegistry
     /// <summary>T-F655: the files of <see cref="CurrentArchive"/> go to the destination now. Without
     /// this call <see cref="EndArchive"/> takes it that none of them did.</summary>
     public void CommitStarts() => _committed = true;
+
+    /// <summary>T-F655: as <see cref="CommitStarts()"/>, for files that wait in a staging folder: the paths
+    /// this archive wrote and <paramref name="isStaged"/> no longer finds - an antivirus took the file -
+    /// which are then not its own.</summary>
+    public IReadOnlyList<string> CommitStarts(Func<string, bool> isStaged)
+    {
+        CommitStarts();
+        List<string> gone = [.. _claimedInThisArchive.Where(path => !_notWritten.Contains(path) && !isStaged(path))];
+        _notWritten.UnionWith(gone);
+        return gone;
+    }
 
     /// <summary>T-F655: nothing was written at <paramref name="finalPath"/>, which
     /// <see cref="CurrentArchive"/> claimed. It stays taken for the rest of this archive, so what
@@ -210,8 +223,9 @@ internal sealed class ExtractionNameRegistry
             movedAsideTo = UniquePath(finalPath);
             Claim(movedAsideTo, namedDifferently: false);
         }
+        bool replacesOwnCopy = _claimedInThisArchive.Contains(path);
         Claim(path, request.NamedDifferently, earlierRenamedAway);
-        return new Placement(path, earlierRenamedAway, MovedAsideTo: movedAsideTo);
+        return new Placement(path, earlierRenamedAway, MovedAsideTo: movedAsideTo, ReplacesOwnCopy: replacesOwnCopy);
     }
 
     // T-F411: against an earlier entry of this archive (nothing on disk to rename yet) the new file

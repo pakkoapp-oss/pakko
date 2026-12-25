@@ -106,9 +106,9 @@ internal interface ISandboxedArchiveReader : IDisposable
         IReadOnlyList<string>? selectedEntryPaths, Func<string, bool, bool>? entryFilter, CancellationToken cancellationToken);
 
     /// <summary>Extracts the selection into the quarantine; copies not extracted are reported into <paramref name="skippedFiles"/>.
-    /// T-F579: a reader that copies the bytes itself awaits <paramref name="pause"/> between chunks and
-    /// says so in its reports (<see cref="IO.PausableProgress"/>); tar.exe and the helper ignore it.</summary>
-    Task<IQuarantinedEntries> ExtractAsync(ExtractionPoll? poll, PauseGate? pause, List<SkippedFile> skippedFiles, CancellationToken cancellationToken);
+    /// T-F655: not for <see cref="DotNetTarReader"/>, whose files Pakko itself writes where the commit takes
+    /// them (<see cref="DotNetTarReader.SelectedFiles"/>, <see cref="DotNetTarReader.WriteSelectedAsync"/>).</summary>
+    Task<IQuarantinedEntries> ExtractAsync(ExtractionPoll? poll, List<SkippedFile> skippedFiles, CancellationToken cancellationToken);
 
     /// <summary>Extracts a selection (or everything) into the quarantine for the antivirus scan.</summary>
     Task<ScanQuarantine> ExtractForScanAsync(IReadOnlyList<string>? selectedEntryPaths, CancellationToken cancellationToken);
@@ -117,8 +117,8 @@ internal interface ISandboxedArchiveReader : IDisposable
     Task<FirstCopiesForScan> ExtractFirstCopiesForScanAsync(CancellationToken cancellationToken);
 
     /// <summary>Scans, then reads every entry the filter passes without writing it. T-F583: a reader that
-    /// reads the bytes itself awaits <paramref name="pause"/> as <see cref="ExtractAsync"/> does; tar.exe and
-    /// the helper ignore it.</summary>
+    /// reads the bytes itself awaits <paramref name="pause"/> between chunks and says so in its reports
+    /// (<see cref="IO.PausableProgress"/>); tar.exe and the helper ignore it.</summary>
     Task<TestOutcome> TestAsync(IProgress<ProgressReport>? progress, Func<string, bool, bool>? entryFilter, PauseGate? pause, CancellationToken cancellationToken);
 }
 
@@ -157,15 +157,16 @@ internal enum SelectionKind
 /// <summary>A resolved selection: its declared bytes and file count drive progress (T-F142).</summary>
 internal sealed record SelectionOutcome(SelectionKind Kind, long DeclaredBytes, int FileCount);
 
-/// <summary>Byte progress while the backend writes the quarantine (T-F142).</summary>
+/// <summary>Byte progress while the backend writes the quarantine (T-F142), or .NET the files (T-F655).</summary>
 internal sealed record ExtractionPoll(IProgress<ProgressReport> Progress, long TotalBytes, int ExtractionEnd);
 
 /// <summary>One quarantined file and the path it lands at, relative to the archive root, before any root strip.</summary>
-/// <param name="Path">The file in the quarantine.</param>
+/// <param name="Path">The file in the quarantine; empty for a file .NET has not written yet (T-F655).</param>
 /// <param name="RelativePath">Its path below the archive root, OS separators.</param>
 /// <param name="Renamed">Its entry's name is one Windows writes as another (EntryDiskName).</param>
 /// <param name="Trimmed">Its entry's name is one Windows trims (EntryDiskName).</param>
-internal sealed record QuarantinedFile(string Path, string RelativePath, bool Renamed, bool Trimmed);
+/// <param name="Listed">T-F655: for a file not written yet, the size and time the archive gives it.</param>
+internal sealed record QuarantinedFile(string Path, string RelativePath, bool Renamed, bool Trimmed, (long Size, DateTime? ModifiedUtc)? Listed = null);
 
 /// <summary>Where folder entries go: the staging folder, the destination it stands for, and the root strip.</summary>
 internal sealed record FolderPlacement(ExtractionStaging Staging, string ActualDest, bool StripRootPrefix);

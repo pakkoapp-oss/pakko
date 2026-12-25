@@ -58,10 +58,10 @@ public sealed partial class DirectoryWalkerOwnerTests
     [
         ("Archiver.App.Core/HashReport.cs", 1, "a hashed source's name for the report; hashing refuses such a name (TrimmedName)"),
         ("Archiver.CLI/Program.cs", 2, "names printed under the destination and the folder of a failed source"),
-        ("Archiver.Core/Services/ExtractionStaging.cs", 3, "Pakko's own staging tree: EntryDiskName's names"),
+        ("Archiver.Core/Services/ExtractionStaging.cs", 5, "Pakko's own staging tree, and where a file of it goes: EntryDiskName's names"),
         ("Archiver.Core/Services/FileHashService.cs", 1, "hashing's walk, which refuses such a name (TrimmedName)"),
         ("Archiver.Core/Services/Sandbox/TarExeReader.cs", 1, "an entry's place under the destination, EntryDiskName's names"),
-        ("Archiver.Core/Services/TarSandboxedService.cs", 2, "a landed file under the destination, EntryDiskName's names"),
+        ("Archiver.Core/Services/TarSandboxedService.cs", 1, "a landed file under the destination, EntryDiskName's names"),
         ("Archiver.Core/Services/ZipArchiveService.cs", 1, "an extracted file under the destination, EntryDiskName's names"),
         ("Archiver.Shell/OperationMessages.cs", 1, "a failed source's name in a message"),
     ];
