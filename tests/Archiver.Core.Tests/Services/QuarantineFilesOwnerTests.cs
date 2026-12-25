@@ -29,11 +29,15 @@ public sealed partial class QuarantineFilesOwnerTests
         ("TarSandboxedService.cs", "Directory.CreateDirectory(Path.Combine(staging.Path, folder))", 1, "the staging folder, Pakko's names (T-F575)"),
         ("TarSandboxedService.cs", "Path.GetFullPath(Path.Combine(actualDest, folder))", 1, "the destination, a path Pakko chose (T-F575's claim)"),
         ("TarSandboxedService.cs", "Path.GetFullPath(Path.Combine(actualDest, relativePath))", 1, "the destination, a path Pakko chose; the trim it makes is detected right after (trimmedHere)"),
-        ("TarSandboxedService.cs", "Path.GetRelativePath(actualDest, finalFilePath)", 1, "the destination, a path Pakko chose"),
         ("TarSandboxedService.cs", "Directory.CreateDirectory(Path.GetDirectoryName(stagedFilePath)!)", 1, "the staging folder, Pakko's names"),
         ("TarSandboxedService.cs", "File.Exists(stagedFilePath)", 1, "the staging folder, Pakko's names (T-F655)"),
         ("TarSandboxedService.cs", "File.Exists(archivePath)", 1, "the archive itself"),
-        ("TarSandboxedService.cs", "ArchiveEntrySecurity.TryPropagateMotw(archivePath, stagedFilePath, context.MotwMode)", 1, "the staging folder, under the destination name already checked for a trim (trimmedHere)"),
+        ("TarSandboxedService.cs", "Path.GetFullPath(staging.StagedPathOf(target.FinalPath!, run.Plan.ActualDest))", 1, "the staging folder, under a destination name already checked for a trim (T-F655)"),
+        ("TarSandboxedService.cs", "Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!)", 2, "the staging folder, Pakko's names (T-F655); and creation's staging folder, Pakko's name"),
+        ("TarSandboxedService.cs", "File.Delete(stagedPath)", 1, "an earlier copy this archive staged, by the registry's word (T-F655)"),
+        ("TarSandboxedService.cs", "new FileStream(stagedPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 0, FileOptions.SequentialScan)", 1, "the staging folder: .NET's file, new, where the commit takes it (T-F655)"),
+        ("TarSandboxedService.cs", "ArchiveEntrySecurity.MarkAndSetTime(file, file.Name, listed.ModifiedUtc, plan.Motw, context.MotwMode)", 1, "the staging folder: the file .NET just wrote there (T-F655)"),
+        ("TarSandboxedService.cs", "ArchiveEntrySecurity.TryMarkKeepingTime(run.Plan.Motw, stagedFilePath, run.Context.MotwMode)", 1, "the staging folder, under the destination name already checked for a trim (trimmedHere)"),
         ("TarSandboxedService.cs", "QuarantineAcl.CarriesSandboxSecurity(stagedFilePath)", 1, "the staging folder, under the destination name already checked for a trim (trimmedHere)"),
         ("TarSandboxedService.cs", "QuarantineAcl.InheritFromParent(stagedFilePath)", 1, "the staging folder, under the destination name already checked for a trim (trimmedHere)"),
         ("TarSandboxedService.cs", "ArchiveEntrySecurity.IsReparsePoint(sourcePath)", 1, "a source the user chose (creation)"),
@@ -53,7 +57,6 @@ public sealed partial class QuarantineFilesOwnerTests
         ("TarSandboxedService.cs", "Directory.Exists(fullSource)", 2, "a source the user chose (creation)"),
         ("TarSandboxedService.cs", "new DirectoryInfo(root)", 1, "a source the user chose (creation) (a drive root)"),
         ("TarSandboxedService.cs", "Path.GetFullPath(path)", 1, "a source the user chose (creation)"),
-        ("TarSandboxedService.cs", "Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!)", 1, "creation's staging folder, Pakko's name"),
         ("TarSandboxedService.cs", "FileCopy.Copy(fullSource, stagedPath, overwrite: false, cancellationToken)", 1, "a source the user chose (creation); whether a source named \"a.txt \" survives this is open (docs/TASKS.md, T-F463 note)"),
         ("TarSandboxedService.cs", "File.GetAttributes(path)", 1, "a source the user chose (creation) (size estimate)"),
         ("TarSandboxedService.cs", "new FileInfo(path)", 1, "a source the user chose (creation) (size estimate)"),
@@ -134,7 +137,7 @@ public sealed partial class QuarantineFilesOwnerTests
         ("Sandbox/TarSignatureVerifier.cs", "new(-1)", 1, "a handle value, not a path"),
         ("Sandbox/JobWriteLimit.cs", "new(job, declaredBytes, stdErrRead)", 1, "the write limit of a tar.exe run (T-F561), not the disk"),
         ("Sandbox/DotNetTarReader.cs", "new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.SequentialScan)", 1, "the archive itself, held against writes for the session (T-F579)"),
-        ("Sandbox/DotNetTarReader.cs", "new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.SequentialScan)", 1, "out\\<index>, a Pakko-named file in .NET's work folder: no name from the archive (T-F579)"),
+        ("Sandbox/DotNetTarReader.cs", "new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.SequentialScan)", 1, "out\\<index>, a Pakko-named file in .NET's work folder for the antivirus scan: no name from the archive (T-F579)"),
     ];
 
     [Fact]
@@ -231,7 +234,7 @@ public sealed partial class QuarantineFilesOwnerTests
     // construction of a FileInfo, DirectoryInfo or FileStream; every target-typed construction with
     // arguments, since its type is not in the text (as a ternary branch, a lambda body, an argument);
     // Path's normalizing calls; the Core helpers that touch a path on disk themselves (T-F463 review: a quarantine path handed to one is as unguarded as a direct call).
-    [GeneratedRegex(@"\b(?:Directory|File|FileCopy)\.\w+\(|\b(?:Directory|File)\.(?>\w+)(?!\s*\()|\bnew\s+(?:FileInfo|DirectoryInfo|FileStream)\(|\bnew\s*\((?!\s*\))|\bPath\.(?:GetRelativePath|GetFullPath|Exists)\(|\bArchiveEntrySecurity\.(?:IsReparsePoint(?:OrUnknown)?|TryPropagateMotw)\(|\bQuarantineAcl\.\w+\(")]
+    [GeneratedRegex(@"\b(?:Directory|File|FileCopy)\.\w+\(|\b(?:Directory|File)\.(?>\w+)(?!\s*\()|\bnew\s+(?:FileInfo|DirectoryInfo|FileStream)\(|\bnew\s*\((?!\s*\))|\bPath\.(?:GetRelativePath|GetFullPath|Exists)\(|\bArchiveEntrySecurity\.(?:IsReparsePoint(?:OrUnknown)?|TryPropagateMotw|TryMarkKeepingTime|TryWriteMotw|MarkAndSetTime)\(|\bQuarantineAcl\.\w+\(")]
     private static partial Regex DiskCall();
 
     // The prefix as a verbatim string, interpolated or not: @"\\?\", @$"\\?\", $@"\\?\".

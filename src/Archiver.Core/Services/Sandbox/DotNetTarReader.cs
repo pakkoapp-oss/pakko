@@ -13,9 +13,10 @@ namespace Archiver.Core.Services.Sandbox;
 /// <summary>
 /// T-F579: tar, tar.gz and tar.zst read in Pakko's process through System.Formats.Tar, as ZIP is
 /// (the user's choice, 2026-12-05); T-F622: and the tar inside tar.xz, tar.bz2, tar.lzma, tar.lz and tar.Z,
-/// which the archive helper decompresses in its sandbox (<see cref="HelperDecompression"/>). Entries are addressed by index and written as out\&lt;index&gt;
-/// in a work folder next to the destination, so a name never becomes a path before the move phase
-/// places it; the scan's checks are the archive helper's (<see cref="CatalogScanChecks"/>).
+/// which the archive helper decompresses in its sandbox (<see cref="HelperDecompression"/>). The scan's checks are the archive helper's
+/// (<see cref="CatalogScanChecks"/>), and the first pass makes them all before anything is written; T-F655:
+/// an extraction then hands each file to TarSandboxedService, which writes it where the commit takes it,
+/// and only the antivirus scan writes files by their index into a work folder.
 /// The archive is held open against writes for the whole session, and every pass after the first
 /// must list the same entries (a digest of each entry's index, type, names and size).
 /// The first pass, in <see cref="TryOpenAsync"/>, decides whether .NET reads the archive at all: a
@@ -117,7 +118,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     /// Opens the archive against writes and walks it once without its data. <paramref name="keeps"/>
     /// keeps the scan's checks of this pass for the scan an extraction runs next, or a List's rows (T-F614);
     /// a Test keeps its catalog (T-F610).
-    /// <paramref name="workNear"/> is where the work folder of an extraction goes (its destination).
+    /// <paramref name="workNear"/> is where the work folder of an antivirus scan goes.
     /// <paramref name="extras"/>: see <see cref="OpenExtras"/>.
     /// </summary>
     internal static async Task<Opening> TryOpenAsync(
@@ -574,19 +575,47 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         return Task.FromResult(new SelectionOutcome(SelectionKind.Entries, IndexedCatalog.SizeOf(entries, files), files.Length));
     }
 
-    public async Task<IQuarantinedEntries> ExtractAsync(ExtractionPoll? poll, PauseGate? pause, List<SkippedFile> skippedFiles, CancellationToken cancellationToken)
+    public Task<IQuarantinedEntries> ExtractAsync(ExtractionPoll? poll, List<SkippedFile> skippedFiles, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException(".NET's files are written where the commit takes them (WriteSelectedAsync), never into a quarantine.");
+
+    /// <summary>T-F655: what <see cref="SelectForExtractAsync"/> selected, before any of it is written: the first
+    /// pass checked every name, so all of it is placed first and <see cref="WriteSelectedAsync"/> follows.</summary>
+    public IndexedQuarantine SelectedFiles()
     {
         CatalogEntry[] entries = Catalog();
-        int[] selected = _selected ?? throw new InvalidOperationException("SelectForExtractAsync comes first.");
-        int[] files = IndexedCatalog.FilesAmong(entries, selected);
-        string outDir = files.Length > 0 ? OutDir() : string.Empty;
-        if (files.Length > 0)
-        {
-            IProgress<ProgressReport>? progress = poll is { } p ? new IndexedProgress(PausableProgress.For(pause, p.Progress)!, entries, files) : null;
-            await Task.Run(() => WriteFiles(entries, files, outDir, (progress, poll, pause), cancellationToken), cancellationToken).ConfigureAwait(false);
-        }
-        return new IndexedQuarantine(outDir, entries, files, [.. selected.Where(i => entries[i].IsFolder)]);
+        int[] selected = Selected();
+        return new IndexedQuarantine(null, entries, IndexedCatalog.FilesAmong(entries, selected), [.. selected.Where(i => entries[i].IsFolder)]);
     }
+
+    /// <summary>
+    /// T-F655: one pass over the archive that hands each selected file, in archive order, to
+    /// <paramref name="write"/>: its number among <see cref="SelectedFiles"/>, its entry, and a copy to call once
+    /// with the stream to write - or with null, which reads the data past and checks it all the same.
+    /// Damage, and what <paramref name="write"/> throws, end the pass.
+    /// </summary>
+    public async Task WriteSelectedAsync(
+        Action<int, CatalogEntry, Action<Stream?>> write, ExtractionPoll? poll, PauseGate? pause, CancellationToken cancellationToken)
+    {
+        CatalogEntry[] entries = Catalog();
+        int[] files = IndexedCatalog.FilesAmong(entries, Selected());
+        if (files.Length == 0)
+            return;
+        // Counts only: Copy waits for the gate and stops on the token itself. An archive of empty files
+        // has no bytes to go by, so the files are counted.
+        WorkMeter? meter = poll is null ? null : new WorkMeter(PausableProgress.For(pause, poll.Progress), null,
+            done => poll.TotalBytes > 0
+                ? new WorkStep((int)Math.Min(poll.ExtractionEnd, (double)done * poll.ExtractionEnd / poll.TotalBytes), Math.Min(done, poll.TotalBytes), poll.TotalBytes)
+                : new WorkStep((int)((double)done * poll.ExtractionEnd / files.Length)),
+            cancellationToken);
+        await Task.Run(() => ReadFiles(entries, files, (n, entry, copy) =>
+        {
+            write(n, entry, copy);
+            if (poll?.TotalBytes == 0)
+                meter?.Report(1, entry.Name);
+        }, (meter is null ? null : (entry, bytes) => meter.Report(bytes, entry.Name), pause), cancellationToken), cancellationToken).ConfigureAwait(false);
+    }
+
+    private int[] Selected() => _selected ?? throw new InvalidOperationException("SelectForExtractAsync comes first.");
 
     public async Task<ScanQuarantine> ExtractForScanAsync(IReadOnlyList<string>? selectedEntryPaths, CancellationToken cancellationToken)
     {
@@ -598,7 +627,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         string outDir = OutDir();
         try
         {
-            await Task.Run(() => WriteFiles(entries, files, outDir, (null, null, null), cancellationToken), cancellationToken).ConfigureAwait(false);
+            await Task.Run(() => WriteForScan(entries, files, outDir, cancellationToken), cancellationToken).ConfigureAwait(false);
         }
         catch (CoreTextIOException failed)
         {
@@ -712,25 +741,20 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         return _work.Folder("q");
     }
 
-    // Every selected file into outDir as its index, each exactly its declared size, with its time.
-    private void WriteFiles(CatalogEntry[] entries, int[] files, string outDir,
-        (IProgress<ProgressReport>? Progress, ExtractionPoll? Poll, PauseGate? Pause) run, CancellationToken cancellationToken)
-    {
-        (IProgress<ProgressReport>? progress, ExtractionPoll? poll, PauseGate? pause) = run;
-        long total = IndexedCatalog.SizeOf(entries, files);
-        int end = poll?.ExtractionEnd ?? 0;
-        // Counts only: Copy waits for the gate and stops on the token itself.
-        var meter = new WorkMeter(poll is null ? null : progress, null,
-            done => new WorkStep(total > 0 ? (int)Math.Min(end, (double)done * end / total) : 0, Math.Min(done, total), total), cancellationToken);
-        ReadFiles(entries, files, outDir, ((index, bytes) => meter.Report(bytes, IndexedCatalog.IndexName(index)), pause), cancellationToken);
-    }
+    // For the antivirus scan: every selected file into outDir as its index, so no name becomes a path.
+    private void WriteForScan(CatalogEntry[] entries, int[] files, string outDir, CancellationToken cancellationToken) =>
+        ReadFiles(entries, files, (_, entry, copy) =>
+        {
+            string target = Path.Combine(outDir, IndexedCatalog.IndexName(entry.Index));
+            using var file = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.SequentialScan);
+            copy(file);
+        }, (null, null), cancellationToken);
 
-    // One pass over the archive: each selected file's data read in full (into outDir when given),
+    // One pass over the archive: each selected file's data read in full through the copy it is handed,
     // checked against its declared size; every other entry's data skipped by the reader.
-    private void ReadFiles(CatalogEntry[] entries, int[] files, string? outDir,
-        (Action<long, int> OnBytes, PauseGate? Pause) run, CancellationToken cancellationToken)
+    private void ReadFiles(CatalogEntry[] entries, int[] files, Action<int, CatalogEntry, Action<Stream?>> write,
+        (Action<CatalogEntry, int>? OnBytes, PauseGate? Pause) run, CancellationToken cancellationToken)
     {
-        (Action<long, int> onBytes, PauseGate? pause) = run;
         int next = 0;
         byte[] buffer = new byte[CopyBufferSize];
         Walk((index, entry) =>
@@ -738,18 +762,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
             if (next >= files.Length || entries[files[next]].Index != index)
                 return;
             CatalogEntry wanted = entries[files[next]];
-            next++;
-            if (outDir is null)
-            {
-                Copy(entry, wanted, null, buffer, (bytes => onBytes(index, bytes), pause), cancellationToken);
-                return;
-            }
-            string target = Path.Combine(outDir, IndexedCatalog.IndexName(index));
-            using var file = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.SequentialScan);
-            Copy(entry, wanted, file, buffer, (bytes => onBytes(index, bytes), pause), cancellationToken);
-            file.Flush();
-            if (wanted.ModifiedUtc is { } utc)
-                FileTimes.TrySetFile(file.SafeFileHandle, utc);
+            write(next++, wanted, target => Copy(entry, wanted, target, buffer, (bytes => run.OnBytes?.Invoke(wanted, bytes), run.Pause), cancellationToken));
         }, cancellationToken);
         if (next != files.Length)
             throw Inconsistent();

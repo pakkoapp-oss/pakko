@@ -259,7 +259,7 @@ public sealed class QuarantineLocationTests : IDisposable
             {
                 await reader.ScanAsync(CancellationToken.None);
                 await reader.SelectForExtractAsync(null, null, CancellationToken.None);
-                IQuarantinedEntries quarantine = await reader.ExtractAsync(null, null, [], CancellationToken.None);
+                IQuarantinedEntries quarantine = await reader.ExtractAsync(null, [], CancellationToken.None);
                 quarantined = [.. quarantine.Files().Select(f => f.Path)];
                 // The helper's copy runs from %TEMP%, never from the user's folder.
                 Directory.GetDirectories(folder, QuarantineLocation.RootPrefix + "*")
@@ -286,7 +286,7 @@ public sealed class QuarantineLocationTests : IDisposable
             Archive(("a.txt", "a")), true, new ReaderChoice(null, null, backend == HelperReaderTests.Helper ? HelperSetupFor() : null), CancellationToken.None, destination: destination);
         await reader.ScanAsync(CancellationToken.None);
         await reader.SelectForExtractAsync(null, null, CancellationToken.None);
-        IQuarantinedEntries quarantine = await reader.ExtractAsync(null, null, [], CancellationToken.None);
+        IQuarantinedEntries quarantine = await reader.ExtractAsync(null, [], CancellationToken.None);
 
         quarantine.Files().Should().ContainSingle().Which.Path.Should().StartWith(Path.Combine(Path.GetTempPath(), "PakkoTarSandbox"));
         Directory.GetDirectories(_temp.Path, QuarantineLocation.RootPrefix + "*", SearchOption.AllDirectories).Should().BeEmpty();

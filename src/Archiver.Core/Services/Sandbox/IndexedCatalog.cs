@@ -188,17 +188,25 @@ internal sealed class IndexedProgress(IProgress<ProgressReport> inner, CatalogEn
         IndexedCatalog.Find(files.Length, at => entries[files[at]].Index, indexName) is int at and >= 0 ? entries[files[at]].Name : null;
 }
 
-/// <summary>What an extraction left in out\: the files by index, placed under their entries' names.</summary>
-internal sealed class IndexedQuarantine(string outDir, CatalogEntry[] entries, int[] files, int[] folders) : IQuarantinedEntries
+/// <summary>What an extraction left in out\: the files by index, placed under their entries' names. T-F655: a
+/// null <paramref name="outDir"/> is .NET's selection before any of it is written.</summary>
+internal sealed class IndexedQuarantine(string? outDir, CatalogEntry[] entries, int[] files, int[] folders) : IQuarantinedEntries
 {
     public int ExpectedMoves => files.Length;
 
-    public IEnumerable<QuarantinedFile> Files() =>
-        files.Select(i => entries[i]).Select(e => new QuarantinedFile(
-            Path.Combine(outDir, IndexedCatalog.IndexName(e.Index)),
+    public IEnumerable<QuarantinedFile> Files() => Enumerable.Range(0, files.Length).Select(File);
+
+    /// <summary>The <paramref name="n"/>th of <see cref="Files"/>.</summary>
+    public QuarantinedFile File(int n)
+    {
+        CatalogEntry e = entries[files[n]];
+        return new QuarantinedFile(
+            outDir is null ? string.Empty : Path.Combine(outDir, IndexedCatalog.IndexName(e.Index)),
             EntryDiskName.AsPakkoWrites(e.Name).Replace('/', Path.DirectorySeparatorChar),
             EntryDiskName.Renames(e.Name),
-            EntryDiskName.Trims(e.Name)));
+            EntryDiskName.Trims(e.Name),
+            outDir is null ? (e.Size, e.ModifiedUtc) : null);
+    }
 
     // The reader names each entry exactly, so the listing's root is the root on disk.
     public bool HoldsOneRoot() => true;

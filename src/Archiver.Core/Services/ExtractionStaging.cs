@@ -1,4 +1,6 @@
+using System.Runtime.InteropServices;
 using Archiver.Core.IO;
+using Archiver.Core.Models;
 using Archiver.Core.Services.Sandbox;
 
 namespace Archiver.Core.Services;
@@ -12,6 +14,7 @@ namespace Archiver.Core.Services;
 internal sealed class ExtractionStaging : IDisposable
 {
     private const int MaxFreeNameAttempts = 100;
+    private const int ErrorFileNotFound = 2;
 
     private readonly WorkRoot _work;
 
@@ -109,6 +112,21 @@ internal sealed class ExtractionStaging : IDisposable
             throw;
         }
     }
+
+    /// <summary>T-F655: where the file that goes to <paramref name="finalPath"/> waits for the commit.</summary>
+    public string StagedPathOf(string finalPath, string actualDest) =>
+        System.IO.Path.Combine(Path, System.IO.Path.GetRelativePath(actualDest, finalPath));
+
+    /// <summary>T-F655: right before <see cref="CommitInto"/>: every file the archive wrote is still here, or
+    /// its error. An antivirus may take one away after it was closed; the commit moves what it finds, so
+    /// without this the file was lost in silence and the archive counted as extracted whole.</summary>
+    public IReadOnlyList<ArchiveError> CommitStarts(ExtractionNameRegistry names, string archivePath, string actualDest) =>
+        [.. names.CommitStarts(path => File.Exists(StagedPathOf(path, actualDest))).Select(path =>
+        {
+            var gone = new FileNotFoundException(Marshal.GetPInvokeErrorMessage(ErrorFileNotFound), path);
+            return CoreMessages.Error(archivePath, CoreMessages.Text(MessageCode.CannotExtractEntry,
+                System.IO.Path.GetRelativePath(actualDest, path), CoreMessages.Detail(gone)), gone);
+        })];
 
     // T-F161: fast-path atomic rename if actualDest doesn't exist yet, otherwise a merge so
     // pre-existing files (e.g. skipped/renamed) are preserved: T-F565, a folder not in actualDest

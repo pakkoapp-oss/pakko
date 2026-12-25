@@ -300,6 +300,59 @@ public sealed class ExtractionPathTableTests : IDisposable
         NothingLeft(archive);
     }
 
+    // T-F655: each file is written once, under the name it will have, in the staging folder the commit
+    // renames; no copy of it is first made under a number and then moved.
+    [Theory]
+    [MemberData(nameof(All))]
+    public async Task EachFile_IsWrittenOnce_WhereTheCommitTakesIt(string format)
+    {
+        string archive = await ArchiveAsync(format, [.. Enumerable.Range(0, 6).Select(i => new Item($"d/f{i}.bin", Big))]);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var progress = new SyncProgress(_ => seen.UnionWith(WorkFiles().Select(Path.GetFileName)!));
+
+        ArchiveResult result = await ExtractAsync(archive, progress: progress);
+
+        result.Errors.Should().BeEmpty();
+        seen.Should().NotBeEmpty().And.OnlyContain(name => name.StartsWith('f'));
+    }
+
+    // An antivirus takes a file out of the work folder: the user is told, the rest lands, and the
+    // archive is not one "delete after operation" may delete.
+    [Theory]
+    [MemberData(nameof(All))]
+    public async Task AFileThatVanishedBeforeTheCommit_IsAnError(string format)
+    {
+        string archive = await ArchiveAsync(format, [.. Enumerable.Range(0, 6).Select(i => new Item($"d/f{i}.bin", Big))]);
+        bool taken = false;
+        var progress = new SyncProgress(_ =>
+        {
+            foreach (string file in WorkFiles().Where(_ => !taken))
+            {
+                try
+                {
+                    File.Delete(file);
+                    taken = true;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // still being written: the next one
+                }
+            }
+            // Past the bar's 100 ms, so the next file's first bytes are reported, with this one closed.
+            if (!taken)
+                Thread.Sleep(120);
+        });
+
+        ArchiveResult result = await ExtractAsync(archive, progress: progress);
+
+        taken.Should().BeTrue();
+        ArchiveError error = result.Errors.Should().ContainSingle().Which;
+        error.Text!.Code.Should().Be(MessageCode.CannotExtractEntry);
+        error.Message.Should().Contain("f").And.NotContain(Archiver.Core.IO.WorkRoot.Prefix);
+        Directory.GetFiles(Dest, "*", SearchOption.AllDirectories).Should().HaveCount(5);
+        result.Sources.Single().Outcome.Should().Be(SourceOutcome.Partial);
+    }
+
     // The bar never goes back, ends at 100, and a run of empty files moves it too.
     [Theory]
     [MemberData(nameof(All))]
@@ -357,6 +410,9 @@ public sealed class ExtractionPathTableTests : IDisposable
     private string[] Tree() => !Directory.Exists(Dest) ? [] : [.. new DirectoryInfo(Dest).EnumerateFileSystemInfos("*", SearchOption.AllDirectories)
         .Select(item => Path.GetRelativePath(Dest, item.FullName).Replace('\\', '/') + (item is FileInfo ? "=" + File.ReadAllText(item.FullName) : "/"))
         .Order(StringComparer.Ordinal)];
+
+    private string[] WorkFiles() => [.. Directory.GetDirectories(_temp.Path, Archiver.Core.IO.WorkRoot.Prefix + "*", SearchOption.AllDirectories)
+        .SelectMany(folder => Directory.GetFiles(folder, "*", SearchOption.AllDirectories))];
 
     // Neither the work folder nor anything else beside the destination and the archives.
     private void NothingLeft(string archive) =>

@@ -759,12 +759,42 @@ public sealed class HelperReaderTests : IDisposable
         }
     }
 
-    // Asked right before each move, for both readers: a stream planted in the quarantine after the
+    // T-F263: the move phase used to write straight into the destination, so a cancel partway through
+    // left the files moved so far. T-F655: .NET's reader has no such phase; its cancel while it writes
+    // is ExtractionPathTableTests'.
+    [Theory]
+    [MemberData(nameof(Backends))]
+    public async Task Extract_CancelledDuringTheMove_LeavesNothing(string backend)
+    {
+        string archive = Tar([.. Enumerable.Range(0, 40).Select(i => ($"f{i:D2}.txt", (string?)$"x{i:D2}"))]);
+        await ShouldBeReadByAsync(backend, archive);
+        string dest = Path.Combine(_temp.Path, "dest-cancelled");
+        // T-F395: the move's points depend on the file count.
+        TarSandboxedService.ProgressSplit split = TarSandboxedService.ExtractionProgressSplit(40, 40 * 3, mergesIntoExisting: false);
+        using var cts = new CancellationTokenSource();
+        var progress = new SyncProgress(r =>
+        {
+            if (r.Percent > split.ExtractionEnd && r.Percent <= split.MoveEnd)
+                cts.Cancel();
+        });
+
+        Func<Task> act = () => Service(backend).ExtractAsync(new ExtractOptions
+        {
+            ArchivePaths = [archive], DestinationFolder = dest, Mode = ExtractMode.SingleFolder,
+        }, progress, cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        cts.IsCancellationRequested.Should().BeTrue("the move phase must have been reached");
+        // T-F309: the destination this run created goes too, not only its files.
+        Directory.Exists(dest).Should().BeFalse();
+    }
+
+    // Asked right before each move, for both sandboxed readers (T-F655: .NET's files never move): a stream planted in the quarantine after the
     // run (here by the test, standing in for a sandbox that broke its rules) fails the whole archive
     // and nothing lands. The planted file is found by its unique content, never by the shared
     // PakkoTarSandbox folder's names, so a parallel run of another project is never touched.
     [Theory]
-    [MemberData(nameof(AllBackends))]
+    [MemberData(nameof(Backends))]
     public async Task Extract_AStreamPlantedBeforeTheMove_FailsTheArchive_NothingLands(string backend)
     {
         string marker = Guid.NewGuid().ToString("N");
@@ -777,9 +807,7 @@ public sealed class HelperReaderTests : IDisposable
         {
             if (planted)
                 return;
-            // T-F579: .NET's reader writes into a work folder next to the destination.
             IEnumerable<string> sandboxes = Directory.GetDirectories(_temp.Path, QuarantineLocation.RootPrefix + "*", SearchOption.AllDirectories)
-                .Concat(Directory.GetDirectories(_temp.Path, Archiver.Core.IO.WorkRoot.Prefix + "*", SearchOption.AllDirectories))
                 .Concat(Directory.Exists(tempSandboxes) ? [tempSandboxes] : []);
             foreach (string file in sandboxes.SelectMany(folder =>
                          Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true })))
@@ -1158,7 +1186,7 @@ public sealed class HelperReaderTests : IDisposable
             archive, true, new ReaderChoice(null, null, backend == Helper ? Setup.Value : null), CancellationToken.None);
         await reader.ScanAsync(CancellationToken.None);
         await reader.SelectForExtractAsync(null, null, CancellationToken.None);
-        IQuarantinedEntries quarantine = await reader.ExtractAsync(null, null, [], CancellationToken.None);
+        IQuarantinedEntries quarantine = await reader.ExtractAsync(null, [], CancellationToken.None);
 
         string[] files = [.. quarantine.Files().Select(f => f.Path)];
 
@@ -1187,7 +1215,7 @@ public sealed class HelperReaderTests : IDisposable
         await reader.ScanAsync(CancellationToken.None);
         await reader.SelectForExtractAsync(selected ? ["b.txt", "c.txt"] : null, null, CancellationToken.None);
 
-        IQuarantinedEntries quarantine = await reader.ExtractAsync(null, null, [], CancellationToken.None);
+        IQuarantinedEntries quarantine = await reader.ExtractAsync(null, [], CancellationToken.None);
 
         string[] files = [.. quarantine.Files().Select(f => f.Path)];
         files.Should().HaveCount(selected ? 2 : 3);
@@ -1210,7 +1238,7 @@ public sealed class HelperReaderTests : IDisposable
         await reader.ScanAsync(CancellationToken.None);
         await reader.SelectForExtractAsync(null, null, CancellationToken.None);
 
-        Func<Task> extract = () => reader.ExtractAsync(null, null, [], CancellationToken.None);
+        Func<Task> extract = () => reader.ExtractAsync(null, [], CancellationToken.None);
 
         (await extract.Should().ThrowAsync<CoreTextIOException>()).Which.Text.Code.Should().Be(MessageCode.TarExtractionFailed);
         File.ReadAllText(Path.Combine(root, "out", "0")).Should().Be("A");

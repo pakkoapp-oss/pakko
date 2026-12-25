@@ -556,7 +556,10 @@ public sealed partial class TarSandboxedService : ITarService
             return (destDir, false);
         long progressTotalBytes = selection.DeclaredBytes;
         // Ended here, not by the byte poll: the poll does not run for an archive with no file bytes.
-        progress?.Report(new ProgressReport { Percent = 0, BytesTransferred = 0, TotalBytes = progressTotalBytes });
+        // T-F655: .NET's files are placed first, which for a great many is a moment of its own.
+        var dotNet = reader as DotNetTarReader;
+        if (dotNet is null)
+            progress?.Report(new ProgressReport { Percent = 0, BytesTransferred = 0, TotalBytes = progressTotalBytes });
 
         // T-F541: walked, never copied; two different roots are enough to decide.
         bool isSingleRootFolder = !isSelectedSubset
@@ -611,7 +614,7 @@ public sealed partial class TarSandboxedService : ITarService
             return (destDir, false);
         }
 
-        ProgressSplit split = ExtractionProgressSplit(selection.FileCount, progressTotalBytes, mergesIntoExisting: Directory.Exists(actualDest));
+        ProgressSplit split = ExtractionProgressSplit(selection.FileCount, progressTotalBytes, mergesIntoExisting: Directory.Exists(actualDest), movesOut: dotNet is null);
         // T-F142: real byte-level progress for a single-archive extraction (progress is only
         // non-null in that case — see ExtractAsync's singleArchive gate). tar.exe runs sandboxed
         // here (unlike CompressAsync's unsandboxed launch), so there is no per-entry stderr line
@@ -623,10 +626,13 @@ public sealed partial class TarSandboxedService : ITarService
         // on disk, not an approximation. progressTotalBytes (computed above) is already the right
         // total for whatever is actually being extracted (whole archive or a selected subset), so
         // no second tar.exe listing pass is needed.
-        IQuarantinedEntries quarantine = await reader.ExtractAsync(
-            progress != null && progressTotalBytes > 0 ? new ExtractionPoll(progress, progressTotalBytes, split.ExtractionEnd) : null,
-            context.Pause, skippedFiles, cancellationToken)
-            .ConfigureAwait(false);
+        // T-F655: .NET's reader has checked every name in its first pass and gives what is to be written; each
+        // file then goes straight into the staging folder, as ZIP's does.
+        IQuarantinedEntries quarantine = dotNet is not null
+            ? dotNet.SelectedFiles()
+            : await reader.ExtractAsync(
+                progress != null && progressTotalBytes > 0 ? new ExtractionPoll(progress, progressTotalBytes, split.ExtractionEnd) : null,
+                skippedFiles, cancellationToken).ConfigureAwait(false);
         // T-F453: two true roots listed by one best-fit name are two roots: neither is dropped.
         stripRootPrefix = stripRootPrefix && quarantine.HoldsOneRoot();
 
@@ -635,7 +641,8 @@ public sealed partial class TarSandboxedService : ITarService
         // archive is committed, so a cancel or failure partway through leaves no partial files.
         using var staging = ExtractionStaging.Create(unisolatedDestDir);
         var plan = new TarCommitPlan(staging, actualDest, stripRootPrefix,
-            NameRegistry(catalog, actualDest, stripRootPrefix, context.Names ?? new ExtractionNameRegistry()));
+            NameRegistry(catalog, actualDest, stripRootPrefix, context.Names ?? new ExtractionNameRegistry()),
+            ArchiveEntrySecurity.ReadMotw(archivePath, context.MotwMode));
         var placement = new FolderPlacement(staging, actualDest, stripRootPrefix);
         quarantine.RecordFolderTimesInto(placement);
         // T-F575: as ZIP, every folder entry is claimed before a file is placed, so a numbered name
@@ -643,39 +650,13 @@ public sealed partial class TarSandboxedService : ITarService
         foreach (string folder in quarantine.FolderEntryPaths(placement))
             plan.Names.ClaimFolder(Path.GetFullPath(Path.Combine(actualDest, folder)), actualDest);
 
-        int totalFiles = 0;
-        int extractedCount = 0;
         // T-F216: see ZipArchiveService — to tell "the user skipped everything" apart.
         int userSkipsBefore = context.ConflictResolver.UserSkipCount;
         int skippedBefore = skippedFiles.Count, errorsBefore = context.Errors.Count;
-        // The move phase (quarantine "out\" -> the real destination) is not free — a cross-volume
-        // move is a real copy, not a rename — so it gets its own slice of the percentage (split)
-        // rather than leaving the dialog sitting at whatever the extraction-phase poll last saw.
-        // Uses the same expandedSelection-vs-whole-archive distinction as progressTotalBytes above
-        // — a subset selection only ever moves its own subset of files, not fileNames.Count.
-        int totalFileEntries = quarantine.ExpectedMoves;
-        // Files, not bytes: the bytes were all read by the extraction itself.
-        WorkMeter? moved = progress is null || totalFileEntries == 0 ? null : new WorkMeter(progress, null,
-            files => new WorkStep(
-                Math.Min(split.MoveEnd, split.ExtractionEnd + 1 + (int)(files * (split.MoveEnd - split.ExtractionEnd - 1) / totalFileEntries)),
-                progressTotalBytes, progressTotalBytes),
-            cancellationToken);
-
-        foreach (QuarantinedFile entry in quarantine.Files())
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            totalFiles++;
-
-            (bool extracted, string? relativePath) = await TryMoveSingleEntryAsync(
-                entry, plan, archivePath, context, cancellationToken).ConfigureAwait(false);
-            if (!extracted)
-                continue;
-
-            extractedCount++;
-
-            moved?.Count(1, relativePath);
-        }
-        moved?.Finish();
+        var run = new TarWriteRun(quarantine, plan, archivePath, context, split, progressTotalBytes);
+        (int totalFiles, int extractedCount) = dotNet is null
+            ? await MoveOutAsync(run, cancellationToken).ConfigureAwait(false)
+            : await WriteInPlaceAsync(dotNet, run, cancellationToken).ConfigureAwait(false);
         quarantine.EnsureNoneMissing();
 
         foreach (string folder in quarantine.FolderEntryPaths(placement))
@@ -683,11 +664,12 @@ public sealed partial class TarSandboxedService : ITarService
 
         cancellationToken.ThrowIfCancellationRequested();
         Action<string>? committed = context.OnItemExtracted;
-        if (progress != null && totalFileEntries > 0)
+        int expectedFiles = quarantine.ExpectedMoves;
+        if (progress != null && expectedFiles > 0)
         {
             // T-F395: merging into an existing folder is one move per file, seconds for thousands.
             var commit = new WorkMeter(progress, null,
-                files => new WorkStep(Math.Min(99, split.MoveEnd + (int)(files * (99 - split.MoveEnd) / totalFileEntries)), progressTotalBytes, progressTotalBytes),
+                files => new WorkStep(Math.Min(99, split.MoveEnd + (int)(files * (99 - split.MoveEnd) / expectedFiles)), progressTotalBytes, progressTotalBytes),
                 cancellationToken);
             committed = landedPath =>
             {
@@ -696,7 +678,9 @@ public sealed partial class TarSandboxedService : ITarService
                 commit.Report(1, Path.GetRelativePath(actualDest, landedPath));
             };
         }
-        plan.Names.CommitStarts();
+        IReadOnlyList<ArchiveError> gone = staging.CommitStarts(plan.Names, archivePath, actualDest);
+        context.Errors.AddRange(gone);
+        extractedCount -= gone.Count;
         foreach (string relativePath in staging.CommitInto(actualDest, committed: committed))
         {
             context.Errors.Add(CoreMessages.Error(archivePath, MessageCode.DestinationFileLocked, relativePath));
@@ -734,7 +718,124 @@ public sealed partial class TarSandboxedService : ITarService
     // will have in ActualDest (T-F263). Names is the bookkeeping ZIP shares (T-F30's claimed set,
     // T-F419's twins kept apart, entries replaced in the run; T-F420).
     private sealed record TarCommitPlan(
-        ExtractionStaging Staging, string ActualDest, bool StripRootPrefix, ExtractionNameRegistry Names);
+        ExtractionStaging Staging, string ActualDest, bool StripRootPrefix, ExtractionNameRegistry Names,
+        // T-F358, T-F655: the archive's Zone.Identifier, read once; null when there is none to write.
+        byte[]? Motw);
+
+    // What the two ways a file takes into the staging folder share (T-F655).
+    private sealed record TarWriteRun(
+        IQuarantinedEntries Files, TarCommitPlan Plan, string ArchivePath, TarExtractionContext Context, ProgressSplit Split, long TotalBytes);
+
+    // Where one entry goes; FinalPath is null when it is skipped.
+    // ReplacesOwnCopy: a file staged there is an earlier entry's of this archive (ExtractionNameRegistry).
+    private readonly record struct EntryTarget(string? FinalPath, bool ReplacesOwnCopy = false);
+
+    // tar.exe's and the archive helper's files: from the quarantine, each checked as it moves.
+    private static async Task<(int Total, int Extracted)> MoveOutAsync(TarWriteRun run, CancellationToken cancellationToken)
+    {
+        int totalFiles = 0;
+        int extractedCount = 0;
+        // The move phase (quarantine "out\" -> the staging folder) is not free — a cross-volume
+        // move is a real copy, not a rename — so it gets its own slice of the percentage (split)
+        // rather than leaving the dialog sitting at whatever the extraction-phase poll last saw.
+        // The files of the selection only, as progressTotalBytes counts its bytes only.
+        int totalFileEntries = run.Files.ExpectedMoves;
+        // Files, not bytes: the bytes were all read by the extraction itself.
+        WorkMeter? moved = run.Context.Progress is not { } progress || totalFileEntries == 0 ? null : new WorkMeter(progress, null,
+            files => new WorkStep(
+                Math.Min(run.Split.MoveEnd, run.Split.ExtractionEnd + 1 + (int)(files * (run.Split.MoveEnd - run.Split.ExtractionEnd - 1) / totalFileEntries)),
+                run.TotalBytes, run.TotalBytes),
+            cancellationToken);
+
+        foreach (QuarantinedFile entry in run.Files.Files())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            totalFiles++;
+            if (RelativePathOf(entry, run.Plan.StripRootPrefix) is not { } relativePath)
+                continue;
+            EntryTarget target = await PlaceEntryAsync(entry, relativePath, run.Plan, run.Context).ConfigureAwait(false);
+            if (target.FinalPath is not { } finalPath || !TryMoveOut(entry, relativePath, finalPath, run, cancellationToken))
+                continue;
+            extractedCount++;
+            moved?.Count(1, relativePath);
+        }
+        moved?.Finish();
+        return (totalFiles, extractedCount);
+    }
+
+    // T-F655: .NET's files. All of them are placed first - every conflict question is asked before the
+    // archive is read again, so no helper waits on an answer - and then each is written once, where
+    // the commit takes it. A target per file is a reference to the path the registry holds anyway.
+    private static async Task<(int Total, int Extracted)> WriteInPlaceAsync(DotNetTarReader reader, TarWriteRun run, CancellationToken cancellationToken)
+    {
+        (_, TarCommitPlan plan, _, TarExtractionContext context, ProgressSplit split, long totalBytes) = run;
+        var files = (IndexedQuarantine)run.Files;
+        var targets = new EntryTarget[files.ExpectedMoves];
+        for (int n = 0; n < targets.Length; n++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            QuarantinedFile entry = files.File(n);
+            if (RelativePathOf(entry, plan.StripRootPrefix) is { } relativePath)
+                targets[n] = await PlaceEntryAsync(entry, relativePath, plan, context).ConfigureAwait(false);
+        }
+
+        context.Progress?.Report(new ProgressReport { Percent = 0, BytesTransferred = 0, TotalBytes = totalBytes });
+        int extractedCount = 0;
+        await reader.WriteSelectedAsync((n, listed, copy) =>
+        {
+            if (targets[n].FinalPath is not { } finalPath
+                || CreateStaged(targets[n], RelativePathOf(files.File(n), plan.StripRootPrefix)!, run) is not { } created)
+            {
+                copy(null);
+                return;
+            }
+            using FileStream file = created;
+            copy(file);
+            ArchiveEntrySecurity.MarkAndSetTime(file, file.Name, listed.ModifiedUtc, plan.Motw, context.MotwMode);
+            extractedCount++;
+        }, context.Progress is null ? null : new ExtractionPoll(context.Progress, totalBytes, split.ExtractionEnd), context.Pause, cancellationToken)
+            .ConfigureAwait(false);
+        return (targets.Length, extractedCount);
+    }
+
+    // T-F655: the new file an entry is written to, with ZIP's checks right before it; null when it cannot
+    // be made, which fails only that entry (T-F170) - a full disk fails the archive. CreateNew: only a file
+    // the registry says this archive staged is replaced, never one another name leads to (an 8.3 alias).
+    private static FileStream? CreateStaged(EntryTarget target, string relativePath, TarWriteRun run)
+    {
+        ExtractionStaging staging = run.Plan.Staging;
+        string stagedPath = Path.GetFullPath(staging.StagedPathOf(target.FinalPath!, run.Plan.ActualDest));
+        if (!stagedPath.StartsWith(staging.FullPathWithSeparator, StringComparison.OrdinalIgnoreCase))
+            throw new TarArchiveRejectedException(CoreMessages.Text(MessageCode.TarUnsafeEntryPath, relativePath));
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!);
+            if (ArchiveEntrySecurity.PathContainsReparsePoint(stagedPath, staging.FullPathWithSeparator))
+            {
+                run.Context.SkippedFiles.Add(CoreMessages.Skip(relativePath, CoreMessages.Text(MessageCode.EntryThroughReparsePoint)));
+                run.Plan.Names.NotWritten(target.FinalPath!);
+                return null;
+            }
+            if (target.ReplacesOwnCopy)
+                File.Delete(stagedPath);
+            return new FileStream(stagedPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 0, FileOptions.SequentialScan);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException || (ex is IOException io && !CoreMessages.IsDiskFull(io)))
+        {
+            EntryFailed(ex, relativePath, stagedPath, target.FinalPath!, run);
+            return null;
+        }
+    }
+
+    // T-F170: a file that cannot be written fails only itself. As ZIP's WriteEntryAsync, the message names
+    // the destination, never the staging folder that mirrors it.
+    private static void EntryFailed(Exception ex, string relativePath, string stagedPath, string finalPath, TarWriteRun run)
+    {
+        CoreText detail = CoreMessages.Detail(ex, text => text.Replace(
+            Path.TrimEndingDirectorySeparator(run.Plan.Staging.Path), Path.TrimEndingDirectorySeparator(run.Plan.ActualDest), StringComparison.OrdinalIgnoreCase));
+        run.Context.Errors.Add(CoreMessages.Error(run.ArchivePath, CoreMessages.Text(MessageCode.CannotExtractEntry, relativePath, detail), ex));
+        NotWritten(run.Plan, stagedPath, finalPath);
+    }
 
     // T-F419: the twins are known from the listing before anything moves - where two different
     // names land on one path only through Windows' trimming, they are kept apart as in ZIP; T-F620,
@@ -760,7 +861,7 @@ public sealed partial class TarSandboxedService : ITarService
 
     // T-F460: a quarantined file's folders by Pakko's names ("d \x.txt" lands in "d\x.txt", as in
     // ZIP and 7-Zip); Windows would not trim "d " in the middle of a path, and no "d " is made.
-    // The file name is left as it is: TryMoveSingleEntryAsync sees its trim itself.
+    // The file name is left as it is: PlaceEntryAsync sees its trim itself.
     private static string WithPakkoFolderNames(string relativePath)
     {
         int sep = relativePath.LastIndexOf(Path.DirectorySeparatorChar);
@@ -804,17 +905,14 @@ public sealed partial class TarSandboxedService : ITarService
         // T-F579: ExtractOptions.Pause, which the .NET reader awaits.
         PauseGate? Pause = null);
 
-    // One file of ExtractSingleArchiveAsync's move-phase loop (quarantine "out\" -> staging, then
-    // committed) — conflict-resolve, move, propagate MOTW. Returns whether the file was
-    // actually moved (false for both the already-exists+Skip case and the defensive-only
-    // isSingleRootFolder edge case, matching the original inline loop's two `continue` sites) and
-    // the relative path actually used, for the caller's own progress-report CurrentFile.
     // Only feeds the conflict prompt's comparison, so an unreadable file just shows no details.
-    private static (long? Size, DateTimeOffset? Modified) DescribeIncoming(string file)
+    private static (long? Size, DateTimeOffset? Modified) DescribeIncoming(QuarantinedFile entry)
     {
+        if (entry.Listed is { } listed)
+            return (listed.Size, listed.ModifiedUtc is { } utc ? new DateTimeOffset(utc) : null);
         try
         {
-            FileInfo info = QuarantineFiles.Info(file);
+            FileInfo info = QuarantineFiles.Info(entry.Path);
             return (info.Length, new DateTimeOffset(info.LastWriteTimeUtc));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -823,65 +921,55 @@ public sealed partial class TarSandboxedService : ITarService
         }
     }
 
-    // T-F570: placed by the run's ExtractionNameRegistry, as ZIP's entries. Null when the entry is skipped.
-    private static async Task<string?> PlaceAsync(
-        string finalFilePath, string file, string relativePath, (bool Renamed, bool Trimmed) named, TarCommitPlan plan, TarExtractionContext context)
+    // An entry's path below the destination. T-F118/T-F157: matches ZipArchiveService's identical strip
+    // (via the shared ExtractionDestinationPlanner) — when the whole archive collapses to one root folder,
+    // actualDest already stands in for that folder, so its own name is dropped from the path being written.
+    // Null is defensive only: every file came from a name that was confirmed to contain '/' for the strip.
+    private static string? RelativePathOf(QuarantinedFile entry, bool stripRootPrefix)
     {
-        Placement placement = await plan.Names.PlaceAsync(
-            new PlaceRequest(finalFilePath, named.Renamed, named.Trimmed, () => DescribeIncoming(file)),
-            context.ConflictResolver, plan.Staging).ConfigureAwait(false);
-        // T-F216: the user's own Skip answer is not listed (as in ZIP); only an automatic one.
-        if (placement.Path is null && !placement.SkippedByUser)
-            context.SkippedFiles.Add(CoreMessages.Skip(relativePath, placement.SkippedInRun
-                ? MessageCode.FileWrittenEarlierInThisRun : MessageCode.FileExistsAtDestination));
-        return placement.Path;
-    }
-
-    private static async Task<(bool Extracted, string? RelativePath)> TryMoveSingleEntryAsync(
-        QuarantinedFile entry, TarCommitPlan plan, string archivePath, TarExtractionContext context, CancellationToken cancellationToken)
-    {
-        string file = entry.Path;
         string relativePath = entry.RelativePath;
-        bool stripRootPrefix = plan.StripRootPrefix;
-        string actualDest = plan.ActualDest;
-
-        // T-F118/T-F157: matches ZipArchiveService.ExtractWithSmartFolderingAsync's identical
-        // strip (now via the shared ExtractionDestinationPlanner) — when the whole archive
-        // collapses to one root folder, actualDest already stands in for that folder, so its own
-        // name is dropped from the path being written.
         if (stripRootPrefix)
         {
             int sep = relativePath.IndexOf(Path.DirectorySeparatorChar);
             if (sep < 0)
-            {
-                // Defensive only — every file walked here came from a fileNames entry that was
-                // confirmed to contain '/' for stripRootPrefix (RootShape.SingleFolder) to be
-                // true at all.
-                return (false, null);
-            }
+                return null;
             relativePath = relativePath[(sep + 1)..];
         }
-        relativePath = WithPakkoFolderNames(relativePath);
+        return WithPakkoFolderNames(relativePath);
+    }
 
+    // T-F570: where an entry goes, decided by the run's ExtractionNameRegistry, as for ZIP's entries.
+    private static async Task<EntryTarget> PlaceEntryAsync(QuarantinedFile entry, string relativePath, TarCommitPlan plan, TarExtractionContext context)
+    {
+        string actualDest = plan.ActualDest;
         string finalFilePath = Path.GetFullPath(Path.Combine(actualDest, relativePath));
 
         // As ZIP's WriteEntryAsync: the file name Windows trims ("a.txt." in the quarantine), or an
         // 8.3 alias GetFullPath expands, is not the name of the file it lands on.
         bool trimmedHere = !string.Equals(Path.GetFileName(relativePath), Path.GetFileName(finalFilePath), StringComparison.OrdinalIgnoreCase);
-        (bool Renamed, bool Trimmed) named = (entry.Renamed || trimmedHere, entry.Trimmed || trimmedHere);
-        string? placedFilePath = await PlaceAsync(finalFilePath, file, relativePath, named, plan, context).ConfigureAwait(false);
-        if (placedFilePath is null)
-            return (false, relativePath);
-        finalFilePath = placedFilePath;
-        plan.Names.ClaimParents(finalFilePath, actualDest);
+        Placement placement = await plan.Names.PlaceAsync(
+            new PlaceRequest(finalFilePath, entry.Renamed || trimmedHere, entry.Trimmed || trimmedHere, () => DescribeIncoming(entry)),
+            context.ConflictResolver, plan.Staging).ConfigureAwait(false);
+        if (placement.Path is not { } placed)
+        {
+            // T-F216: the user's own Skip answer is not listed (as in ZIP); only an automatic one.
+            if (!placement.SkippedByUser)
+                context.SkippedFiles.Add(CoreMessages.Skip(relativePath, placement.SkippedInRun
+                    ? MessageCode.FileWrittenEarlierInThisRun : MessageCode.FileExistsAtDestination));
+            return new EntryTarget(null);
+        }
+        plan.Names.ClaimParents(placed, actualDest);
+        return new EntryTarget(placed, placement.ReplacesOwnCopy);
+    }
 
-        // T-F263: staged under the path it will have in actualDest; the commit moves it there.
-        string stagedFilePath = Path.Combine(plan.Staging.Path, Path.GetRelativePath(actualDest, finalFilePath));
+    // One file of MoveOutAsync: from the quarantine to where the commit takes it (T-F263).
+    private static bool TryMoveOut(QuarantinedFile entry, string relativePath, string finalFilePath, TarWriteRun run, CancellationToken cancellationToken)
+    {
+        string stagedFilePath = run.Plan.Staging.StagedPathOf(finalFilePath, run.Plan.ActualDest);
 
         // T-F170: a file that cannot be written fails only itself - a file of the archive standing
         // where its folder must be too (T-F470, as ZIP). A locked destination file is reported by the
-        // commit (ExtractionStaging.CommitInto), the same way as for ZIP. As ZIP's WriteEntryAsync,
-        // the message names the destination, never the staging folder that mirrors it.
+        // commit (ExtractionStaging.CommitInto), the same way as for ZIP.
         // T-F470, T-F474: a second name would make two destinations share one file's data; a named
         // stream would move out with it, unseen by the scan; a link or an AppContainer's entry is not
         // what tar.exe or the helper may leave. None is a file that cannot be written: the sandbox broke
@@ -891,30 +979,26 @@ public sealed partial class TarSandboxedService : ITarService
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(stagedFilePath)!);
-            tookOut = QuarantineFiles.TakeOut(file, stagedFilePath, cancellationToken);
+            tookOut = QuarantineFiles.TakeOut(entry.Path, stagedFilePath, cancellationToken);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            CoreText detail = CoreMessages.Detail(ex, text => text.Replace(
-                Path.TrimEndingDirectorySeparator(plan.Staging.Path), Path.TrimEndingDirectorySeparator(actualDest), StringComparison.OrdinalIgnoreCase));
-            context.Errors.Add(CoreMessages.Error(archivePath, CoreMessages.Text(MessageCode.CannotExtractEntry, relativePath, detail), ex));
-            NotWritten(plan, stagedFilePath, finalFilePath);
-            return (false, relativePath);
+            EntryFailed(ex, relativePath, stagedFilePath, finalFilePath, run);
+            return false;
         }
         if (!tookOut)
             throw new CoreTextIOException(CoreMessages.Text(MessageCode.CannotReadArchive, "the sandbox left a file with a second name, a named stream, a link or its own permissions"));
 
-        if (!TryTakeDestinationPermissions(stagedFilePath, relativePath, archivePath, context))
+        if (!TryTakeDestinationPermissions(stagedFilePath, relativePath, run.ArchivePath, run.Context))
         {
-            NotWritten(plan, stagedFilePath, finalFilePath);
-            return (false, relativePath);
+            NotWritten(run.Plan, stagedFilePath, finalFilePath);
+            return false;
         }
 
         // T-F45: propagate Zone.Identifier ADS from the archive the user chose to the extracted
         // file — MOTW must reflect the real source. The stream moves with the file at commit.
-        ArchiveEntrySecurity.TryPropagateMotw(archivePath, stagedFilePath, context.MotwMode);
-
-        return (true, relativePath);
+        ArchiveEntrySecurity.TryMarkKeepingTime(run.Plan.Motw, stagedFilePath, run.Context.MotwMode);
+        return true;
     }
 
     // T-F655: as ZIP's WriteEntryAsync: an earlier copy of the name may still be staged.
@@ -960,14 +1044,17 @@ public sealed partial class TarSandboxedService : ITarService
     // The bar's split between tar.exe (0..ExtractionEnd), the move (..MoveEnd) and the commit (..99).
     // One large file keeps the old 94/97 split; thousands of small files give the per-file steps up
     // to 60 points, so the bar no longer stands near its end while they run.
-    internal static ProgressSplit ExtractionProgressSplit(int fileCount, long totalBytes, bool mergesIntoExisting)
+    // T-F655: with nothing to move out (.NET's files), MoveEnd is where the writing ends.
+    internal static ProgressSplit ExtractionProgressSplit(int fileCount, long totalBytes, bool mergesIntoExisting, bool movesOut = true)
     {
         double files = Math.Max(0, fileCount);
-        double moveBytes = files * MoveBytesPerFile;
+        double moveBytes = movesOut ? files * MoveBytesPerFile : 0;
         double postBytes = moveBytes + (mergesIntoExisting ? files * MergeBytesPerFile : 0);
         double share = postBytes / (Math.Max(0L, totalBytes) + postBytes + 1);
-        int afterPoints = Math.Clamp((int)Math.Round(99 * share), PostExtractionMinPercent, PostExtractionMaxPercent);
+        int afterPoints = Math.Clamp((int)Math.Round(99 * share), movesOut ? PostExtractionMinPercent : 1, PostExtractionMaxPercent);
         int extractionEnd = 99 - afterPoints;
+        if (!movesOut)
+            return new ProgressSplit(extractionEnd, extractionEnd);
         int movePoints = mergesIntoExisting && postBytes > 0
             ? (int)Math.Round(afterPoints * moveBytes / postBytes)
             : afterPoints;

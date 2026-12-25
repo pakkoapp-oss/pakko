@@ -109,12 +109,20 @@ public sealed class DotNetTarFuzzTests : IDisposable
                 await reader.ListAsync(_ => { }, CancellationToken.None);
                 await reader.ScanAsync(sendsNamesBack: false, CancellationToken.None);
                 await reader.SelectForExtractAsync(null, null, CancellationToken.None);
-                IQuarantinedEntries quarantine = await reader.ExtractAsync(null, null, [], CancellationToken.None);
-                foreach (QuarantinedFile file in quarantine.Files())
+                IndexedQuarantine selected = reader.SelectedFiles();
+                int written = 0;
+                await reader.WriteSelectedAsync((n, entry, copy) =>
                 {
-                    if (!File.Exists(file.Path))
-                        throw new FuzzViolation($"{file.Path} was named but not written");
-                }
+                    if (n != written++ || entry.Size != selected.File(n).Listed!.Value.Size)
+                        throw new FuzzViolation($"file {n} came out of order or with another size");
+                    var data = new MemoryStream();
+                    copy(n % 2 == 0 ? data : null);
+                    if (n % 2 == 0 && data.Length != entry.Size)
+                        throw new FuzzViolation($"{data.Length} bytes of {entry.Size} were given for {entry.Name}");
+                }, null, null, CancellationToken.None);
+                if (written != selected.ExpectedMoves)
+                    throw new FuzzViolation($"{written} files were given of {selected.ExpectedMoves}");
+                await reader.ExtractForScanAsync(null, CancellationToken.None);
             }
         }
         catch (Exception ex) when (ex is IOException or TarSandboxedService.TarArchiveRejectedException)
