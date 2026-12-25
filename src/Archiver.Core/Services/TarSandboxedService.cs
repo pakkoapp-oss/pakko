@@ -628,11 +628,10 @@ public sealed partial class TarSandboxedService : ITarService
         // no second tar.exe listing pass is needed.
         // T-F655: .NET's reader has checked every name in its first pass and gives what is to be written; each
         // file then goes straight into the staging folder, as ZIP's does.
+        ExtractionPoll? poll = progress != null && progressTotalBytes > 0 ? new ExtractionPoll(progress, progressTotalBytes, split.ExtractionEnd) : null;
         IQuarantinedEntries quarantine = dotNet is not null
             ? dotNet.SelectedFiles()
-            : await reader.ExtractAsync(
-                progress != null && progressTotalBytes > 0 ? new ExtractionPoll(progress, progressTotalBytes, split.ExtractionEnd) : null,
-                skippedFiles, cancellationToken).ConfigureAwait(false);
+            : await reader.ExtractAsync(poll, skippedFiles, cancellationToken).ConfigureAwait(false);
         // T-F453: two true roots listed by one best-fit name are two roots: neither is dropped.
         stripRootPrefix = stripRootPrefix && quarantine.HoldsOneRoot();
 
@@ -783,7 +782,7 @@ public sealed partial class TarSandboxedService : ITarService
         int extractedCount = 0;
         await reader.WriteSelectedAsync((n, listed, copy) =>
         {
-            if (targets[n].FinalPath is not { } finalPath
+            if (targets[n].FinalPath is null
                 || CreateStaged(targets[n], RelativePathOf(files.File(n), plan.StripRootPrefix)!, run) is not { } created)
             {
                 copy(null);

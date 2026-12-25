@@ -6,6 +6,7 @@ using System.Text;
 using Archiver.Core.Models;
 using Archiver.Core.Services;
 using Archiver.Core.Services.Sandbox;
+using Archiver.Core.Tests.Helpers;
 using FluentAssertions;
 using static Archiver.Core.IntegrationTests.HelperReaderTests;
 
@@ -324,7 +325,8 @@ public sealed class ExtractionPathTableTests : IDisposable
     {
         string archive = await ArchiveAsync(format, [.. Enumerable.Range(0, 6).Select(i => new Item($"d/f{i}.bin", Big))]);
         bool taken = false;
-        var progress = new SyncProgress(_ =>
+        // Paced until taken, so the next file's first bytes are reported with this one closed.
+        var progress = new PacedProgress(_ =>
         {
             foreach (string file in WorkFiles().Where(_ => !taken))
             {
@@ -338,10 +340,7 @@ public sealed class ExtractionPathTableTests : IDisposable
                     // still being written: the next one
                 }
             }
-            // Past the bar's 100 ms, so the next file's first bytes are reported, with this one closed.
-            if (!taken)
-                Thread.Sleep(120);
-        });
+        }, () => taken);
 
         ArchiveResult result = await ExtractAsync(archive, progress: progress);
 
@@ -487,19 +486,14 @@ public sealed class ExtractionPathTableTests : IDisposable
         var gate = new PauseGate();
         bool paused = false;
         var percents = new List<int>();
-        var progress = new SyncProgress(report =>
+        var progress = new PacedProgress(report =>
         {
             percents.Add(report.Percent);
-            if (paused)
+            if (paused || WorkFiles().Length == 0)
                 return;
-            // Past the bar's 100 ms, so the next file is reported too.
-            Thread.Sleep(120);
-            if (WorkFiles().Length > 0)
-            {
-                gate.Pause();
-                paused = true;
-            }
-        });
+            gate.Pause();
+            paused = true;
+        }, () => paused);
 
         Task<ArchiveResult> extract = Task.Run(() => ExtractAsync(archive, o => o with { Pause = gate }, progress: progress));
         while (!extract.IsCompleted && gate.WaitingCount == 0)
