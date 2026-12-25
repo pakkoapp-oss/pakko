@@ -125,61 +125,15 @@ batches 10 to 12. T-F10 and T-F144 stay open past it (batch 12: a signing provid
 
 ## Future Tasks
 
-### T-F655 - every format .NET extracts: the shortest safe way to disk (P2, user, 2026-12-24)
+### T-F656 - the second read of a tar.gz, tar.xz and the others (P3, split from T-F655, 2026-12-25)
 
-Backlog, next release. Extraction of the tar family moved from libarchive to .NET (T-F579, T-F622), but its files kept the order the
-sandbox needs. What the code does today, read 2026-12-24:
+Backlog. .NET reads an archive twice: the first pass checks it, the second writes. For tar.xz and tar.bz2 of small files the second
+decompression is 2.5-3.5 s of 10-11 (`docs/DECISIONS.md`, "T-F655"); for tar.gz under 1 s; for a tar next to nothing. A single .gz or .zst is
+read twice the same way (`BareGzipEngine`).
 
-| Format | Reads of the archive | A file's way to disk |
-|---|---|---|
-| ZIP | the catalog, then each entry once | staging under its own name, commit |
-| ZIP with a WinZip AES password | each entry twice (the authentication code first) | as ZIP |
-| tar, tar.gz, tar.zst | whole, at least twice: the headers' pass decompresses everything, then the pass that writes | `q` under its number, moved to staging, commit |
-| tar.xz, tar.bz2, tar.lzma, tar.lz, tar.Z | the same, and each pass is a new helper run that decompresses again | the same |
-| a single .gz or .zst (`BareGzipEngine`) | whole, twice: its length and checks first, then the pass that writes | one temporary file, commit |
-
-A single .bz2, .xz or .lz, 7z, RAR, ISO, CAB and the rest are libarchive's work in the sandbox and keep the quarantine; so does a tar .NET
-hands back to the helper or `tar.exe`. Measured 2026-12-16, 3,000 files of about 200 MB: tar 8.4-8.6 s, ZIP 4.5-4.8 s, 7za's tar
-4.0-4.1 s, 7za's ZIP 3.2-3.4 s. The DECISIONS entry of that day ("T-F565 - the per-file move out of the quarantine") blames the
-AppContainer for tar too, which is not so since T-F579: correct it with a note.
-
-Measured again 2026-12-24 on 1.14.2's code (3,000 files of 64 KB, C:, below normal priority on a PC in use, the second and third of three
-runs, seconds): ZIP 8.8-10.1, tar 12.4-12.5, 7z 10.4-11.4; 7za 8.8-9.4, 5.1-5.3, 9.1-10.5. With the download mark on the archive: ZIP
-16.3-17.7, tar 21.8-24.1, 7z 20.9-22.1, so the mark costs about 2.5-3.5 ms a file, more than the move can.
-
-By step, stopwatches on a scratch copy never merged (2026-12-24; 1,000 files of 64 KB of text, C:, a JIT build, below normal priority on a
-PC in use, the second of two runs, seconds):
-
-| Archive | First pass (open and scan) | Pass that writes `q` | Move out of `q` | Permissions | Mark | Commit | Total |
-|---|---|---|---|---|---|---|---|
-| tar | 0.15 | 1.86 | 1.44 | 0.28 | 0.21 (no mark: a failed open a file) | 0.04 | 5.0 |
-| tar with the download mark | 0.15 | 1.72 | 1.39 | 0.28 | 3.88 | 0.05 | 8.5 |
-| tar.gz | 1.12 | 2.76 | 1.40 | 0.27 | 0.19 | 0.05 | 6.8 |
-
-ZIP took 5.1 s and 7za's tar 2.4 s in the same round. The scratch build had no archive helper beside it, so it cannot speak for tar.xz.
-The published build (helper in use), the same files, three runs, `pakko l` (one read) and `pakko x`, seconds: tar 0.3-0.4 and 5.6-5.9;
-tar.gz 0.8-1.0 and 6.1-7.9; tar.xz 2.4-2.6 and 7.8-9.4; tar.bz2 3.1-3.4 and 8.6-10.3; ZIP 0.1 and 4.3-5.3. So the move with its
-permissions is about a third of a tar, and the second read up to a third of a tar.xz or tar.bz2 of small files (more when the files are few and large).
-The mark's own cost was measured before: T-F358 (about 1.5 ms a file, Defender reading the new stream).
-
-- [ ] Measure first, every row of the table: each pass, the `q` write, the move, the commit; many small files and a few large ones, with
-      and without the download mark, 7za beside them. Go on only with what the numbers show
-- [ ] The extra move: `DotNetTarReader` writes each file straight into staging under the name the shared owners give it
-      (`ExtractionNameRegistry.PlaceAsync`, `EntryDiskName`), as ZIP does; one path for both engines, not a copy of ZIP's
-- [ ] The download mark as ZIP writes it since T-F358: read once per archive (`ArchiveEntrySecurity.ReadMotw`) and written before the
-      file's one close; today the tar family and the single .gz read it from the archive again for every file. The rest of its cost is
-      Defender's and stays, as the mark does
-- [ ] The second read: whether one pass can check and write a tar.gz, tar.xz and the others. The first pass decides whether .NET reads the
-      archive at all, and gives the bomb gate, the free space check and the one-root rule their totals before anything is written
-- [ ] The single .gz and .zst: the same question about their second read. ZIP and AES: look for a leftover, and say so here where there is none. The AES check before
-      anything is written stays
-- [ ] A conflict, a password or Pause that waits while the stream is open: the helper's processor time limit and its pipe
-- [ ] What must stay: nothing reaches the destination before the archive was read to its end and its checks passed (gzip's CRC, a
-      Zstandard checksum, the helper's exit and byte count); links refused, names Windows trims, case twins, `-aot`, filters, a kept
-      damaged entry, folder times, "delete afterwards", MOTW, Cancel with nothing left behind
-- [ ] Tests red first, one table of cases run for every format above; the antivirus scan, which reads through `q`, looked at separately
-- [ ] An opus reviewer with the user's yes (names from untrusted input); `SECURITY.md` only if its text stops being true, asked separately
-- [ ] The time before and after; T-F653 looked at again, as a shorter move is a shorter standstill
+- [ ] Decide whether one pass may write before the archive's names, size and end are known: the bomb gate, the free space check, the
+      one-root rule and the choice of the reader all need the first pass today, and `SECURITY.md` promises that every name is checked first
+- [ ] If not, whether the first pass's result can be kept instead (a bounded copy of the decompressed tar), and what it costs on disk
 
 ### T-F653 - the speed stands still while extracted files are put in place (P3, found by v1.14.2's smoke, 2026-12-22)
 
@@ -593,7 +547,7 @@ here — see the `**Root:**` notes on T-F209, T-F236/T-F237/T-F251 and T-F204/T-
 
 ### T-F317 — `pakko` in the terminal for Store and winget users (P2, user-requested)
 
-- **In the winget catalog since 2026-12-07** (PR #449503, version 1.7.2). 1.14.2 submitted 2026-12-24: microsoft/winget-pkgs#516402. Left: that PR merged, then `winget upgrade` from 1.7.2 checked from the catalog.
+- **In the winget catalog since 2026-12-07** (PR #449503, version 1.7.2). 1.14.2 submitted 2026-12-24: microsoft/winget-pkgs#516402. Merged 2026-12-24; checked from the catalog 2026-12-25: `winget upgrade` took 1.7.2 to 1.14.2, `pakko i` names the archive helper as reader and writer, a 7z was created and tested, `winget uninstall` left its `PATH` entry (known).
 - **Deferred past 1.9.0 (2026-10-24):** the winget-pkgs PR #446296 was closed unmerged; a new one needs the user's CLA and Microsoft's review.
 - **2026-10-31:** in the v1.10.0 wave (stream F, the user). #446296 was closed by us as superseded
   by #449503 (1.7.2), open, validated, CLA signed, waiting for a moderator.

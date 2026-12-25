@@ -18953,3 +18953,19 @@ beside the link, whoever put it there. No winget user had it: the catalog held 1
 - [x] `New-WingetManifest.ps1` puts the install folder on `PATH`, as the submitted 1.14.2 does; its description names 7z creation.
 - [x] Tests, 14 of them red on the released 1.14.2: `CliLinkedExeSubprocessTests`, `ProgramFolderTests`, `WingetManifestTests`; smoke
   `REL-007` checks the helper and a 7z, not only `pakko -v`.
+
+### T-F655 - every format .NET extracts: the shortest safe way to disk (P2, user, 2026-12-24)
+
+tar, tar.gz, tar.zst and the tar inside tar.xz, .bz2, .lzma, .lz and .Z were read by .NET but reached the disk by the sandbox's way: a
+numbered file, a move, a permission check, a look-up of the mark per file. Numbers, reasons and what was left: `docs/DECISIONS.md`, "T-F655".
+
+- [x] Measured by step before and by published builds after: tar of small files a third faster, tar.gz 18 %, tar.xz and tar.bz2 9-13 %.
+- [x] .NET's files are written once, as new files in the staging folder, under the names the shared owners give; conflicts are asked first.
+- [x] The mark is read once per archive, for the sandbox's files too, and set with the time by one method ZIP shares.
+- [x] A name claimed for a file never written is given back when its archive ends (ZIP, tar, a single .gz).
+- [x] A file gone from the staging folder at the commit is an error (ZIP, tar, the sandbox).
+- [x] The second read is T-F656. ZIP and AES have no leftover: one write, one mark look-up; the AES check before writing stays.
+- [x] Tests red first: `ExtractionPathTableTests`, `UnwrittenNamesTests`; smoke `CLI-102`, `CLI-103`.
+- **CHANGELOG, next release:** "Extracting tar archives of many small files is up to a third faster." "When a damaged archive and a good one
+  with the same file name are extracted together with Skip, the good one's file is no longer left out." "A file an antivirus removes during
+  extraction is reported." And T-F654: "`pakko` started through a symbolic link finds its archive helper."

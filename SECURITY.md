@@ -598,8 +598,10 @@ already rests on.
   index readers share):
   traversal, absolute, ADS and reserved names, lone surrogates, short-name aliases, links and devices
   refused, case and Unicode collisions, and `ArchiveLimits` (4,000,000 entries, the characters of all
-  names). The files are written as `out\<index>` in a work folder next to the destination and placed by
-  their exact names through `ArchiveEntrySecurity` and `EntryDiskName`, as the helper's are.
+  names). After that first pass has checked every name, each file is written as a new file
+  directly under the name `ArchiveEntrySecurity` and `EntryDiskName` give it, in a hidden folder next to
+  the destination, behind the path and link checks a ZIP's files have (T-F655); for the antivirus scan
+  the files are still written as `out\<index>`.
 - **An entry's data is the declared length or an error**: each file is copied from `TarReader`'s
   sub-stream of the length its header declares, and more or fewer bytes fail the entry. Zstandard's
   window is capped at 2^27 (`MaxWindowLog2`). The compression-ratio check, MOTW and the antivirus scan

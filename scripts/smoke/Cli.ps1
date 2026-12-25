@@ -2456,3 +2456,52 @@ Add-SmokeStep 'CLI-100' {
     }
     $results -join '; '
 }
+
+# T-F655: what .NET reads is written straight into the staging folder: content, time and mark of every file.
+Add-SmokeStep 'CLI-102' {
+    $folder = Get-StepFolder 'cli102'
+    $source = Join-Path $folder 'src'
+    $time = [datetime]::new(2001, 2, 3, 4, 5, 6, [System.DateTimeKind]::Utc)
+    foreach ($i in 0..39) {
+        $file = Join-Path $source "d$($i % 2)\f$i.txt"
+        $null = [System.IO.Directory]::CreateDirectory((Split-Path $file))
+        [System.IO.File]::WriteAllText($file, "content $i")
+        [System.IO.File]::SetLastWriteTimeUtc($file, $time)
+    }
+    $tarExe = Join-Path $env:SystemRoot 'System32\tar.exe'
+    $results = foreach ($case in @(@('tar', '-cf'), @('tar.gz', '-czf'), @('tar.xz', '-cJf'), @('tar.bz2', '-cjf'))) {
+        $archive = Join-Path $folder "a.$($case[0])"
+        & $tarExe $case[1] $archive -C $source d0 d1 2>$null
+        if ($LASTEXITCODE -ne 0) { "$($case[0]) skipped: tar.exe does not write it"; continue }
+        Set-Content -LiteralPath $archive -Stream 'Zone.Identifier' -Value "[ZoneTransfer]`r`nZoneId=3"
+        $out = Join-Path $folder "out-$($case[0])"
+        $run = Invoke-Pakko @('x', '-y', "-o$out", $archive)
+        Assert-Smoke ($run.ExitCode -eq 0) "$($case[0]): exit $($run.ExitCode) $($run.Text)"
+        foreach ($i in 0..39) {
+            $file = Join-Path $out "d$($i % 2)\f$i.txt"
+            Assert-Smoke ([System.IO.File]::ReadAllText($file) -eq "content $i") "$($case[0]): f$i has other content"
+            Assert-Smoke ([System.IO.File]::GetLastWriteTimeUtc($file) -eq $time) "$($case[0]): f$i has another time"
+            Assert-Smoke ($null -ne (Get-Item -LiteralPath $file -Stream 'Zone.Identifier' -ErrorAction SilentlyContinue)) "$($case[0]): f$i has no mark"
+        }
+        "$($case[0]) 40 files"
+    }
+    $left = @(Get-ChildItem -LiteralPath $folder -Recurse -Force -Filter '.pakko-*')
+    Assert-Smoke ($left.Count -eq 0) "left behind: $($left.Name -join ', ')"
+    $results -join '; '
+}
+
+# T-F655: a file that was never written does not keep its name from the next archive.
+Add-SmokeStep 'CLI-103' {
+    $folder = Get-StepFolder 'cli103'
+    $damaged = Join-Path $folder 'damaged.zip'
+    $null = Write-DamagedStoredZip -Path $damaged
+    $good = Join-Path $folder 'doc-good.tar'
+    New-TarFile -Path $good -Entries @(@{ Name = 'doc.txt'; Content = 'from the good archive' })
+    $out = Join-Path $folder 'out'
+    $run = Invoke-Pakko @('x', '-aos', '-y', "-o$out", (Join-Path $folder 'd*'))
+    Assert-Smoke ($run.ExitCode -eq 2) "x -aos: exit $($run.ExitCode) $($run.Text)"
+    $file = Join-Path $out 'doc.txt'
+    Assert-Smoke (Test-Path -LiteralPath $file) "doc.txt of the good archive is missing: $($run.Text)"
+    Assert-Smoke ([System.IO.File]::ReadAllText($file) -eq 'from the good archive') 'doc.txt is not the good archive''s'
+    'doc.txt from the good archive'
+}

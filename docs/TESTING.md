@@ -659,7 +659,7 @@ on disk, not console output, so it is code-page independent).
   the archive's mark, null for `Disabled`, an unmarked archive or a path that cannot be read;
   `TryWriteMotw` marks any file under `AllFiles` and only the listed extensions under
   `UnsafeExtensionsOnly`, replaces a mark already there, works while the file is still open for
-  writing, never throws; `TryPropagateMotw` (tar's path) still keeps the file's time.
+  writing, never throws; `TryPropagateMotw` (the single .gz's; its `TryMarkKeepingTime` is the sandbox's) still keeps the file's time.
   `ZipArchiveServiceExtractTimesTests.ExtractAsync_WithOrWithoutProgressAndMark_...` covers both
   copy branches with and without the mark. Ten of eleven mutants caught; the one that survives
   drops the flush before the time is set - NTFS keeps a time set through a handle when that handle
@@ -1188,6 +1188,16 @@ unhandled throw.
   default run a reflection check fails when a public Core operation with a token has no row or reason.
 - `LongReadProgressTests`, `FileCopyTests` (Core.Tests): progress, Pause and Cancel inside an AES entry's first
   pass and a .gz or .zst of one file; a cancelled copy leaves no file.
+
+### One Table for Every Format Extracted in Process (T-F655, 2026-12-25)
+
+- `ExtractionPathTableTests` (IntegrationTests): the same cases for ZIP and the eight tar formats .NET reads, with the reader checked: content,
+  times, folders, repeated names and names that meet under every conflict mode, the mark under every policy, permissions, long paths,
+  unsafe entries, Cancel, the bar, two archives in one run; each file written once, where the commit takes it; a file that vanished
+  before the commit is an error. A new format or a change to how files reach the disk gets its row here.
+- `UnwrittenNamesTests` (Core.Tests): a name claimed for a file never written is free for the next archive, for ZIP, tar and a single .gz.
+- The readers that still move files (tar.exe, the helper): `HelperReaderTests.Extract_AStreamPlantedBeforeTheMove_*` and
+  `Extract_CancelledDuringTheMove_*`.
 
 ### Hard Links (T-F392, v1.9.0)
 
