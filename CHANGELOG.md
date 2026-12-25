@@ -10,6 +10,28 @@ the technical account of any task named here.
 
 ---
 
+## v1.14.3 — 2026-12-25
+
+Extracting tar archives is faster, and two cases where an extracted file could be lost without a word are fixed.
+
+### Changed
+
+- **T-F655** - extracting a tar of many small files takes a third less time, a tar.gz 18 % and a tar.bz2 or tar.xz
+  about 10 % (1,000 files of 64 KB). Each file is written once instead of being
+  written and moved, after every name in the archive has been checked. ZIP already worked this way; 7z, RAR and the other formats read in the sandbox
+  are unchanged.
+
+### Fixed
+
+- **T-F655** - when a damaged archive and a good one hold a file of the same name and are extracted into one folder
+  with Skip, the good one's file is no longer left out.
+- **T-F655** - a file that an antivirus removes during the extraction is reported. Before, Pakko said nothing, and
+  "delete archive after operation" could delete the archive it came from. ZIP and tar alike.
+- **T-F654** - `pakko` started through a symbolic link finds its archive helper. It used Windows' `tar.exe` instead,
+  without a word, and a program of the helper's name lying beside the link could have been started.
+
+---
+
 ## v1.14.2 — 2026-12-21
 
 Progress, Pause and Cancel behave the same in every long operation, every Explorer command shows in one
