@@ -2435,6 +2435,14 @@ public sealed class ZipArchiveService : IArchiveService
         if (!destFilePath.StartsWith(fullTempDest, StringComparison.OrdinalIgnoreCase))
             throw CoreMessages.InvalidData(CoreMessages.Text(MessageCode.UnsafeEntryPath, named.FullName));
 
+        // T-F228: from the path as it actually resolved inside staging, so the conflict check
+        // and the commit always talk about the same file. T-F655: and staged where that path is, as tar's:
+        // an 8.3 folder name may be a folder of the destination that staging does not have.
+        string finalFilePath = Path.GetFullPath(Path.Combine(actualDest, Path.GetRelativePath(fullTempDest, destFilePath)));
+        destFilePath = plan.Staging.StagedPathOf(finalFilePath, actualDest);
+        if (!destFilePath.StartsWith(fullTempDest, StringComparison.OrdinalIgnoreCase))
+            throw CoreMessages.InvalidData(CoreMessages.Text(MessageCode.UnsafeEntryPath, named.FullName));
+
         Directory.CreateDirectory(Path.GetDirectoryName(destFilePath)!);
 
         // T-F37: Reject entries whose path traverses a reparse point (symlink/junction)
@@ -2451,9 +2459,6 @@ public sealed class ZipArchiveService : IArchiveService
         // every finalFilePath already claimed earlier in this same run, which catches a
         // duplicate entry name inside this archive that File.Exists alone can't see (see
         // claimedFinalPaths' own comment at its declaration).
-        // T-F228: from the path as it actually resolved inside staging, so the conflict check
-        // and the commit always talk about the same file.
-        string finalFilePath = Path.GetFullPath(Path.Combine(actualDest, Path.GetRelativePath(fullTempDest, destFilePath)));
         // T-F419: a name Windows writes as another - a part's trailing dot or space dropped, or
         // an 8.3 alias ("LONGFI~1.TXT") that resolves to an earlier entry's long name.
         bool aliasOfAnother = !string.Equals(Path.GetFileName(relativePath), Path.GetFileName(finalFilePath), StringComparison.OrdinalIgnoreCase);
@@ -2474,8 +2479,8 @@ public sealed class ZipArchiveService : IArchiveService
         }
         if (!placement.Path.Equals(finalFilePath, StringComparison.Ordinal))
         {
-            destFilePath = Path.Combine(Path.GetDirectoryName(destFilePath)!, Path.GetFileName(placement.Path));
             finalFilePath = placement.Path;
+            destFilePath = plan.Staging.StagedPathOf(finalFilePath, actualDest);
         }
         names.ClaimParents(finalFilePath, actualDest);
 

@@ -1195,7 +1195,7 @@ unhandled throw.
   times, folders, repeated names and names that meet under every conflict mode, the mark under every policy, permissions, long paths,
   unsafe entries, Cancel, the bar, two archives in one run; each file written once, where the commit takes it; a file that vanished
   before the commit is an error. A new format or a change to how files reach the disk gets its row here.
-- `UnwrittenNamesTests` (Core.Tests): a name claimed for a file never written is free for the next archive, for ZIP, tar and a single .gz.
+- `UnwrittenNamesTests` (Core.Tests): a name claimed for a file never written, or that the commit could not move, is free for the next archive, for ZIP and a single .gz; tar is in `ExtractionPathTableTests` (`...CouldNotBeMade...`), which also has the 8.3 folder names and Pause over empty files.
 - The readers that still move files (tar.exe, the helper): `HelperReaderTests.Extract_AStreamPlantedBeforeTheMove_*` and
   `Extract_CancelledDuringTheMove_*`.
 

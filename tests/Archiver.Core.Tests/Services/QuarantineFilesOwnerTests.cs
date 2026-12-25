@@ -32,7 +32,6 @@ public sealed partial class QuarantineFilesOwnerTests
         ("TarSandboxedService.cs", "Directory.CreateDirectory(Path.GetDirectoryName(stagedFilePath)!)", 1, "the staging folder, Pakko's names"),
         ("TarSandboxedService.cs", "File.Exists(stagedFilePath)", 1, "the staging folder, Pakko's names (T-F655)"),
         ("TarSandboxedService.cs", "File.Exists(archivePath)", 1, "the archive itself"),
-        ("TarSandboxedService.cs", "Path.GetFullPath(staging.StagedPathOf(target.FinalPath!, run.Plan.ActualDest))", 1, "the staging folder, under a destination name already checked for a trim (T-F655)"),
         ("TarSandboxedService.cs", "Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!)", 2, "the staging folder, Pakko's names (T-F655); and creation's staging folder, Pakko's name"),
         ("TarSandboxedService.cs", "File.Delete(stagedPath)", 1, "an earlier copy this archive staged, by the registry's word (T-F655)"),
         ("TarSandboxedService.cs", "new FileStream(stagedPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 0, FileOptions.SequentialScan)", 1, "the staging folder: .NET's file, new, where the commit takes it (T-F655)"),

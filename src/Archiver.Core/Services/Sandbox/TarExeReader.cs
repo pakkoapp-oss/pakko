@@ -417,7 +417,7 @@ internal sealed class TarExeReader : ISandboxedArchiveReader
         }
 
         // T-F443: where a folder from the quarantine lands, relative to actualDest - where a file of the
-        // same path would (TryMoveSingleEntryAsync); "" is the stripped root, which actualDest stands in for.
+        // same path would (TarSandboxedService.RelativePathOf); "" is the stripped root, which actualDest stands in for.
         private static string FolderRelativeToDest(string quarantined, FolderPlacement plan)
         {
             string relative = quarantined.Replace('/', Path.DirectorySeparatorChar);

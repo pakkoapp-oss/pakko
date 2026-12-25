@@ -15092,7 +15092,17 @@ number, moved into the staging folder, permissions read back, the archive's mark
 **What it does now.** The first pass checks every name and total before anything is written, as before. All files are then placed, so every
 conflict question is asked while no helper runs and the archive is not being read, and a second pass writes each as a new file in the staging
 folder, right behind ZIP's two checks (inside the folder, no link on the way). Only a copy the registry says this archive staged is replaced.
-A file or folder that cannot be created fails only itself; damage, a full disk or Cancel fails the archive, and nothing of it lands.
+A file that cannot be created fails only itself; damage, a full disk, Cancel, or a folder entry where the archive also has a file of
+that name (as before T-F655; ZIP fails that entry alone) fails the archive, and nothing of it lands.
+
+**The closing review found two ways a replaced archive still counted as whole**, so "delete archive after operation" could have deleted it,
+both from the new name release and neither released. ZIP staged a file under its entry's 8.3 folder name (`LONGFO~1/x.txt`) while the
+registry had the destination's long one, so the check before the commit called it missing and gave the name back; ZIP now takes the
+staged path from the final one, as tar does. And in a tar, whose files are all placed before the first is written, a copy that failed left
+its name "not written" after a later copy landed; `ExtractionNameRegistry.Written` clears it. The same review: a file the commit could
+not move (locked, a folder in its place, a link on the way) gives its name back too, and Pause stops a run of empty files. A commit that
+ends with an exception keeps its names, as some files landed: an archive counted as replaced is only not deleted, but with Skip a later archive's copy of a
+name that never arrived is still skipped (that archive then counts as partly extracted).
 
 **Measured** (published x64 builds with the helper, 1.14.2's code against this, alternating, median of three, 1,000 files of 64 KB, C:, seconds):
 
