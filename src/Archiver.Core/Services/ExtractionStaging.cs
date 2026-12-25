@@ -113,9 +113,10 @@ internal sealed class ExtractionStaging : IDisposable
         }
     }
 
-    /// <summary>T-F655: where the file that goes to <paramref name="finalPath"/> waits for the commit.</summary>
+    /// <summary>T-F655: where the file that goes to <paramref name="finalPath"/> waits for the commit: a full
+    /// path, to be checked against <see cref="FullPathWithSeparator"/> before anything is written there.</summary>
     public string StagedPathOf(string finalPath, string actualDest) =>
-        System.IO.Path.Combine(Path, System.IO.Path.GetRelativePath(actualDest, finalPath));
+        System.IO.Path.GetFullPath(System.IO.Path.Combine(Path, System.IO.Path.GetRelativePath(actualDest, finalPath)));
 
     /// <summary>T-F655: right before <see cref="CommitInto"/>: every file the archive wrote is still here, or
     /// its error. An antivirus may take one away after it was closed; the commit moves what it finds, so
@@ -338,12 +339,16 @@ internal sealed class ExtractionStaging : IDisposable
             string relative = System.IO.Path.GetRelativePath(Path, file);
             string finalFile = System.IO.Path.Combine(actualDest, relative);
             if (LeftOut(System.IO.Path.GetDirectoryName(finalFile)!, actualDest, relative))
+            {
+                NotDelivered(finalFile);
                 continue;
+            }
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(finalFile)!);
             if (!TryPlace(file, ref finalFile, out bool renamingExisting))
             {
                 // T-F419: a folder of that name is in the way, which is not a lock.
                 (!renamingExisting && Directory.Exists(finalFile) ? _blockedByFolder : lockedRelativePaths).Add(relative);
+                NotDelivered(finalFile);
                 continue;
             }
             if (entries.Differ(System.IO.Path.GetDirectoryName(finalFile)!) && !TryInheritOnly(InputPaths.Literal(finalFile), entries.GivesNothing))
@@ -352,6 +357,9 @@ internal sealed class ExtractionStaging : IDisposable
         }
         return lockedRelativePaths;
     }
+
+    // T-F655: what was there stays, so the name is not this archive's.
+    private void NotDelivered(string finalFile) => _names?.NotWritten(System.IO.Path.GetFullPath(finalFile));
 
     // T-F641: a file already there is replaced only where that was decided; anything else keeps its place.
     private bool TryPlace(string staged, ref string finalFile, out bool renamingExisting)

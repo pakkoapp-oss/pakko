@@ -104,6 +104,10 @@ internal sealed class ExtractionNameRegistry
     /// happens to a later copy of the name does not depend on the damage.</summary>
     public void NotWritten(string finalPath) => _notWritten.Add(finalPath);
 
+    /// <summary>T-F655: a later copy of the name was written there after all, by an engine that places every
+    /// file before it writes the first one, so the claim came before the failure.</summary>
+    public void Written(string finalPath) => _notWritten.Remove(finalPath);
+
     /// <summary>T-F655: ends <see cref="CurrentArchive"/>: the paths it claimed and never wrote go back
     /// to whoever had them, and only the files it did replace mark the archive they came from. To be
     /// called before <see cref="NotWhollyOnDisk"/> is asked.</summary>

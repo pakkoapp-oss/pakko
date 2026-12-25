@@ -353,7 +353,172 @@ public sealed class ExtractionPathTableTests : IDisposable
         result.Sources.Single().Outcome.Should().Be(SourceOutcome.Partial);
     }
 
-    // The bar never goes back, ends at 100, and a run of empty files moves it too.
+    // A transient failure: the first copy of a name cannot be made, a later one lands. That copy did replace the
+    // earlier archive's file, so the earlier archive is not whole and may not be deleted.
+    [Theory]
+    [MemberData(nameof(Tars))]
+    public async Task ALaterCopyAfterOneThatCouldNotBeMade_StillReplacesTheEarlierArchivesFile(string format)
+    {
+        string first = await ArchiveAsync(format, new("x.txt", "first"), new("1.txt", "1"));
+        string second = await ArchiveAsync(format, new("x.txt", "lost"), new("x.txt", "second"));
+
+        ArchiveResult result = await ExtractWithTheFirstFileBlockedAsync([first, second], "x.txt");
+
+        result.Errors.Should().ContainSingle().Which.Text!.Code.Should().Be(MessageCode.CannotExtractEntry);
+        Tree().Should().Equal("1.txt=1", "x.txt=second");
+        result.Sources.Select(s => s.Outcome).Should().Equal(SourceOutcome.Partial, SourceOutcome.Partial);
+    }
+
+    [Theory]
+    [MemberData(nameof(Tars))]
+    public async Task AFileThatCouldNotBeMade_LeavesItsNameToTheNextArchive(string format)
+    {
+        string first = await ArchiveAsync(format, new("x.txt", "lost"), new("q.txt", "Q"));
+        string second = await ArchiveAsync(format, new("x.txt", "second"), new("2.txt", "2"));
+        Directory.CreateDirectory(Dest);
+        File.WriteAllText(At("q.txt"), "old");
+
+        ArchiveResult result = await ExtractWithTheFirstFileBlockedAsync([first, second], "q.txt");
+
+        result.Errors.Should().ContainSingle().Which.Text!.Code.Should().Be(MessageCode.CannotExtractEntry);
+        Tree().Should().Equal("2.txt=2", "q.txt=Q", "x.txt=second");
+        result.Sources.Select(s => s.Outcome).Should().Equal(SourceOutcome.Partial, SourceOutcome.Completed);
+    }
+
+    // Every question comes before the first file is written: the first one puts a folder where x.txt, the first
+    // file, is to be made, and pauses the run. Once x.txt has failed the run waits at the gate; the folder goes.
+    private async Task<ArchiveResult> ExtractWithTheFirstFileBlockedAsync(string[] archives, string askedAbout)
+    {
+        var gate = new PauseGate();
+        string? blocker = null;
+        Task<ArchiveResult> extract = ExtractAsync(archives[0], o => o with
+        {
+            ArchivePaths = archives,
+            OnConflict = ConflictBehavior.Ask,
+            Pause = gate,
+            ResolveConflictAsync = info =>
+            {
+                Path.GetFileName(info.ExistingPath).Should().Be(askedAbout);
+                if (blocker is null)
+                {
+                    string staging = Directory.GetDirectories(_temp.Path, Archiver.Core.IO.WorkRoot.Prefix + "*", SearchOption.AllDirectories)
+                        .SelectMany(work => Directory.GetDirectories(work, "x-*")).Single();
+                    blocker = Path.Combine(staging, "x.txt");
+                    Directory.CreateDirectory(blocker);
+                    gate.Pause();
+                }
+                return Task.FromResult(new ConflictDecision { Resolution = ConflictResolution.Overwrite });
+            },
+        });
+        while (!extract.IsCompleted && gate.WaitingCount == 0)
+            await Task.Delay(10);
+        if (blocker is not null)
+            Directory.Delete(blocker);
+        gate.Resume();
+        return await extract;
+    }
+
+    // An entry's folder spelled by the 8.3 name of a folder that is there: one folder, and the file in it is met.
+    [Theory]
+    [MemberData(nameof(AllByMode))]
+    public async Task AFolderByItsShortName_IsTheFolderThatIsThere(string format, ConflictBehavior mode)
+    {
+        Directory.CreateDirectory(At("LongFolderName"));
+        if (!Directory.Exists(At("LONGFO~1")))
+            return; // the volume makes no 8.3 names
+        File.WriteAllText(At("LongFolderName/x.txt"), "old");
+        string archive = await ArchiveAsync(format, new("LONGFO~1/x.txt", "new"), new("LONGFO~1/y.txt", "Y"));
+
+        ArchiveResult result = await ExtractAsync(archive, o => o with { OnConflict = mode });
+
+        result.Errors.Should().BeEmpty();
+        Tree().Should().Equal(mode switch
+        {
+            ConflictBehavior.Overwrite => ["LongFolderName/", "LongFolderName/x.txt=new", "LongFolderName/y.txt=Y"],
+            ConflictBehavior.Skip => ["LongFolderName/", "LongFolderName/x.txt=old", "LongFolderName/y.txt=Y"],
+            ConflictBehavior.Rename => ["LongFolderName/", "LongFolderName/x (1).txt=new", "LongFolderName/x.txt=old", "LongFolderName/y.txt=Y"],
+            _ => (string[])["LongFolderName/", "LongFolderName/x (1).txt=old", "LongFolderName/x.txt=new", "LongFolderName/y.txt=Y"],
+        });
+        result.Sources.Single().Outcome.Should().Be(mode == ConflictBehavior.Skip ? SourceOutcome.Partial : SourceOutcome.Completed);
+    }
+
+    // The destination itself spelled by a short name, as %TEMP% is for a long user name.
+    [Theory]
+    [MemberData(nameof(All))]
+    public async Task ADestinationByItsShortName_IsWrittenAsAnyOther(string format)
+    {
+        Directory.CreateDirectory(At("LongFolderName"));
+        if (!Directory.Exists(At("LONGFO~1")))
+            return; // the volume makes no 8.3 names
+        string archive = await ArchiveAsync(format, new("a.txt", "A"), new("d/b.txt", "B"), new("a.txt", "second"));
+
+        ArchiveResult result = await ExtractAsync(archive, o => o with { DestinationFolder = At("LONGFO~1/new"), OnConflict = ConflictBehavior.Rename });
+
+        result.Errors.Should().BeEmpty();
+        result.SkippedFiles.Should().BeEmpty();
+        Tree().Should().Equal("LongFolderName/", "LongFolderName/new/", "LongFolderName/new/a (1).txt=second", "LongFolderName/new/a.txt=A",
+            "LongFolderName/new/d/", "LongFolderName/new/d/b.txt=B");
+        result.Sources.Single().Outcome.Should().Be(SourceOutcome.Completed);
+    }
+
+    [Theory]
+    [MemberData(nameof(All))]
+    public async Task AFileReplacedThroughAShortFolderName_LeavesTheEarlierArchiveNotWhole(string format)
+    {
+        Directory.CreateDirectory(At("LongFolderName"));
+        if (!Directory.Exists(At("LONGFO~1")))
+            return; // the volume makes no 8.3 names
+        string first = await ArchiveAsync(format, new("LongFolderName/x.txt", "first"), new("1.txt", "1"));
+        string second = await ArchiveAsync(format, new("LONGFO~1/x.txt", "second"), new("2.txt", "2"));
+
+        ArchiveResult result = await ExtractAsync(first, o => o with { ArchivePaths = [first, second], OnConflict = ConflictBehavior.Overwrite });
+
+        result.Errors.Should().BeEmpty();
+        File.ReadAllText(At("LongFolderName/x.txt")).Should().Be("second");
+        result.Sources.Select(s => s.Outcome).Should().Equal(SourceOutcome.Partial, SourceOutcome.Completed);
+    }
+
+    // Pause is offered while empty files are written, so it stops them; the bar goes by their count.
+    [Theory]
+    [MemberData(nameof(Tars))]
+    public async Task OnlyEmptyFiles_PauseStopsThem_AndTheBarMoves(string format)
+    {
+        string archive = await ArchiveAsync(format, [.. Enumerable.Range(0, 300).Select(i => new Item($"f{i}.txt", ""))]);
+        var gate = new PauseGate();
+        bool paused = false;
+        var percents = new List<int>();
+        var progress = new SyncProgress(report =>
+        {
+            percents.Add(report.Percent);
+            if (paused)
+                return;
+            // Past the bar's 100 ms, so the next file is reported too.
+            Thread.Sleep(120);
+            if (WorkFiles().Length > 0)
+            {
+                gate.Pause();
+                paused = true;
+            }
+        });
+
+        Task<ArchiveResult> extract = Task.Run(() => ExtractAsync(archive, o => o with { Pause = gate }, progress: progress));
+        while (!extract.IsCompleted && gate.WaitingCount == 0)
+            await Task.Delay(10);
+        bool waited = !extract.IsCompleted;
+        int atPause = WorkFiles().Length;
+        gate.Resume();
+        ArchiveResult result = await extract;
+
+        paused.Should().BeTrue();
+        waited.Should().BeTrue("a paused run stops at the next file");
+        atPause.Should().BeInRange(1, 299);
+        result.Errors.Should().BeEmpty();
+        Directory.GetFiles(Dest).Should().HaveCount(300);
+        percents.Should().BeInAscendingOrder();
+        percents[^1].Should().Be(100);
+    }
+
+    // The bar never goes back and ends at 100, empty files among the others.
     [Theory]
     [MemberData(nameof(All))]
     public async Task TheBar_GoesForwardToItsEnd(string format)

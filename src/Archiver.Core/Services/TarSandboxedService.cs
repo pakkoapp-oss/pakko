@@ -498,7 +498,7 @@ public sealed partial class TarSandboxedService : ITarService
     // open (T-F233). This means a declined/blocked bomb no longer leaves
     // "nothing to clean up" the way it used to — the `using` on scope below disposes the
     // quarantine directory on every exit path, early or not.
-    // Already split via TarExtractionContext/TryMoveSingleEntryAsync (T-F147); the residual
+    // Already split via TarExtractionContext/MoveOutAsync/WriteInPlaceAsync (T-F147, T-F655); the residual
     // complexity below is the whole-archive pre-scan/smart-foldering decision/compression-bomb
     // gate, all order-sensitive and security-relevant (T-F49/T-F52/T-F94 history) — further
     // splitting risks separating checks whose safety currently reads directly off this one method
@@ -804,7 +804,7 @@ public sealed partial class TarSandboxedService : ITarService
     private static FileStream? CreateStaged(EntryTarget target, string relativePath, TarWriteRun run)
     {
         ExtractionStaging staging = run.Plan.Staging;
-        string stagedPath = Path.GetFullPath(staging.StagedPathOf(target.FinalPath!, run.Plan.ActualDest));
+        string stagedPath = staging.StagedPathOf(target.FinalPath!, run.Plan.ActualDest);
         if (!stagedPath.StartsWith(staging.FullPathWithSeparator, StringComparison.OrdinalIgnoreCase))
             throw new TarArchiveRejectedException(CoreMessages.Text(MessageCode.TarUnsafeEntryPath, relativePath));
         try
@@ -818,7 +818,9 @@ public sealed partial class TarSandboxedService : ITarService
             }
             if (target.ReplacesOwnCopy)
                 File.Delete(stagedPath);
-            return new FileStream(stagedPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 0, FileOptions.SequentialScan);
+            var file = new FileStream(stagedPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 0, FileOptions.SequentialScan);
+            run.Plan.Names.Written(target.FinalPath!);
+            return file;
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException || (ex is IOException io && !CoreMessages.IsDiskFull(io)))
         {

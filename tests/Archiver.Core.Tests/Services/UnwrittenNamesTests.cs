@@ -177,6 +177,54 @@ public sealed class UnwrittenNamesTests : IDisposable
         File.ReadAllText(Path.Combine(Dest, "a.txt")).Should().Be("sound");
     }
 
+    // The kept file of an entry whose folder is spelled by its 8.3 name goes beside where the entry would.
+    [Fact]
+    public async Task AKeptDamagedFile_InAFolderByItsShortName_IsKept()
+    {
+        string folder = Path.Combine(Dest, "LongFolderName");
+        Directory.CreateDirectory(folder);
+        if (!Directory.Exists(Path.Combine(Dest, "LONGFO~1")))
+            return; // the volume makes no 8.3 names
+        File.WriteAllText(Path.Combine(folder, "a.txt" + EntryDiskName.DamagedSuffix), "older");
+        string broken = Damaged("a.zip", ("LONGFO~1/a.txt", LongContent), ("ok.txt", "ok"));
+
+        ArchiveResult result = await ExtractAsync([broken], ConflictBehavior.Overwrite, keepDamaged: true);
+
+        result.Errors.Should().ContainSingle().Which.Text!.Code.Should().Be(MessageCode.EntryKeptDamaged);
+        Directory.GetFiles(folder).Should().HaveCount(2);
+        File.ReadAllText(Path.Combine(folder, "a.txt" + EntryDiskName.DamagedSuffix)).Should().Be("older");
+    }
+
+    // --- The commit ---
+
+    // A scanner holds the staged file, so the move fails and nothing of it is at the destination.
+    [Fact]
+    public async Task AFileTheCommitCouldNotMove_LeavesItsNameToTheNextArchive()
+    {
+        string moved = Path.Combine(Dest, "moved.txt"), held = Path.Combine(Dest, "held.txt"), blocked = Path.Combine(Dest, "folder.txt");
+        Directory.CreateDirectory(blocked);
+        using var staging = ExtractionStaging.Create(_temp.Path);
+        var names = new ExtractionNameRegistry { CurrentArchive = "first" };
+        foreach (string path in (string[])[moved, held, blocked])
+        {
+            await names.PlaceAsync(new PlaceRequest(path, false, false, () => (null, null)), new ConflictResolver(ConflictBehavior.Skip, null), staging);
+            File.WriteAllText(staging.StagedPathOf(path, Dest), "x");
+        }
+
+        IReadOnlyList<string> locked;
+        using (new FileStream(staging.StagedPathOf(held, Dest), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            staging.CommitStarts(names, "first", Dest).Should().BeEmpty();
+            locked = staging.CommitInto(Dest);
+        }
+        names.EndArchive();
+
+        locked.Should().Equal("held.txt");
+        names.IsTaken(moved).Should().BeTrue();
+        names.IsTaken(held).Should().BeFalse();
+        names.IsTaken(blocked).Should().BeFalse();
+    }
+
     // --- The registry on its own ---
 
     private static async Task<string?> PlaceAsync(ExtractionNameRegistry names, string path, ConflictBehavior mode, bool namedDifferently = false) =>

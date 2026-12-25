@@ -777,6 +777,8 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         (Action<int> onBytes, PauseGate? pause) = run;
         if (entry.Length != wanted.Size)
             throw Inconsistent();
+        // An empty file has no chunk to wait between.
+        pause?.Wait(cancellationToken);
         Stream? source = entry.DataStream;
         long left = wanted.Size;
         while (left > 0)
