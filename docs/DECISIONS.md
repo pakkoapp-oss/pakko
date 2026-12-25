@@ -15464,6 +15464,33 @@ extraction made the T-F280 pass too, after its last file.
   it reads the whole archive as a Test does, and the disk is the cost; on a mismatch the Test would
   still have to read everything to name the file; without a signature it proves nothing against a change.
 
+## v1.14.3 - the release record (2026-12-25)
+
+- **The tag** `v1.14.3` is on `2a915bab` (#358: T-F654, T-F655, action bumps). Its run 51831046524 waited for the owner twice, for signing and
+  for publishing; published 19:32 UTC with 14 files.
+- **The canary ran twice.** The first (run 51722837381) failed `canary-slow` in two attempts, each time on another test; the second
+  (run 51728599974) was green on every job, `canary-failed-day` skipped. Both tests: T-F657.
+- **Between signing and publishing:** both bundles carry certificate C017D208..., timestamped, 1.14.3.0, 37 languages; the managed exes name
+  the tag's commit. The published x64 and ARM64 bundles and the x64 CLI archive have the same hashes.
+- **On the PakkoW10 VM:** `REL-004`'s signature check, both bundles valid (the development PC does not trust the certificate, so the row
+  fails there). The published 1.14.2.0 went to 1.14.3.0 from the `.appinstaller` address it is linked to, by `Add-AppxPackage`; the daily
+  prompt was not waited for. ZIP, tar and tar.gz of 200 files written and extracted by it, the App starts.
+- **Release rows on the published files:** `REL-003`, `REL-005..008`, `CLI-017` (303 tests), `STO-001..003` OK.
+- **The smoke** ran on the dev package 1.14.3.1, built from the tag's commit: 135 scripted rows; `PKG-006..009`; `POL-001..008`, `POL-011`,
+  `POL-012` and `PKG-005` with the user at the UAC prompt; `SHL-017`, `SHL-018` on the VM; `APP-005`, `APP-023`, `APP-028`, `APP-029`,
+  `OPW-003`, `PAR-011`; in part `APP-009` and `APP-024` (Cancel), `PAR-010` (not the `.par2` row).
+  `EXP-014` and `EXP-015`: the extraction, called through `Archiver.Shell.exe`, not by mouse.
+- **`POL-009` in part:** the Format list and `POL-010`'s menu under each policy, but not the archive view, which the script missed in most
+  looks. The App did not change since v1.14.2, where the row passed.
+- **The Store bundle** (dispatch run 51831115399): 134 of 135 rows OK, `APP-048` on a second run and on the dev package. `REL-001` failed on
+  one cancel test (T-F657), which had passed before the tag.
+- **Memory, `CLI-098`** (1.2 GB, bound 1 GB), levels 5/9: zip 146/151 MB, tar.gz 123/127, tar.zst 312/639, 7z 514/688; tar.zst 9 with
+  `-mmemuse=p80` 1,488 MB, 144 s for 250 s.
+- **Threads, `CLI-072`,** level 9 with `-mmemuse=p80`: tar.xz of the folder 533 s against 1,318 s with `-mmt=off`, at 3,575 MB and 14 % larger
+  (separate blocks); tar.zst of one 248 MB file 35 s against 218 s. `7za t` passes the archives of the folder.
+- **Not run:** `CLI-023`, `CLI-032`, `CLI-035`, `CLI-042`, `CLI-043`; `EXP-*` by mouse; the other App and operation window rows; `PRF-006`,
+  `PRF-007`, `CLI-013`, `CLI-083`, `SHL-019`; `PKG-010`; the ARM64 package on a device.
+
 ## v1.14.2 - the release record (2026-12-23)
 
 - **The tag** `v1.14.2` is on `82ebf7cc`; the canary (run 51104987051) green. The tag's run 51200954047 waited for the owner twice, for
