@@ -15084,6 +15084,41 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
 
+## T-F655 - the files .NET reads go to disk once (2026-12-25)
+
+**What was wrong.** T-F579 and T-F622 moved the tar family from libarchive to .NET, and its files kept the sandbox's order: written under a
+number, moved into the staging folder, permissions read back, the archive's mark looked up again for every file. ZIP never did this.
+
+**What it does now.** The first pass checks every name and total before anything is written, as before. All files are then placed, so every
+conflict question is asked while no helper runs and the archive is not being read, and a second pass writes each as a new file in the staging
+folder, right behind ZIP's two checks (inside the folder, no link on the way). Only a copy the registry says this archive staged is replaced.
+A file or folder that cannot be created fails only itself; damage, a full disk or Cancel fails the archive, and nothing of it lands.
+
+**Measured** (published x64 builds with the helper, 1.14.2's code against this, alternating, median of three, 1,000 files of 64 KB, C:, seconds):
+
+| Archive | Before | After | |
+|---|---|---|---|
+| tar | 3.77 | 2.52 | -33 % |
+| tar with the download mark | 7.46 | 5.28 | -29 % |
+| tar.gz | 5.93 | 4.88 | -18 % |
+| tar.xz | 11.35 | 10.30 | -9 % |
+| tar.bz2 | 12.92 | 11.27 | -13 % |
+| ZIP (its path is unchanged) | 3.71 | 3.82 | +3 %, noise |
+| tar of one 400 MB file | 1.06 | 1.08 | +2 %, noise |
+
+7za 26.02 beside it, a round of its own: tar 1.95 against 2.35, ZIP 4.58 against 3.48. 7za writes no mark. The trees of both builds were
+compared for the first five but tar without a mark: names, content, times, attributes, permissions and marks are equal. What is left of the
+mark is Defender reading the new stream (T-F358); what is left of tar.xz and tar.bz2 is the second decompression (T-F656).
+
+**Two defects of ZIP and tar alike, found on the way.** A name was kept for a file that was never written, so with Skip a damaged `A.zip`
+cost the user `a.txt` of a good `B.zip` too: such a name is now given back when its archive ends, never inside it, where that would change
+which of two copies wins. And a file an antivirus took from the staging folder was lost in silence, with "delete after operation" free to
+delete the archive: `CommitStarts` now asks for each file before the commit.
+
+**Considered and left.** Names released in the middle of an archive (above). A check that the file exists instead of the registry's word
+before replacing (an 8.3 alias could name another entry's file). One pass that checks and writes: T-F656. The time between the answer
+"overwrite" and the commit is now the length of the writing, as in ZIP; a file that appears meanwhile stays (T-F641).
+
 ## T-F654 - pakko started through a link, and winget's PATH entry (2026-12-24)
 
 **Measured on 1.14.2 (x64, Developer Mode on):** a manifest without `ArchiveBinariesDependOnPath` gives `WinGet\Links\pakko.exe`, and
@@ -16191,6 +16226,9 @@ scan refuses (a listing shows unsafe names), and streaming from the first pass w
 still passes every check here and in `Inflate`: older than this wave, not changed.
 
 ## T-F565 - the per-file move out of the quarantine: measured, left (2026-12-16)
+
+> **Corrected 2026-12-25 (T-F655):** the text below blames the AppContainer for tar's time too. Since T-F579 a tar is read by .NET in
+> process: its files went through the quarantine's order for no reason, and no longer do. What it says of 7z stands.
 
 What T-F565 left open after v1.12.0's batch 2 is the move of each file out of the quarantine into
 staging (about 3.3 s of 8.4 s on Windows 11, 5 s of 11 s through tar.exe on PakkoW10; "v1.12.0 batch
