@@ -317,10 +317,13 @@ Extract first. Two constraints keep this from becoming a new attack surface:
    automatically, since it happens inside `ZipArchiveService`/`TarSandboxedService` as part of
    normal extraction, not something the App layer has to remember to call separately.
 
-Preview files are staged under `%TEMP%\PakkoPreview\<pid>-<start ticks>\<random>\` (one
-subfolder per Pakko process, a fresh subfolder per preview). A window deletes only its own
-process's folder on close, best-effort; the next start removes folders whose process is gone
-(T-F252) — see `DECISIONS.md`'s T-F97 entry.
+Each preview and each nested archive goes into a new folder of its own directly in `%TEMP%`, and so do what
+`pakko -si`/`-so` stages there and the copies `tar.exe`'s creation makes of same-named files (T-F659). The folder is
+created with a protected DACL of the user, SYSTEM and Administrators and takes nothing from `%TEMP%`, which, moved to
+another drive, can let other accounts read and change what is in it. A window deletes only the folders it made when it
+closes, best-effort; the next start removes those whose process is gone (T-F252). A sweep that is not limited to Pakko's
+own names never lists through a link, so what a link put in place of one of Pakko's folders leads to is not deleted. See
+`DECISIONS.md`'s T-F659 entry.
 
 ---
 
