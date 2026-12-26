@@ -279,16 +279,16 @@ internal static partial class ArchiveEntrySecurity
     {
         try
         {
-            // Use the volume/share root, not destinationPath itself — GetDiskFreeSpaceExW
-            // requires an existing directory, and the exact destination subfolder (e.g. a
-            // per-archive SeparateFolders subfolder) may not have been created yet at the point
-            // this check runs.
-            string? root = Path.GetPathRoot(Path.GetFullPath(destinationPath));
-            if (string.IsNullOrEmpty(root))
-                return 0;
-
-            if (GetDiskFreeSpaceExW(root, out ulong freeBytesAvailable, out _, out _))
-                return checked((long)freeBytesAvailable);
+            // GetDiskFreeSpaceExW requires an existing directory, and the destination may not have been
+            // created yet: the nearest folder above it answers. T-F656: not the path's root - a folder on
+            // the way may be another volume's (a mount point, a junction) or have a quota of its own.
+            // One step per part of the path, so the loop is bounded.
+            for (string? folder = Path.GetFullPath(destinationPath); !string.IsNullOrEmpty(folder); folder = Path.GetDirectoryName(folder))
+            {
+                string asked = InputPaths.Literal(Path.EndsInDirectorySeparator(folder) ? folder : folder + Path.DirectorySeparatorChar);
+                if (GetDiskFreeSpaceExW(asked, out ulong freeBytesAvailable, out _, out _))
+                    return checked((long)freeBytesAvailable);
+            }
             return 0;
         }
         catch // No free-space figure: 0, which the callers read as no room (conservative, T-F94)

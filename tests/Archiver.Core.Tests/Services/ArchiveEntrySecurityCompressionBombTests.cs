@@ -89,4 +89,44 @@ public sealed class ArchiveEntrySecurityCompressionBombTests
         captured.CompressedSize.Should().Be(1_000);
         captured.Ratio.Should().Be(5_000);
     }
+
+    // T-F656: the figure is the volume's the files go to, which a folder on the way may have mounted;
+    // the drive of the path's first letter is another one. Skipped where no two drives differ by a GiB.
+    [Theory]
+    [InlineData("")]
+    [InlineData(@"\not there\yet")]
+    public void GetAvailableFreeSpace_ThroughAFolderThatLeadsToAnotherVolume_IsThatVolumes(string below)
+    {
+        string temp = Directory.CreateTempSubdirectory("pakko-free-").FullName;
+        string link = Path.Combine(temp, "mounted");
+        try
+        {
+            long here = new DriveInfo(temp).AvailableFreeSpace;
+            DriveInfo? other = DriveInfo.GetDrives().FirstOrDefault(d => d.DriveType == DriveType.Fixed && d.IsReady
+                && d.Name != Path.GetPathRoot(temp) && Math.Abs(d.AvailableFreeSpace - here) > 1L << 30);
+            if (other is null || !ZipArchiveServiceArchiveTests.TryCreateJunction(link, other.Name))
+                return;
+
+            long free = ArchiveEntrySecurity.GetAvailableFreeSpace(link + below);
+
+            Math.Abs(free - other.AvailableFreeSpace).Should().BeLessThan(1L << 28);
+        }
+        finally
+        {
+            if (Directory.Exists(link))
+                Directory.Delete(link);
+            Directory.Delete(temp);
+        }
+    }
+
+    [Theory]
+    [InlineData(@"\\?\Volume{00000000-0000-0000-0000-000000000000}\x")]
+    [InlineData("")]
+    public void GetAvailableFreeSpace_OfNoVolume_IsZero(string path) =>
+        ArchiveEntrySecurity.GetAvailableFreeSpace(path).Should().Be(0);
+
+    [Fact]
+    public void GetAvailableFreeSpace_OfALongPathNotMadeYet_IsTheVolumes() =>
+        ArchiveEntrySecurity.GetAvailableFreeSpace(Path.Combine([Path.GetTempPath(), .. Enumerable.Repeat(new string('x', 100), 5)]))
+            .Should().BePositive();
 }

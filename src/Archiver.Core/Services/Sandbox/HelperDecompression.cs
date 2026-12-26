@@ -49,11 +49,11 @@ internal sealed class SandboxDecompressor(TarSandboxScope scope, IReadOnlyList<s
         return HelperDecompression.Start(scope, rawArguments, _wholeLength ?? FirstPassBound, cancellationToken, OnWhole, copy: first ? copy : null);
     }
 
-    /// <summary>T-F656: before <paramref name="bytes"/> of files are written near the copy.</summary>
-    public void LeaveRoomFor(long bytes, string writtenNear)
+    /// <summary>T-F656: before <paramref name="files"/> files of <paramref name="bytes"/> together are written near the copy.</summary>
+    public void LeaveRoomFor(long bytes, int files, string writtenNear)
     {
         if (copy is { IsKept: true })
-            copy.LeaveRoomFor(bytes, ArchiveEntrySecurity.GetAvailableFreeSpace(writtenNear));
+            copy.LeaveRoomFor(bytes, files, ArchiveEntrySecurity.GetAvailableFreeSpace(writtenNear));
     }
 
     /// <summary>T-F656: no later pass is expected: the copy's room is free again.</summary>

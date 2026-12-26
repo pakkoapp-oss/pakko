@@ -137,7 +137,7 @@ public sealed class SandboxDecompressedTarTests : IDisposable
     }
 
     [HelperDecompressesFact(ArchiveFormat.Xz)]
-    public async Task Extract_TheCopyIsLost_DecompressesAgain()
+    public async Task Extract_NoCopyCanBeMade_DecompressesAgain()
     {
         string archive = Compressed("-J", ("a.txt", "A"), ("b.txt", "B"));
         // A volume that is not there: no copy can be made.
@@ -155,6 +155,30 @@ public sealed class SandboxDecompressedTarTests : IDisposable
 
         files.Should().Be(2);
         dotNet.Decompressions.Should().Be(2);
+    }
+
+    // The copy passes its limit in the middle of the first pass: it goes, and the second decompresses.
+    [HelperDecompressesFact(ArchiveFormat.Xz)]
+    public async Task Extract_ACopyDroppedOnTheWay_DecompressesAgain_WithTheSameContent()
+    {
+        string archive = Compressed("-J", ("zeros.bin", new string('\0', 16 << 20)), ("z.txt", "last"));
+        string near = Directory.CreateDirectory(Path.Combine(_temp.Path, "dropped")).FullName;
+        var read = new Dictionary<string, byte[]>();
+
+        using ISandboxedArchiveReader reader = await OpenAsync(archive, near);
+        DotNetTarReader dotNet = reader.Should().BeOfType<DotNetTarReader>().Subject;
+        await reader.ScanAsync(CancellationToken.None);
+        await reader.SelectForExtractAsync(null, null, CancellationToken.None);
+        await dotNet.WriteSelectedAsync((_, listed, copy) =>
+        {
+            var content = new MemoryStream();
+            copy(content);
+            read[listed.Name] = content.ToArray();
+        }, null, null, CancellationToken.None);
+
+        dotNet.Decompressions.Should().Be(2);
+        read["zeros.bin"].Should().HaveCount(16 << 20).And.OnlyContain(b => b == 0);
+        read["z.txt"].Should().Equal("last"u8.ToArray());
     }
 
     [HelperDecompressesFact(ArchiveFormat.Xz)]

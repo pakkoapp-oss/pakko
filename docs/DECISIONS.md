@@ -15101,7 +15101,14 @@ is also dropped when the disk sets the pace: the helper decompresses on while Pa
 "writing took over 90 % of a 64 MB window", means a disk slower than the codec. Judged window by window, since the write cache hides a slow
 disk at first.
 
-**A failed read of the copy** is its own error with Windows' text (`CoreTextIOException`), not "the archive is damaged".
+**A failed read of the copy** is its own error with Windows' text (`CoreTextIOException`), not "the archive is damaged". The codec's checksum covers
+the first pass only, so the copy is read in 1 MiB pieces, each against the CRC32 it was written with: a byte the disk changed is an error
+before "delete after operation", not content.
+
+**Free space is the volume's the files go to.** The independent review found `ArchiveEntrySecurity.GetAvailableFreeSpace` asking for the root of
+the path, which for a destination below a mounted folder or a junction is another drive. It now asks for the nearest existing folder, for its every
+caller: the copy's limit, and the compression-bomb question of ZIP, the tar formats and a bare gzip. The room kept for the files counts 128 KiB
+a file beside their length, exFAT's cluster on a large volume. Not covered: two extractions at once each see the same free space, as before.
 
 **Measured** (published x64 builds, 1.14.3 against this, alternating, median of three, C: NVMe, CPU about half busy, seconds):
 

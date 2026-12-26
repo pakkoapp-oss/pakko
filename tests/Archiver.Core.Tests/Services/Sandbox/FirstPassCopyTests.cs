@@ -1,6 +1,8 @@
+using System.Security.AccessControl;
 using Archiver.Core.IO;
 using Archiver.Core.Services;
 using Archiver.Core.Services.Sandbox;
+using Archiver.Core.Tests.Helpers;
 using FluentAssertions;
 
 namespace Archiver.Core.Tests.Services.Sandbox;
@@ -118,7 +120,7 @@ public sealed class FirstPassCopyTests : IDisposable
         copy.Drop();
         copy.Add(new byte[10]);
         copy.Whole(10);
-        copy.LeaveRoomFor(5, 0);
+        copy.LeaveRoomFor(5, 1, 0);
         copy.Drop();
 
         copy.Open().Should().BeNull();
@@ -193,14 +195,62 @@ public sealed class FirstPassCopyTests : IDisposable
         read.Should().Throw<CoreTextIOException>().WithInnerException<IOException>();
     }
 
+    // The tar reader asks for the length before every entry: a disk that went away must not make a good
+    // archive "damaged" there either.
+    [Fact]
+    public void TheLength_IsKnown_WithoutAskingTheDisk()
+    {
+        var file = new FailingFile(onWrite: false);
+        using FirstPassCopy copy = Whole(file, new byte[10]);
+        using Stream stream = copy.Open()!;
+
+        file.Gone = true;
+
+        stream.Length.Should().Be(10);
+        stream.Position.Should().Be(0);
+        stream.Seek(4, SeekOrigin.Current).Should().Be(4);
+    }
+
+    // The codec checked these bytes in the first pass only: what the disk gives back is checked again.
     [Theory]
-    [InlineData(100, 100, true)]
-    [InlineData(100, 99, false)]
-    public void LeaveRoomFor_DropsTheCopy_WhenTheFilesDoNotFitBesideIt(long files, long free, bool kept)
+    [InlineData(0)]
+    [InlineData((1 << 20) - 1)]
+    [InlineData(1 << 20)]
+    [InlineData((2 << 20) + 5)]
+    public void AByteTheDiskChanged_IsAnError_NotContent(int at)
+    {
+        var file = new MemoryStream();
+        using FirstPassCopy copy = Whole(file, Bytes((2 << 20) + 6));
+        file.GetBuffer()[at] ^= 1;
+
+        Action read = () => ReadAll(copy);
+
+        read.Should().Throw<CoreTextIOException>();
+    }
+
+    [Fact]
+    public void AFileThatGotShorter_IsAnError_NotAnEnd()
+    {
+        var file = new MemoryStream();
+        using FirstPassCopy copy = Whole(file, Bytes(1000));
+        file.SetLength(999);
+
+        Action read = () => ReadAll(copy);
+
+        read.Should().Throw<CoreTextIOException>();
+    }
+
+    [Theory]
+    [InlineData(100, 0, 100, true)]
+    [InlineData(100, 0, 99, false)]
+    [InlineData(100, 2, 100 + 2 * FirstPassCopy.ClusterAllowance, true)]
+    [InlineData(100, 2, 99 + 2 * FirstPassCopy.ClusterAllowance, false)] // small files take whole clusters
+    [InlineData(long.MaxValue, int.MaxValue, long.MaxValue, false)]
+    public void LeaveRoomFor_DropsTheCopy_WhenTheFilesDoNotFitBesideIt(long bytes, int files, long free, bool kept)
     {
         using FirstPassCopy copy = Whole(new MemoryStream(), new byte[10]);
 
-        copy.LeaveRoomFor(files, free);
+        copy.LeaveRoomFor(bytes, files, free);
 
         copy.IsKept.Should().Be(kept);
     }
@@ -208,6 +258,17 @@ public sealed class FirstPassCopyTests : IDisposable
     [Fact]
     public void TryCreate_WhereNoFolderExists_IsNull() =>
         FirstPassCopy.TryCreate(@"\\?\Volume{00000000-0000-0000-0000-000000000000}\x", 1000).Should().BeNull();
+
+    [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public void TryCreate_WhereNothingMayBeWritten_IsNull_AndLeavesNothing()
+    {
+        using var locked = new NoCreateFolder(_folder, FileSystemRights.CreateDirectories | FileSystemRights.CreateFiles);
+
+        ArchiveEntrySecurity.GetAvailableFreeSpace(_folder).Should().BePositive("so it is the file that cannot be made");
+        FirstPassCopy.TryCreate(_folder, 1 << 20).Should().BeNull();
+        Directory.GetFileSystemEntries(_folder).Should().BeEmpty();
+    }
 
     // --- Harness ---
 
@@ -279,6 +340,9 @@ public sealed class FirstPassCopyTests : IDisposable
 
     private sealed class FailingFile(bool onWrite) : SinkFile
     {
+        public bool Gone { get; set; }
+        public override long Length => Gone ? throw new IOException("the device is not connected") : base.Length;
+
         public override void Write(byte[] buffer, int offset, int count)
         {
             if (onWrite)
