@@ -233,6 +233,9 @@ public static class TempOwner
     /// <summary>Best-effort: an entry that cannot be listed, checked or removed stays for the next sweep.</summary>
     internal static void SweepStale(string directory, IReadOnlyList<(string Prefix, string Suffix)> names, TempScope scope, TempOwnerProbe probe)
     {
+        // T-F659: without a prefix every old entry goes, and behind a link they are the user's.
+        if (names.Any(n => n.Prefix.Length == 0) && IsLinkOrUnreadable(directory))
+            return;
         List<(FileSystemInfo Entry, string Prefix, string Suffix)> entries;
         try
         {
@@ -259,6 +262,18 @@ public static class TempOwner
             {
                 // best-effort: a held entry is swept by a later operation
             }
+        }
+    }
+
+    private static bool IsLinkOrUnreadable(string directory)
+    {
+        try
+        {
+            return (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true; // fail closed: nothing is swept
         }
     }
 

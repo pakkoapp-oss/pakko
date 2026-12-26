@@ -15099,10 +15099,12 @@ user, SYSTEM and Administrators.
 - **Rejected: a private folder of a fixed name above them**, as `PakkoTarSandbox` is. Where two accounts share a `%TEMP%`, the first would own `PakkoPreview`
   and lock the second out of previews that work today; a new, unguessable name cannot be taken first, and nothing above it can be renamed.
 - `PakkoTarSandbox` keeps its form: it refuses an owner it does not trust, and a junction is judged by the junction's own owner (measured, now a test).
+  One the user made is therefore used, but never swept (below).
 
 **Found on the way: a sweep that followed a link.** The App's start-up sweep of `%TEMP%\PakkoPreview` and `%TEMP%\PakkoNestedArchive` listed whatever the name led
-to, so with a junction there it deleted every file and folder behind it. T-F511 had closed that for the CLI only. Both now go through one check in
-`TempOwner` (`IsOwnFolderInTemp`). The same check took `%TEMP%\`, with its last separator, for a folder inside `%TEMP%`; no caller passed it, and it is refused now.
+to, so with a junction there it deleted every file and folder behind it. The sandbox's sweep of `PakkoTarSandbox` did the same to entries older than a
+day. T-F511 had closed that for the CLI only. The App and the CLI now go through one check in `TempOwner` (`IsOwnFolderInTemp`), and `SweepStale` itself
+lists no link when it has no prefix to go by. The same check took `%TEMP%\`, with its last separator, for a folder inside `%TEMP%`; no caller passed it, and it is refused now.
 
 **What the sweep costs.** `%TEMP%` itself is now listed once per kind at each start. With 20,000 entries in it that took `pakko l` from 148 to 213 ms, so a sweep for one
 prefix now lists by a pattern: 149 ms.
@@ -15114,6 +15116,9 @@ prefix now lists by a pattern: 149 ms.
 Siblings: a file or folder with the user's data in `%TEMP%` lets in only the user, SYSTEM and Administrators; `GetTempPath` in `src`: 19 lines = fixed 4 (previews, nested
 archives, `-si`/`-so`, `tar.exe`'s copies) + holds 3 (the sandbox's folders, T-F628; the scan's root, T-F658; the kept tar, one file opened without sharing
 and deleted with its handle) + n/a 12 (the two probe files, which hold no user data; places that only name, compare or sweep; a comment) + open 0.
+
+Siblings: a sweep that takes any old entry never lists through a link; `SweepStale(`, `SweepStaleInTemp(`, `SweepProcessFoldersInTemp(` called in `src`: 12 =
+fixed 2 (the App's older roots, `PakkoTarSandbox`) + holds 10 (the CLI's older roots since T-F511; 9 by a prefix of Pakko's own, which take only its names) + n/a 0 + open 0.
 
 ## T-F658 - the archive helper sends the files' data, Pakko writes them (2026-12-26)
 

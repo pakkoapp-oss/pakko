@@ -19004,10 +19004,10 @@ Previews, nested archives, the CLI's `-si`/`-so` staging and `tar.exe`'s copies 
 drive can let other accounts in. Reasons and what was rejected: `docs/DECISIONS.md`, "T-F659".
 
 - [x] One owner, `TempOwner.NewPrivateFolder`: a new private folder directly in `%TEMP%`.
-- [x] The App's start-up sweep no longer deletes through a junction (seen red).
+- [x] The App's start-up sweep and the sandbox's sweep no longer delete through a junction (seen red).
 - [x] Folders older versions left are still swept, a running older window's kept.
 - [x] A nested archive for which no folder can be made shows the error instead of failing unseen.
 - [x] Tests: `ProcessTempFoldersTests`, `CliStreamStagingTests.Create_*` and `SweepAbandoned_*`, `TarSandboxedServiceDuplicateNamesTests.*_IsPrivateWhileTarRuns`,
-  `TempOwnerTests.MaySweepInTemp_*`; smoke `CLI-058`, `CLI-064`.
-- **CHANGELOG, next release:** "Files opened from inside an archive, and what `pakko -si`/`-so` keeps on the disk while it runs, can be read only by you, even when the temporary
-  folder is on a drive other accounts can open."
+  `TempOwnerTests.MaySweepInTemp_*`; smoke `CLI-058`, `CLI-064`, `APP-006`.
+- **CHANGELOG, next release:** "Files opened from inside an archive, and what `pakko -si`/`-so` keeps on the disk while it runs, are closed to other ordinary accounts, even when the
+  temporary folder is on a drive they can open." "Pakko no longer deletes files behind a link put in place of one of its temporary folders."
