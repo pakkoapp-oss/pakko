@@ -128,12 +128,11 @@ public sealed class FirstPassCopyTests : IDisposable
 
     // --- The disk's pace ---
 
-    // The helper decompresses on while a piece is written, so writing that takes nearly all of the time
-    // means a disk slower than the codec; half of it does not.
+    // The copy is read back too, so it loses to a second decompression once writing takes over half of the time.
     [Theory]
     [InlineData(10, 0, false)]
     [InlineData(95, 5, false)]
-    [InlineData(90, 10, true)]
+    [InlineData(51, 49, false)]
     [InlineData(50, 50, true)]
     [InlineData(0, 100, true)]
     public void ASlowDisk_IsLeft_AfterOneWindow(int writing, int waiting, bool kept)

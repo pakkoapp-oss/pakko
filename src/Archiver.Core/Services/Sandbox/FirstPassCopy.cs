@@ -20,9 +20,10 @@ internal sealed class FirstPassCopy : IDisposable
     /// <summary>What a file may take on the disk past its length: exFAT's cluster on a large volume.</summary>
     internal const long ClusterAllowance = 128 << 10;
 
-    // The helper decompresses on while a piece is written: only when writing takes nearly all of the time
-    // is the pipe always full, so the disk is slower than the codec.
-    private const double WritingShareOfASlowDisk = 0.9;
+    // The helper decompresses on while a piece is written, so writing costs nothing by itself; but the copy
+    // is read back while the files are written, where a second decompression would run beside them. With
+    // reading about as fast as writing, the copy loses once writing takes half of the time.
+    private const double WritingShareOfASlowDisk = 0.5;
     private const int BufferBytes = 1 << 20;
 
     private readonly long _limit;
@@ -151,10 +152,10 @@ internal sealed class FirstPassCopy : IDisposable
             Drop();
             return;
         }
+        long now = _clock.GetTimestamp();
         var crc = new Crc32.Accumulator();
         crc.Update(_buffer.AsSpan(0, _buffered));
         _pieceCrcs.Add(crc.Finish());
-        long now = _clock.GetTimestamp();
         _windowWriting += _clock.GetElapsedTime(start, now);
         _windowLength += _buffered;
         _buffered = 0;
