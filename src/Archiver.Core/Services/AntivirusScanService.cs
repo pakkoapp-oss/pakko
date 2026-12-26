@@ -669,7 +669,7 @@ public sealed class AntivirusScanService : IAntivirusScanService
     {
         (string archivePath, IAmsiScanner scanner, ScanFindings findings, Action<string?, int, int> reportProgress) = target;
         int entriesDone = startAt;
-        foreach ((string file, string relativePath) in files)
+        foreach ((string file, string relativePath, long? size) in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
             // T-F151: see the identical call in ScanZipArchiveAsync — advances the bar (and
@@ -681,6 +681,12 @@ public sealed class AntivirusScanService : IAntivirusScanService
             {
                 // T-F460: by its literal name - a folder "d " asked for without the prefix is "d".
                 long length = QuarantineFiles.Info(file).Length;
+                // T-F658: an antivirus may empty or cut a file in place instead of deleting it.
+                if (size is { } written && length != written)
+                {
+                    findings.Add(CoreMessages.Inconclusive(archivePath, relativePath, CoreMessages.Text(MessageCode.ScanRemovedOrBlocked)));
+                    continue;
+                }
                 ThreatFinding finding = await ScanOneEntryAsync(
                     archivePath, relativePath, length,
                     () => QuarantineFiles.OpenRead(file),

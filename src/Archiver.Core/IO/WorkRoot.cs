@@ -14,7 +14,8 @@ namespace Archiver.Core.IO;
 /// <see cref="Dispose"/>, each link in it on its own (<see cref="TempOwner.TryRemove"/>). Making a root
 /// sweeps the roots, and the staging folders of older versions, that killed runs left there.
 /// The quarantine of a sandboxed extraction is not a role: it stays a folder of its own with a
-/// protected DACL (<see cref="QuarantineLocation"/>), since this root inherits the destination's, and
+/// protected DACL (<see cref="QuarantineLocation"/>), since this root inherits the destination's (all but
+/// <see cref="PrivateInTemp"/>'s), and
 /// whoever may change that folder could rename the root. Public for the CLI's <c>-si</c> (T-F525).
 /// </summary>
 public sealed partial class WorkRoot : IDisposable
@@ -29,13 +30,15 @@ public sealed partial class WorkRoot : IDisposable
 
     private readonly string _destination;
     private readonly bool _uncompressed;
+    private readonly bool _private;
     private readonly Lock _gate = new();
     private string? _root;
 
-    private WorkRoot(string destination, bool uncompressed)
+    private WorkRoot(string destination, bool uncompressed, bool isPrivate = false)
     {
         _destination = destination;
         _uncompressed = uncompressed;
+        _private = isPrivate;
     }
 
     /// <summary>The work root of an operation whose output goes into <paramref name="destination"/>
@@ -47,8 +50,13 @@ public sealed partial class WorkRoot : IDisposable
     /// root is NTFS-compressed, even in a compressed folder (T-F596).</summary>
     internal static WorkRoot ForArchiveNear(string destination) => new(destination, uncompressed: true);
 
+    /// <summary>T-F658: a root in <c>%TEMP%</c> for files that go nowhere else (the antivirus scan's). It takes none of
+    /// <c>%TEMP%</c>'s entries (<see cref="QuarantineAcl.CreatePrivateFolder"/>): moved to another drive,
+    /// that folder can let other accounts or every app package write.</summary>
+    internal static WorkRoot PrivateInTemp() => new(Path.GetTempPath(), uncompressed: false, isPrivate: true);
+
     /// <summary>A new folder for <paramref name="role"/> in the root; files made in it inherit the
-    /// destination folder's permissions. Thread-safe.</summary>
+    /// destination folder's permissions, or a private root's. Thread-safe.</summary>
     public string Folder(string role)
     {
         string path = Path.Combine(EnsureRoot(), $"{role}-{Guid.NewGuid():N}");
@@ -71,7 +79,10 @@ public sealed partial class WorkRoot : IDisposable
                 ?? throw new DirectoryNotFoundException($"No folder of '{_destination}' exists.");
             TempOwner.SweepStale(parent, SweptNames, TempScope.Destination);
             string root = Path.Combine(parent, TempOwner.NewName(Prefix));
-            CreateNewFolder(root);
+            if (_private)
+                QuarantineAcl.CreatePrivateFolder(root);
+            else
+                CreateNewFolder(root);
             _root = root;
             new DirectoryInfo(root).Attributes |= FileAttributes.Hidden;
             if (_uncompressed)

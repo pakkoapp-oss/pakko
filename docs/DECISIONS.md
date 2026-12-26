@@ -15104,6 +15104,15 @@ off `out\`; the second try in `%TEMP%` when Controlled Folder Access refused eve
 so there is nothing for these to guard. That rule still decides who writes a 7z (`QuarantineLocation.HelperMayWriteNear`).
 
 **The scan's files** are written by Pakko into a `WorkRoot` folder, not into the scope's: the helper still runs while the first ones are on the disk.
+The closing review found that root taking `%TEMP%`'s permissions, T-F628's defect again: with `%TEMP%` on a drive others may write to, a file could be
+swapped before it is scanned. .NET's scan had it since T-F579. Both now use `WorkRoot.PrivateInTemp`. Siblings: the files a scan reads lie where only the user can write; the readers' scan folders: 2 hits = fixed 2 (the helper's, .NET's) + holds 0 + open 0.
+
+**What the independent review changed.** A write that fails in the middle of a file (a bad sector, a filter) ended the whole archive, where a file
+moved from `out\` failed alone, as in ZIP; .NET's formats had it since T-F655. `WriteInPlaceAsync` now takes the rest of that entry's data and
+drops it (`EntryTargetStream`), and reports the one file; a full disk still fails the archive. The scan compares each file's size with the listing
+again, since a file an antivirus empties in place read as an empty, clean one, and a denied write is that archive's "not scanned". A Test refuses a
+sparse map going backwards, as `extract` must. Siblings: a file that cannot be written fails only itself; extraction's writes in Core: 4 hits = fixed 1
+(`WriteInPlaceAsync`, both readers) + holds 2 (ZIP's `WriteEntryAsync`, `TryMoveOut`) + n/a 1 (a bare .gz is one file) + open 0.
 
 **The first cause is shown.** A full disk or a Cancel in Pakko closes the pipe, and the helper then fails to write; Pakko's own error is reported, not that one.
 
@@ -15116,7 +15125,7 @@ so there is nothing for these to guard. That rule still decides who writes a 7z 
 | 7z, one 150 MB file | 14.2 | 14.3 | +1 %, within the noise |
 
 **Checked.** The trees of main's build and this one from 7z, CAB, ISO, cpio, cpio.zst, ar, RAR, .xz, .bz2 and .lz: equal content, times, attributes,
-permissions and marks, but for the time where the archive stores none. The installed package: a 7z whole, Pause, Cancel, Cancel while paused.
+permissions and marks, but for the time where the archive stores none. The installed package: `OPW-013`.
 Windows 10 (libarchive 3.5.2): 7z with Deflate, cpio, ISO, tar.gz, tar.Z.
 
 **Considered and left.** `tar.exe` through a pipe (`-xO`): it marks no ends and reports no sizes read, so nothing could be checked.

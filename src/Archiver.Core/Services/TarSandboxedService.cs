@@ -41,6 +41,9 @@ public sealed partial class TarSandboxedService : ITarService
     // T-F470: the archive helper this service reads with (tests); null leaves the choice to the gate.
     internal Sandbox.HelperSetup? Helper { get; init; }
 
+    // T-F658: what a staged file is written through (tests: a disk that fails in the middle of one).
+    internal Func<FileStream, Stream>? StagedThrough { get; init; }
+
     // T-F579: tar, tar.gz and tar.zst read by .NET first, T-F622 the tar in tar.xz and the rest too where the
     // helper decompresses them; false only in tests that pin the helper or tar.exe.
     internal bool InProcessReading { get; init; } = true;
@@ -440,7 +443,7 @@ public sealed partial class TarSandboxedService : ITarService
             var context = new TarExtractionContext(
                 conflictResolver, sink.SkippedFiles, options.ConfirmCompressionBombExtraction, _policy.EffectiveMotwMode(options.ApplyDownloadMark), archiveProgress, sink.Errors,
                 options.EliminateDuplicateRootFolder, options.OnItemExtracted, options.EntryFilter, options.DuplicateRootName,
-                sink.Names, ForcedTarOutputEncoding, Helper, _gate, ReadsInProcess, options.Pause);
+                sink.Names, ForcedTarOutputEncoding, Helper, _gate, ReadsInProcess, options.Pause, StagedThrough);
             (string? actualDest, bool anyExtracted) = await ExtractSingleArchiveAsync(
                 archivePath, destDir, alreadyIsolated, options.DestinationFolder, options.SelectedEntryPaths, context, cancellationToken)
                 .ConfigureAwait(false);
@@ -782,23 +785,73 @@ public sealed partial class TarSandboxedService : ITarService
         int extractedCount = 0;
         await reader.WriteSelectedAsync((n, listed, copy) =>
         {
-            if (targets[n].FinalPath is null
+            if (targets[n].FinalPath is not { } finalPath
                 || CreateStaged(targets[n], RelativePathOf(files.File(n), plan.StripRootPrefix)!, run) is not { } created)
             {
                 copy(null);
                 return;
             }
-            using FileStream file = created;
-            copy(file);
-            ArchiveEntrySecurity.MarkAndSetTime(file, file.Name, listed.ModifiedUtc, plan.Motw, context.MotwMode);
-            extractedCount++;
+            string stagedPath = created.Name;
+            Exception? failure;
+            using (FileStream file = created)
+            using (var target = new EntryTargetStream(context.StagedThrough?.Invoke(file) ?? file))
+            {
+                copy(target);
+                failure = target.Failure;
+                if (failure is null)
+                    ArchiveEntrySecurity.MarkAndSetTime(file, stagedPath, listed.ModifiedUtc, plan.Motw, context.MotwMode);
+            }
+            if (failure is null)
+            {
+                extractedCount++;
+                return;
+            }
+            // Not best-effort: half a file left here would be committed, so then the archive fails.
+            File.Delete(stagedPath);
+            EntryFailed(failure, RelativePathOf(files.File(n), plan.StripRootPrefix)!, stagedPath, finalPath, run);
         }, context.Progress is null ? null : new ExtractionPoll(context.Progress, totalBytes, split.ExtractionEnd), context.Pause, cancellationToken)
             .ConfigureAwait(false);
         return (targets.Length, extractedCount);
     }
 
+    // T-F658: what a pass writes one entry through. A write that fails ends only that entry, as in ZIP's
+    // WriteEntryAsync: the rest of its data is taken and dropped, since the next entry's follows it in the same
+    // pass. A full disk fails the archive. The caller owns the file below.
+    private sealed class EntryTargetStream(Stream file) : Stream
+    {
+        /// <summary>The first write that failed, or null.</summary>
+        public Exception? Failure { get; private set; }
+
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            if (Failure is not null)
+                return;
+            try
+            {
+                file.Write(buffer);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException || (ex is IOException io && !CoreMessages.IsDiskFull(io)))
+            {
+                Failure = ex;
+            }
+        }
+
+        public override void Flush() => file.Flush();
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+
     // T-F655: the new file an entry is written to, with ZIP's checks right before it; null when it cannot
-    // be made, which fails only that entry (T-F170) - a full disk fails the archive. CreateNew: only a file
+    // be made, which fails only that entry (T-F170), as does a write in the middle of it (EntryTargetStream) - a full disk fails the archive. CreateNew: only a file
     // the registry says this archive staged is replaced, never one another name leads to (an 8.3 alias).
     private static FileStream? CreateStaged(EntryTarget target, string relativePath, TarWriteRun run)
     {
@@ -904,7 +957,9 @@ public sealed partial class TarSandboxedService : ITarService
         // T-F579: TarSandboxedService.InProcessReading, as ISandboxedArchiveReader.OpenAsync takes it.
         Func<Task<TarCapabilities>>? InProcess = null,
         // T-F579: ExtractOptions.Pause, which the .NET reader awaits.
-        PauseGate? Pause = null);
+        PauseGate? Pause = null,
+        // T-F658: TarSandboxedService.StagedThrough.
+        Func<FileStream, Stream>? StagedThrough = null);
 
     // Only feeds the conflict prompt's comparison, so an unreadable file just shows no details.
     private static (long? Size, DateTimeOffset? Modified) DescribeIncoming(QuarantinedFile entry)

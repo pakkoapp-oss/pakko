@@ -239,7 +239,7 @@ internal sealed class HelperReader : ISandboxedArchiveReader, IWritesInPlace
     // Not the scope's folder: the helper still runs while the files before are on the disk.
     private string ScanFolder()
     {
-        _work ??= WorkRoot.Near(Path.GetTempPath());
+        _work ??= WorkRoot.PrivateInTemp();
         return _work.Folder("q");
     }
 

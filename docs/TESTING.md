@@ -1200,7 +1200,9 @@ unhandled throw.
   `TarExe_Extract_CancelledDuringTheMove_*`.
 - T-F658, the helper's data through a pipe: `ArchiveHelperProtocolTests.Extract_*` (the bytes, holes, a file instead of a pipe),
   `HelperReaderTests.Pipe_*` (a fake helper through `HelperReader.ExtractRun` that sends less, more, another listing, no `D`),
-  `ExtractForScan_WhileTheHelperRuns_...` (its sandbox cannot reach the scan's files) and
+  `ExtractForScan_WhileTheHelperRuns_...` (its sandbox cannot reach the scan's files), `ExtractForScan_ItsFolderTakesNothingFromTemp`
+  (.NET's too), `Extract_AWriteFailsMidFile_...` (a disk that fails through `TarSandboxedService.StagedThrough`), `Scan_AFileEmptiedBeforeItIsRead_...`,
+  `SevenZipStreamCreationTests.Extract_TheLastFileDamaged_NothingLands` and
   `TarSandboxScopeHelperTests.AScopeForTheHelper_...` (no folder to write in).
 - T-F656, the decompressed tar kept between the two passes: `FirstPassCopyTests` (Core.Tests) has its limits, the slow disk under a fake clock,
   failed writes and reads; `SandboxDecompressedTarTests` counts the helper's runs per codec and looks for a copy left behind.

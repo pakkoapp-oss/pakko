@@ -200,9 +200,10 @@ internal static class InPlaceWrites
             ? IndexedCatalog.Expand(entries, selectedEntryPaths) : IndexedCatalog.All(entries));
         if (files.Length == 0)
             return new ScanQuarantine(null, [], 0, 0, false);
-        string folder = outDir();
+        string folder;
         try
         {
+            folder = outDir();
             await Task.Run(() => pass(files, (_, entry, copy) =>
             {
                 string target = Path.Combine(folder, IndexedCatalog.IndexName(entry.Index));
@@ -214,7 +215,12 @@ internal static class InPlaceWrites
         {
             return new ScanQuarantine(failed.Text, [], files.Length, files.Length, false);
         }
-        return new ScanQuarantine(null, files.Select(i => new ScanFile(Path.Combine(folder, IndexedCatalog.IndexName(entries[i].Index)), entries[i].Name)),
+        catch (UnauthorizedAccessException denied)
+        {
+            // An antivirus may refuse the file as it is written: this archive's result, not the whole scan's end.
+            return new ScanQuarantine(CoreMessages.Detail(denied), [], files.Length, files.Length, false);
+        }
+        return new ScanQuarantine(null, files.Select(i => new ScanFile(Path.Combine(folder, IndexedCatalog.IndexName(entries[i].Index)), entries[i].Name, entries[i].Size)),
             files.Length, files.Length, false);
     }
 }

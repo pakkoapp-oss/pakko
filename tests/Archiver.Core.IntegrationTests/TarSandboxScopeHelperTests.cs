@@ -134,6 +134,18 @@ public sealed class TarSandboxScopeHelperTests : IDisposable
         await run.Should().ThrowAsync<InvalidOperationException>();
     }
 
+    // T-F658: this run throws stderr away, which is where an extraction's data goes.
+    [Fact]
+    public async Task ExtractWithoutAPipe_IsRefused()
+    {
+        string archive = Tar(("a.txt", "A"));
+        using TarSandboxScope scope = await Scope(archive, needsOutputDir: false);
+
+        Func<Task> run = () => scope.RunHelperAsync(ArchiveHelperMode.Extract, ["--format", "tar", "--max-total", "9"], [0], new ArchiveHelperOutput(ArchiveHelperMode.Extract), CancellationToken.None);
+
+        await run.Should().ThrowAsync<ArgumentOutOfRangeException>();
+    }
+
     // --- Error path ---
 
     [Fact]

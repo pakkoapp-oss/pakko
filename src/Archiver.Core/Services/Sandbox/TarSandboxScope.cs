@@ -758,6 +758,8 @@ internal sealed partial class TarSandboxScope : IDisposable
         ArchiveHelperMode mode, IReadOnlyList<string> arguments, IReadOnlyList<long>? selection, ArchiveHelperOutput output,
         CancellationToken cancellationToken)
     {
+        // Its data would go to the stderr this run throws away.
+        ArgumentOutOfRangeException.ThrowIfEqual(mode, ArchiveHelperMode.Extract);
         string helper = EnsureHelperCopy();
         string[] selectArguments = await SelectArgumentsAsync(selection, cancellationToken).ConfigureAwait(false);
         await using FileStream heldCopy = await HoldHelperCopyAsync(helper, cancellationToken).ConfigureAwait(false);

@@ -121,7 +121,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader, IWritesInPlace
     /// Opens the archive against writes and walks it once without its data. <paramref name="keeps"/>
     /// keeps the scan's checks of this pass for the scan an extraction runs next, or a List's rows (T-F614);
     /// a Test keeps its catalog (T-F610).
-    /// <paramref name="workNear"/> is where the work folder of an antivirus scan goes.
+    /// <paramref name="workNear"/> is where the tar kept for the second pass goes.
     /// <paramref name="extras"/>: see <see cref="OpenExtras"/>.
     /// </summary>
     internal static async Task<Opening> TryOpenAsync(
@@ -705,7 +705,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader, IWritesInPlace
 
     private string OutDir()
     {
-        _work ??= WorkRoot.Near(_workNear);
+        _work ??= WorkRoot.PrivateInTemp();
         return _work.Folder("q");
     }
 
