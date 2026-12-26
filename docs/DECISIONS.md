@@ -15147,8 +15147,10 @@ name relative to that handle, never through a link.
 - **On a share** the server takes the whole path of each open and follows a junction on the way: a folder made a junction during a sweep lost the file, and the whole subfolder, of the same
   name behind it (measured through `\\localhost`, tests seen red). So there the listing is asked for file numbers (`FileIdFullDirectoryInformation`), an entry is opened once, its number and volume
   are read from that handle and compared, and the same handle clears the read-only flag and deletes. Numbers agree between listing and handle through a share of NTFS and of ReFS (measured). Not covered: a
-  server that tells 0 or all ones as the number (removed as before, so its folders do not pile up), and a second name (hard link) of the user's own file put into Pakko's folder beforehand. Not
-  measured: Samba. A local volume is not asked: there the handle is enough.
+  share that tells no numbers (0, all ones, or the queries refused, which is asked of the first listing only; removed as before, so its folders do not pile up), a `%TEMP%` on another server, whose
+  private folders still name this computer's accounts, and a second name (hard link) of the user's own file put into Pakko's folder beforehand. Not
+  measured: Samba, WebDAV, `\\tsclient`. Whether a folder is on a share is asked of its device (`FileFsDeviceInformation`), which every redirector sets. Swaps between a folder's open and its listing, and
+  between its emptying and its deletion, are tested too: the client's cache does not answer with an older number. A local volume is not asked: there the handle is enough.
 - **A blind review** (Opus: the repository and the change only) found one defect to fix: the kept tar's private folder was made on a share too, where another server need not know this computer's
   accounts, so its maker could neither use nor remove it (by reading; no such server here). `PrivateNear` now takes the share folder's permissions there. Also: a listing buffer of "." and ".." alone
   is not the end of a folder; a work root's sweep in `%TEMP%` asks for the owner; `tar.exe`'s staged copies go though a staged junction is held.

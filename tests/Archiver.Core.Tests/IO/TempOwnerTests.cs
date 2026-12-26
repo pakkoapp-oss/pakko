@@ -809,6 +809,60 @@ public sealed class TempOwnerTests : IDisposable
         Directory.Exists(dead).Should().BeFalse();
     }
 
+    // The same at the two moments between a folder's opens: opened but not listed yet, and emptied but not deleted yet.
+    [Theory]
+    [InlineData("/sub")]
+    [InlineData("sub/")]
+    public void Sweep_OnAShare_FolderSwappedBetweenItsOpens_LeavesWhatIsBehindIt(string swapAt)
+    {
+        string share = $@"\\localhost\{_temp.Path[0]}$" + _temp.Path[2..];
+        if (!Directory.Exists(share))
+            return; // the drive's own share is open to administrators only
+        bool listsLater = swapAt[0] == '/';
+        string victim = Path.Combine(_temp.Path, "victim");
+        Directory.CreateDirectory(Path.Combine(victim, "sub"));
+        if (listsLater)
+            File.WriteAllText(Path.Combine(victim, "sub", "staged.txt"), "the user's");
+        string dead = Dir($".pakko-x-{Here}-{DeadPid}-{LiveTicks}-{Guid32}");
+        string sub = Path.Combine(dead, "sub");
+        bool done = false;
+
+        TempOwner.SweepStale(share, ".pakko-x-", "", TempScope.Destination, Probe(_now) with
+        {
+            Removing = name =>
+            {
+                if (name != swapAt || done)
+                    return;
+                if (listsLater)
+                    File.Delete(Path.Combine(sub, "staged.txt"));
+                Directory.Move(sub, Path.Combine(_temp.Path, "moved"));
+                JunctionInPlace.Make(dead, victim);
+                done = true;
+            },
+        });
+
+        done.Should().BeTrue();
+        Directory.Exists(Path.Combine(victim, "sub")).Should().BeTrue();
+        File.Exists(Path.Combine(victim, "sub", "staged.txt")).Should().Be(listsLater);
+    }
+
+    // A redirector need not know the listing with file numbers (a remote desktop's \\tsclient): there Pakko's own
+    // folders still go, as before.
+    [Fact]
+    public void Remove_ShareThatRefusesTheNumberedListing_StillRemoves()
+    {
+        string folder = Dir("staging");
+        string share = $@"\\?\UNC\localhost\{_temp.Path[0]}$" + _temp.Path[2..];
+        if (!Directory.Exists(share))
+            return; // the drive's own share is open to administrators only
+        using HeldFolder held = HeldFolder.OpenToRemove(share)!;
+        held.NumberedListingRefused = true;
+
+        held.Remove("staging", new HeldRemoval(TakeBack: false)).Should().BeTrue();
+
+        Directory.Exists(folder).Should().BeFalse();
+    }
+
     [Fact]
     public void Sweep_OnAShare_RemovesWhatIsStale()
     {
