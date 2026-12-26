@@ -140,34 +140,8 @@ internal sealed partial class HeldFolder : IDisposable
         {
             while (levels.TryPeek(out Level? level))
             {
-                bool listed = false;
-                try
-                {
-                    // A buffer may hold "." and ".." alone: that is not the end of the folder.
-                    while (level.Pending.Count == 0 && NextEntries(level.Folder, buffer) is { } entries)
-                        entries.ForEach(level.Pending.Enqueue);
-                    listed = true;
-                    if (level.Pending.TryDequeue(out HeldEntry entry))
-                    {
-                        how.Removing?.Invoke(entry.Name);
-                        if (!IsPlainFolder(entry.Attributes))
-                            Delete(level.Folder, entry, how.TakeBack);
-                        else if (OpenToList(level.Folder, entry, how.TakeBack) is { } folder)
-                        {
-                            levels.Push(new Level(folder, entry));
-                            how.Removing?.Invoke("/" + entry.Name);
-                        }
-                        continue;
-                    }
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    first ??= ex;
-                    // An entry that stays does not stop the next; a folder that cannot be listed is left.
-                    if (listed)
-                        continue;
-                }
-
+                if (RemoveNext(levels, level, buffer, how, ref first))
+                    continue;
                 if (levels.Count == 1)
                     break; // the top's own handle and name are the caller's
                 levels.Pop().Folder.Dispose();
@@ -189,6 +163,38 @@ internal sealed partial class HeldFolder : IDisposable
         }
         if (first is not null)
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(first);
+    }
+
+    // The next entry of the level on top: removed, or entered when it is a folder. False once nothing is left in
+    // the level, or it cannot be listed; an entry that stays does not stop the next.
+    private bool RemoveNext(Stack<Level> levels, Level level, byte[] buffer, in HeldRemoval how, ref Exception? first)
+    {
+        bool listed = false;
+        try
+        {
+            // A buffer may hold "." and ".." alone: that is not the end of the folder.
+            while (level.Pending.Count == 0 && NextEntries(level.Folder, buffer) is { } entries)
+                entries.ForEach(level.Pending.Enqueue);
+            listed = true;
+            if (!level.Pending.TryDequeue(out HeldEntry entry))
+                return false;
+            how.Removing?.Invoke(entry.Name);
+            if (!IsPlainFolder(entry.Attributes))
+            {
+                Delete(level.Folder, entry, how.TakeBack);
+            }
+            else if (OpenToList(level.Folder, entry, how.TakeBack) is { } folder)
+            {
+                levels.Push(new Level(folder, entry));
+                how.Removing?.Invoke("/" + entry.Name);
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            first ??= ex;
+            return listed;
+        }
     }
 
     private static bool IsPlainFolder(FileAttributes attributes) =>
@@ -313,7 +319,7 @@ internal sealed partial class HeldFolder : IDisposable
             var attributes = new ObjectAttributes
             {
                 Length = (uint)Marshal.SizeOf<ObjectAttributes>(),
-                RootDirectory = parent.DangerousGetHandle(),
+                RootDirectory = parent.DangerousGetHandle(), // NOSONAR: S3869 - struct field, pinned by DangerousAddRef until NtOpenFile returns
                 ObjectName = nameOf,
                 Attributes = ObjectDontReparse,
             };
@@ -348,10 +354,12 @@ internal sealed partial class HeldFolder : IDisposable
 
     private static bool IsGone(int error) => error is ErrorFileNotFound or ErrorPathNotFound;
 
-    // The next buffer of entries; null at the end. FILE_FULL_DIR_INFORMATION (ntifs.h): NextEntryOffset at 0,
-    // CreationTime at 8, FileAttributes at 56, FileNameLength at 60, FileName at 68. On a share
-    // FILE_ID_FULL_DIR_INFORMATION: the same, with FileId at 72 and FileName at 80.
-    private List<HeldEntry>? NextEntries(SafeFileHandle folder, byte[] buffer, string? pattern = null)
+    // The next buffer of entries; null at the end.
+    private List<HeldEntry>? NextEntries(SafeFileHandle folder, byte[] buffer, string? pattern = null) =>
+        ReadListing(folder, buffer, pattern) ? EntriesIn(buffer, _shareVolume) : null;
+
+    // False at the end of the folder.
+    private bool ReadListing(SafeFileHandle folder, byte[] buffer, string? pattern)
     {
         nint wanted = 0;
         try
@@ -369,15 +377,22 @@ internal sealed partial class HeldFolder : IDisposable
             }
             _listedNumbers |= _shareVolume is not null && status >= 0;
             if (status is StatusNoMoreFiles or StatusNoSuchFile)
-                return null;
+                return false;
             if (status < 0)
                 throw ErrorFor((int)RtlNtStatusToDosError(status), "");
+            return true;
         }
         finally
         {
             Marshal.FreeHGlobal(wanted);
         }
-        uint? volume = _shareVolume;
+    }
+
+    // FILE_FULL_DIR_INFORMATION (ntifs.h): NextEntryOffset at 0, CreationTime at 8, FileAttributes at 56,
+    // FileNameLength at 60, FileName at 68. On a share (volume given) FILE_ID_FULL_DIR_INFORMATION: the same, with
+    // FileId at 72 and FileName at 80.
+    private static List<HeldEntry> EntriesIn(byte[] buffer, uint? volume)
+    {
         int nameOffset = volume is null ? ListedNameOffset : NumberedNameOffset;
         var entries = new List<HeldEntry>();
         for (int offset = 0; ;)
@@ -401,11 +416,13 @@ internal sealed partial class HeldFolder : IDisposable
         }
     }
 
-    private int List(SafeFileHandle folder, byte[] buffer, nint pattern) =>
-        NumberedListingRefused && _shareVolume is not null
-            ? StatusInvalidInfoClass
-            : NtQueryDirectoryFile(folder, 0, 0, 0, out _, ref buffer[0], (uint)buffer.Length,
-                _shareVolume is null ? FileFullDirectoryInformation : FileIdFullDirectoryInformation, returnSingleEntry: 0, pattern, restartScan: 0);
+    private int List(SafeFileHandle folder, byte[] buffer, nint pattern)
+    {
+        if (NumberedListingRefused && _shareVolume is not null)
+            return StatusInvalidInfoClass;
+        int infoClass = _shareVolume is null ? FileFullDirectoryInformation : FileIdFullDirectoryInformation;
+        return NtQueryDirectoryFile(folder, 0, 0, 0, out _, ref buffer[0], (uint)buffer.Length, infoClass, returnSingleEntry: 0, pattern, restartScan: 0);
+    }
 
     private static Exception ErrorFor(int error, string name)
     {
