@@ -18969,3 +18969,15 @@ numbered file, a move, a permission check, a look-up of the mark per file. Numbe
 - **CHANGELOG, next release:** "Extracting tar archives of many small files is up to a third faster." "When a damaged archive and a good one
   with the same file name are extracted together with Skip, the good one's file is no longer left out." "A file an antivirus removes during
   extraction is reported." And T-F654: "`pakko` started through a symbolic link finds its archive helper."
+
+### T-F656 - the second read of a tar.gz, tar.xz and the others (P3, split from T-F655, 2026-12-26)
+
+.NET read a tar.xz, tar.bz2, tar.lzma, tar.lz or tar.Z twice, and the helper decompressed it twice. The first pass now keeps the tar for the
+second. Numbers, the limits and what was left: `docs/DECISIONS.md`, "T-F656".
+
+- [x] One pass may not write before the archive's names, size and end are known: rejected, the order `SECURITY.md` promises stays.
+- [x] The first pass's result is kept instead (`Sandbox/FirstPassCopy`): tar.bz2 42 % faster, tar.xz 32 %.
+- [x] tar.gz, tar.zst and a bare .gz or .zst are still read twice: under 1 s, which writing a copy would eat.
+- [x] Tests: `FirstPassCopyTests`, `SandboxDecompressedTarTests` (seen red without the copy); smoke `CLI-102`.
+- **CHANGELOG, next release:** "Extracting tar.bz2, tar.xz, tar.lzma, tar.lz and tar.Z archives takes a third to almost a half less time: they are decompressed
+  once instead of twice. While it extracts, Pakko keeps the decompressed tar beside the destination, never in more than half of the free space."

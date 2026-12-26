@@ -133,15 +133,14 @@ batches 10 to 12. T-F10 and T-F144 stay open past it (batch 12: a signing provid
       for 0.4 s), extracting a tar.zst here. Pakko's Cancel is not slower: 465 cancels, a process for each version, took 10-32 ms at the median, 78 ms at
       most, the same in v1.14.2 and v1.14.3. What stalled is not known. Make the test tell a stall from an operation that reads on.
 
-### T-F656 - the second read of a tar.gz, tar.xz and the others (P3, split from T-F655, 2026-12-25)
+### T-F658 - a 7z's files go through a quarantine folder before their place (P3, found by T-F656's research, 2026-12-26)
 
-Backlog. .NET reads an archive twice: the first pass checks it, the second writes. For tar.xz and tar.bz2 of small files the second
-decompression is 2.5-3.5 s of 10-11 (`docs/DECISIONS.md`, "T-F655"); for tar.gz under 1 s; for a tar next to nothing. A single .gz or .zst is
-read twice the same way (`BareGzipEngine`).
+Backlog. Of 23 s to extract a 7z of 2,072 files (338 MB), 13 s are the helper's decompression on one core; the rest is files written under a
+number, moved out and their permissions read back. `tar.exe` without a sandbox spends about 3 s on its files. T-F655 took this path away from
+tar only.
 
-- [ ] Decide whether one pass may write before the archive's names, size and end are known: the bomb gate, the free space check, the
-      one-root rule and the choice of the reader all need the first pass today, and `SECURITY.md` promises that every name is checked first
-- [ ] If not, whether the first pass's result can be kept instead (a bounded copy of the decompressed tar), and what it costs on disk
+- [ ] Measure the steps, then decide whether the helper can pass each file's content through a pipe, as `decompress` does, so Pakko writes it
+      once in the staging folder. The entry's name, size and end must stay as strict as the quarantine's checks
 
 ### T-F653 - the speed stands still while extracted files are put in place (P3, found by v1.14.2's smoke, 2026-12-22)
 

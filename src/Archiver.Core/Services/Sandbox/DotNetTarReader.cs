@@ -65,6 +65,9 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     /// <summary>T-F610: how many times the archive was read from its start, the first pass included.</summary>
     internal int Passes { get; private set; } = 1;
 
+    /// <summary>T-F656: how many times the sandbox decompressed the archive; 0 for a codec .NET has.</summary>
+    internal int Decompressions => _sandbox?.Runs ?? 0;
+
     /// <summary>What the first pass found: a reader, or why .NET leaves the archive to another backend.</summary>
     /// <param name="Reader">The reader, when .NET reads the archive.</param>
     /// <param name="Damage">When .NET could not parse it: what failed, for when no other backend can read it.</param>
@@ -130,8 +133,10 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         if (format is ArchiveFormat.GZip or ArchiveFormat.Zstd && !BareGzip.HoldsTarOrCpio(archivePath))
             return new Opening(null, null);
         SandboxDecompressor? sandbox = null;
+        // T-F656: only an extraction and an antivirus scan read the archive a second time, for its files.
+        string? copyNear = keeps == FirstPassKeeps.Catalog && test is null ? workNear : null;
         if (!Reads(format)
-            && (helper is null || (sandbox = await SandboxDecompressor.TryCreateAsync(archivePath, format, helper, cancellationToken).ConfigureAwait(false)) is null))
+            && (helper is null || (sandbox = await SandboxDecompressor.TryCreateAsync(archivePath, format, helper, copyNear, cancellationToken).ConfigureAwait(false)) is null))
             return new Opening(null, null);
         FileStream? archive = null;
         try
@@ -757,6 +762,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     {
         int next = 0;
         byte[] buffer = new byte[CopyBufferSize];
+        _sandbox?.LeaveRoomFor(IndexedCatalog.SizeOf(entries, files), _workNear);
         Walk((index, entry) =>
         {
             if (next >= files.Length || entries[files[next]].Index != index)
@@ -766,6 +772,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         }, cancellationToken);
         if (next != files.Length)
             throw Inconsistent();
+        _sandbox?.DropCopy();
     }
 
     // Exactly the declared size: fewer bytes are a cut archive, more cannot come from the reader's

@@ -15084,6 +15084,42 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
 
+## T-F656 - a tar.xz and the others are decompressed once (2026-12-26)
+
+**What was wrong.** The first pass over a tar checks every name, size and the stream's end; the second writes the files. For the codecs .NET
+lacks (xz, bzip2, LZMA, lzip, .Z) each pass was a run of the sandboxed helper, which decompresses on one core. The pipe is not the limit: the
+helper's core is full, Pakko used 0.7 s of 11.
+
+**What it does now.** `Sandbox/FirstPassCopy` keeps what the first pass read in one file of the operation's work root, and the second pass reads
+it as it reads a plain .tar, seeking past what is not selected. `Walk` still compares the second pass's entries with the first's. Kept only for an
+extraction and an antivirus scan; a List and a Test read once. It is read only once the helper's own account of the stream agreed.
+
+**It is a help, never a condition.** The copy is dropped, and the helper decompresses again as before, when it would pass half of the free space
+or 1000 times the archive (`TarSandboxScope.DecompressedBound`), when it cannot be made or written, or when another program took the room
+the files need. By the second bound it is gone before the compression-bomb question, whose free-space figure therefore stays true. It
+is also dropped when the disk sets the pace: the helper decompresses on while Pakko writes, so not "writing took longer than waiting", but
+"writing took over 90 % of a 64 MB window", means a disk slower than the codec. Judged window by window, since the write cache hides a slow
+disk at first.
+
+**A failed read of the copy** is its own error with Windows' text (`CoreTextIOException`), not "the archive is damaged".
+
+**Measured** (published x64 builds, 1.14.3 against this, alternating, median of three, C: NVMe, CPU about half busy, seconds):
+
+| Archive | Before | After | |
+|---|---|---|---|
+| tar.bz2, 2,072 files, 324 MB as a tar | 59.2 | 34.3 | -42 % |
+| tar.xz of the same | 24.9 | 17.0 | -32 % |
+| tar.xz of one 150 MB file | 23.3 | 12.3 | -47 % |
+| one file out of the first tar.xz | 20.8 | 11.0 | -47 % |
+
+The slow-disk rule was checked with a fake clock only; no slow device was at hand.
+
+**Considered and left.** Writing the files in the first pass: they would be on the disk before the archive is known to be whole and safely
+named. A copy for tar.gz, tar.zst, a bare .gz or .zst: their second read is under 1 s. The copy in memory: a tar has no bound that fits it.
+
+**The measuring tool was wrong.** `scripts/MeasuredRun.cs` counted the helper of an unpackaged `pakko.exe` twice, in the job and by handle. The
+published tables used the installed package, whose helper leaves the job, so they stand.
+
 ## T-F655 - the files .NET reads go to disk once (2026-12-25)
 
 **What was wrong.** T-F579 and T-F622 moved the tar family from libarchive to .NET, and its files kept the sandbox's order: written under a

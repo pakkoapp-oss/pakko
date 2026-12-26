@@ -1198,6 +1198,8 @@ unhandled throw.
 - `UnwrittenNamesTests` (Core.Tests): a name claimed for a file never written, or that the commit could not move, is free for the next archive, for ZIP and a single .gz; tar is in `ExtractionPathTableTests` (`...CouldNotBeMade...`), which also has the 8.3 folder names and Pause over empty files.
 - The readers that still move files (tar.exe, the helper): `HelperReaderTests.Extract_AStreamPlantedBeforeTheMove_*` and
   `Extract_CancelledDuringTheMove_*`.
+- T-F656, the decompressed tar kept between the two passes: `FirstPassCopyTests` (Core.Tests) has its limits, the slow disk under a fake clock,
+  failed writes and reads; `SandboxDecompressedTarTests` counts the helper's runs per codec and looks for a copy left behind.
 
 ### Hard Links (T-F392, v1.9.0)
 
