@@ -43,26 +43,29 @@ public static partial class PathIdentity
     }
 
     /// <summary>T-F659: the volume and the 64-bit file number of what <paramref name="handle"/> has open on a share: the
-    /// number a listing of its folder gives too (FILE_ID_FULL_DIR_INFORMATION). Throws <see cref="IOException"/>
-    /// when it cannot be read.</summary>
-    internal static (uint Volume, ulong Number) FileNumberOf(SafeFileHandle handle) =>
+    /// number a listing of its folder gives too (FILE_ID_FULL_DIR_INFORMATION). Null when the server or the redirector
+    /// tells none.</summary>
+    internal static (uint Volume, ulong Number)? FileNumberOf(SafeFileHandle handle) =>
         GetFileInformationByHandle(handle, out ByHandleFileInformation info)
-            ? (info.VolumeSerialNumber, ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow)
-            : throw new IOException(Marshal.GetLastPInvokeErrorMessage());
+            ? FileNumber(info.VolumeSerialNumber, ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow)
+            : null;
 
-    /// <summary>T-F659: whether <paramref name="handle"/> is of a file or folder on a share.</summary>
-    internal static bool IsRemote(SafeFileHandle handle)
-    {
-        Span<byte> info = MemoryMarshal.AsBytes(stackalloc long[32]); // FILE_REMOTE_PROTOCOL_INFO is 116 bytes
-        return GetFileInformationByHandleEx(handle, FileRemoteProtocolInfoClass, ref MemoryMarshal.GetReference(info), (uint)info.Length);
-    }
+    /// <summary>A server that keeps no file numbers tells 0, or all ones for one it cannot tell in 64 bits: null.</summary>
+    internal static (uint Volume, ulong Number)? FileNumber(uint volume, ulong number) =>
+        number is 0 or ulong.MaxValue ? null : (volume, number);
 
-    /// <summary>T-F659: <see cref="IsRemote(SafeFileHandle)"/> of an existing file or folder, links followed; false when it
-    /// cannot be opened.</summary>
+    /// <summary>T-F659: whether <paramref name="handle"/> is of a file or folder on a share, as its device tells; true when
+    /// it does not tell.</summary>
+    internal static bool IsRemote(SafeFileHandle handle) =>
+        NtQueryVolumeInformationFile(handle, out _, out DeviceInformation device, (uint)Marshal.SizeOf<DeviceInformation>(), FileFsDeviceInformation) < 0
+        || (device.Characteristics & FileRemoteDevice) != 0;
+
+    /// <summary><see cref="IsRemote(SafeFileHandle)"/> of an existing file or folder, links followed; true when it cannot
+    /// be opened.</summary>
     internal static bool IsRemote(string path)
     {
-        using SafeFileHandle handle = CreateFile(path, 0, FileShareAll, 0, OpenExisting, BackupSemantics, 0);
-        return !handle.IsInvalid && IsRemote(handle);
+        using SafeFileHandle handle = CreateFile(Services.InputPaths.Literal(Path.GetFullPath(path)), 0, FileShareAll, 0, OpenExisting, BackupSemantics, 0);
+        return handle.IsInvalid || IsRemote(handle);
     }
 
     /// <summary>T-F474: whether <paramref name="path"/>, links followed, is the file <paramref name="identity"/> names.</summary>
@@ -222,7 +225,8 @@ public static partial class PathIdentity
     private const uint FileShareAll = 7;
     private const uint OpenExisting = 3;
     private const uint BackupSemantics = 0x02000000;
-    private const int FileRemoteProtocolInfoClass = 13;
+    private const int FileFsDeviceInformation = 4;
+    private const uint FileRemoteDevice = 0x10;
     private const int FileIdInfoClass = 18;
     private const int FileIdExtdDirectoryInfoClass = 19;
     private const int FileIdExtdDirectoryRestartInfoClass = 20;
@@ -235,6 +239,21 @@ public static partial class PathIdentity
     private const uint OpenReparsePoint = 0x00200000;
     private const int StreamInfoNameOffset = 24;
     private const string UnnamedDataStream = "::$DATA";
+
+    // FILE_FS_DEVICE_INFORMATION (ntifs.h).
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DeviceInformation
+    {
+        public uint DeviceType;
+        public uint Characteristics;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IoStatusBlock
+    {
+        public nint Status;
+        public nuint Information;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct FileIdInfo
@@ -283,6 +302,9 @@ public static partial class PathIdentity
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetFileInformationByHandle(SafeFileHandle file, out ByHandleFileInformation info);
+
+    [LibraryImport("ntdll.dll")]
+    private static partial int NtQueryVolumeInformationFile(SafeFileHandle file, out IoStatusBlock ioStatus, out DeviceInformation info, uint size, int infoClass);
 
     [LibraryImport("kernel32.dll", EntryPoint = "GetVolumeInformationByHandleW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

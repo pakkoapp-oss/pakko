@@ -1327,8 +1327,8 @@ looks for Pakko's own names, and it removes a link itself, not what the link lea
 It holds the folder open and opens everything in it from there, never by its full path again. So an account that can
 change `%TEMP%` cannot send the removal to another folder by swapping one for a link while it runs. On a network folder
 the server takes a full path each time. There Pakko compares the file number of what it opened with the one the
-folder's listing gave, and leaves anything that differs; a server that keeps no file numbers gives no such check. See
-`DECISIONS.md`'s T-F659 entry.
+folder's listing gave, and leaves anything that differs; a network folder that tells no file numbers gives no such
+check. See `DECISIONS.md`'s T-F659 entry.
 
 ### PAR2 Recovery Data (T-F275, v1.8)
 

@@ -60,6 +60,22 @@ public sealed class WorkRootTests : IDisposable
     }
 
     [Fact]
+    public void IsRemote_TellsAShare_AlsoByALongPath()
+    {
+        string folder = Path.Combine(_temp.Path, new string('a', 120), new string('b', 120));
+        Directory.CreateDirectory(folder);
+        string share = $@"\\localhost\{folder[0]}$" + folder[2..];
+
+        PathIdentity.IsRemote(folder).Should().BeFalse();
+        if (Directory.Exists(share)) // the drive's own share is open to administrators only
+            PathIdentity.IsRemote(share).Should().BeTrue();
+    }
+
+    [Fact]
+    public void IsRemote_WhatCannotBeOpened_IsNotCalledLocal() =>
+        PathIdentity.IsRemote(Path.Combine(_temp.Path, "missing")).Should().BeTrue();
+
+    [Fact]
     public void NoRole_LeavesNothing()
     {
         using (WorkRoot.Near(_temp.Path))
