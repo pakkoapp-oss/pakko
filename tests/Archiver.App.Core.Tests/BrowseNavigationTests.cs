@@ -93,6 +93,35 @@ public sealed class BrowseNavigationTests
     public void FolderBesideArchive_IsBesideTheArchiveTheUserHas(string open, string? nestedName, string[] outer, string? expected) =>
         BrowseNavigation.FolderBesideArchive(open, nestedName, outer).Should().Be(expected);
 
+    // The nested name is the outer archive's to choose: whatever it is, the folder is one directly beside that archive.
+    [Theory]
+    [InlineData("..zip")]
+    [InlineData("...zip")]
+    [InlineData("....zip")]
+    [InlineData("...tar.gz")]
+    [InlineData("..tar.gz")]
+    [InlineData(".tar.gz")]
+    [InlineData(".zip")]
+    [InlineData(" .zip")]
+    [InlineData(". .zip")]
+    [InlineData("CON.zip")]
+    [InlineData("a:b.zip")]
+    [InlineData("C:.zip")]
+    [InlineData("C:")]
+    [InlineData("x\\..\\..\\y.zip")]
+    [InlineData("x/../../...zip")]
+    [InlineData("..")]
+    [InlineData("a*?.zip")]
+    public void FolderBesideArchive_AnyNestedName_IsOneFolderDirectlyBeside(string nestedName)
+    {
+        string folder = BrowseNavigation.FolderBesideArchive(@"C:\Temp\PakkoNested_x\copy.zip", nestedName, [@"D:\files\outer.zip"])!;
+
+        folder.Should().StartWith(@"D:\files\");
+        string name = folder[@"D:\files\".Length..];
+        name.Should().NotBeEmpty().And.NotContainAny("\\", "/", ":", "*", "?");
+        Path.GetFullPath(folder).Should().Be(folder, "Windows keeps the name as it is");
+    }
+
     // T-F660: the folder is already the archive's own, and the default mode put a second one of that name in it.
     [Fact]
     public void ExtractToAGivenFolder_AddsNoFolderOfItsOwn()
