@@ -41,6 +41,24 @@ public sealed class WorkRootTests : IDisposable
         Directory.GetFileSystemEntries(_temp.Path).Should().ContainSingle();
     }
 
+    // T-F659: a private DACL names accounts of this computer, which another server does not know: on a share the
+    // folder's maker could then neither use nor remove it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SupportedOSPlatform("windows")]
+    public void PrivateNear_IsPrivateOnThisComputerOnly(bool onAShare)
+    {
+        string near = onAShare ? $@"\\localhost\{_temp.Path[0]}$" + _temp.Path[2..] : _temp.Path;
+        if (!Directory.Exists(near))
+            return; // the drive's own share is open to administrators only
+        using var work = WorkRoot.PrivateNear(near);
+
+        string root = Path.GetDirectoryName(work.NewFile("tar", ""))!;
+
+        new DirectoryInfo(root).GetAccessControl().AreAccessRulesProtected.Should().Be(!onAShare);
+    }
+
     [Fact]
     public void NoRole_LeavesNothing()
     {

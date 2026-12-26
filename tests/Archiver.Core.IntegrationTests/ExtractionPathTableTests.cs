@@ -59,6 +59,19 @@ public sealed class ExtractionPathTableTests : IDisposable
 
     // --- What lands ---
 
+    // T-F660: what the App does with one file after the warning about its type.
+    [Theory]
+    [MemberData(nameof(All))]
+    public async Task OneSelectedFile_IntoAGivenFolder_NoFolderOfTheArchivesNameIsAdded(string format)
+    {
+        string archive = await ArchiveAsync(format, new("run.cmd", "A"), new("b.txt", "B"));
+
+        ArchiveResult result = await ExtractAsync(archive, options => options with { SelectedEntryPaths = ["run.cmd"] });
+
+        result.Errors.Should().BeEmpty();
+        Tree().Should().Equal("run.cmd=A");
+    }
+
     [Theory]
     [MemberData(nameof(All))]
     public async Task EveryKindOfEntry_LandsWithItsContentAndTime_AndNothingElseIsLeft(string format)

@@ -15,8 +15,7 @@ namespace Archiver.Core.IO;
 /// sweeps the roots, and the staging folders of older versions, that killed runs left there.
 /// The quarantine of a sandboxed extraction is not a role: it stays a folder of its own with a
 /// protected DACL (<see cref="QuarantineLocation"/>), since this root inherits the destination's (all but
-/// <see cref="PrivateInTemp"/>'s), and
-/// whoever may change that folder could rename the root. Public for the CLI's <c>-si</c> (T-F525).
+/// <see cref="PrivateInTemp"/>'s and <see cref="PrivateNear"/>'s), and whoever may change that folder could rename the root. Public for the CLI's <c>-si</c> (T-F525).
 /// </summary>
 public sealed partial class WorkRoot : IDisposable
 {
@@ -51,8 +50,11 @@ public sealed partial class WorkRoot : IDisposable
     internal static WorkRoot ForArchiveNear(string destination) => new(destination, uncompressed: true);
 
     /// <summary>T-F659: <see cref="ForArchiveNear"/> for a file that never leaves the root (the decompressed tar kept
-    /// for a second reading): nobody else may open it, whatever the folder above lets in.</summary>
-    internal static WorkRoot PrivateNear(string folder) => new(folder, uncompressed: true, isPrivate: true);
+    /// for a second reading): nobody else may open it, whatever the folder above lets in. On a share it takes that
+    /// folder's permissions, as the extracted files do: another server need not know the accounts of this computer,
+    /// and the folder's own maker could then neither use nor remove it.</summary>
+    internal static WorkRoot PrivateNear(string folder) =>
+        new(folder, uncompressed: true, isPrivate: NearestExisting(folder) is { } existing && !PathIdentity.IsRemote(existing));
 
     /// <summary>T-F658: a root in <c>%TEMP%</c> for files that go nowhere else (the antivirus scan's). It takes none of
     /// <c>%TEMP%</c>'s entries (<see cref="QuarantineAcl.CreatePrivateFolder"/>): moved to another drive,

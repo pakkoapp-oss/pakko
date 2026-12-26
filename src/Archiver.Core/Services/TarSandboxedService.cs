@@ -1715,7 +1715,6 @@ public sealed partial class TarSandboxedService : ITarService
         // up even when staging stops partway through.
         TarCollisionStaging.SweepStale();
         string collisionStagingDir = TarCollisionStaging.NewDirectoryPath(Path.GetTempPath());
-        var stagedJunctions = new List<string>();
 
         try
         {
@@ -1725,7 +1724,7 @@ public sealed partial class TarSandboxedService : ITarService
             var nameList = new List<ListedSource>();
             var scope = new NameListScope([workRoot, destPath], PackedFileList(options.Format), cancellationToken);
             (int entryCount, long totalEntriesForProgress, long totalBytesForProgress) =
-                AppendSourcesToNameList(nameList, sortedSourcePaths, names, new ArchiveResultLists(errors, skippedFiles), collisionStagingDir, stagedJunctions, scope);
+                AppendSourcesToNameList(nameList, sortedSourcePaths, names, new ArchiveResultLists(errors, skippedFiles), collisionStagingDir, scope);
 
             if (entryCount == 0 || StopsBeforeLaunch(nameList, scope.PackedFiles, errors, destPath))
                 return;
@@ -1795,7 +1794,7 @@ public sealed partial class TarSandboxedService : ITarService
             // tar.exe has exited by now, also after a cancel, so its files in the work root are
             // closed; the root goes with them.
             if (Directory.Exists(collisionStagingDir))
-                DeleteStagingDirectory(collisionStagingDir, stagedJunctions);
+                _ = TempOwner.TryRemove(collisionStagingDir); // a staged junction goes as a link; false: held, swept later
         }
     }
 
@@ -1906,9 +1905,6 @@ public sealed partial class TarSandboxedService : ITarService
         errors.Add(CoreMessages.Error(destPath, MessageCode.TarCreationFailed, DescribeCreationFailure(stdErr, dropMissingFileLines: vanished)));
     }
 
-    // T-F171: each junction is removed on its own first (a non-recursive delete removes only the
-    // link), and the staging folder is deleted recursively only once every junction is gone — a
-    // recursive delete never reaches a folder that points at the user's own files.
     // T-F390: one source on tar.exe's "-T -" list. SourcePath is what an error about it names;
     // Origin is the item itself, which Parent and Name are not when it is staged under a new name.
     internal sealed record ListedSource(string SourcePath, string Parent, string Name, string Origin)
@@ -1938,22 +1934,6 @@ public sealed partial class TarSandboxedService : ITarService
         return vanished.Count;
     }
 
-    private static void DeleteStagingDirectory(string stagingDir, List<string> junctions)
-    {
-        foreach (string junction in junctions)
-        {
-            try
-            {
-                Directory.Delete(junction, recursive: false);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                return; // the staging folder stays in %TEMP% rather than risk the junction's target
-            }
-        }
-        TempOwner.TryRemove(stagingDir);
-    }
-
     private static void TryDeleteBestEffort(string path)
     {
         try { if (File.Exists(path)) File.Delete(path); } catch { /* best-effort */ }
@@ -1979,14 +1959,14 @@ public sealed partial class TarSandboxedService : ITarService
     // is special (the next line is the folder to change to); no other line is read as an option.
     private static (int EntryCount, long TotalEntriesForProgress, long TotalBytesForProgress) AppendSourcesToNameList(
         List<ListedSource> nameList, IReadOnlyList<string> sortedSourcePaths, SourceEntryNames names, ArchiveResultLists result,
-        string collisionStagingDir, List<string> stagedJunctions, NameListScope scope)
+        string collisionStagingDir, NameListScope scope)
     {
         (string[] ownPaths, List<string>? files, CancellationToken cancellationToken) = scope;
         (List<ArchiveError> errors, List<SkippedFile> skippedFiles) = result;
         int entryCount = 0;
         long totalEntriesForProgress = 0;
         long totalBytesForProgress = 0;
-        var claims = new SourceNameClaims(collisionStagingDir, stagedJunctions, names.NewTakenNames(), cancellationToken);
+        var claims = new SourceNameClaims(collisionStagingDir, names.NewTakenNames(), cancellationToken);
 
         foreach (string sourcePath in sortedSourcePaths)
         {
@@ -2126,7 +2106,7 @@ public sealed partial class TarSandboxedService : ITarService
     // copy, a clashing folder as a junction under the new name; a clashing folder on a network share
     // cannot be, and is refused. Null means the source was refused and its error is recorded.
     // T-F414: claimed starts with every folder a source's name passes through.
-    private sealed class SourceNameClaims(string stagingDir, List<string> stagedJunctions, HashSet<string> takenNames, CancellationToken cancellationToken)
+    private sealed class SourceNameClaims(string stagingDir, HashSet<string> takenNames, CancellationToken cancellationToken)
     {
         private readonly HashSet<string> _claimed = takenNames;
         private bool _stagingMade;
@@ -2186,14 +2166,9 @@ public sealed partial class TarSandboxedService : ITarService
                 _stagingMade = true;
                 Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!);
                 if (isFolder)
-                {
                     DirectoryJunction.Create(stagedPath, fullSource);
-                    stagedJunctions.Add(stagedPath);
-                }
                 else
-                {
                     FileCopy.Copy(fullSource, stagedPath, overwrite: false, cancellationToken);
-                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {

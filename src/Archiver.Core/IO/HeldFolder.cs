@@ -8,8 +8,9 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Archiver.Core.IO;
 
-/// <summary>One entry of a <see cref="HeldFolder"/>, as its listing told it.</summary>
-internal readonly record struct HeldEntry(string Name, FileAttributes Attributes, long CreationFileTime)
+/// <summary>One entry of a <see cref="HeldFolder"/>, as its listing told it. On a share <c>Number</c> is its volume and file number,
+/// by which it is known again when opened; null on a local volume, and where the server tells none.</summary>
+internal readonly record struct HeldEntry(string Name, FileAttributes Attributes, long CreationFileTime, (uint Volume, ulong Number)? Number = null)
 {
     public bool IsFolder => (Attributes & FileAttributes.Directory) != 0;
 }
@@ -26,15 +27,21 @@ internal readonly record struct HeldRemoval(bool TakeBack, Func<SafeFileHandle, 
 /// relative to the handle of the folder it is in, and never through a link, so an account that may write
 /// there cannot steer the removal to another folder by swapping one on the way, or by making one a junction
 /// in place: by path, each step asks Windows for the whole path again. The same way as Rust's
-/// remove_dir_all since CVE-2022-21658. That holds on a local volume; on a share the server takes the whole path
-/// of each open. Only for Pakko's own temporary entries (<see cref="TempOwner"/>).
+/// remove_dir_all since CVE-2022-21658. On a share the server takes the whole path of each open and follows
+/// a junction on the way, so there an entry is removed only when the file number of what was opened is the one the
+/// folder's listing gave. Only for Pakko's own temporary entries (<see cref="TempOwner"/>).
 /// </summary>
 internal sealed partial class HeldFolder : IDisposable
 {
     private readonly SafeFileHandle _handle;
+    private readonly uint? _shareVolume; // the volume's serial number on a share, null when local
     private bool _olderDelete; // the volume was found not to know FileDispositionInfoEx: not asked again
 
-    private HeldFolder(SafeFileHandle handle) => _handle = handle;
+    private HeldFolder(SafeFileHandle handle)
+    {
+        _shareVolume = PathIdentity.IsRemote(handle) ? PathIdentity.FileNumberOf(handle).Volume : null;
+        _handle = handle;
+    }
 
     public void Dispose() => _handle.Dispose();
 
@@ -52,9 +59,17 @@ internal sealed partial class HeldFolder : IDisposable
     private static HeldFolder? Open(string literalPath, uint access, uint flags)
     {
         SafeFileHandle handle = CreateFileW(literalPath, access, FileShareAll, 0, OpenExisting, BackupSemantics | flags, 0);
-        if (!handle.IsInvalid)
-            return new HeldFolder(handle);
         int error = Marshal.GetLastPInvokeError();
+        try
+        {
+            if (!handle.IsInvalid)
+                return new HeldFolder(handle);
+        }
+        catch (IOException)
+        {
+            handle.Dispose();
+            throw;
+        }
         handle.Dispose();
         return IsGone(error) ? null : throw ErrorFor(error, literalPath);
     }
@@ -69,7 +84,7 @@ internal sealed partial class HeldFolder : IDisposable
     public IEnumerable<HeldEntry> Entries(string prefix)
     {
         byte[] buffer = new byte[ListingBytes];
-        while (NextEntries(_handle, buffer, prefix.Length == 0 ? null : prefix + "*") is { } entries)
+        while (NextEntries(_handle, _shareVolume, buffer, prefix.Length == 0 ? null : prefix + "*") is { } entries)
         {
             foreach (HeldEntry entry in entries)
                 yield return entry;
@@ -77,35 +92,38 @@ internal sealed partial class HeldFolder : IDisposable
     }
 
     /// <summary>
-    /// Removes the entry <paramref name="name"/>, a folder with everything in it, a link as the link, and a
-    /// read-only file too. What cannot be removed does not stop the rest; the first such error is thrown at
-    /// the end, as <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/>. False, with nothing
-    /// removed, when <see cref="HeldRemoval.IsOurs"/> refuses it; an entry already gone is removed.
+    /// Removes <paramref name="listed"/>, a folder with everything in it, a link as the link, and a read-only file
+    /// too. What cannot be removed does not stop the rest; the first such error is thrown at the end, as
+    /// <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/>. False, with nothing removed, when
+    /// <see cref="HeldRemoval.IsOurs"/> refuses it; an entry already gone is removed.
     /// </summary>
-    public bool Remove(string name, in HeldRemoval how)
+    public bool Remove(HeldEntry listed, in HeldRemoval how)
     {
-        if (name.Length == 0)
+        if (listed.Name.Length == 0)
             throw new IOException("An entry without a name would be the folder itself.");
-        how.Removing?.Invoke(name);
-        FileAttributes attributes;
-        using (SafeFileHandle? entry = OpenIn(_handle, name, ReadAttributes | (how.IsOurs is null ? 0 : ReadControl), 0))
+        how.Removing?.Invoke(listed.Name);
+        HeldEntry found;
+        using (SafeFileHandle? entry = OpenListed(_handle, listed, ReadAttributes | (how.IsOurs is null ? 0 : ReadControl), 0))
         {
             if (entry is null)
                 return true;
             if (how.IsOurs is { } isOurs && !isOurs(entry))
                 return false;
-            attributes = File.GetAttributes(entry);
-            if (IsPlainFolder(attributes))
+            found = listed with { Attributes = File.GetAttributes(entry), Number = _shareVolume is not null ? Told(PathIdentity.FileNumberOf(entry)) : null };
+            if (IsPlainFolder(found.Attributes))
             {
                 // Through the entry's own handle: what was judged is what is emptied.
-                using SafeFileHandle? folder = OpenToList(entry, "", how.TakeBack);
+                using SafeFileHandle? folder = OpenToList(entry, found with { Name = "" }, how.TakeBack);
                 if (folder is not null)
                     Empty(folder, how);
             }
         }
-        Delete(_handle, name, attributes, how.TakeBack);
+        Delete(_handle, found, how.TakeBack);
         return true;
     }
+
+    /// <summary><see cref="Remove(HeldEntry, in HeldRemoval)"/> for an entry known by its name alone.</summary>
+    public bool Remove(string name, in HeldRemoval how) => Remove(new HeldEntry(name, default, 0), how);
 
     // A folder being emptied: its handle, and what is left of the entries last read from it.
     private sealed record Level(SafeFileHandle Folder, HeldEntry Entry)
@@ -128,15 +146,16 @@ internal sealed partial class HeldFolder : IDisposable
                 bool listed = false;
                 try
                 {
-                    if (level.Pending.Count == 0 && NextEntries(level.Folder, buffer) is { } entries)
+                    // A buffer may hold "." and ".." alone: that is not the end of the folder.
+                    while (level.Pending.Count == 0 && NextEntries(level.Folder, _shareVolume, buffer) is { } entries)
                         entries.ForEach(level.Pending.Enqueue);
                     listed = true;
                     if (level.Pending.TryDequeue(out HeldEntry entry))
                     {
                         how.Removing?.Invoke(entry.Name);
                         if (!IsPlainFolder(entry.Attributes))
-                            Delete(level.Folder, entry.Name, entry.Attributes, how.TakeBack);
-                        else if (OpenToList(level.Folder, entry.Name, how.TakeBack) is { } folder)
+                            Delete(level.Folder, entry, how.TakeBack);
+                        else if (OpenToList(level.Folder, entry, how.TakeBack) is { } folder)
                             levels.Push(new Level(folder, entry));
                         continue;
                     }
@@ -154,7 +173,7 @@ internal sealed partial class HeldFolder : IDisposable
                 levels.Pop().Folder.Dispose();
                 try
                 {
-                    Delete(levels.Peek().Folder, level.Entry.Name, level.Entry.Attributes, how.TakeBack);
+                    Delete(levels.Peek().Folder, level.Entry, how.TakeBack);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
@@ -174,82 +193,108 @@ internal sealed partial class HeldFolder : IDisposable
     private static bool IsPlainFolder(FileAttributes attributes) =>
         (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory;
 
-    private static SafeFileHandle? OpenToList(SafeFileHandle parent, string name, bool takeBack)
+    // A server that keeps no file numbers tells 0, or all ones for one it cannot tell in 64 bits: nothing to compare.
+    private static (uint Volume, ulong Number)? Told((uint Volume, ulong Number) of) =>
+        of.Number is 0 or ulong.MaxValue ? null : of;
+
+    private static SafeFileHandle? OpenToList(SafeFileHandle parent, HeldEntry entry, bool takeBack)
     {
         try
         {
-            return OpenIn(parent, name, ListDirectory | Synchronize, SynchronousIoNonAlert);
+            return OpenListed(parent, entry, ListDirectory | Synchronize, SynchronousIoNonAlert);
         }
-        catch (UnauthorizedAccessException) when (takeBack && GiveBack(parent, name))
+        catch (UnauthorizedAccessException) when (takeBack && GiveBack(parent, entry))
         {
-            return OpenIn(parent, name, ListDirectory | Synchronize, SynchronousIoNonAlert);
+            return OpenListed(parent, entry, ListDirectory | Synchronize, SynchronousIoNonAlert);
         }
     }
 
-    private void Delete(SafeFileHandle parent, string name, FileAttributes attributes, bool takeBack)
+    private void Delete(SafeFileHandle parent, HeldEntry entry, bool takeBack)
     {
         try
         {
-            DeleteOnce(parent, name, attributes);
+            DeleteOnce(parent, entry);
         }
-        catch (UnauthorizedAccessException) when (takeBack && GiveBack(parent, name))
+        catch (UnauthorizedAccessException) when (takeBack && GiveBack(parent, entry))
         {
-            DeleteOnce(parent, name, attributes);
+            DeleteOnce(parent, entry);
         }
     }
 
     // T-F527: a compromised sandboxed run can leave a folder or file whose DACL lets the user nothing (the
     // sandbox's own SID only); the token's default owner owns it (measured), and an owner may always write the
     // DACL. NtOpenFile asks for that right alone, where CreateFileW adds SYNCHRONIZE and FILE_READ_ATTRIBUTES,
-    // which such a DACL denies. A link is given back as itself, never what it leads to. An OWNER RIGHTS entry takes the right away too: then it stays, and only an
-    // administrator can remove it (measured).
-    private static bool GiveBack(SafeFileHandle parent, string name)
+    // which such a DACL denies. A link is given back as itself, never what it leads to. An OWNER RIGHTS
+    // entry takes the right away too: then it stays, and only an administrator can remove it (measured).
+    private static bool GiveBack(SafeFileHandle parent, HeldEntry listed)
     {
         if (!OperatingSystem.IsWindows())
             return false;
-        using SafeFileHandle? entry = OpenIn(parent, name, ReadControl | WriteDac, 0);
+        using SafeFileHandle? entry = OpenListed(parent, listed, ReadControl | WriteDac, 0);
         return entry is not null && QuarantineAcl.GiveBackIfOwned(entry);
     }
 
     // By name again, as the parent's DACL may allow what the entry's own does not. Were it swapped since,
-    // only the one entry now of that name goes, never what is in it or behind it.
-    private void DeleteOnce(SafeFileHandle parent, string name, FileAttributes attributes)
+    // only the one entry now of that name goes, never what is in it or behind it; on a share, none.
+    private void DeleteOnce(SafeFileHandle parent, HeldEntry entry)
     {
+        bool readOnly = (entry.Attributes & FileAttributes.ReadOnly) != 0;
+        // On a share one handle does it all: each open is another chance to be led elsewhere.
+        bool mayClear = readOnly && (_olderDelete || _shareVolume is not null);
+        using SafeFileHandle? file = OpenListed(parent, entry, DeleteAccess | (mayClear ? ReadAttributes | WriteAttributes : 0), 0);
+        if (file is null)
+            return;
         int error = ErrorNotSupported;
         if (!_olderDelete)
         {
             // POSIX: the name goes at once, though a virus scanner still has the file open, so its folder can
             // go too. A read-only file goes without its flag being cleared, which another name of it would lose too.
-            error = MarkDeleted(parent, name, FileDispositionInfoExClass, DispositionDelete | DispositionPosix | DispositionIgnoreReadOnly);
+            error = MarkDeleted(file, FileDispositionInfoExClass, DispositionDelete | DispositionPosix | DispositionIgnoreReadOnly);
             _olderDelete = error is ErrorInvalidFunction or ErrorNotSupported or ErrorInvalidParameter;
         }
         if (_olderDelete)
         {
             // FAT, exFAT and shares know only the older request, which refuses a read-only file.
-            if ((attributes & FileAttributes.ReadOnly) != 0)
-                ClearReadOnly(parent, name);
-            error = MarkDeleted(parent, name, FileDispositionInfoClass, DispositionDelete);
+            if (readOnly)
+            {
+                using SafeFileHandle? flags = mayClear ? null : OpenListed(parent, entry, ReadAttributes | WriteAttributes, 0);
+                ClearReadOnly(flags ?? file);
+            }
+            error = MarkDeleted(file, FileDispositionInfoClass, DispositionDelete);
         }
         if (error != 0)
-            throw ErrorFor(error, name);
+            throw ErrorFor(error, entry.Name);
     }
 
-    // The Windows error, or 0, also when the entry is gone. The older class reads the first byte alone.
-    private static int MarkDeleted(SafeFileHandle parent, string name, int infoClass, uint flags)
+    // The Windows error, or 0. The older class reads the first byte alone.
+    private static int MarkDeleted(SafeFileHandle file, int infoClass, uint flags) =>
+        SetFileInformationByHandle(file, infoClass, ref Unsafe.As<uint, byte>(ref flags), sizeof(uint)) ? 0 : Marshal.GetLastPInvokeError();
+
+    private static void ClearReadOnly(SafeFileHandle file)
     {
-        using SafeFileHandle? entry = OpenIn(parent, name, DeleteAccess, 0);
-        return entry is null || SetFileInformationByHandle(entry, infoClass, ref Unsafe.As<uint, byte>(ref flags), sizeof(uint))
-            ? 0
-            : Marshal.GetLastPInvokeError();
+        FileAttributes rest = File.GetAttributes(file) & ~FileAttributes.ReadOnly;
+        File.SetAttributes(file, rest == 0 ? FileAttributes.Normal : rest); // by handle, 0 means "leave them as they are"
     }
 
-    private static void ClearReadOnly(SafeFileHandle parent, string name)
+    // OpenIn, and on a share only what the listing told: another file number is another file, reached through a
+    // folder swapped for a junction since.
+    private static SafeFileHandle? OpenListed(SafeFileHandle parent, HeldEntry listed, uint access, uint options)
     {
-        using SafeFileHandle? entry = OpenIn(parent, name, ReadAttributes | WriteAttributes, 0);
-        if (entry is null)
-            return;
-        FileAttributes rest = File.GetAttributes(entry) & ~FileAttributes.ReadOnly;
-        File.SetAttributes(entry, rest == 0 ? FileAttributes.Normal : rest); // by handle, 0 means "leave them as they are"
+        if (listed.Number is not { } number)
+            return OpenIn(parent, listed.Name, access, options);
+        SafeFileHandle? opened = OpenIn(parent, listed.Name, access | ReadAttributes, options);
+        try
+        {
+            if (opened is not null && PathIdentity.FileNumberOf(opened) != number)
+                throw new IOException($"'{listed.Name}' is no longer the entry that was listed.");
+            SafeFileHandle? same = opened;
+            opened = null;
+            return same;
+        }
+        finally
+        {
+            opened?.Dispose();
+        }
     }
 
     // Opens one entry of the folder parent has open (parent itself by an empty name), a link as the link;
@@ -307,15 +352,18 @@ internal sealed partial class HeldFolder : IDisposable
     private static bool IsGone(int error) => error is ErrorFileNotFound or ErrorPathNotFound;
 
     // The next buffer of entries; null at the end. FILE_FULL_DIR_INFORMATION (ntifs.h): NextEntryOffset at 0,
-    // CreationTime at 8, FileAttributes at 56, FileNameLength at 60, FileName at 68.
-    private static List<HeldEntry>? NextEntries(SafeFileHandle folder, byte[] buffer, string? pattern = null)
+    // CreationTime at 8, FileAttributes at 56, FileNameLength at 60, FileName at 68. On a share (volume given)
+    // FILE_ID_FULL_DIR_INFORMATION: the same, with FileId at 72 and FileName at 80.
+    private static List<HeldEntry>? NextEntries(SafeFileHandle folder, uint? volume, byte[] buffer, string? pattern = null)
     {
+        int nameOffset = volume is null ? ListedNameOffset : NumberedNameOffset;
         nint wanted = 0;
         try
         {
             if (pattern is not null)
                 wanted = UnicodeStringOf(pattern);
-            int status = NtQueryDirectoryFile(folder, 0, 0, 0, out _, ref buffer[0], (uint)buffer.Length, FileFullDirectoryInformation, returnSingleEntry: 0, wanted, restartScan: 0);
+            int status = NtQueryDirectoryFile(folder, 0, 0, 0, out _, ref buffer[0], (uint)buffer.Length,
+                volume is null ? FileFullDirectoryInformation : FileIdFullDirectoryInformation, returnSingleEntry: 0, wanted, restartScan: 0);
             if (status is StatusNoMoreFiles or StatusNoSuchFile)
                 return null;
             if (status < 0)
@@ -328,16 +376,19 @@ internal sealed partial class HeldFolder : IDisposable
         var entries = new List<HeldEntry>();
         for (int offset = 0; ;)
         {
-            if (offset < 0 || offset > buffer.Length - ListedNameOffset)
+            if (offset < 0 || offset > buffer.Length - nameOffset)
                 throw new IOException("The folder's listing is malformed.");
             ReadOnlySpan<byte> entry = buffer.AsSpan(offset);
             uint next = BinaryPrimitives.ReadUInt32LittleEndian(entry);
             uint nameBytes = BinaryPrimitives.ReadUInt32LittleEndian(entry[60..]);
-            if (nameBytes > (uint)(entry.Length - ListedNameOffset) || next > (uint)entry.Length)
+            if (nameBytes > (uint)(entry.Length - nameOffset) || next > (uint)entry.Length)
                 throw new IOException("The folder's listing is malformed.");
-            string name = Encoding.Unicode.GetString(entry.Slice(ListedNameOffset, (int)nameBytes));
+            string name = Encoding.Unicode.GetString(entry.Slice(nameOffset, (int)nameBytes));
             if (name is not ("." or ".."))
-                entries.Add(new HeldEntry(name, (FileAttributes)BinaryPrimitives.ReadUInt32LittleEndian(entry[56..]), BinaryPrimitives.ReadInt64LittleEndian(entry[8..])));
+            {
+                entries.Add(new HeldEntry(name, (FileAttributes)BinaryPrimitives.ReadUInt32LittleEndian(entry[56..]), BinaryPrimitives.ReadInt64LittleEndian(entry[8..]),
+                    volume is { } on ? Told((on, BinaryPrimitives.ReadUInt64LittleEndian(entry[72..]))) : null));
+            }
             if (next == 0)
                 return entries;
             offset += (int)next;
@@ -354,6 +405,7 @@ internal sealed partial class HeldFolder : IDisposable
 
     private const int ListingBytes = 64 * 1024;
     private const int ListedNameOffset = 68;
+    private const int NumberedNameOffset = 80;
 
     private const uint ListDirectory = 0x0001;
     private const uint ReadAttributes = 0x0080;
@@ -370,6 +422,7 @@ internal sealed partial class HeldFolder : IDisposable
     private const uint ObjectDontReparse = 0x00001000;
     private const int FileDispositionInfoClass = 4;
     private const int FileFullDirectoryInformation = 2;
+    private const int FileIdFullDirectoryInformation = 38;
     private const int FileDispositionInfoExClass = 21;
     private const uint DispositionDelete = 0x1;
     private const uint DispositionPosix = 0x2;

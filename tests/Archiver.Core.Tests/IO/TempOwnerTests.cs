@@ -762,6 +762,67 @@ public sealed class TempOwnerTests : IDisposable
         Directory.Exists(folder).Should().BeFalse();
     }
 
+    // T-F659: on a share the server takes the whole path of each open and follows a junction on the way, so there
+    // each entry is known by its file number. swapAt: what is about to be removed when the swap is made.
+    [Theory]
+    [InlineData("staged.txt", FileAttributes.Normal)]
+    [InlineData("staged.txt", FileAttributes.ReadOnly)]
+    [InlineData("sub", FileAttributes.Normal)]
+    [InlineData("", FileAttributes.ReadOnly)]
+    public void Sweep_OnAShare_FolderMadeAJunctionWhileRemoved_LeavesWhatIsBehindIt(string swapAt, FileAttributes attributes)
+    {
+        string share = $@"\\localhost\{_temp.Path[0]}$" + _temp.Path[2..];
+        if (!Directory.Exists(share))
+            return; // the drive's own share is open to administrators only
+        string victim = VictimWithReadOnly("staged.txt");
+        File.SetAttributes(Path.Combine(victim, "staged.txt"), attributes);
+        Directory.CreateDirectory(Path.Combine(victim, "sub"));
+        File.WriteAllText(Path.Combine(victim, "sub", "staged.txt"), "the user's");
+        string dead = Dir($".pakko-x-{Here}-{DeadPid}-{LiveTicks}-{Guid32}");
+        string sub = Path.Combine(dead, "sub");
+        string staged = Path.Combine(sub, "staged.txt");
+        File.SetAttributes(staged, attributes);
+        string swappedAt = swapAt.Length == 0 ? Path.GetFileName(dead) : swapAt;
+        string swapped = swapAt == "staged.txt" ? sub : dead;
+        bool done = false;
+
+        TempOwner.SweepStale(share, ".pakko-x-", "", TempScope.Destination, Probe(_now) with
+        {
+            Removing = name =>
+            {
+                if (name != swappedAt || done)
+                    return;
+                File.SetAttributes(staged, FileAttributes.Normal);
+                File.Delete(staged);
+                if (swapped == dead)
+                    Directory.Delete(sub);
+                JunctionInPlace.Make(swapped, victim);
+                done = true;
+            },
+        });
+
+        done.Should().BeTrue();
+        File.GetAttributes(Path.Combine(victim, "staged.txt")).Should().Be(attributes);
+        File.SetAttributes(Path.Combine(victim, "staged.txt"), FileAttributes.Normal); // so the test folder can be removed
+        File.Exists(Path.Combine(victim, "sub", "staged.txt")).Should().BeTrue();
+        Sweep(".pakko-x-", TempScope.Destination);
+        Directory.Exists(dead).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Sweep_OnAShare_RemovesWhatIsStale()
+    {
+        string share = $@"\\localhost\{_temp.Path[0]}$" + _temp.Path[2..];
+        if (!Directory.Exists(share))
+            return; // the drive's own share is open to administrators only
+        string dead = Dir($".pakko-x-{Here}-{DeadPid}-{LiveTicks}-{Guid32}");
+        File.SetAttributes(Path.Combine(dead, "sub", "staged.txt"), FileAttributes.ReadOnly);
+
+        TempOwner.SweepStale(share, ".pakko-x-", "", TempScope.Destination, Probe(_now));
+
+        Directory.Exists(dead).Should().BeFalse();
+    }
+
     // The folder is listed a buffer at a time, about 680 of these names: a held file at the end of one ended the
     // whole folder's removal, and all that is listed after it stayed.
     [Fact]
@@ -808,6 +869,30 @@ public sealed class TempOwnerTests : IDisposable
         Directory.Exists(root).Should().BeFalse();
         File.Exists(Path.Combine(outside, "sub", "staged.txt")).Should().BeTrue();
         RawDacl.Sddl(outside).Should().Be(outsideDacl);
+    }
+
+    // In %TEMP% the owner is asked whatever the scope: a work root goes there too.
+    [Fact]
+    public void Sweep_OfTempWithADestinationsScope_LeavesWhatAnotherAccountOwns()
+    {
+        string prefix = $".pakko-t{Guid32[..8]}-";
+        string planted = Path.Combine(Path.GetTempPath(), $"{prefix}m00000000-1-1-{Guid32}");
+        Directory.CreateDirectory(planted);
+        Directory.SetCreationTimeUtc(planted, _now.AddDays(-30));
+        try
+        {
+            var probe = new TempOwnerProbe("00000000", (_, _) => false, _now);
+            TempOwner.SweepStale(Path.GetTempPath(), prefix, "", TempScope.Destination, probe with { IsOurs = _ => false });
+            Directory.Exists(planted).Should().BeTrue();
+
+            TempOwner.SweepStale(Path.GetTempPath(), prefix, "", TempScope.Destination, probe);
+            Directory.Exists(planted).Should().BeFalse();
+        }
+        finally
+        {
+            if (Directory.Exists(planted))
+                Directory.Delete(planted);
+        }
     }
 
     // A quarantine's sweep may write a DACL, so next to a destination too it takes only what this account owns.

@@ -1122,7 +1122,8 @@ names, `ArchiveLimits`, the declared lengths, the bomb gate, MOTW, the scan).
   Every later pass may decompress at most what the first read, counted by the helper and by Pakko.
 - For an extraction or an antivirus scan the first pass may keep the decompressed tar in a hidden work folder
   beside the destination (T-F656), in a new file nobody else can open while Pakko works and that goes when it
-  is closed. That folder lets in only the user, SYSTEM and Administrators (T-F659). It holds at most half of
+  is closed. That folder lets in only the user, SYSTEM and Administrators (T-F659); on a network folder it has that
+  folder's permissions, as the extracted files do. It holds at most half of
   the free space and 1000 times the archive's size. The second pass reads it only after the helper confirmed
   the whole stream; every name is still checked before a file is written.
 - The archive is held against writes for the reader's life, and each pass must list what the first did.
@@ -1290,7 +1291,8 @@ It is not silently extracted to the user's chosen Destination. T-F109: double-cl
 shows a confirm dialog (`IDialogService.ShowConfirmAsync`) explaining it can't be safely opened directly.
 
 On confirmation, only that one entry is extracted, into a dedicated subfolder named after the archive, created
-next to the archive itself on disk (`ArchiveNaming.GetBaseName`). It never goes to the general Destination
+next to the archive itself on disk (`ArchiveNaming.GetFolderName`). For an archive opened from inside another, that
+folder is next to the outermost archive, the one the user has (T-F660). It never goes to the general Destination
 field (which is for deliberate bulk Extract Selected/All operations). No auto-open follows extraction: the
 friction is the point.
 
@@ -1311,19 +1313,22 @@ remember to call separately.
 Each preview and each nested archive goes into a new folder of its own directly in `%TEMP%`. So do what
 `pakko -si`/`-so` stages there and the copies `tar.exe`'s creation makes of same-named files (T-F659).
 
-The folder is created with a protected DACL of the user, SYSTEM and Administrators and takes nothing from
-`%TEMP%`, which, moved to another drive, can let other accounts read and change what is in it.
+Where the drive keeps permissions, the folder is created with a protected DACL of the user, SYSTEM and
+Administrators and takes nothing from `%TEMP%`, which, moved to another drive, can let other accounts read and change what is in it.
 
 A window deletes only the folders it made when it closes, best-effort. The next start removes those whose
 process is gone (T-F252); `tar.exe`'s copies go when the archive is done, or with the next archive `tar.exe`
 creates.
 
-That clean-up removes only what the user, SYSTEM or Administrators own. It never lists through a link unless it
+That clean-up removes only folders that the user, SYSTEM or Administrators own, with all that is in them; where the
+drive keeps no permissions, the owner is not known and is not asked. It never lists through a link unless it
 looks for Pakko's own names, and it removes a link itself, not what the link leads to.
 
-It holds the folder open and opens everything in it from there, never by its full path again. So, on a
-local disk, an account that can change `%TEMP%` cannot send the removal to another folder by swapping one for a link
-while it runs. See `DECISIONS.md`'s T-F659 entry.
+It holds the folder open and opens everything in it from there, never by its full path again. So an account that can
+change `%TEMP%` cannot send the removal to another folder by swapping one for a link while it runs. On a network folder
+the server takes a full path each time. There Pakko compares the file number of what it opened with the one the
+folder's listing gave, and leaves anything that differs; a server that keeps no file numbers gives no such check. See
+`DECISIONS.md`'s T-F659 entry.
 
 ### PAR2 Recovery Data (T-F275, v1.8)
 
