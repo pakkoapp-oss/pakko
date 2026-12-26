@@ -762,7 +762,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     {
         int next = 0;
         byte[] buffer = new byte[CopyBufferSize];
-        _sandbox?.LeaveRoomFor(IndexedCatalog.SizeOf(entries, files), _workNear);
+        _sandbox?.LeaveRoomFor(IndexedCatalog.SizeOf(entries, files), files.Length, _workNear);
         Walk((index, entry) =>
         {
             if (next >= files.Length || entries[files[next]].Index != index)

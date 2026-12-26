@@ -18980,4 +18980,5 @@ second. Numbers, the limits and what was left: `docs/DECISIONS.md`, "T-F656".
 - [x] tar.gz, tar.zst and a bare .gz or .zst are still read twice: under 1 s, which writing a copy would eat.
 - [x] Tests: `FirstPassCopyTests`, `SandboxDecompressedTarTests` (seen red without the copy); smoke `CLI-102`.
 - **CHANGELOG, next release:** "Extracting tar.bz2, tar.xz, tar.lzma, tar.lz and tar.Z archives takes a third to almost a half less time: they are decompressed
-  once instead of twice. While it extracts, Pakko keeps the decompressed tar beside the destination, never in more than half of the free space."
+  once instead of twice. While it extracts, Pakko keeps the decompressed tar beside the destination, never in more than half of the free space." "The free space
+  Pakko counts with is that of the volume the files go to, also below a mounted folder."

@@ -135,12 +135,18 @@ batches 10 to 12. T-F10 and T-F144 stay open past it (batch 12: a signing provid
 
 ### T-F658 - a 7z's files go through a quarantine folder before their place (P3, found by T-F656's research, 2026-12-26)
 
-Backlog. Of 23 s to extract a 7z of 2,072 files (338 MB), 13 s are the helper's decompression on one core; the rest is files written under a
-number, moved out and their permissions read back. `tar.exe` without a sandbox spends about 3 s on its files. T-F655 took this path away from
-tar only.
+Backlog. A 7z of 2,072 files (338 MB) takes 22.4 s to extract: about 1 s of start and listing, 15 s of the helper's run (12.5 s of it is
+decompression on one core, as a test shows), then 6.3 s in which Pakko walks `out\`, checks every file and moves it, reads its permissions
+back and marks it. `tar.exe` without a sandbox takes 16.2 s in all. RAR, CAB, ISO, cpio and ar take the same path.
 
-- [ ] Measure the steps, then decide whether the helper can pass each file's content through a pipe, as `decompress` does, so Pakko writes it
-      once in the staging folder. The entry's name, size and end must stay as strict as the quarantine's checks
+Proposed: the helper writes the selected entries' bytes one after another to the pipe `decompress` already uses, and Pakko cuts them by the
+listed sizes and writes each file once in the staging folder, through `WriteInPlaceAsync` (T-F655). About 16 s is the goal. The helper then needs no
+folder it may write to, so a second name, a stream or a DACL of its own can no longer come from it; `tar.exe` keeps the quarantine.
+
+- [ ] Plan first (the helper's protocol, `main.c`, `SECURITY.md`): commit only after exit 0, `D`, the listing's digest and a `K` of the listed
+      size for every file; conflicts asked before the run starts; a sparse entry, whose holes the pipe would carry as zeros
+- [ ] The antivirus scan writes the same stream into its quarantine by index
+- [ ] Measured before and after by published builds; below 15 % gained it is dropped
 
 ### T-F653 - the speed stands still while extracted files are put in place (P3, found by v1.14.2's smoke, 2026-12-22)
 

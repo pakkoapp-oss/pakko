@@ -17,6 +17,9 @@ internal sealed class FirstPassCopy : IDisposable
     /// <summary>How many bytes are written between two looks at whether the disk sets the pace.</summary>
     internal const long PaceWindowBytes = 64L << 20;
 
+    /// <summary>What a file may take on the disk past its length: exFAT's cluster on a large volume.</summary>
+    internal const long ClusterAllowance = 128 << 10;
+
     // The helper decompresses on while a piece is written: only when writing takes nearly all of the time
     // is the pipe always full, so the disk is slower than the codec.
     private const double WritingShareOfASlowDisk = 0.9;
@@ -25,6 +28,7 @@ internal sealed class FirstPassCopy : IDisposable
     private readonly long _limit;
     private readonly TimeProvider _clock;
     private readonly WorkRoot? _root;
+    private readonly List<uint> _pieceCrcs = [];
     private Stream? _file;
     private byte[]? _buffer = new byte[BufferBytes];
     private int _buffered;
@@ -110,14 +114,14 @@ internal sealed class FirstPassCopy : IDisposable
             Drop();
         if (_file is null)
             return null;
-        _file.Position = 0;
-        return new BufferedStream(new Reading(_file), 1 << 16);
+        return new Reading(_file, _length, _pieceCrcs);
     }
 
-    /// <summary>Drops the copy when the volume has no room beside it for <paramref name="bytes"/> of files.</summary>
-    public void LeaveRoomFor(long bytes, long freeSpace)
+    /// <summary>Drops the copy when the volume has no room beside it for <paramref name="files"/> files of
+    /// <paramref name="bytes"/> together.</summary>
+    public void LeaveRoomFor(long bytes, int files, long freeSpace)
     {
-        if (freeSpace < bytes)
+        if (freeSpace - bytes < files * ClusterAllowance)
             Drop();
     }
 
@@ -147,6 +151,9 @@ internal sealed class FirstPassCopy : IDisposable
             Drop();
             return;
         }
+        var crc = new Crc32.Accumulator();
+        crc.Update(_buffer.AsSpan(0, _buffered));
+        _pieceCrcs.Add(crc.Finish());
         long now = _clock.GetTimestamp();
         _windowWriting += _clock.GetElapsedTime(start, now);
         _windowLength += _buffered;
@@ -161,30 +168,74 @@ internal sealed class FirstPassCopy : IDisposable
         (_windowLength, _windowWriting, _windowStart) = (0, TimeSpan.Zero, now);
     }
 
-    // What the second pass reads. A failure here is this file's, not damage of the archive: it leaves as a
-    // CoreTextIOException, which the tar reader's callers pass on as it is.
-    private sealed class Reading(Stream file) : Stream
+    // What the second pass reads, a piece at a time as it was written, each against its CRC32: the codec
+    // checked these bytes in the first pass only. A failure here is this file's, not damage of the archive:
+    // it leaves as a CoreTextIOException, which the tar reader's callers pass on as it is. So nothing but
+    // Load asks the disk anything.
+    private sealed class Reading(Stream file, long length, List<uint> pieceCrcs) : Stream
     {
+        private readonly byte[] _piece = new byte[BufferBytes];
+        private long _loaded = -1;
+        private long _position;
+
         public override bool CanRead => true;
         public override bool CanSeek => true;
         public override bool CanWrite => false;
-        public override long Length => file.Length;
-        public override long Position { get => file.Position; set => file.Position = value; }
+        public override long Length => length;
+
+        public override long Position
+        {
+            get => _position;
+            set
+            {
+                ArgumentOutOfRangeException.ThrowIfNegative(value);
+                _position = value;
+            }
+        }
+
         public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
 
         public override int Read(Span<byte> buffer)
         {
+            if (_position >= length || buffer.IsEmpty)
+                return 0;
+            long index = _position / BufferBytes;
+            int size = (int)Math.Min(BufferBytes, length - index * BufferBytes);
+            if (index != _loaded)
+                Load(index, size);
+            int at = (int)(_position % BufferBytes);
+            int taken = Math.Min(buffer.Length, size - at);
+            _piece.AsSpan(at, taken).CopyTo(buffer);
+            _position += taken;
+            return taken;
+        }
+
+        private void Load(long index, int size)
+        {
+            _loaded = -1;
             try
             {
-                return file.Read(buffer);
+                file.Position = index * BufferBytes;
+                file.ReadExactly(_piece, 0, size);
+                var crc = new Crc32.Accumulator();
+                crc.Update(_piece.AsSpan(0, size));
+                if (crc.Finish() != pieceCrcs[(int)index])
+                    throw new IOException("The temporary copy of the decompressed tar changed on the disk.");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 throw new CoreTextIOException(CoreMessages.Detail(ex), ex);
             }
+            _loaded = index;
         }
 
-        public override long Seek(long offset, SeekOrigin origin) => file.Seek(offset, origin);
+        public override long Seek(long offset, SeekOrigin origin) => Position = origin switch
+        {
+            SeekOrigin.Begin => offset,
+            SeekOrigin.Current => _position + offset,
+            _ => length + offset,
+        };
+
         public override void Flush() { /* read-only */ }
         public override void SetLength(long value) => throw new NotSupportedException();
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
