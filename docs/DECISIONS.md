@@ -15134,7 +15134,7 @@ sweep whose own folder was swapped deleted the user's folder of the same name. `
 name relative to that handle, never through a link.
 
 - **The pattern is Rust's** (`library/std/src/sys/fs/windows/remove_dir_all.rs`, read 2026-12-26), rewritten for this same race: "It must not be possible to trick this into deleting
-  files outside of the parent directory (see CVE-2022-21658)", by "`NtOpenFile` API to open a file relative to a parent directory". Win32 has no such open. It holds on a local volume; on a share the server takes the whole path of each open. Unlike Rust's, one
+  files outside of the parent directory (see CVE-2022-21658)", by "`NtOpenFile` API to open a file relative to a parent directory". Win32 has no such open. It holds on a local volume (a share: below). Unlike Rust's, one
   handle per level is open, not one per subfolder, and one failure does not stop the rest.
 - **Holding the folders and still deleting by path was rejected:** a folder that is emptied can be made a junction in place, whatever the handle shares (a test).
 - **Giving a quarantine's entry back to its owner (T-F527) goes through a handle too**, one entry at a time as it is refused, in place of a walk by path. `NtOpenFile` asks for `WRITE_DAC` alone,
@@ -15144,6 +15144,14 @@ name relative to that handle, never through a link.
 - **The independent review (Opus, read-only) found, each now a test seen red:** a held file at the end of a listing buffer stopped the rest of its folder; a junction with a locked DACL of its own
   stayed in a quarantine; a name longer than Windows can hold threw; a literal path with separators to spare emptied the folder above. The quarantines' sweep next to a destination
   now asks for the owner too, since it may write a DACL.
+- **On a share** the server takes the whole path of each open and follows a junction on the way: a folder made a junction during a sweep lost the file, and the whole subfolder, of the same
+  name behind it (measured through `\\localhost`, tests seen red). So there the listing is asked for file numbers (`FileIdFullDirectoryInformation`), an entry is opened once, its number and volume
+  are read from that handle and compared, and the same handle clears the read-only flag and deletes. Numbers agree between listing and handle through a share of NTFS and of ReFS (measured). Not covered: a
+  server that tells 0 or all ones as the number (removed as before, so its folders do not pile up), and a second name (hard link) of the user's own file put into Pakko's folder beforehand. Not
+  measured: Samba. A local volume is not asked: there the handle is enough.
+- **A blind review** (Opus: the repository and the change only) found one defect to fix: the kept tar's private folder was made on a share too, where another server need not know this computer's
+  accounts, so its maker could neither use nor remove it (by reading; no such server here). `PrivateNear` now takes the share folder's permissions there. Also: a listing buffer of "." and ".." alone
+  is not the end of a folder; a work root's sweep in `%TEMP%` asks for the owner; `tar.exe`'s staged copies go though a staged junction is held.
 - **Speed** (5,000 files in 50 folders, old against new, 3 runs each): NTFS 684-781 and 666-767 ms, ReFS 327-407 and 312-437 ms; through a share, 500 files, 1,052-1,238 and 961-1,128 ms.
 
 Siblings: a removal of Pakko's own folder cannot be steered out of it; `Directory.Delete(..., recursive: true)` and `.Delete(true)` in `src`: 4 = fixed 3 (`TempOwner`, the sandbox's half-made

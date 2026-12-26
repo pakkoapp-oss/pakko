@@ -249,8 +249,8 @@ public static class TempOwner
 
     private static void SweepStale(string directory, IReadOnlyList<(string Prefix, string Suffix)> names, TempScope scope, TempOwnerProbe probe, bool asItself)
     {
-        // TakeBack writes a DACL, so it takes only this account's own wherever it runs.
-        Func<SafeFileHandle, bool>? isOurs = scope.LocalOnly || scope.TakeBack ? probe.IsOurs : null;
+        // TakeBack writes a DACL, so it takes only this account's own wherever it runs; a work root goes into %TEMP% too.
+        Func<SafeFileHandle, bool>? isOurs = scope.LocalOnly || scope.TakeBack || IsTemp(directory) ? probe.IsOurs : null;
         SweepEntries(directory, names.Count == 1 ? names[0].Prefix : "", asItself, isOurs, entry =>
         {
             (string? prefix, string? suffix) = names.FirstOrDefault(n => entry.Name.StartsWith(n.Prefix, StringComparison.OrdinalIgnoreCase));
@@ -273,7 +273,7 @@ public static class TempOwner
             {
                 try
                 {
-                    _ = folder.Remove(entry.Name, how);
+                    _ = folder.Remove(entry, how);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
