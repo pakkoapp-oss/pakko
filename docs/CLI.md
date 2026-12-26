@@ -233,7 +233,7 @@ mid-stream.
 
 **Staging folders (T-F244 item 4 / T-F263).** Each `-si`/`-so` run stages into its own folder,
 `%TEMP%\PakkoStdin_<owner>` or `%TEMP%\PakkoStdout_<owner>`, which lets in only the user, SYSTEM and Administrators
-whatever the permissions of `%TEMP%` (T-F659) (T-F525: `x` and
+whatever the permissions of `%TEMP%`, where the drive keeps permissions (T-F659) (T-F525: `x` and
 `e` with `-si` stage in a hidden `.pakko-w-*` folder in the nearest folder of `-o` that exists, so
 a large archive needs no room on the system drive; `%TEMP%` when no folder can be made there, for
 `t`, `l` and `-so`), owned from
@@ -245,10 +245,9 @@ where the percentage is off or redirected nothing more is written. A
 read blocked on a stalled stdin pipe does not see that cancellation, so a **second** Ctrl+C ends
 pakko at once — with Windows' own `0xC000013A` exit status (`STATUS_CONTROL_C_EXIT`), not 255,
 and without the cleanup (the next run's sweep does it). A process killed outright (`taskkill`, power loss) cannot clean up — `x -so` may
-then leave an extracted (possibly decrypted) file in its `Stdout` folder; the next `x`/`t`/`l`/`a`
+then leave an extracted (possibly decrypted) file in its `PakkoStdout_` folder; the next `x`/`t`/`l`/`a`
 run deletes every staging folder whose process is gone (PID not running, or reused by a process
-started after the folder was made). `%TEMP%` is already private to the user, so the folders get
-no ACL of their own.
+started after the folder was made).
 
 **`h -si` is the one genuine exception (T-F128/T-F09 follow-up).** CRC-32/SHA-256 are single-pass,
 no-seek algorithms, so nothing forces staging to disk first — `FileHashService.

@@ -50,6 +50,10 @@ public sealed partial class WorkRoot : IDisposable
     /// root is NTFS-compressed, even in a compressed folder (T-F596).</summary>
     internal static WorkRoot ForArchiveNear(string destination) => new(destination, uncompressed: true);
 
+    /// <summary>T-F659: <see cref="ForArchiveNear"/> for a file that never leaves the root (the decompressed tar kept
+    /// for a second reading): nobody else may open it, whatever the folder above lets in.</summary>
+    internal static WorkRoot PrivateNear(string folder) => new(folder, uncompressed: true, isPrivate: true);
+
     /// <summary>T-F658: a root in <c>%TEMP%</c> for files that go nowhere else (the antivirus scan's). It takes none of
     /// <c>%TEMP%</c>'s entries (<see cref="QuarantineAcl.CreatePrivateFolder"/>): moved to another drive,
     /// that folder can let other accounts or every app package write.</summary>
@@ -80,7 +84,7 @@ public sealed partial class WorkRoot : IDisposable
             TempOwner.SweepStale(parent, SweptNames, TempScope.Destination);
             string root = Path.Combine(parent, TempOwner.NewName(Prefix));
             if (_private)
-                QuarantineAcl.CreatePrivateFolder(root);
+                TempOwner.CreatePrivate(root);
             else
                 CreateNewFolder(root);
             _root = root;

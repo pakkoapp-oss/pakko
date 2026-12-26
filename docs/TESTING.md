@@ -1200,7 +1200,8 @@ unhandled throw.
 - The reader that still moves files (tar.exe): `HelperReaderTests.TarExe_Extract_AStreamPlantedBeforeTheMove_*` and
   `TarExe_Extract_CancelledDuringTheMove_*`.
 - T-F659, private folders in %TEMP%: `ProcessTempFoldersTests`, `CliStreamStagingTests.Create_InAFolderOthersMayChange_*` (a parent that lets in Authenticated Users),
-  `TarSandboxedServiceDuplicateNamesTests.CompressAsync_TheCopyOf*` (looked at while tar.exe is about to start), `QuarantineLocationTests.AJunction_IsJudgedByItsOwnOwner`.
+  `TarSandboxedServiceDuplicateNamesTests.CompressAsync_TheCopyOf*` (looked at while tar.exe is about to start), `QuarantineLocationTests.AJunction_IsJudgedByItsOwnOwner`,
+  `FirstPassCopyTests.TheFolder_TakesNoPermissionsFromTheOneAbove`, `TempOwnerTests.Sweep_LocalTemp_OnlyWhatThisAccountOwns`.
 - T-F658, the helper's data through a pipe: `ArchiveHelperProtocolTests.Extract_*` (the bytes, holes, a file instead of a pipe),
   `HelperReaderTests.Pipe_*` (a fake helper through `HelperReader.ExtractRun` that sends less, more, another listing, no `D`),
   `ExtractForScan_WhileTheHelperRuns_...` (its sandbox cannot reach the scan's files), `ExtractForScan_ItsFolderTakesNothingFromTemp`

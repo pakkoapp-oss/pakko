@@ -49,7 +49,6 @@ public sealed partial class QuarantineFilesOwnerTests
         ("TarSandboxedService.cs", "File.WriteAllBytes(excludeListPath, TarCommandLineEncoding.EncodeLines(excludePatterns))", 1, "creation's exclude list, Pakko's name"),
         ("TarSandboxedService.cs", "File.Exists(path)", 2, "a source the user chose (creation); and a best-effort delete of creation's own temp file"),
         ("TarSandboxedService.cs", "Directory.Delete(junction, recursive: false)", 1, "creation's staging junction, Pakko's name"),
-        ("TarSandboxedService.cs", "Directory.Delete(stagingDir, recursive: true)", 1, "creation's staging folder, Pakko's name"),
         ("TarSandboxedService.cs", "File.Delete(path)", 1, "creation's own temp file"),
         ("TarSandboxedService.cs", "Path.GetFullPath(sourcePath)", 1, "a source the user chose (creation)"),
         ("TarSandboxedService.cs", "Directory.Exists", 1, "a method group over the sources the user chose (creation)"),

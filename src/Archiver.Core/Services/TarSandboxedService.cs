@@ -1951,7 +1951,7 @@ public sealed partial class TarSandboxedService : ITarService
                 return; // the staging folder stays in %TEMP% rather than risk the junction's target
             }
         }
-        try { Directory.Delete(stagingDir, recursive: true); } catch { /* best-effort */ }
+        TempOwner.TryRemove(stagingDir);
     }
 
     private static void TryDeleteBestEffort(string path)

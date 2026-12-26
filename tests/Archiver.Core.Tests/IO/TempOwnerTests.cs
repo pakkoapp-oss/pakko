@@ -425,6 +425,58 @@ public sealed class TempOwnerTests : IDisposable
         Path.GetDirectoryName(folder).Should().Be(parent);
     }
 
+    [Theory]
+    [InlineData(@"T:\PakkoPreview", @"T:\", true)]
+    [InlineData(@"T:\Temp\PakkoPreview", @"T:\Temp\", true)]
+    [InlineData(@"T:\", @"T:\", false)]
+    [InlineData(@"T:\Temp\", @"T:\Temp", false)]
+    [InlineData(@"T:\Temporary", @"T:\Temp", false)]
+    [InlineData(@"U:\PakkoPreview", @"T:\", false)]
+    public void IsBelow_ADriveRootToo(string directory, string root, bool expected) =>
+        TempOwner.IsBelow(directory, root).Should().Be(expected);
+
+    // T-F659: in a %TEMP% others can write to, an entry of another account's may be a trap for the sweep.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Sweep_LocalTemp_OnlyWhatThisAccountOwns(bool ours)
+    {
+        string dead = Dir("PakkoPreview_m00000000-1-1-" + Guid32);
+        var probe = new TempOwnerProbe("00000000", (_, _) => false, _now) { IsOurs = _ => ours };
+
+        TempOwner.SweepStale(_temp.Path, "PakkoPreview_", "", TempScope.LocalTemp(TimeSpan.FromDays(1)), probe);
+
+        Directory.Exists(dead).Should().Be(!ours);
+    }
+
+    [Fact]
+    public void IsOurs_ByTheOwner_FalseWhereItCannotBeRead()
+    {
+        TempOwner.IsOurs(_temp.Path).Should().BeTrue();
+        TempOwner.IsOurs(Environment.GetFolderPath(Environment.SpecialFolder.Windows)).Should().BeFalse("TrustedInstaller owns it");
+        TempOwner.IsOurs(Path.Combine(_temp.Path, "missing")).Should().BeFalse();
+    }
+
+    [Fact]
+    public void NewPrivateFolder_LongerThanMaxPath_IsMade()
+    {
+        string parent = Path.Combine(_temp.Path, new string('a', 120), new string('b', 120));
+
+        string folder = TempOwner.NewPrivateFolder(parent, "PakkoPreview_");
+
+        Directory.Exists(folder).Should().BeTrue();
+    }
+
+    [Fact]
+    public void CreatePrivate_ParentMissing_IsMadeToo()
+    {
+        string folder = Path.Combine(_temp.Path, "missing", "PakkoTarStage_x");
+
+        TempOwner.CreatePrivate(folder);
+
+        Directory.Exists(folder).Should().BeTrue();
+    }
+
     [Fact]
     public void NewPrivateFolder_ParentIsAFile_ThrowsIOException()
     {

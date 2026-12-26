@@ -59,7 +59,7 @@ internal sealed class FirstPassCopy : IDisposable
         long limit = LimitFor(decompressedBound, ArchiveEntrySecurity.GetAvailableFreeSpace(workNear));
         if (limit == 0)
             return null;
-        var root = WorkRoot.ForArchiveNear(workNear);
+        var root = WorkRoot.PrivateNear(workNear);
         try
         {
             var file = new FileStream(root.NewFile("tar", ""), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 0, FileOptions.DeleteOnClose);
