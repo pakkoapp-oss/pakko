@@ -81,4 +81,15 @@ public sealed class BrowseNavigationTests
     [InlineData(null)]
     public void KeepsOpenUnlisted_WithoutRecoveryFiles_NeverStaysOpen(MessageCode? listingError) =>
         BrowseNavigation.KeepsOpenUnlisted(hasRecoveryFiles: false, listingError).Should().BeFalse();
+
+    // T-F660: a nested archive is open as a temporary copy; a file put beside that copy went with it on Up
+    // or when the window closed.
+    [Theory]
+    [InlineData(@"C:\Temp\PakkoNested_x\inner.zip", "inner.zip", new[] { @"D:\files\outer.zip" }, @"D:\files\inner")]
+    [InlineData(@"C:\Temp\PakkoNested_y\deep.tar.gz", "deep.tar.gz", new[] { @"C:\Temp\PakkoNested_x\inner.zip", @"D:\files\outer.zip" }, @"D:\files\deep")]
+    [InlineData(@"C:\Temp\PakkoNested_x\inner.zip", "inner.zip", new[] { @"D:\outer.zip" }, @"D:\inner")]
+    [InlineData(@"D:\files\outer.zip", null, new string[0], @"D:\files\outer")]
+    [InlineData(@"D:\", null, new string[0], null)]
+    public void FolderBesideArchive_IsBesideTheArchiveTheUserHas(string open, string? nestedName, string[] outer, string? expected) =>
+        BrowseNavigation.FolderBesideArchive(open, nestedName, outer).Should().Be(expected);
 }

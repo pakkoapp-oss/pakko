@@ -2271,7 +2271,7 @@ public sealed partial class MainViewModel : ObservableObject
     // boundary (see SECURITY.md's T-F97 section), not just an inconvenience — 7-Zip/NanaZip have
     // no such allowlist at all and unconditionally ShellExecute anything, including .exe (see
     // DECISIONS.md's T-F109 entry for the real source trace). Pakko instead warns first, and on
-    // confirmation extracts just that one entry into a dedicated subfolder next to the archive
+    // confirmation extracts just that one entry into a dedicated subfolder next to the archive the user has
     // (ArchiveNaming.GetBaseName, same helper T-F103's smart-foldering uses) — deliberately not
     // the user's Destination field, which is for bulk Extract Selected/All, not a one-off warned
     // extraction. Reuses the same RunExtractAsync sequence (bomb-confirm callback, progress,
@@ -2285,8 +2285,9 @@ public sealed partial class MainViewModel : ObservableObject
             _res.GetString("UnsafePreviewConfirmMessage").Replace("{0}", entry.Name));
         if (!confirmed) return;
 
-        string archiveDir = Path.GetDirectoryName(BrowsedArchivePath) ?? DestinationPath;
-        string destDir = Path.Combine(archiveDir, ArchiveNaming.GetFolderName(BrowsedArchivePath));
+        string destDir = BrowseNavigation.FolderBesideArchive(
+                BrowsedArchivePath, _currentNestedScopeDir is null ? null : _currentLevelDisplayName, _browseStack.Select(level => level.ArchivePath))
+            ?? Path.Combine(DestinationPath, ArchiveNaming.GetFolderName(BrowsedArchivePath));
         await RunExtractAsync((string[])[BrowsedArchivePath], (string[])[entry.FullPath], destDir, fromBrowser: true,
             allowDeleteAfter: Location.OffersDeleteAfter);
     }

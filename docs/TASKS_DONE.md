@@ -19014,3 +19014,14 @@ drive can let other accounts in. Reasons and what was rejected: `docs/DECISIONS.
 - [x] `SECURITY.md` rewritten for readers (the user, 2026-12-26): a summary, a contents list, one subsection per risk; its outdated statements corrected against the code.
 - **CHANGELOG, next release:** "Files opened from inside an archive, and what `pakko -si`/`-so` keeps on the disk while it runs, are closed to other ordinary accounts, even when the
   temporary folder is on a drive they can open." "Pakko no longer deletes files behind a link put in place of one of its temporary folders."
+
+### T-F660 - a file extracted from a nested archive after the warning went with the nested archive (P1, found by T-F659's review, 2026-12-26)
+
+In an archive opened inside another, a double-click on a file outside the preview list warns and then extracts it into a folder "next to the archive". That was the
+temporary copy's folder, so going Up or closing the window deleted the file.
+
+- [x] It goes next to the outermost archive, in a folder named after the nested one (`BrowseNavigation.FolderBesideArchive`; seen red).
+- [x] The other actions of a nested archive checked: Extract Selected and Extract All go to the chosen destination, set when the outer archive was opened; Repair is hidden there.
+- [x] Tests: `BrowseNavigationTests.FolderBesideArchive_*`; smoke `APP-006`.
+- **CHANGELOG, next release:** "A file extracted from an archive inside another archive, after the warning that its type cannot be opened safely, is no longer deleted when you go up or close the
+  window: it goes next to the outer archive."

@@ -1,4 +1,5 @@
 using Archiver.Core.Models;
+using Archiver.Core.Services;
 
 namespace Archiver.App.Core;
 
@@ -84,4 +85,17 @@ public static class BrowseNavigation
     /// </summary>
     public static bool KeepsOpenUnlisted(bool hasRecoveryFiles, MessageCode? listingError) =>
         hasRecoveryFiles && listingError is not (MessageCode.FormatBlocked or MessageCode.TarExtractionDisabled);
+
+    /// <summary>
+    /// Where a single file goes after the warning about its type (T-F109): a folder named after the open
+    /// archive, next to it. T-F660: a nested archive is open as a temporary copy, whose folder goes with it, so
+    /// there it is next to the outermost archive, the one the user has. Null when that has no folder.
+    /// </summary>
+    /// <param name="openArchivePath">The file the browser has open.</param>
+    /// <param name="nestedName">The open archive's own name when it is nested; null when it is not.</param>
+    /// <param name="outerArchives">The archives a nested one was opened from, the nearest first.</param>
+    public static string? FolderBesideArchive(string openArchivePath, string? nestedName, IEnumerable<string?> outerArchives) =>
+        Path.GetDirectoryName(outerArchives.LastOrDefault() ?? openArchivePath) is { } folder
+            ? Path.Combine(folder, ArchiveNaming.GetFolderName(nestedName ?? openArchivePath))
+            : null;
 }
