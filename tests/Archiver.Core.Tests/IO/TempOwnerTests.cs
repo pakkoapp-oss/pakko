@@ -762,6 +762,95 @@ public sealed class TempOwnerTests : IDisposable
         Directory.Exists(folder).Should().BeFalse();
     }
 
+    // The folder is listed a buffer at a time, about 680 of these names: a held file at the end of one ended the
+    // whole folder's removal, and all that is listed after it stayed.
+    [Fact]
+    public void TryRemove_FilesHeldAcrossTheEndOfAListingBuffer_TheRestIsRemoved()
+    {
+        string folder = Path.Combine(_temp.Path, "many");
+        Directory.CreateDirectory(folder);
+        string[] files = [.. Enumerable.Range(0, 1500).Select(i => Path.Combine(folder, $"file{i:0000}.txt"))];
+        foreach (string file in files)
+            File.WriteAllText(file, "x");
+        string[] held = files[600..760];
+        FileStream[] handles = [.. held.Select(file => new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))];
+        try
+        {
+            TempOwner.TryRemove(folder).Should().BeFalse();
+
+            Directory.GetFiles(folder).Should().BeEquivalentTo(held);
+        }
+        finally
+        {
+            foreach (FileStream handle in handles)
+                handle.Dispose();
+        }
+    }
+
+    // T-F527: a sandboxed run's folder that can be listed but lets nothing in it be deleted, with a junction
+    // that lets the user nothing: the junction is given back as itself, never what it leads to.
+    [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public void TryRemoveQuarantine_ALockedJunctionInAListableFolder_IsRemovedAsALink()
+    {
+        string outside = Dir("outside");
+        string outsideDacl = RawDacl.Sddl(outside);
+        string root = Path.Combine(_temp.Path, TempOwner.NewName(".pakko-sandbox-"));
+        string folder = Path.Combine(root, "x");
+        Directory.CreateDirectory(folder);
+        string link = Path.Combine(folder, "link");
+        DirectoryJunction.Create(link, outside);
+        RawDacl.Write(link, "D:P(A;;FA;;;SY)");
+        RawDacl.Write(folder, "D:P(A;;0x1200a9;;;WD)");
+
+        TempOwner.TryRemoveQuarantine(root).Should().BeTrue();
+
+        Directory.Exists(root).Should().BeFalse();
+        File.Exists(Path.Combine(outside, "sub", "staged.txt")).Should().BeTrue();
+        RawDacl.Sddl(outside).Should().Be(outsideDacl);
+    }
+
+    // A quarantine's sweep may write a DACL, so next to a destination too it takes only what this account owns.
+    [Fact]
+    public void Sweep_WithTakeBack_LeavesWhatAnotherAccountOwns()
+    {
+        string planted = Dir(".pakko-sandbox-m00000000-1-1-" + Guid32);
+        var probe = new TempOwnerProbe("00000000", (_, _) => false, _now) { IsOurs = _ => false };
+
+        TempOwner.SweepStale(_temp.Path, ".pakko-sandbox-", "", TempScope.Destination with { TakeBack = true }, probe);
+
+        Directory.Exists(planted).Should().BeTrue();
+    }
+
+    [Fact]
+    public void TryRemove_NameLongerThanWindowsCanHold_RefusedWithoutThrowing() =>
+        TempOwner.TryRemove(@"\\?\" + Path.Combine(_temp.Path, new string('n', 20_000))).Should().BeFalse();
+
+    // An empty last name would be the folder above itself, and empty it: at a drive's root, the drive.
+    [Fact]
+    public void TryRemove_LiteralPathWithSeparatorsToSpare_RemovesNothing()
+    {
+        string folder = Dir("staging");
+
+        TempOwner.TryRemove(@"\\?\" + folder + @"\\\").Should().BeFalse();
+
+        File.Exists(Path.Combine(folder, "sub", "staged.txt")).Should().BeTrue();
+    }
+
+    // One name is found by a pattern Windows matches, which must take what StartsWith took: any case, and no more.
+    [Fact]
+    public void Sweep_ByOnePrefix_TakesAnyCaseAndNothingElse()
+    {
+        string upper = Dir("PAKKOPREVIEW_m00000000-1-1-" + Guid32);
+        string other = Dir("Pakko_Preview_m00000000-1-1-" + Guid32);
+        Directory.SetCreationTimeUtc(other, _now.AddDays(-30));
+
+        TempOwner.SweepStale(_temp.Path, "PakkoPreview_", "", TempScope.LocalTemp(TimeSpan.FromDays(1)), new TempOwnerProbe("00000000", (_, _) => false, _now));
+
+        Directory.Exists(upper).Should().BeFalse();
+        Directory.Exists(other).Should().BeTrue();
+    }
+
     [Fact]
     public void TryRemove_ParentMissing_IsGone() =>
         TempOwner.TryRemove(Path.Combine(_temp.Path, "missing", "x")).Should().BeTrue();
