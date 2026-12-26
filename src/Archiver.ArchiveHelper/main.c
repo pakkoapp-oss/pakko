@@ -510,6 +510,20 @@ static void report_progress(const unsigned __int64 *testIndex, unsigned __int64 
     *reported = end;
 }
 
+/* Moves *end to where a block of an entry's data ends; 0, or the failure the block is. What went into the
+   pipe cannot be written over; a Test refuses it too, so what passes extracts. */
+static __int64 take_block(la_int64_t offset, size_t length, la_int64_t declared, unsigned __int64 room, unsigned __int64 *end)
+{
+    const unsigned __int64 start = (unsigned __int64)offset;
+    if (offset < 0 || start + length < start || (length > 0 && start < *end))
+        return FAIL_OFFSET;
+    if (start + length > *end)
+        *end = start + length;
+    if (declared >= 0 && *end > (unsigned __int64)declared)
+        return FAIL_OVERRUN;
+    return *end > room ? FAIL_TOTAL : 0;
+}
+
 /* Reads one entry's data; with write (T-F658) sends it to the pipe, holes as zeros, so exactly *bytes
    bytes of it go there. The total is charged with the entry's logical end, not its data bytes: a sparse
    entry claiming terabytes is stopped before the bytes that would reach them. */
@@ -531,17 +545,9 @@ static int copy_entry(void *ar, void *e, const unsigned __int64 *testIndex, int 
         /* A warning on the data is the entry's damage (a 7z or RAR CRC mismatch): a failure. */
         if (r != ARCHIVE_OK)
             return report_failure(ar, r);
-        if (offset < 0 || (unsigned __int64)offset + length < (unsigned __int64)offset)
-            return report_own_failure(FAIL_OFFSET);
-        /* What went into the pipe cannot be written over; a Test refuses it too, so what passes extracts. */
-        if (length > 0 && (unsigned __int64)offset < sent)
-            return report_own_failure(FAIL_OFFSET);
-        if ((unsigned __int64)offset + length > end)
-            end = (unsigned __int64)offset + length;
-        if (declared >= 0 && end > (unsigned __int64)declared)
-            return report_own_failure(FAIL_OVERRUN);
-        if (end > room)
-            return report_own_failure(FAIL_TOTAL);
+        const __int64 failure = take_block(offset, length, declared, room, &end);
+        if (failure != 0)
+            return report_own_failure(failure);
         if (write && end > sent && (write_zeros(end - length - sent) != EXIT_DONE || write_out(block, length) != EXIT_DONE))
             return EXIT_WRITE;
         report_progress(testIndex, end, &reported);
