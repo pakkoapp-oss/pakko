@@ -10,6 +10,35 @@ the technical account of any task named here.
 
 ---
 
+## v1.14.4 — 2026-12-26
+
+Pakko's temporary folders are closed to other accounts of the computer, a file extracted from an archive inside
+another archive is no longer lost, and extracting 7z, RAR and compressed tar archives is faster.
+
+### Security
+
+- **T-F659** - files opened from inside an archive, and what `pakko -si` and `-so` keep in the temporary folder while
+  they run, are closed to other ordinary accounts, also when the temporary folder is on a drive they can open.
+- **T-F659** - Pakko no longer deletes files behind a link that another account put in place of one of its temporary
+  folders. A network folder that tells no file numbers is the exception (`SECURITY.md`).
+
+### Changed
+
+- **T-F658** - extracting a 7z, RAR, CAB, ISO, cpio or ar of many files takes a quarter to two fifths less time. One
+  large file takes as long as before. Pause now works while these archives are extracted.
+- **T-F656** - extracting a tar.bz2, tar.xz, tar.lzma, tar.lz or tar.Z takes a third to almost a half less time: it is
+  decompressed once instead of twice. Meanwhile Pakko keeps the decompressed tar beside the destination, never in
+  more than half of the free space.
+
+### Fixed
+
+- **T-F660** - a file extracted from an archive inside another archive, after the warning that its type cannot be
+  opened safely, is no longer deleted when you go up or close the window: it goes next to the outer archive.
+- **T-F660** - such a file goes into one folder named after the archive, not into two, one inside the other.
+- **T-F656** - the free space Pakko counts with is that of the drive the files go to, also below a mounted folder.
+
+---
+
 ## v1.14.3 — 2026-12-25
 
 Extracting tar archives is faster, and two cases where an extracted file could be lost without a word are fixed.
