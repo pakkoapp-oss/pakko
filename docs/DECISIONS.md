@@ -15104,6 +15104,11 @@ user, SYSTEM and Administrators.
 to, so with a junction there it deleted every file and folder behind it. T-F511 had closed that for the CLI only. Both now go through one check in
 `TempOwner` (`IsOwnFolderInTemp`). The same check took `%TEMP%\`, with its last separator, for a folder inside `%TEMP%`; no caller passed it, and it is refused now.
 
+**What the sweep costs.** `%TEMP%` itself is now listed once per kind at each start. With 20,000 entries in it that took `pakko l` from 148 to 213 ms, so a sweep for one
+prefix now lists by a pattern: 149 ms.
+
+**On the device** (1.14.3.7): Notepad (a packaged app) and XnView open previews from these folders; a nested archive's folder goes on the way up, the previews with the window.
+
 **Older versions.** Their fixed folders are still swept at the start, and a folder of a v1.14.3 window that still runs is kept however old it is.
 
 Siblings: a file or folder with the user's data in `%TEMP%` lets in only the user, SYSTEM and Administrators; `GetTempPath` in `src`: 19 lines = fixed 4 (previews, nested

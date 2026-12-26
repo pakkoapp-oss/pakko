@@ -236,7 +236,9 @@ public static class TempOwner
         List<(FileSystemInfo Entry, string Prefix, string Suffix)> entries;
         try
         {
-            entries = [.. new DirectoryInfo(directory).EnumerateFileSystemInfos()
+            // T-F659: %TEMP% can hold tens of thousands of entries; with a pattern only the matches become objects.
+            string pattern = names.Count == 1 ? names[0].Prefix + "*" : "*";
+            entries = [.. new DirectoryInfo(directory).EnumerateFileSystemInfos(pattern)
                 .Select(e => (Entry: e, Name: names.FirstOrDefault(n => e.Name.StartsWith(n.Prefix, StringComparison.OrdinalIgnoreCase))))
                 .Where(m => m.Name.Prefix is not null)
                 .Select(m => (m.Entry, m.Name.Prefix, m.Name.Suffix))];
