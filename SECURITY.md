@@ -648,6 +648,10 @@ first pass, the names, `ArchiveLimits`, the declared lengths, the bomb gate, MOT
   there as whole);
 - the first pass is bounded as the helper's own reading is, by the job's processor time and the entry
   limits; every later pass may decompress at most what the first read, counted by the helper and by Pakko;
+- for an extraction or an antivirus scan the first pass may keep the decompressed tar in a hidden work folder
+  beside the destination (T-F656), in a new file nobody else can open while Pakko works and that goes when it is
+  closed. It holds at most half of the free space and 1000 times the archive's size. The second pass reads it only
+  after the helper confirmed the whole stream; every name is still checked before a file is written;
 - the archive is held against writes for the reader's life, and each pass must list what the first did;
 - Pakko's copy of the pipe's write end closes once the helper holds its own, so a helper that stops
   cannot leave Pakko waiting; disposing or cancelling the stream ends the helper first.
