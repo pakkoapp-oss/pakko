@@ -408,13 +408,16 @@ internal sealed partial class HeldFolder : IDisposable
             if (name is not ("." or ".."))
             {
                 entries.Add(new HeldEntry(name, (FileAttributes)BinaryPrimitives.ReadUInt32LittleEndian(entry[56..]), BinaryPrimitives.ReadInt64LittleEndian(entry[8..]),
-                    volume is { } on ? PathIdentity.FileNumber(on, BinaryPrimitives.ReadUInt64LittleEndian(entry[72..])) : null));
+                    ListedNumber(entry, volume)));
             }
             if (next == 0)
                 return entries;
             offset += (int)next;
         }
     }
+
+    private static (uint Volume, ulong Number)? ListedNumber(ReadOnlySpan<byte> entry, uint? volume) =>
+        volume is { } on ? PathIdentity.FileNumber(on, BinaryPrimitives.ReadUInt64LittleEndian(entry[72..])) : null;
 
     private int List(SafeFileHandle folder, byte[] buffer, nint pattern)
     {
