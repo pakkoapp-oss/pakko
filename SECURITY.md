@@ -529,14 +529,21 @@ What does not change, and what is new:
 - **Same sandbox as `tar.exe`:** the same AppContainer (no capabilities, no network), Job Object and
   quarantine; the archive arrives as an inherited read-only stdin handle.
 - **No name from the archive becomes a path in the sandbox.** The helper never calls
-  `archive_write_disk`; it writes each selected regular file as `out\<index>` and refuses a selected
-  link or device entry. Pakko then places the files by their exact names through the same checks as
+  `archive_write_disk` and, since T-F658, writes no file when it extracts: it sends the data of each selected
+  regular file into a pipe and refuses a selected
+  link or device entry. Pakko writes the files by their exact names through the same checks as
   ZIP (`ArchiveEntrySecurity`, `EntryDiskName`), so traversal, absolute, ADS and reserved names, links
   and case or Unicode collisions are judged in one place.
 - **Only the formats and filters Pakko names are enabled**, never libarchive's "all": that would add
   mtree, which reads local files by the paths it lists, and filters that start an external program.
 - **The helper is treated as compromisable**, like `tar.exe`: everything it prints is parsed as
-  untrusted input, and `out\` is read only for the expected file names. Any sandboxed reader's file
+  untrusted input. **While it extracts (T-F658) Pakko gives it no folder it may write in**: not its
+  work folder, the staging folder, the folder of the antivirus scan or the destination. Only a destination whose own
+  permissions let every app package write lets this sandbox write there too, as they do any packaged app. Pakko takes no file
+  from the helper. It cuts the pipe's bytes by the sizes of its own first listing, and an archive's files are
+  kept only when the helper exited 0 with its `D` line, listed again exactly what the scan had listed, reported each
+  selected file at its listed size, and sent the sum of those sizes and not a byte more; anything else
+  deletes what was staged. A compromised helper can still send wrong content, as any reader could. `tar.exe` keeps the quarantine, and its file
   moves out only with one name, no named stream (a stream would move out with it unseen by the
   antivirus scan), no link and no AppContainer entry of its own, asked through the handle that
   moves it (T-F474, below). The copy
@@ -705,7 +712,7 @@ ran as one AppContainer SID, a reader of another operation running at the same t
   read or change another archive's reader running at the same time. Each operation now gets a new
   AppContainer profile, deleted when it ends; a killed run's is removed by the next run. A reader
   can open no process of another operation, nor reach its quarantine, nor list the quarantine parent.
-- **The quarantine sits next to the destination (T-F524, v1.11).** An extraction's quarantine is a
+- **`tar.exe`'s quarantine sits next to the destination (T-F524, v1.11; since T-F658 the helper's extraction has none).** Its quarantine is a
   hidden `.pakko-sandbox-<owner>-<random>` folder in the destination's nearest existing folder,
   when that folder is on another volume than `%TEMP%`'s and the user profile's, so the files leave it
   by a rename on one volume and nothing of the archive is written to the system drive first. On those
@@ -720,12 +727,11 @@ ran as one AppContainer SID, a reader of another operation running at the same t
   them in and, lacking WRITE_OWNER, kept the sandbox's label on every file leaving it. `PakkoTarSandbox`,
   the folder above the roots and the helper's copy, is private the same way; one an older Pakko made
   with `%TEMP%`'s entries is given that DACL, and one owned by
-  neither the user, Administrators (an elevated Pakko made it) nor SYSTEM is refused. The helper's copy runs from `%TEMP%` either way, and with
-  Controlled Folder Access in block mode the helper's quarantine stays there too: Defender refused
-  the unsigned helper writing into `Documents` (measured), while it let tar.exe through. Block mode
-  is read from the local setting, Group Policy and MDM (each measured); set by another channel,
-  with a protected folder on another volume, the helper's extraction there fails with Defender's
-  notice instead (T-F526). No folder
+  neither the user, Administrators (an elevated Pakko made it) nor SYSTEM is refused. The helper's copy runs from `%TEMP%` either way. With
+  Controlled Folder Access in block mode Defender refused
+  the unsigned helper writing into `Documents` (measured), while it let tar.exe through, so
+  a 7z is then created by `tar.exe`. Block mode
+  is read from the local setting, Group Policy and MDM (each measured, T-F526). No folder
   above a quarantine gets an entry for the sandbox: an AppContainer token keeps "Bypass traverse
   checking" (measured on Windows 11 and 10), and it cannot list or write those folders.
 - **What is left after a crash:** a run killed before its scope ended leaves the quarantine in the

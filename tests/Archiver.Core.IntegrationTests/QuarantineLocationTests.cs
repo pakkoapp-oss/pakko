@@ -134,7 +134,7 @@ public sealed class QuarantineLocationTests : IDisposable
     {
         using TarSandboxScope scope = await TarSandboxScope.CreateAsync(Archive(("a.txt", "a")), needsOutputDir: true, CancellationToken.None);
 
-        scope.NearDestination.Should().BeFalse();
+        scope.QuarantineRoot.Should().StartWith(Path.Combine(Path.GetTempPath(), "PakkoTarSandbox"));
         DirectorySecurity root = new DirectoryInfo(scope.QuarantineRoot).GetAccessControl();
         root.AreAccessRulesProtected.Should().BeTrue();
         root.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
@@ -226,26 +226,10 @@ public sealed class QuarantineLocationTests : IDisposable
         Directory.Exists(live).Should().BeTrue();
     }
 
-    // T-F555: the profile is named from the root the scope was made with; after T-F526's move the root is
-    // another, so the scope keeps the profile's name and the sandbox it names stays the scope's own.
-    [Fact]
-    public async Task Scope_MovedToTemp_StillNamesItsOwnSandbox()
-    {
-        using TarSandboxScope scope = await TarSandboxScope.CreateAsync(Archive(("a.txt", "a")), needsOutputDir: true, CancellationToken.None, nearFolder: _temp.Path);
-        string named = scope.SandboxName;
-
-        scope.MoveQuarantineToTemp();
-
-        scope.SandboxName.Should().Be(named);
-        new AppContainerProfile(scope.SandboxName).IsRegisteredOnWindows().Should().BeTrue();
-        (await CmdAsync(scope, @"echo x> out\own.txt")).Should().Be(0, "the moved scope's own sandbox still writes its out\\");
-    }
-
     // --- Through the readers and the service ---
 
-    [Theory]
-    [MemberData(nameof(HelperReaderTests.Backends), MemberType = typeof(HelperReaderTests))]
-    public async Task Reader_WithADestination_QuarantinesNextToIt_AndLeavesNothing(string backend)
+    [Fact]
+    public async Task TarExe_WithADestination_QuarantinesNextToIt_AndLeavesNothing()
     {
         string? folder = OtherFixedVolumeFolder();
         if (folder is null)
@@ -255,15 +239,13 @@ public sealed class QuarantineLocationTests : IDisposable
             string destination = Path.Combine(folder, "dest");
             string[] quarantined;
             using (ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-                       Archive(("a.txt", "a")), true, new ReaderChoice(null, null, backend == HelperReaderTests.Helper ? HelperSetupFor() : null), CancellationToken.None, destination: destination))
+                       Archive(("a.txt", "a")), true, new ReaderChoice(null, null), CancellationToken.None, destination: destination))
             {
                 await reader.ScanAsync(CancellationToken.None);
                 await reader.SelectForExtractAsync(null, null, CancellationToken.None);
                 IQuarantinedEntries quarantine = await reader.ExtractAsync(null, [], CancellationToken.None);
                 quarantined = [.. quarantine.Files().Select(f => f.Path)];
-                // The helper's copy runs from %TEMP%, never from the user's folder.
-                Directory.GetDirectories(folder, QuarantineLocation.RootPrefix + "*")
-                    .Should().ContainSingle().Which.Should().Match(root => !Directory.Exists(Path.Combine(root, "bin")));
+                Directory.GetDirectories(folder, QuarantineLocation.RootPrefix + "*").Should().ContainSingle();
             }
 
             quarantined.Should().ContainSingle().Which.Should().StartWith(Path.Combine(folder, QuarantineLocation.RootPrefix));
@@ -276,14 +258,34 @@ public sealed class QuarantineLocationTests : IDisposable
         }
     }
 
+    // T-F658: the helper writes into no folder, so its scope is under %TEMP% whatever the destination.
+    [Fact]
+    public async Task Helper_WithADestination_MakesNoFolderNextToIt()
+    {
+        string folder = ServiceFolder();
+        using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
+            Archive(("a.txt", "a")), true, new ReaderChoice(null, null, HelperSetupFor()), CancellationToken.None, destination: Path.Combine(folder, "dest"));
+        await reader.ScanAsync(CancellationToken.None);
+        await reader.SelectForExtractAsync(null, null, CancellationToken.None);
+        bool written = false;
+
+        await ((IWritesInPlace)reader).WriteSelectedAsync((_, _, copy) =>
+        {
+            copy(Stream.Null);
+            written = true;
+            Directory.GetFileSystemEntries(folder, ".pakko*", SearchOption.AllDirectories).Should().BeEmpty();
+        }, null, null, CancellationToken.None);
+
+        written.Should().BeTrue();
+    }
+
     // A destination on the volume of %TEMP% (Documents, the Desktop) quarantines in %TEMP%, as before.
-    [Theory]
-    [MemberData(nameof(HelperReaderTests.Backends), MemberType = typeof(HelperReaderTests))]
-    public async Task Reader_WithADestinationOnTheVolumeOfTemp_QuarantinesInTemp(string backend)
+    [Fact]
+    public async Task TarExe_WithADestinationOnTheVolumeOfTemp_QuarantinesInTemp()
     {
         string destination = Path.Combine(_temp.Path, "dest");
         using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-            Archive(("a.txt", "a")), true, new ReaderChoice(null, null, backend == HelperReaderTests.Helper ? HelperSetupFor() : null), CancellationToken.None, destination: destination);
+            Archive(("a.txt", "a")), true, new ReaderChoice(null, null), CancellationToken.None, destination: destination);
         await reader.ScanAsync(CancellationToken.None);
         await reader.SelectForExtractAsync(null, null, CancellationToken.None);
         IQuarantinedEntries quarantine = await reader.ExtractAsync(null, [], CancellationToken.None);
@@ -453,7 +455,7 @@ public sealed class QuarantineLocationTests : IDisposable
         string tempVolume = PathIdentity.VolumeOf(_temp.Path)!.Value.VolumeRoot;
         string profileVolume = PathIdentity.VolumeOf(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))!.Value.VolumeRoot;
 
-        QuarantineLocation.NearDestination(Path.Combine(_temp.Path, "x"), byHelper: false, new FakeRegistry(), [tempVolume]).Should().BeNull();
+        QuarantineLocation.NearDestination(Path.Combine(_temp.Path, "x"), [tempVolume]).Should().BeNull();
         QuarantineLocation.VolumesKeptInTemp.Should().Equal(tempVolume, profileVolume);
     }
 
@@ -465,23 +467,13 @@ public sealed class QuarantineLocationTests : IDisposable
             return; // one volume only
         try
         {
-            QuarantineLocation.NearDestination(Path.Combine(other, "x"), byHelper: false, new FakeRegistry(), QuarantineLocation.VolumesKeptInTemp!)
+            QuarantineLocation.NearDestination(Path.Combine(other, "x"), QuarantineLocation.VolumesKeptInTemp!)
                 .Should().Be(other);
         }
         finally
         {
             Directory.Delete(other, recursive: true);
         }
-    }
-
-    [Fact]
-    public void NearDestination_ControlledFolderAccessBlocking_KeepsTheHelperInTemp_NotTarExe()
-    {
-        FakeRegistry blocking = new FakeRegistry().With(CfaLocalKey, 1);
-
-        QuarantineLocation.NearDestination(Path.Combine(_temp.Path, "x"), byHelper: true, blocking, keptInTemp: []).Should().BeNull();
-        QuarantineLocation.NearDestination(Path.Combine(_temp.Path, "x"), byHelper: false, blocking, keptInTemp: []).Should().Be(_temp.Path);
-        QuarantineLocation.NearDestination(Path.Combine(_temp.Path, "x"), byHelper: true, new FakeRegistry(), keptInTemp: []).Should().Be(_temp.Path);
     }
 
     private const string CfaLocalKey = @"SOFTWARE\Microsoft\Windows Defender\Windows Defender Exploit Guard\Controlled Folder Access";
@@ -517,7 +509,7 @@ public sealed class QuarantineLocationTests : IDisposable
 
     // No volume kept in %TEMP%: these tests run under %TEMP%, and judge the rest of the rule there.
     private static string? Near(string destination) =>
-        QuarantineLocation.NearDestination(destination, byHelper: false, new FakeRegistry(), keptInTemp: []);
+        QuarantineLocation.NearDestination(destination, keptInTemp: []);
 
     // A folder on another fixed volume than %TEMP%, where an extraction quarantines next to its
     // destination; %TEMP% on a machine with one volume.

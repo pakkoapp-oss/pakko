@@ -74,7 +74,7 @@ public sealed partial class SandboxedReaderOwnerTests
 
         string.Join(Environment.NewLine, offenders).Should().BeEmpty(
             "the archive helper's lines are parsed by ArchiveHelperOutput for HelperReader alone (T-F470)");
-        HelperCall().Matches(Code(HelperReader)).Select(m => m.Value).Should().Contain(["ArchiveHelperOutput", "RunHelperAsync("]);
+        HelperCall().Matches(Code(HelperReader)).Select(m => m.Value).Should().Contain(["ArchiveHelperOutput", "RunHelperAsync(", "RunIntoPipeAsync"]);
         // T-F576: creation runs the helper through HelperWriter alone, and it never reads an archive.
         HelperCall().Matches(Code(HelperWriter)).Select(m => m.Value).Distinct().Should().BeEquivalentTo(["ArchiveHelperOutput", "RunWriterAsync("]);
         HelperMode().Matches(Code(HelperWriter)).Select(m => m.Value).Distinct().Should().Equal(["ArchiveHelperMode.Create"]);
@@ -82,7 +82,7 @@ public sealed partial class SandboxedReaderOwnerTests
         TarExeCall().Matches(Code(HelperReader)).Select(m => m.Value).Should().Equal([ScopeOpen], "the helper's reader names nothing as tar.exe does");
         TarExeCall().Matches(Code(Gate)).Select(m => m.Value).Should().Equal([ScopeOpen], "the gate only probes");
         // T-F622: the stream .NET reads from the sandbox comes from one place, which only decompresses.
-        HelperCall().Matches(Code(Decompression)).Select(m => m.Value).Distinct().Should().BeEquivalentTo(["ArchiveHelperOutput", "RunDecompressorAsync("]);
+        HelperCall().Matches(Code(Decompression)).Select(m => m.Value).Distinct().Should().BeEquivalentTo(["ArchiveHelperOutput", "RunIntoPipeAsync"]);
         HelperMode().Matches(Code(Decompression)).Select(m => m.Value).Distinct().Should().Equal(["ArchiveHelperMode.Decompress"]);
         TarExeCall().Matches(Code(Decompression)).Select(m => m.Value).Should().Equal([ScopeOpen], "it names nothing as tar.exe does");
     }
@@ -111,7 +111,7 @@ public sealed partial class SandboxedReaderOwnerTests
     [GeneratedRegex(@"\.HelperAsync\(")]
     private static partial Regex GateHelperCall();
 
-    [GeneratedRegex(@"\bArchiveHelperOutput\b|\bRunHelperAsync\(|\bRunWriterAsync\(|\bRunDecompressorAsync\(")]
+    [GeneratedRegex(@"\bArchiveHelperOutput\b|\bRunHelperAsync\(|\bRunWriterAsync\(|\bRunIntoPipeAsync\b")]
     private static partial Regex HelperCall();
 
     private static IEnumerable<string> SourceFiles() =>

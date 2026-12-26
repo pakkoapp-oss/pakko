@@ -30,10 +30,10 @@ internal sealed class TarExeReader : ISandboxedArchiveReader
 
     internal static async Task<ISandboxedArchiveReader> OpenAsync(
         string archivePath, bool needsOutputDir, Encoding? outputEncoding, CancellationToken cancellationToken, string? nearFolder = null) =>
-        new TarExeReader(await TarSandboxScope.CreateAsync(archivePath, needsOutputDir, cancellationToken, outputEncoding, nearFolder: nearFolder)
+        On(await TarSandboxScope.CreateAsync(archivePath, needsOutputDir, cancellationToken, outputEncoding, nearFolder: nearFolder)
             .ConfigureAwait(false));
 
-    /// <summary>T-F470: a reader on a scope opened for the archive helper, for a format the helper does not read.</summary>
+    /// <summary>A reader on <paramref name="scope"/>, which it then owns.</summary>
     internal static ISandboxedArchiveReader On(TarSandboxScope scope) => new TarExeReader(scope);
 
     public void Dispose() => _scope.Dispose();

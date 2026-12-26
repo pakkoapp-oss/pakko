@@ -24,7 +24,7 @@ namespace Archiver.Core.Services.Sandbox;
 /// 2^<see cref="ZstdFrames.MaxWindowLog2"/> or anything it cannot parse leave the archive to the archive helper
 /// or tar.exe, which then read it from the start.
 /// </summary>
-internal sealed class DotNetTarReader : ISandboxedArchiveReader
+internal sealed class DotNetTarReader : ISandboxedArchiveReader, IWritesInPlace
 {
     private const int CopyBufferSize = 1 << 20;
     private const string ScanFirst = "ScanAsync comes first.";
@@ -240,7 +240,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
 
     // How far into the archive file the pass has read: the helper's position where it decompresses (T-F622).
     private static Func<long> ReadSoFar(Stream decompressed, FileStream archive) =>
-        decompressed is HelperDecompression fromSandbox ? () => fromSandbox.CompressedPosition : () => archive.Position;
+        decompressed is HelperDataStream fromSandbox ? () => fromSandbox.CompressedPosition : () => archive.Position;
 
     // T-F614: a List's rows from the first pass, up to a fixed budget; past it they are dropped and the
     // listing reads the archive again, so what is kept never grows with the archive.
@@ -363,7 +363,7 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         if (entry.EntryType == TarEntryType.GlobalExtendedAttributes || KindOf(entry.EntryType) is not { } kind)
             return null;
         return new ListedEntry(index, entry.Name, kind.Kind, kind.IsLink, kind.Kind == ListedKind.File ? entry.Length : 0,
-            Sparse: false, Encrypted: false, ModifiedUtc(entry));
+            Encrypted: false, ModifiedUtc(entry));
     }
 
     private static DateTime? ModifiedUtc(TarEntry entry) =>
@@ -583,63 +583,26 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
     public Task<IQuarantinedEntries> ExtractAsync(ExtractionPoll? poll, List<SkippedFile> skippedFiles, CancellationToken cancellationToken) =>
         throw new InvalidOperationException(".NET's files are written where the commit takes them (WriteSelectedAsync), never into a quarantine.");
 
-    /// <summary>T-F655: what <see cref="SelectForExtractAsync"/> selected, before any of it is written: the first
-    /// pass checked every name, so all of it is placed first and <see cref="WriteSelectedAsync"/> follows.</summary>
     public IndexedQuarantine SelectedFiles()
     {
         CatalogEntry[] entries = Catalog();
         int[] selected = Selected();
-        return new IndexedQuarantine(null, entries, IndexedCatalog.FilesAmong(entries, selected), [.. selected.Where(i => entries[i].IsFolder)]);
+        return new IndexedQuarantine(entries, IndexedCatalog.FilesAmong(entries, selected), [.. selected.Where(i => entries[i].IsFolder)]);
     }
 
-    /// <summary>
-    /// T-F655: one pass over the archive that hands each selected file, in archive order, to
-    /// <paramref name="write"/>: its number among <see cref="SelectedFiles"/>, its entry, and a copy to call once
-    /// with the stream to write - or with null, which reads the data past and checks it all the same.
-    /// Damage, and what <paramref name="write"/> throws, end the pass.
-    /// </summary>
-    public async Task WriteSelectedAsync(
+    public Task WriteSelectedAsync(
         Action<int, CatalogEntry, Action<Stream?>> write, ExtractionPoll? poll, PauseGate? pause, CancellationToken cancellationToken)
     {
         CatalogEntry[] entries = Catalog();
-        int[] files = IndexedCatalog.FilesAmong(entries, Selected());
-        if (files.Length == 0)
-            return;
-        // Counts only: Copy waits for the gate and stops on the token itself. An archive of empty files
-        // has no bytes to go by, so the files are counted.
-        WorkMeter? meter = poll is null ? null : new WorkMeter(PausableProgress.For(pause, poll.Progress), null,
-            done => poll.TotalBytes > 0
-                ? new WorkStep((int)Math.Min(poll.ExtractionEnd, (double)done * poll.ExtractionEnd / poll.TotalBytes), Math.Min(done, poll.TotalBytes), poll.TotalBytes)
-                : new WorkStep((int)((double)done * poll.ExtractionEnd / files.Length)),
-            cancellationToken);
-        await Task.Run(() => ReadFiles(entries, files, (n, entry, copy) =>
-        {
-            write(n, entry, copy);
-            if (poll?.TotalBytes == 0)
-                meter?.Report(1, entry.Name);
-        }, (meter is null ? null : (entry, bytes) => meter.Report(bytes, entry.Name), pause), cancellationToken), cancellationToken).ConfigureAwait(false);
+        return InPlaceWrites.WriteAsync(IndexedCatalog.FilesAmong(entries, Selected()), PassOver(entries, cancellationToken), write, poll, pause, cancellationToken);
     }
 
     private int[] Selected() => _selected ?? throw new InvalidOperationException("SelectForExtractAsync comes first.");
 
-    public async Task<ScanQuarantine> ExtractForScanAsync(IReadOnlyList<string>? selectedEntryPaths, CancellationToken cancellationToken)
+    public Task<ScanQuarantine> ExtractForScanAsync(IReadOnlyList<string>? selectedEntryPaths, CancellationToken cancellationToken)
     {
         CatalogEntry[] entries = Catalog();
-        int[] files = IndexedCatalog.FilesAmong(entries, selectedEntryPaths is { Count: > 0 }
-            ? IndexedCatalog.Expand(entries, selectedEntryPaths) : IndexedCatalog.All(entries));
-        if (files.Length == 0)
-            return new ScanQuarantine(null, [], 0, 0, false);
-        string outDir = OutDir();
-        try
-        {
-            await Task.Run(() => WriteForScan(entries, files, outDir, cancellationToken), cancellationToken).ConfigureAwait(false);
-        }
-        catch (CoreTextIOException failed)
-        {
-            return new ScanQuarantine(failed.Text, [], files.Length, files.Length, false);
-        }
-        return new ScanQuarantine(null, files.Select(i => new ScanFile(Path.Combine(outDir, IndexedCatalog.IndexName(entries[i].Index)), entries[i].Name)),
-            files.Length, files.Length, false);
+        return InPlaceWrites.ForScanAsync(entries, selectedEntryPaths, OutDir, PassOver(entries, cancellationToken), cancellationToken);
     }
 
     public Task<FirstCopiesForScan> ExtractFirstCopiesForScanAsync(CancellationToken cancellationToken) =>
@@ -746,14 +709,8 @@ internal sealed class DotNetTarReader : ISandboxedArchiveReader
         return _work.Folder("q");
     }
 
-    // For the antivirus scan: every selected file into outDir as its index, so no name becomes a path.
-    private void WriteForScan(CatalogEntry[] entries, int[] files, string outDir, CancellationToken cancellationToken) =>
-        ReadFiles(entries, files, (_, entry, copy) =>
-        {
-            string target = Path.Combine(outDir, IndexedCatalog.IndexName(entry.Index));
-            using var file = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.SequentialScan);
-            copy(file);
-        }, (null, null), cancellationToken);
+    private InPlaceWrites.Pass PassOver(CatalogEntry[] entries, CancellationToken cancellationToken) =>
+        (files, write, onBytes, pause) => ReadFiles(entries, files, write, (onBytes, pause), cancellationToken);
 
     // One pass over the archive: each selected file's data read in full through the copy it is handed,
     // checked against its declared size; every other entry's data skipped by the reader.

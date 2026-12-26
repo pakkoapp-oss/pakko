@@ -357,7 +357,7 @@ public sealed class SandboxDecompressedTarTests : IDisposable
     {
         string archive = Compressed("-J", ("zeros.bin", new string('\0', 1 << 20)));
         using TarSandboxScope scope = await TarSandboxScope.CreateAsync(archive, needsOutputDir: false, CancellationToken.None, helperSource: SharedSetup.HelperPath);
-        using var stream = HelperDecompression.Start(scope, RawArguments(ArchiveFormat.Xz), 64 * 1024, CancellationToken.None,
+        using HelperDataStream stream = HelperDecompression.Start(scope, RawArguments(ArchiveFormat.Xz), 64 * 1024, CancellationToken.None,
             helperBound: helperIgnoresIt ? long.MaxValue : null);
 
         Action read = () => stream.CopyTo(Stream.Null);
@@ -383,7 +383,7 @@ public sealed class SandboxDecompressedTarTests : IDisposable
         string archive = ExternalTarFixtureBuilder.CompressRaw(tar, "-J");
         using TarSandboxScope scope = await TarSandboxScope.CreateAsync(archive, needsOutputDir: false, CancellationToken.None, helperSource: SharedSetup.HelperPath);
         long? whole = null;
-        using var stream = HelperDecompression.Start(scope, RawArguments(ArchiveFormat.Xz), long.MaxValue, CancellationToken.None, length => whole = length);
+        using HelperDataStream stream = HelperDecompression.Start(scope, RawArguments(ArchiveFormat.Xz), long.MaxValue, CancellationToken.None, length => whole = length);
         var copy = new MemoryStream();
 
         await Task.Run(() => stream.CopyTo(copy)).WaitAsync(TimeSpan.FromMinutes(1));
@@ -477,7 +477,7 @@ public sealed class SandboxDecompressedTarTests : IDisposable
         string archive = Path.Combine(_temp.Path, "garbage.tar.xz");
         File.WriteAllBytes(archive, [0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00, .. Encoding.ASCII.GetBytes(new string('g', 4096))]);
         using TarSandboxScope scope = await TarSandboxScope.CreateAsync(archive, needsOutputDir: false, CancellationToken.None, helperSource: SharedSetup.HelperPath);
-        using var stream = HelperDecompression.Start(scope, RawArguments(ArchiveFormat.Xz), long.MaxValue, CancellationToken.None);
+        using HelperDataStream stream = HelperDecompression.Start(scope, RawArguments(ArchiveFormat.Xz), long.MaxValue, CancellationToken.None);
 
         Func<Task> read = () => Task.Run(() => stream.CopyTo(Stream.Null)).WaitAsync(TimeSpan.FromMinutes(1));
 

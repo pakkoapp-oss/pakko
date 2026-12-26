@@ -465,50 +465,16 @@ static int is_plain_file(void *e)
     return entry.filetype(e) == AE_IFREG && entry.symlink_w(e) == NULL && entry.hardlink_w(e) == NULL;
 }
 
-/* FILETIME counts 100 ns from 1601 and SetFileTime takes it below 2^63: anything outside is not
-   representable, and the file keeps the time it was written at. */
-#define UNIX_TO_1601 11644473600LL
-#define MAX_FILETIME_SECONDS (0x7FFFFFFFFFFFFFFFLL / 10000000LL - UNIX_TO_1601 - 1)
+/* The pipe extract writes entries into and decompress its stream; create's archive file. */
+static HANDLE g_archive;
 
-static int to_filetime(__int64 seconds, long nanoseconds, FILETIME *ft)
+static int write_out(const void *block, size_t length)
 {
-    ULARGE_INTEGER u;
-    if (seconds < -UNIX_TO_1601 || seconds > MAX_FILETIME_SECONDS || nanoseconds < 0 || nanoseconds >= 1000000000L)
-        return 0;
-    u.QuadPart = (unsigned __int64)(seconds + UNIX_TO_1601) * 10000000ULL + (unsigned __int64)nanoseconds / 100;
-    ft->dwLowDateTime = u.LowPart;
-    ft->dwHighDateTime = u.HighPart;
-    return 1;
-}
-
-static int open_output(unsigned __int64 index, HANDLE *file)
-{
-    wchar_t path[32] = L"out\\";
-    wchar_t digits[24];
-    int i = 24;
-    int k = 4;
-    do {
-        digits[--i] = (wchar_t)(L'0' + (int)(index % 10));
-        index /= 10;
-    } while (index != 0 && i > 0);
-    while (i < 24 && k < 31)
-        path[k++] = digits[i++];
-    path[k] = 0;
-    *file = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
-    return *file == INVALID_HANDLE_VALUE ? EXIT_WRITE : EXIT_DONE;
-}
-
-static int write_at(HANDLE file, la_int64_t offset, const void *block, size_t length)
-{
-    LARGE_INTEGER position;
     const unsigned char *p = (const unsigned char *)block;
-    position.QuadPart = offset;
-    if (!SetFilePointerEx(file, position, NULL, FILE_BEGIN))
-        return EXIT_WRITE;
     while (length > 0) {
         const DWORD chunk = length > 0x40000000u ? 0x40000000u : (DWORD)length;
         DWORD n = 0;
-        if (!WriteFile(file, p, chunk, &n, NULL) || n == 0)
+        if (!WriteFile(g_archive, p, chunk, &n, NULL) || n == 0)
             return EXIT_WRITE;
         p += n;
         length -= n;
@@ -516,21 +482,21 @@ static int write_at(HANDLE file, la_int64_t offset, const void *block, size_t le
     return EXIT_DONE;
 }
 
-/* Sets out\<index>'s length to the entry's end and its time to the entry's, when FILETIME holds it. */
-static int finish_output(HANDLE file, void *e, unsigned __int64 end)
+/* A hole of a sparse entry, as the bytes it stands for. */
+static int write_zeros(unsigned __int64 count)
 {
-    LARGE_INTEGER position;
-    FILETIME ft;
-    position.QuadPart = (LONGLONG)end;
-    if (!SetFilePointerEx(file, position, NULL, FILE_BEGIN) || !SetEndOfFile(file))
-        return EXIT_WRITE;
-    if (entry.mtime_is_set(e) && to_filetime(entry.mtime(e), entry.mtime_nsec(e), &ft) && !SetFileTime(file, NULL, NULL, &ft))
-        return EXIT_WRITE;
+    static unsigned char zeros[65536]; /* never written; const would put 64 KB of zeros in the file */
+    while (count > 0) {
+        const size_t chunk = count < sizeof zeros ? (size_t)count : sizeof zeros;
+        if (write_out(zeros, chunk) != EXIT_DONE)
+            return EXIT_WRITE;
+        count -= chunk;
+    }
     return EXIT_DONE;
 }
 
 /* T-F479: in a test (testIndex set), a "P" line, written through, each time the entry's end grew by
-   PROGRESS_STEP. Extract's bar is Pakko's poll of out\; only a test has no file to poll. */
+   PROGRESS_STEP. Extract needs none: Pakko counts the bytes it reads from the pipe. */
 static void report_progress(const unsigned __int64 *testIndex, unsigned __int64 end, unsigned __int64 *reported)
 {
     if (testIndex == NULL || end - *reported < PROGRESS_STEP)
@@ -544,11 +510,10 @@ static void report_progress(const unsigned __int64 *testIndex, unsigned __int64 
     *reported = end;
 }
 
-/* Reads one entry's data; writes it to out\<index> when file is not INVALID_HANDLE_VALUE. The
-   total is charged with the entry's logical end, not its data bytes: a hole costs the disk what data
-   does (NTFS zero-fills up to the end), so a sparse entry claiming terabytes is stopped before the
-   write that would reach them. */
-static int copy_entry(void *ar, void *e, const unsigned __int64 *testIndex, HANDLE file, unsigned __int64 *total, unsigned __int64 maxTotal, unsigned __int64 *bytes)
+/* Reads one entry's data; with write (T-F658) sends it to the pipe, holes as zeros, so exactly *bytes
+   bytes of it go there. The total is charged with the entry's logical end, not its data bytes: a sparse
+   entry claiming terabytes is stopped before the bytes that would reach them. */
+static int copy_entry(void *ar, void *e, const unsigned __int64 *testIndex, int write, unsigned __int64 *total, unsigned __int64 maxTotal, unsigned __int64 *bytes)
 {
     const la_int64_t declared = entry.size_is_set(e) ? entry.size(e) : -1;
     const unsigned __int64 room = maxTotal >= *total ? maxTotal - *total : 0;
@@ -559,6 +524,7 @@ static int copy_entry(void *ar, void *e, const unsigned __int64 *testIndex, HAND
         const void *block = NULL;
         size_t length = 0;
         la_int64_t offset = 0;
+        const unsigned __int64 sent = end;
         const int r = la.data_block(ar, &block, &length, &offset);
         if (r == ARCHIVE_EOF)
             break;
@@ -567,39 +533,40 @@ static int copy_entry(void *ar, void *e, const unsigned __int64 *testIndex, HAND
             return report_failure(ar, r);
         if (offset < 0 || (unsigned __int64)offset + length < (unsigned __int64)offset)
             return report_own_failure(FAIL_OFFSET);
+        /* What went into the pipe cannot be written over. */
+        if (write && length > 0 && (unsigned __int64)offset < sent)
+            return report_own_failure(FAIL_OFFSET);
         if ((unsigned __int64)offset + length > end)
             end = (unsigned __int64)offset + length;
         if (declared >= 0 && end > (unsigned __int64)declared)
             return report_own_failure(FAIL_OVERRUN);
         if (end > room)
             return report_own_failure(FAIL_TOTAL);
-        if (file != INVALID_HANDLE_VALUE && length > 0 && write_at(file, offset, block, length) != EXIT_DONE)
+        if (write && end > sent && (write_zeros(end - length - sent) != EXIT_DONE || write_out(block, length) != EXIT_DONE))
             return EXIT_WRITE;
         report_progress(testIndex, end, &reported);
     }
     /* Only a sparse entry ends in a hole; a plain one keeps the length its data gave, which Pakko
        compares with the listed size. */
-    if (entry.sparse_count(e) > 0 && declared >= 0 && end < (unsigned __int64)declared)
+    if (entry.sparse_count(e) > 0 && declared >= 0 && end < (unsigned __int64)declared) {
+        if ((unsigned __int64)declared > room)
+            return report_own_failure(FAIL_TOTAL);
+        if (write && write_zeros((unsigned __int64)declared - end) != EXIT_DONE)
+            return EXIT_WRITE;
         end = (unsigned __int64)declared;
-    if (end > room)
-        return report_own_failure(FAIL_TOTAL);
+    }
     *total += end;
     *bytes = end;
-    return file != INVALID_HANDLE_VALUE ? finish_output(file, e, end) : EXIT_DONE;
+    return EXIT_DONE;
 }
 
 static int extract_one(void *ar, void *e, unsigned __int64 index, int write, int test, unsigned __int64 *total, unsigned __int64 maxTotal)
 {
-    HANDLE file = INVALID_HANDLE_VALUE;
     unsigned __int64 bytes = 0;
     int r;
     if (!is_plain_file(e))
         return report_own_failure(FAIL_NOT_REGULAR);
-    if (write && open_output(index, &file) != EXIT_DONE)
-        return EXIT_WRITE;
-    r = copy_entry(ar, e, test ? &index : NULL, file, total, maxTotal, &bytes);
-    if (file != INVALID_HANDLE_VALUE && !CloseHandle(file) && r == EXIT_DONE)
-        r = EXIT_WRITE;
+    r = copy_entry(ar, e, test ? &index : NULL, write, total, maxTotal, &bytes);
     if (r == EXIT_DONE) {
         put_str("K ");
         put_u64(index);
@@ -712,24 +679,13 @@ static int probe(void)
 /* ---- T-F576: create. The archive goes to the handle Pakko gave as stderr (a file it opened);
    stdin carries the entries as frames (docs/ARCHITECTURE.md, "Archive helper"). ---- */
 
-static HANDLE g_archive;
 static wchar_t g_name[MAX_NAME_UNITS + 1];
 
 static la_ssize_t __cdecl on_write(void *a, void *d, const void *buffer, size_t length)
 {
-    const unsigned char *p = (const unsigned char *)buffer;
-    size_t left = length;
     (void)a;
     (void)d;
-    while (left > 0) {
-        const DWORD chunk = left > 0x40000000u ? 0x40000000u : (DWORD)left;
-        DWORD n = 0;
-        if (!WriteFile(g_archive, p, chunk, &n, NULL) || n == 0)
-            return -1;
-        p += n;
-        left -= n;
-    }
-    return (la_ssize_t)length;
+    return write_out(buffer, length) == EXIT_DONE ? (la_ssize_t)length : -1;
 }
 
 /* 1 when exactly n bytes came from stdin. */
@@ -967,7 +923,7 @@ static int create(void *ar, int format, int filter, const char *options)
 static int count_entry(void *ar, void *e, unsigned __int64 index, unsigned __int64 *total, unsigned __int64 maxTotal)
 {
     unsigned __int64 bytes = 0;
-    const int r = copy_entry(ar, e, NULL, INVALID_HANDLE_VALUE, total, maxTotal, &bytes);
+    const int r = copy_entry(ar, e, NULL, 0, total, maxTotal, &bytes);
     if (r != EXIT_DONE)
         return r;
     put_str("K ");
@@ -1331,7 +1287,7 @@ static int run_decompress(void *ar, unsigned __int64 maxTotal)
         /* written never passes maxTotal, so the room left cannot wrap. */
         if (length > maxTotal - written)
             return report_own_failure(FAIL_TOTAL);
-        if (length > 0 && on_write(NULL, NULL, block, length) < 0)
+        if (write_out(block, length) != EXIT_DONE)
             return EXIT_WRITE;
         written += length;
     }
@@ -1377,7 +1333,7 @@ static int take_archive_handle(void)
     return g_archive != NULL && g_archive != INVALID_HANDLE_VALUE && GetFileType(g_archive) == FILE_TYPE_DISK;
 }
 
-/* T-F622: decompress's output, a pipe Pakko reads as its stderr; a file or a console is no place for it. */
+/* T-F622, T-F658: decompress's and extract's output, a pipe Pakko reads as its stderr; a file or a console is no place for it. */
 static int take_data_pipe(void)
 {
     g_archive = GetStdHandle(STD_ERROR_HANDLE);
@@ -1399,7 +1355,7 @@ int __cdecl main(int argc, char **argv)
         return EXIT_USAGE;
     if (a.create && !take_archive_handle())
         return EXIT_USAGE;
-    if (a.decompress && !take_data_pipe())
+    if ((a.decompress || a.extract) && !take_data_pipe())
         return EXIT_USAGE;
 
     result = load();

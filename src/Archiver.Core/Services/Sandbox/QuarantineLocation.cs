@@ -21,19 +21,19 @@ internal static partial class QuarantineLocation
 
     /// <summary>The folder, by its final plain path, to hold the quarantine of an extraction into
     /// <paramref name="destination"/>; null for <c>%TEMP%</c>. A folder on one of <paramref name="keptInTemp"/>
-    /// (<see cref="VolumesKeptInTemp"/>) never qualifies. The archive helper writes it only where
-    /// Controlled Folder Access does not block it (<see cref="ControlledFolderAccessBlocks"/>).</summary>
-    public static string? NearDestination(string destination, bool byHelper, IRegistryReader registry, IReadOnlyList<string> keptInTemp)
+    /// (<see cref="VolumesKeptInTemp"/>) never qualifies. Only tar.exe writes there: the archive helper
+    /// extracts into no folder (T-F658).</summary>
+    public static string? NearDestination(string destination, IReadOnlyList<string> keptInTemp)
     {
-        if ((byHelper && ControlledFolderAccessBlocks(registry)) || LocalFolderNear(destination) is not { } local || !RootFits(local.Folder))
+        if (LocalFolderNear(destination) is not { } local || !RootFits(local.Folder))
             return null;
         return !keptInTemp.Contains(local.VolumeRoot, StringComparer.OrdinalIgnoreCase) ? local.Folder : null;
     }
 
     /// <summary>T-F576: whether the archive helper's sandbox may write in a folder of its own next to
     /// <paramref name="destination"/> - the 7z writer's spool, a copy of the archive as large as it: by the
-    /// same rule as a quarantine there (a fixed local volume that keeps permissions, a plain path, and no
-    /// Controlled Folder Access block), whatever volume %TEMP% is on.</summary>
+    /// same rule as a quarantine there (a fixed local volume that keeps permissions, a plain path), and only
+    /// where Controlled Folder Access does not block it, whatever volume %TEMP% is on.</summary>
     public static bool HelperMayWriteNear(string destination, IRegistryReader registry) =>
         !ControlledFolderAccessBlocks(registry) && LocalFolderNear(destination) is not null;
 
@@ -93,9 +93,9 @@ internal static partial class QuarantineLocation
         volumeRoot is not null && (volumeFlags & FilePersistentAcls) != 0 && driveType(volumeRoot) == DriveFixed;
 
     // Controlled Folder Access blocks an unsigned program writing into a protected folder: the
-    // helper's copy, writing its out\ into Documents, was refused (event 1123, measured on PakkoW10,
+    // helper's copy, writing into Documents, was refused (event 1123, measured on PakkoW10,
     // 2026-11-13); tar.exe, signed by Microsoft, was let through. Which folders are protected is
-    // Defender's list, so in block mode the helper keeps its quarantine in %TEMP%, as before T-F524.
+    // Defender's list, so in block mode the helper writes nothing near a destination.
     // Block mode (1) set by any channel a standard user can read is enough: the local setting, Group
     // Policy's key, or MDM's (the winning provider's value under PolicyManager; Defender's own copy
     // of it, Policies\...\Policy Manager, is readable by administrators only - measured on PakkoW10).

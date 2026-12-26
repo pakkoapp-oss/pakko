@@ -18982,3 +18982,18 @@ second. Numbers, the limits and what was left: `docs/DECISIONS.md`, "T-F656".
 - **CHANGELOG, next release:** "Extracting tar.bz2, tar.xz, tar.lzma, tar.lz and tar.Z archives takes a third to almost a half less time: they are decompressed
   once instead of twice. While it extracts, Pakko keeps the decompressed tar beside the destination, never in more than half of the free space." "The free space
   Pakko counts with is that of the volume the files go to, also below a mounted folder."
+
+### T-F658 - a 7z's files went through a quarantine folder before their place (P3, found by T-F656's research, 2026-12-26)
+
+The archive helper wrote a 7z's, RAR's, CAB's, ISO's, cpio's and ar's files into its quarantine, and Pakko checked and moved each. It now sends
+their data through a pipe and Pakko writes each file once. Numbers, reasons and what went: `docs/DECISIONS.md`, "T-F658".
+
+- [x] Plan first, approved by the user with the list of what is removed; `SECURITY.md` by a separate yes.
+- [x] Kept only after exit 0, `D`, the scan's listing again, a `K` of the listed size for every file, and exactly their bytes.
+- [x] The antivirus scan reads files Pakko wrote into a folder of its own.
+- [x] Pause works while these formats are extracted, and the bar follows the bytes written.
+- [x] Measured before and after by published builds: many files 27-43 % faster, one large file unchanged.
+- [x] Tests: `ArchiveHelperProtocolTests.Extract_*`, `HelperReaderTests.Pipe_*` and `Extract_PausedMidFile_*`, a helper row in
+  `ExtractionPathTableTests`; smoke `CLI-102`.
+- **CHANGELOG, next release:** "Extracting 7z, RAR, CAB, ISO, cpio and ar archives of many files takes a quarter to two fifths less time." "Pause works
+  while these archives are extracted."

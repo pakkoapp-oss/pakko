@@ -15,7 +15,8 @@ namespace Archiver.Core.IntegrationTests;
 /// <summary>
 /// T-F655: what a user gets from every archive Pakko's own process writes to disk - ZIP and the eight
 /// tar formats .NET reads - in one table, so the way a file takes to the destination can change and what
-/// lands there cannot. Written against the code before T-F655. Each tar row asserts that .NET read it.
+/// lands there cannot. Written against the code before T-F655. Each tar row asserts that .NET read it;
+/// T-F658: "helper" is a tar the archive helper reads, as it reads a 7z or a RAR.
 /// Damage differs by design: a ZIP entry fails alone (T-F230), a tar as a whole.
 /// </summary>
 [Collection("TarSandbox")]
@@ -25,6 +26,8 @@ public sealed class ExtractionPathTableTests : IDisposable
     private static readonly DateTime Time2001 = new(2001, 9, 9, 1, 46, 40, DateTimeKind.Utc);
     private static readonly DateTime Time2010 = new(2010, 5, 6, 7, 8, 10, DateTimeKind.Utc);
     private const string Mark = "[ZoneTransfer]\r\nZoneId=3\r\n";
+
+    private const string ByHelper = "helper";
 
     private readonly TempDirectory _temp = new();
 
@@ -43,7 +46,7 @@ public sealed class ExtractionPathTableTests : IDisposable
     // Only the codecs the helper decompresses here (Windows 10's archiveint.dll lacks most of them).
     private static IEnumerable<string> TarFormats() =>
         ((string Name, ArchiveFormat Format)[])[("-J", ArchiveFormat.Xz), ("-j", ArchiveFormat.Bz2), ("--lzma", ArchiveFormat.Lzma), ("--lzip", ArchiveFormat.Lzip), ("-Z", ArchiveFormat.Compress)]
-            is var codecs ? ["tar", "gz", "zst", .. codecs.Where(c => HelperDecompressesAvailability.Decompresses(c.Format)).Select(c => c.Name)] : [];
+            is var codecs ? ["tar", "gz", "zst", .. codecs.Where(c => HelperDecompressesAvailability.Decompresses(c.Format)).Select(c => c.Name), ByHelper] : [];
 
     private static TheoryData<string, T> Cross<T>(params T[] values)
     {
@@ -592,7 +595,7 @@ public sealed class ExtractionPathTableTests : IDisposable
         policy ??= new GroupPolicyOptions();
         return archive.EndsWith(".zip", StringComparison.Ordinal)
             ? await new ZipArchiveService(policy).ExtractAsync(options, progress, token).WaitAsync(TimeSpan.FromMinutes(2), CancellationToken.None)
-            : await new TarSandboxedService(policy) { Helper = SharedSetup, InProcessReading = true }.ExtractAsync(options, progress, token).WaitAsync(TimeSpan.FromMinutes(2), CancellationToken.None);
+            : await new TarSandboxedService(policy) { Helper = SharedSetup, InProcessReading = !IsForHelper(archive) }.ExtractAsync(options, progress, token).WaitAsync(TimeSpan.FromMinutes(2), CancellationToken.None);
     }
 
     private async Task<string> ArchiveAsync(string format, params Item[] items)
@@ -605,8 +608,8 @@ public sealed class ExtractionPathTableTests : IDisposable
                 w.WriteEntry(TarFile(item));
         });
         using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-            archive, needsOutputDir: false, new ReaderChoice(null, ThisTarExe, SharedSetup), CancellationToken.None);
-        reader.Should().BeOfType<DotNetTarReader>("the table is about what .NET reads");
+            archive, needsOutputDir: false, new ReaderChoice(null, format == ByHelper ? null : ThisTarExe, SharedSetup), CancellationToken.None);
+        reader.GetType().Should().Be(format == ByHelper ? typeof(HelperReader) : typeof(DotNetTarReader), "the table is about what this reader reads");
         return archive;
     }
 
@@ -644,13 +647,15 @@ public sealed class ExtractionPathTableTests : IDisposable
         return entry;
     }
 
+    private static bool IsForHelper(string archive) => Path.GetFileName(archive).StartsWith(ByHelper, StringComparison.Ordinal);
+
     private string Pack(string format, Action<TarWriter> fill)
     {
-        string path = Path.Combine(NewFolder(), Guid.NewGuid().ToString("N")[..8] + ".tar");
+        string path = Path.Combine(NewFolder(), (format == ByHelper ? ByHelper : "") + Guid.NewGuid().ToString("N")[..8] + ".tar");
         using (FileStream file = File.Create(path))
         using (var writer = new TarWriter(file, TarEntryFormat.Pax))
             fill(writer);
-        if (format == "tar")
+        if (format is "tar" or ByHelper)
             return path;
         if (format.StartsWith('-'))
             return ExternalTarFixtureBuilder.CompressRaw(path, format);
