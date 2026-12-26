@@ -76,8 +76,7 @@ public sealed partial class QuarantineFilesOwnerTests
         ("Sandbox/HelperWriter.cs", "new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None)", 1, "the archive being created, in its temp name in the work root (T-F576)"),
         ("Sandbox/HelperWriter.cs", "new FileStream(path, FileMode.Open, FileAccess.Read, sourceShare, 1, FileOptions.SequentialScan)", 1, "a source file the user chose, fed to the helper (T-F576)"),
         ("Sandbox/HelperWriter.cs", "new($\"'{item.FilePath}' changed while it was being archived.\")", 1, "an exception, not the disk"),
-        ("Sandbox/HelperDecompression.cs", "new FileStream(readEnd, FileAccess.Read, 1 << 16, isAsync: false)", 1, "the read end of the pipe the helper decompresses into, no path (T-F622)"),
-        ("Sandbox/HelperDecompression.cs", "new(text, inner)", 1, "an exception, not the disk"),
+        ("Sandbox/HelperDataStream.cs", "new FileStream(readEnd, FileAccess.Read, 1 << 16, isAsync: false)", 1, "the read end of the pipe the helper sends its data into, no path (T-F622, T-F658)"),
         ("Sandbox/SevenZipStreamWriter.cs", "new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16)", 1, "the archive being created, in its temp name in the work root (T-F616)"),
         ("Sandbox/FirstPassCopy.cs", "new FileStream(root.NewFile(\"tar\", \"\"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 0, FileOptions.DeleteOnClose)", 1, "the decompressed tar kept for the second pass, a Pakko-named file in the work root, deleted on close (T-F656)"),
         ("Sandbox/HelperBzip2Chunks.cs", "new FileStream(_newChunkFile(), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose)", 1, "one bzip2 chunk the helper writes, a Pakko-named file in the work root, deleted on close (T-F624)"),
@@ -104,9 +103,7 @@ public sealed partial class QuarantineFilesOwnerTests
         ("Sandbox/TarSandboxScope.cs", "QuarantineAcl.GrantReadExecute(folder, _sid)", 3, "a Pakko-named folder or file at the quarantine root"),
         ("Sandbox/TarSandboxScope.cs", "new(SweepStaleProfiles, LazyThreadSafetyMode.PublicationOnly)", 1, "the registry's AppContainer profiles (T-F523), not a path"),
         ("Sandbox/TarSandboxScope.cs", "QuarantineAcl.Revoke(folder, _sid)", 1, "a Pakko-named folder at the quarantine root; Windows takes the inherited entry off what is below it (T-F474)"),
-        ("Sandbox/TarSandboxScope.cs", "Directory.CreateDirectory(outDir)", 2, "a Pakko-named folder or file at the quarantine root (the second: T-F526's move to %TEMP%)"),
-        ("Sandbox/TarSandboxScope.cs", "QuarantineAcl.GrantTraverseListReadAttributes(root, _sid)", 1, "a quarantine root under %TEMP%, Pakko's name (T-F526)"),
-        ("Sandbox/TarSandboxScope.cs", "QuarantineAcl.GrantModify(outDir, _sid)", 1, "a Pakko-named folder at the quarantine root (T-F526)"),
+        ("Sandbox/TarSandboxScope.cs", "Directory.CreateDirectory(outDir)", 1, "a Pakko-named folder at the quarantine root"),
         ("Sandbox/QuarantineAcl.cs", "new($\"{Marshal.GetPInvokeErrorMessage(error)} : '{path}'\", unchecked((int)0x80070000) | error)", 1, "an exception, not the disk"),
         ("Sandbox/TarSandboxScope.cs", "Directory.Delete(quarantineRoot, recursive: true)", 1, "the quarantine root; .NET deletes names such as \"d \" and \"a.txt.\" below it (measured)"),
         ("Sandbox/TarSandboxScope.cs", "new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read)", 1, "the archive itself"),
@@ -137,7 +134,7 @@ public sealed partial class QuarantineFilesOwnerTests
         ("Sandbox/TarSignatureVerifier.cs", "new(-1)", 1, "a handle value, not a path"),
         ("Sandbox/JobWriteLimit.cs", "new(job, declaredBytes, stdErrRead)", 1, "the write limit of a tar.exe run (T-F561), not the disk"),
         ("Sandbox/DotNetTarReader.cs", "new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.SequentialScan)", 1, "the archive itself, held against writes for the session (T-F579)"),
-        ("Sandbox/DotNetTarReader.cs", "new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.SequentialScan)", 1, "out\\<index>, a Pakko-named file in .NET's work folder for the antivirus scan: no name from the archive (T-F579)"),
+        ("Sandbox/IndexedCatalog.cs", "new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.SequentialScan)", 1, "<index>, a Pakko-named file in Pakko's own work folder for the antivirus scan: no name from the archive (T-F579, T-F658)"),
     ];
 
     [Fact]

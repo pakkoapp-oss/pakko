@@ -6,6 +6,7 @@ using Archiver.Core.Services.Antivirus;
 using Archiver.Core.Services.Sandbox;
 using Archiver.Core.Tests.Helpers;
 using FluentAssertions;
+using Microsoft.Win32.SafeHandles;
 
 namespace Archiver.Core.IntegrationTests;
 
@@ -499,7 +500,7 @@ public sealed class HelperReaderTests : IDisposable
     public void Checks_ASecondListingThatDiffers_ASelectionNotRead_OrAWrongSize_Fail()
     {
         ArchiveHelperOutput first = Listed("E 0 32768 3 - 0 0 0 0061 -", "E 1 32768 2 - 0 0 0 0062 -");
-        (long, long, bool)[] both = [(0, 3, false), (1, 2, false)];
+        (long, long)[] both = [(0, 3), (1, 2)];
         byte[] digest = first.ListingDigest.ToArray();
 
         HelperReader.EnsureListingAndReadsAgree(digest, first.EntryCount, both, Run("E 0 32768 3 - 0 0 0 0061 -", "K 0 3", "E 1 32768 2 - 0 0 0 0062 -", "K 1 2"));
@@ -517,33 +518,6 @@ public sealed class HelperReaderTests : IDisposable
         oneMore.Should().Throw<ArchiveHelperProtocolException>().WithMessage("*second listing*");
         oneMissing.Should().Throw<ArchiveHelperProtocolException>().WithMessage("*not the selection*");
         shortRead.Should().Throw<ArchiveHelperProtocolException>().WithMessage("*declared size*");
-    }
-
-    [Fact]
-    public void Checks_OutHoldingAnythingButTheFilesRead_Fails()
-    {
-        ArchiveHelperOutput output = Run("E 0 32768 1 - 0 0 0 0061 -", "K 0 1", "E 1 32768 1 - 0 0 0 0062 -", "K 1 1");
-        string outDir = Directory.CreateDirectory(Path.Combine(_temp.Path, "out")).FullName;
-        File.WriteAllText(Path.Combine(outDir, "0"), "a");
-        File.WriteAllText(Path.Combine(outDir, "1"), "b");
-        HelperReader.EnsureOutDirHoldsExactly(outDir, output);
-
-        File.WriteAllText(Path.Combine(outDir, "2"), "c");
-        Action extra = () => HelperReader.EnsureOutDirHoldsExactly(outDir, output);
-        extra.Should().Throw<ArchiveHelperProtocolException>();
-
-        File.Delete(Path.Combine(outDir, "2"));
-        File.WriteAllText(Path.Combine(outDir, "1"), "bb");
-        Action wrongSize = () => HelperReader.EnsureOutDirHoldsExactly(outDir, output);
-        wrongSize.Should().Throw<ArchiveHelperProtocolException>();
-
-        File.Delete(Path.Combine(outDir, "1"));
-        Action missing = () => HelperReader.EnsureOutDirHoldsExactly(outDir, output);
-        missing.Should().Throw<ArchiveHelperProtocolException>();
-
-        Directory.CreateDirectory(Path.Combine(outDir, "1"));
-        Action folder = () => HelperReader.EnsureOutDirHoldsExactly(outDir, output);
-        folder.Should().Throw<ArchiveHelperProtocolException>();
     }
 
     // Batch 5i's reviewer: the rename's NT path was built from "\??\C:\..." as "\??\\??\C:\...", so
@@ -760,12 +734,12 @@ public sealed class HelperReaderTests : IDisposable
     }
 
     // T-F263: the move phase used to write straight into the destination, so a cancel partway through
-    // left the files moved so far. T-F655: .NET's reader has no such phase; its cancel while it writes
-    // is ExtractionPathTableTests'.
-    [Theory]
-    [MemberData(nameof(Backends))]
-    public async Task Extract_CancelledDuringTheMove_LeavesNothing(string backend)
+    // left the files moved so far. T-F655, T-F658: only tar.exe has such a phase; a cancel while the other
+    // readers' files are written is ExtractionPathTableTests'.
+    [Fact]
+    public async Task TarExe_Extract_CancelledDuringTheMove_LeavesNothing()
     {
+        const string backend = TarExe;
         string archive = Tar([.. Enumerable.Range(0, 40).Select(i => ($"f{i:D2}.txt", (string?)$"x{i:D2}"))]);
         await ShouldBeReadByAsync(backend, archive);
         string dest = Path.Combine(_temp.Path, "dest-cancelled");
@@ -789,14 +763,14 @@ public sealed class HelperReaderTests : IDisposable
         Directory.Exists(dest).Should().BeFalse();
     }
 
-    // Asked right before each move, for both sandboxed readers (T-F655: .NET's files never move): a stream planted in the quarantine after the
+    // Asked right before each move (T-F655, T-F658: only tar.exe's files move): a stream planted in the quarantine after the
     // run (here by the test, standing in for a sandbox that broke its rules) fails the whole archive
     // and nothing lands. The planted file is found by its unique content, never by the shared
     // PakkoTarSandbox folder's names, so a parallel run of another project is never touched.
-    [Theory]
-    [MemberData(nameof(Backends))]
-    public async Task Extract_AStreamPlantedBeforeTheMove_FailsTheArchive_NothingLands(string backend)
+    [Fact]
+    public async Task TarExe_Extract_AStreamPlantedBeforeTheMove_FailsTheArchive_NothingLands()
     {
+        const string backend = TarExe;
         string marker = Guid.NewGuid().ToString("N");
         string archive = Tar(("a.txt", "A"), ("b.txt", marker), ("c.txt", "C"));
         // T-F524: the quarantine is next to the destination (here, in this test's folder), or in %TEMP%.
@@ -1177,13 +1151,12 @@ public sealed class HelperReaderTests : IDisposable
     // The sandbox's SID is shared by every operation: another one's tar.exe or helper, running at the
     // same time, could otherwise rewrite a file, give it a second name or a named stream, or add a
     // file, between the checks and the move out.
-    [Theory]
-    [MemberData(nameof(Backends))]
-    public async Task Extract_AfterTheRun_ASandboxedProcessCannotChangeTheQuarantine(string backend)
+    [Fact]
+    public async Task TarExe_Extract_AfterTheRun_ASandboxedProcessCannotChangeTheQuarantine()
     {
         string archive = Tar(("a.txt", "A"), ("sub/b.txt", "B"));
         using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-            archive, true, new ReaderChoice(null, null, backend == Helper ? Setup.Value : null), CancellationToken.None);
+            archive, true, new ReaderChoice(null, null), CancellationToken.None);
         await reader.ScanAsync(CancellationToken.None);
         await reader.SelectForExtractAsync(null, null, CancellationToken.None);
         IQuarantinedEntries quarantine = await reader.ExtractAsync(null, [], CancellationToken.None);
@@ -1195,64 +1168,227 @@ public sealed class HelperReaderTests : IDisposable
             await ShouldResistTheSandboxAsync(file);
     }
 
-    // T-F526: Controlled Folder Access, switched on by a channel QuarantineLocation cannot read, refuses
-    // the helper's copy every file it creates in a protected folder (measured, T-F524: exit 6, nothing
-    // written). Emulated here by a deny of creating files in out\ next to the destination, for the user
-    // (an AppContainer is checked as the user too; a deny for its own SID did not stop it, measured):
-    // the extraction is run again once with the quarantine under %TEMP%, and nothing stays next to it.
-    // A selection too (an App selection, pakko x with names): the selection file is written for each run,
-    // under the root the run uses.
+    // --- T-F658: the entries' data through the pipe, and a helper that breaks its rules ---
+
+    // T-F658: Pause stops the helper's extraction too: nobody reads the pipe, so it waits, and its job counts
+    // processor time, not the clock. Cancel ends a paused run.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Extract_TheHelperRefusedEveryWriteNextToTheDestination_RunsAgainInTemp(bool selected)
+    public async Task Extract_PausedMidFile_StopsTheHelper_ThenResumesOrCancels(bool thenCancel)
     {
-        string archive = Tar(("a.txt", "A"), ("b.txt", "B"), ("c.txt", "C"));
-        using ISandboxedArchiveReader reader = await HelperReader.OpenAsync(
-            archive, needsOutputDir: true, null, Setup.Value, CancellationToken.None, nearFolder: _temp.Path);
-        string root = Directory.GetDirectories(_temp.Path, QuarantineLocation.RootPrefix + "*").Should().ContainSingle().Subject;
-        DenyCreatingFiles(Path.Combine(root, "out"));
-        await reader.ScanAsync(CancellationToken.None);
-        await reader.SelectForExtractAsync(selected ? ["b.txt", "c.txt"] : null, null, CancellationToken.None);
+        string archive = Path.Combine(_temp.Path, "big.tar");
+        byte[] data = new byte[32 << 20];
+        new Random(658).NextBytes(data);
+        TarBuilder.WriteTar(archive, [new TarBuilder.Entry { Name = "big.bin", Content = data, ModifiedUnixSeconds = 1700000000 }]);
+        string destination = Path.Combine(_temp.Path, "dest");
+        var gate = new PauseGate();
+        using var cancel = new CancellationTokenSource();
+        bool canPause = false;
+        long bytes = 0;
+        var progress = new SyncProgress(report =>
+        {
+            canPause |= report.CanPause;
+            bytes = Math.Max(bytes, report.BytesTransferred);
+            if (report.BytesTransferred > 0 && report.BytesTransferred < report.TotalBytes && !cancel.IsCancellationRequested && gate.WaitingCount == 0 && !_resumed)
+                gate.Pause();
+        });
 
-        IQuarantinedEntries quarantine = await reader.ExtractAsync(null, [], CancellationToken.None);
+        Task<ArchiveResult> extract = Service(Helper).ExtractAsync(new ExtractOptions
+        {
+            ArchivePaths = [archive], DestinationFolder = destination, Mode = ExtractMode.SingleFolder, Pause = gate,
+        }, progress, cancel.Token);
+        while (gate.WaitingCount == 0 && !extract.IsCompleted)
+            await Task.Delay(10);
+        long atPause = bytes;
+        await Task.Delay(TimeSpan.FromSeconds(1));
 
-        string[] files = [.. quarantine.Files().Select(f => f.Path)];
-        files.Should().HaveCount(selected ? 2 : 3);
-        files.Should().OnlyContain(f => f.StartsWith(Path.Combine(Path.GetTempPath(), "PakkoTarSandbox"), StringComparison.OrdinalIgnoreCase));
-        files.Select(File.ReadAllText).Should().BeEquivalentTo(selected ? ["B", "C"] : ["A", "B", "C"]);
-        Directory.Exists(root).Should().BeFalse();
+        extract.IsCompleted.Should().BeFalse("the extraction waits at the gate");
+        bytes.Should().Be(atPause);
+        canPause.Should().BeTrue();
+        _resumed = true;
+        if (thenCancel)
+        {
+            await cancel.CancelAsync();
+            Func<Task> wait = () => extract.WaitAsync(TimeSpan.FromMinutes(1));
+            await wait.Should().ThrowAsync<OperationCanceledException>();
+            File.Exists(Path.Combine(destination, "big.bin")).Should().BeFalse();
+        }
+        else
+        {
+            gate.Resume();
+            (await extract.WaitAsync(TimeSpan.FromMinutes(1))).Errors.Should().BeEmpty();
+            File.ReadAllBytes(Path.Combine(destination, "big.bin")).Should().Equal(data);
+        }
+        Directory.GetFileSystemEntries(_temp.Path, ".pakko*", SearchOption.AllDirectories).Should().BeEmpty();
     }
 
-    // Refused after a file was written: the helper's copy wrote into out, so it is not the refusal CFA
-    // makes, and the run is not repeated over a half-written out. A folder where the second file goes
-    // makes CREATE_NEW fail there (the helper names its files by index).
-    [Fact]
-    public async Task Extract_TheHelperRefusedAfterItsFirstFile_FailsAndStaysNextToTheDestination()
+    private volatile bool _resumed;
+
+    // Two files, "AAA" and "BB", and the lines the helper lists them with.
+    private const string ListedA = "E 0 32768 3 1700000000 0 0 0 0061 -";
+    private const string ListedB = "E 1 32768 2 1700000000 0 0 0 0062 -";
+
+    private async Task<HelperReader> TwoFilesReadByAsync(HelperReader.RunIntoPipe? run)
     {
-        string archive = Tar(("a.txt", "A"), ("b.txt", "B"), ("c.txt", "C"));
-        using ISandboxedArchiveReader reader = await HelperReader.OpenAsync(
-            archive, needsOutputDir: true, null, Setup.Value, CancellationToken.None, nearFolder: _temp.Path);
-        string root = Directory.GetDirectories(_temp.Path, QuarantineLocation.RootPrefix + "*").Should().ContainSingle().Subject;
-        Directory.CreateDirectory(Path.Combine(root, "out", "1"));
+        string archive = Path.Combine(_temp.Path, Guid.NewGuid().ToString("N")[..8] + ".tar");
+        TarBuilder.WriteTar(archive,
+        [
+            new TarBuilder.Entry { Name = "a", Content = "AAA"u8.ToArray(), ModifiedUnixSeconds = 1700000000 },
+            new TarBuilder.Entry { Name = "b", Content = "BB"u8.ToArray(), ModifiedUnixSeconds = 1700000000 },
+        ]);
+        ISandboxedArchiveReader opened = await HelperReader.OpenAsync(archive, needsOutputDir: true, null, Setup.Value, CancellationToken.None);
+        HelperReader reader = opened.Should().BeOfType<HelperReader>().Subject;
+        if (run is not null)
+            reader.ExtractRun = run;
+        await opened.ScanAsync(CancellationToken.None);
+        await reader.SelectForExtractAsync(null, null, CancellationToken.None);
+        return reader;
+    }
+
+    // A run of a helper that sends these bytes and lines and exits so.
+    private static HelperReader.RunIntoPipe Sends(string data, string lines, int exit) => async (_, _, _, handles, onStarted, output, stop) =>
+    {
+        await Task.Run(() =>
+        {
+            using (var pipe = new FileStream(new SafeFileHandle(handles.DataPipe.DangerousGetHandle(), ownsHandle: false), FileAccess.Write, 1))
+                pipe.Write(Encoding.ASCII.GetBytes(data));
+            onStarted();
+        }, stop);
+        foreach (string line in lines.Split('|').Prepend("V 6C"))
+            output.Feed(Encoding.ASCII.GetBytes(line));
+        return (output.Finish(exit), string.Empty);
+    };
+
+    private static async Task<string> WriteAllAsync(HelperReader reader)
+    {
+        var written = new List<string>();
+        await reader.WriteSelectedAsync((n, entry, copy) =>
+        {
+            using var target = new MemoryStream();
+            copy(target);
+            written.Add($"{n}:{entry.Name}={Encoding.ASCII.GetString(target.ToArray())}");
+        }, null, null, CancellationToken.None);
+        return string.Join(' ', written);
+    }
+
+    [Fact]
+    public async Task Pipe_AHelperThatKeepsItsRules_GivesEachFile()
+    {
+        using HelperReader real = await TwoFilesReadByAsync(null);
+        using HelperReader faked = await TwoFilesReadByAsync(Sends("AAABB", $"{ListedA}|K 0 3|{ListedB}|K 1 2|D", 0));
+
+        (await WriteAllAsync(real)).Should().Be("0:a=AAA 1:b=BB");
+        (await WriteAllAsync(faked)).Should().Be("0:a=AAA 1:b=BB", "the lines above are the helper's own");
+    }
+
+    [Theory]
+    [InlineData("AAAB", $"{ListedA}|K 0 3|{ListedB}|K 1 2|D", 0)] // fewer bytes than listed
+    [InlineData("", $"{ListedA}|K 0 3|{ListedB}|K 1 2|D", 0)] // none
+    [InlineData("AAABBX", $"{ListedA}|K 0 3|{ListedB}|K 1 2|D", 0)] // more
+    [InlineData("AAABB", $"{ListedA}|K 0 2|{ListedB}|K 1 3|D", 0)] // the right sum, cut elsewhere
+    [InlineData("AAABB", $"{ListedA}|K 0 3|{ListedB}|D", 0)] // a file not accounted for
+    [InlineData("AAABB", $"{ListedA}|K 0 3|E 1 32768 2 1700000000 0 0 0 0063 -|K 1 2|D", 0)] // another listing
+    [InlineData("AAABB", $"{ListedA}|K 0 3|{ListedB}|K 1 2", 0)] // no "D"
+    [InlineData("AAABB", $"{ListedA}|K 0 3|{ListedB}|F -3 .", 1)] // every byte, then a failure
+    [InlineData("AAABB", $"{ListedA}|K 0 3|{ListedB}|K 1 2|D", 9)] // an exit code it does not have
+    public async Task Pipe_AHelperThatBreaksItsRules_FailsTheRun(string data, string lines, int exit)
+    {
+        using HelperReader reader = await TwoFilesReadByAsync(Sends(data, lines, exit));
+
+        Func<Task> write = () => WriteAllAsync(reader);
+
+        await write.Should().ThrowAsync<IOException>();
+    }
+
+    [Fact]
+    public async Task Pipe_AHelperThatBreaksItsRules_IsNoCleanScan()
+    {
+        using HelperReader reader = await TwoFilesReadByAsync(Sends("AAAB", $"{ListedA}|K 0 3|{ListedB}|K 1 2|D", 0));
+
+        Func<Task> scan = () => reader.ExtractForScanAsync(null, CancellationToken.None);
+
+        await scan.Should().ThrowAsync<ArchiveHelperProtocolException>();
+    }
+
+    // The disk's failure reaches the user, not the helper's complaint about the pipe Pakko then closed.
+    [Fact]
+    public async Task Pipe_AFailureToWrite_IsTheOneReported_AndTheHelperEnds()
+    {
+        string archive = Path.Combine(_temp.Path, "big.tar");
+        TarBuilder.WriteTar(archive, [new TarBuilder.Entry { Name = "big", Content = new byte[8 << 20], ModifiedUnixSeconds = 1700000000 }]);
+        using ISandboxedArchiveReader reader = await HelperReader.OpenAsync(archive, needsOutputDir: true, null, Setup.Value, CancellationToken.None);
         await reader.ScanAsync(CancellationToken.None);
         await reader.SelectForExtractAsync(null, null, CancellationToken.None);
+        var full = new IOException("disk full");
 
-        Func<Task> extract = () => reader.ExtractAsync(null, [], CancellationToken.None);
+        Func<Task> write = () => ((IWritesInPlace)reader).WriteSelectedAsync((_, _, copy) => throw full, null, null, CancellationToken.None);
 
-        (await extract.Should().ThrowAsync<CoreTextIOException>()).Which.Text.Code.Should().Be(MessageCode.TarExtractionFailed);
-        File.ReadAllText(Path.Combine(root, "out", "0")).Should().Be("A");
+        (await write.Should().ThrowAsync<IOException>()).Which.Should().BeSameAs(full);
     }
 
-    private static void DenyCreatingFiles(string folder)
+    // The helper still runs while the files it sent are on the disk: its sandbox can neither change nor read them.
+    [Fact]
+    public async Task ExtractForScan_WhileTheHelperRuns_ItsSandboxCannotReachTheFiles()
     {
-        // The user's side of the AppContainer's access check: a deny for the sandbox's own SID did not stop it (measured).
-        var info = new DirectoryInfo(folder);
-        System.Security.AccessControl.DirectorySecurity security = info.GetAccessControl();
-        security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
-            System.Security.Principal.WindowsIdentity.GetCurrent().User!,
-            System.Security.AccessControl.FileSystemRights.CreateFiles, System.Security.AccessControl.AccessControlType.Deny));
-        info.SetAccessControl(security);
+        string? sandbox = null;
+        var codes = new List<int>();
+        using HelperReader reader = await TwoFilesReadByAsync(async (_, _, _, handles, onStarted, output, _) =>
+        {
+            await Task.Run(() =>
+            {
+                using (var pipe = new FileStream(new SafeFileHandle(handles.DataPipe.DangerousGetHandle(), ownsHandle: false), FileAccess.Write, 1))
+                {
+                    pipe.Write("AAAB"u8);
+                    pipe.Flush();
+                }
+            }, CancellationToken.None);
+            string first = await FirstScanFileAsync();
+            using (SafeSidHandle sid = new AppContainerProfile(sandbox!).GetSid())
+            {
+                foreach (string command in (string[])[$"echo x>> {first}", $"type {first}", $"echo x> {Path.GetDirectoryName(first)}\\added.txt"])
+                {
+                    (int exitCode, _, _) = await SandboxedProcessLauncher.RunAsync(@"C:\Windows\System32\cmd.exe", ["/d", "/c", command],
+                        new ProcessLaunchOptions(AppContainerSid: sid, WorkingDirectory: @"C:\Windows\System32"), CancellationToken.None);
+                    codes.Add(exitCode);
+                }
+            }
+            using (var pipe = new FileStream(new SafeFileHandle(handles.DataPipe.DangerousGetHandle(), ownsHandle: false), FileAccess.Write, 1))
+                pipe.Write("B"u8);
+            onStarted();
+            foreach (string line in (string[])["V 6C", ListedA, "K 0 3", ListedB, "K 1 2", "D"])
+                output.Feed(Encoding.ASCII.GetBytes(line));
+            return (output.Finish(0), string.Empty);
+        });
+        sandbox = reader.SandboxName;
+
+        ScanQuarantine scan = await reader.ExtractForScanAsync(null, CancellationToken.None);
+
+        scan.Failure.Should().BeNull();
+        codes.Should().HaveCount(3).And.NotContain(0);
+        scan.Files.Select(f => File.ReadAllText(f.Path)).Should().Equal("AAA", "BB");
+    }
+
+    // The first scan file of this process's work folders, closed by Pakko and whole.
+    private static async Task<string> FirstScanFileAsync()
+    {
+        while (true)
+        {
+            foreach (string folder in Directory.GetDirectories(Path.GetTempPath(), Archiver.Core.IO.WorkRoot.Prefix + "*"))
+            {
+                try
+                {
+                    string? found = Directory.GetDirectories(folder, "q-*").Select(q => Path.Combine(q, "0")).FirstOrDefault(File.Exists);
+                    if (found is not null && File.ReadAllText(found) == "AAA")
+                        return found;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // still being written, or another run's
+                }
+            }
+            await Task.Delay(20);
+        }
     }
 
     // The sandbox's entry comes off a file deeper than MAX_PATH as well: the move does not refuse it.
@@ -1270,9 +1406,8 @@ public sealed class HelperReaderTests : IDisposable
         Tree(dest).Should().BeEquivalentTo(new Dictionary<string, string> { [deep] = "deep" });
     }
 
-    [Theory]
-    [MemberData(nameof(Backends))]
-    public async Task ExtractForScan_AfterEachRun_ASandboxedProcessCannotChangeTheQuarantine(string backend)
+    [Fact]
+    public async Task TarExe_ExtractForScan_AfterEachRun_ASandboxedProcessCannotChangeTheQuarantine()
     {
         string archive = Path.Combine(_temp.Path, "twice.tar");
         TarBuilder.WriteTar(archive,
@@ -1281,7 +1416,7 @@ public sealed class HelperReaderTests : IDisposable
             new TarBuilder.Entry { Name = "a.txt", Content = "last"u8.ToArray() },
         ]);
         using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
-            archive, true, new ReaderChoice(null, null, backend == Helper ? Setup.Value : null), CancellationToken.None);
+            archive, true, new ReaderChoice(null, null), CancellationToken.None);
         await reader.ScanAsync(CancellationToken.None);
 
         ScanQuarantine main = await reader.ExtractForScanAsync(null, CancellationToken.None);
@@ -1334,7 +1469,7 @@ public sealed class HelperReaderTests : IDisposable
                 await reader.ScanAsync(CancellationToken.None);
                 ScanQuarantine main = await reader.ExtractForScanAsync(null, CancellationToken.None);
                 root = Path.GetDirectoryName(Path.GetDirectoryName(main.Files.Single().Path))!;
-                foreach (string copy in Directory.EnumerateFiles(Path.GetDirectoryName(root)!, TarSandboxScope.HelperProgram, SearchOption.AllDirectories))
+                foreach (string copy in Directory.EnumerateFiles(Path.Combine(Path.GetTempPath(), "PakkoTarSandbox"), TarSandboxScope.HelperProgram, SearchOption.AllDirectories))
                 {
                     if (File.GetCreationTimeUtc(copy) >= started)
                         held.Add(new FileStream(copy, FileMode.Open, FileAccess.Read, FileShare.Read));

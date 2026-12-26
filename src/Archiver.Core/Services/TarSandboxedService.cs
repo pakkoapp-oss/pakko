@@ -556,9 +556,9 @@ public sealed partial class TarSandboxedService : ITarService
             return (destDir, false);
         long progressTotalBytes = selection.DeclaredBytes;
         // Ended here, not by the byte poll: the poll does not run for an archive with no file bytes.
-        // T-F655: .NET's files are placed first, which for a great many is a moment of its own.
-        var dotNet = reader as DotNetTarReader;
-        if (dotNet is null)
+        // T-F655, T-F658: files Pakko writes itself are placed first, which for a great many is a moment of its own.
+        var inPlace = reader as IWritesInPlace;
+        if (inPlace is null)
             progress?.Report(new ProgressReport { Percent = 0, BytesTransferred = 0, TotalBytes = progressTotalBytes });
 
         // T-F541: walked, never copied; two different roots are enough to decide.
@@ -614,7 +614,7 @@ public sealed partial class TarSandboxedService : ITarService
             return (destDir, false);
         }
 
-        ProgressSplit split = ExtractionProgressSplit(selection.FileCount, progressTotalBytes, mergesIntoExisting: Directory.Exists(actualDest), movesOut: dotNet is null);
+        ProgressSplit split = ExtractionProgressSplit(selection.FileCount, progressTotalBytes, mergesIntoExisting: Directory.Exists(actualDest), movesOut: inPlace is null);
         // T-F142: real byte-level progress for a single-archive extraction (progress is only
         // non-null in that case — see ExtractAsync's singleArchive gate). tar.exe runs sandboxed
         // here (unlike CompressAsync's unsandboxed launch), so there is no per-entry stderr line
@@ -629,8 +629,8 @@ public sealed partial class TarSandboxedService : ITarService
         // T-F655: .NET's reader has checked every name in its first pass and gives what is to be written; each
         // file then goes straight into the staging folder, as ZIP's does.
         ExtractionPoll? poll = progress != null && progressTotalBytes > 0 ? new ExtractionPoll(progress, progressTotalBytes, split.ExtractionEnd) : null;
-        IQuarantinedEntries quarantine = dotNet is not null
-            ? dotNet.SelectedFiles()
+        IQuarantinedEntries quarantine = inPlace is not null
+            ? inPlace.SelectedFiles()
             : await reader.ExtractAsync(poll, skippedFiles, cancellationToken).ConfigureAwait(false);
         // T-F453: two true roots listed by one best-fit name are two roots: neither is dropped.
         stripRootPrefix = stripRootPrefix && quarantine.HoldsOneRoot();
@@ -653,9 +653,9 @@ public sealed partial class TarSandboxedService : ITarService
         int userSkipsBefore = context.ConflictResolver.UserSkipCount;
         int skippedBefore = skippedFiles.Count, errorsBefore = context.Errors.Count;
         var run = new TarWriteRun(quarantine, plan, archivePath, context, split, progressTotalBytes);
-        (int totalFiles, int extractedCount) = dotNet is null
+        (int totalFiles, int extractedCount) = inPlace is null
             ? await MoveOutAsync(run, cancellationToken).ConfigureAwait(false)
-            : await WriteInPlaceAsync(dotNet, run, cancellationToken).ConfigureAwait(false);
+            : await WriteInPlaceAsync(inPlace, run, cancellationToken).ConfigureAwait(false);
         quarantine.EnsureNoneMissing();
 
         foreach (string folder in quarantine.FolderEntryPaths(placement))
@@ -729,7 +729,7 @@ public sealed partial class TarSandboxedService : ITarService
     // ReplacesOwnCopy: a file staged there is an earlier entry's of this archive (ExtractionNameRegistry).
     private readonly record struct EntryTarget(string? FinalPath, bool ReplacesOwnCopy = false);
 
-    // tar.exe's and the archive helper's files: from the quarantine, each checked as it moves.
+    // tar.exe's files: from the quarantine, each checked as it moves.
     private static async Task<(int Total, int Extracted)> MoveOutAsync(TarWriteRun run, CancellationToken cancellationToken)
     {
         int totalFiles = 0;
@@ -765,7 +765,7 @@ public sealed partial class TarSandboxedService : ITarService
     // T-F655: .NET's files. All of them are placed first - every conflict question is asked before the
     // archive is read again, so no helper waits on an answer - and then each is written once, where
     // the commit takes it. A target per file is a reference to the path the registry holds anyway.
-    private static async Task<(int Total, int Extracted)> WriteInPlaceAsync(DotNetTarReader reader, TarWriteRun run, CancellationToken cancellationToken)
+    private static async Task<(int Total, int Extracted)> WriteInPlaceAsync(IWritesInPlace reader, TarWriteRun run, CancellationToken cancellationToken)
     {
         (_, TarCommitPlan plan, _, TarExtractionContext context, ProgressSplit split, long totalBytes) = run;
         var files = (IndexedQuarantine)run.Files;

@@ -34,20 +34,52 @@ public sealed class TarSandboxScopeHelperTests : IDisposable
     }
 
     [Fact]
-    public async Task Extract_WritesTheSelectionAsIndices_AndTheCopyIsReusedAcrossRuns()
+    public async Task Extract_SendsTheSelectionIntoThePipe_AndTheCopyIsReusedAcrossRuns()
     {
         string archive = Tar(("a.txt", "A"), ("b.txt", "BB"), ("c.txt", "CCC"));
-        using TarSandboxScope scope = await Scope(archive, needsOutputDir: true);
+        using TarSandboxScope scope = await Scope(archive, needsOutputDir: false);
         await scope.RunHelperAsync(ArchiveHelperMode.List, ["--format", "tar"], null, new ArchiveHelperOutput(ArchiveHelperMode.List), CancellationToken.None);
-        var output = new ArchiveHelperOutput(ArchiveHelperMode.Extract);
 
-        (ArchiveHelperExit exit, _) = await scope.RunHelperAsync(
-            ArchiveHelperMode.Extract, ["--format", "tar", "--max-total", "100"], [0, 2], output, CancellationToken.None);
+        (ArchiveHelperExit exit, ArchiveHelperOutput output, string data) = await ExtractAsync(scope, ["--format", "tar", "--max-total", "100"], [0, 2]);
 
         exit.Should().Be(ArchiveHelperExit.Done);
         output.Read.Should().Equal((0L, 1L), (2L, 3L));
-        Directory.GetFiles(scope.OutputDirectory!).Select(Path.GetFileName).Should().BeEquivalentTo(["0", "2"]);
-        File.ReadAllText(Path.Combine(scope.OutputDirectory!, "2")).Should().Be("CCC");
+        data.Should().Be("ACCC");
+    }
+
+    // T-F658: an extraction's scope has no folder the sandbox may write in.
+    [Fact]
+    public async Task AScopeForTheHelper_GivesTheSandboxNoFolderToWriteIn()
+    {
+        string archive = Tar(("a.txt", "A"));
+        using TarSandboxScope scope = await Scope(archive, needsOutputDir: false);
+        await ExtractAsync(scope, ["--format", "tar", "--max-total", "100"], [0]);
+        using SafeSidHandle sid = new AppContainerProfile(scope.SandboxName).GetSid();
+
+        foreach (string folder in Directory.GetDirectories(scope.QuarantineRoot, "*", SearchOption.AllDirectories).Append(scope.QuarantineRoot))
+        {
+            (int exitCode, _, _) = await SandboxedProcessLauncher.RunAsync(@"C:\Windows\System32\cmd.exe", ["/d", "/c", "echo x> added.txt"],
+                new ProcessLaunchOptions(AppContainerSid: sid, WorkingDirectory: folder), CancellationToken.None);
+            exitCode.Should().NotBe(0, folder);
+            File.Exists(Path.Combine(folder, "added.txt")).Should().BeFalse(folder);
+        }
+    }
+
+    private static async Task<(ArchiveHelperExit Exit, ArchiveHelperOutput Output, string Data)> ExtractAsync(
+        TarSandboxScope scope, IReadOnlyList<string> arguments, IReadOnlyList<long> selection)
+    {
+        var output = new ArchiveHelperOutput(ArchiveHelperMode.Extract);
+        ArchiveHelperExit exit = ArchiveHelperExit.Archive;
+        using var data = HelperDataStream.Start(scope,
+            (handles, onStarted, stop) => scope.RunIntoPipeAsync(ArchiveHelperMode.Extract, arguments, selection, handles, onStarted, output, stop),
+            (run, _) =>
+            {
+                exit = run().Exit;
+                return null;
+            }, 1 << 20, CancellationToken.None);
+        using var reader = new StreamReader(data);
+        string read = await Task.Run(reader.ReadToEnd);
+        return (exit, output, read);
     }
 
     [Fact]
@@ -102,17 +134,6 @@ public sealed class TarSandboxScopeHelperTests : IDisposable
         await run.Should().ThrowAsync<InvalidOperationException>();
     }
 
-    [Fact]
-    public async Task ExtractInAListingScope_IsRefused()
-    {
-        string archive = Tar(("a.txt", "A"));
-        using TarSandboxScope scope = await Scope(archive, needsOutputDir: false);
-
-        Func<Task> run = () => scope.RunHelperAsync(ArchiveHelperMode.Extract, ["--format", "tar", "--max-total", "9"], [0], new ArchiveHelperOutput(ArchiveHelperMode.Extract), CancellationToken.None);
-
-        await run.Should().ThrowAsync<InvalidOperationException>();
-    }
-
     // --- Error path ---
 
     [Fact]
@@ -133,10 +154,9 @@ public sealed class TarSandboxScopeHelperTests : IDisposable
         string whole = Tar(("a.txt", new string('x', 4000)));
         string cut = Path.Combine(_temp.Path, "cut.tar");
         File.WriteAllBytes(cut, File.ReadAllBytes(whole)[..1500]);
-        using TarSandboxScope scope = await Scope(cut, needsOutputDir: true);
-        var output = new ArchiveHelperOutput(ArchiveHelperMode.Extract);
+        using TarSandboxScope scope = await Scope(cut, needsOutputDir: false);
 
-        (ArchiveHelperExit exit, _) = await scope.RunHelperAsync(ArchiveHelperMode.Extract, ["--format", "tar", "--max-total", "100000"], [0], output, CancellationToken.None);
+        (ArchiveHelperExit exit, ArchiveHelperOutput output, _) = await ExtractAsync(scope, ["--format", "tar", "--max-total", "100000"], [0]);
 
         exit.Should().Be(ArchiveHelperExit.Archive);
         output.Failure.Should().NotBeNull();

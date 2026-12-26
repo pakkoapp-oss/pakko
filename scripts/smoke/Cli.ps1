@@ -2469,9 +2469,10 @@ Add-SmokeStep 'CLI-102' {
         [System.IO.File]::SetLastWriteTimeUtc($file, $time)
     }
     $tarExe = Join-Path $env:SystemRoot 'System32\tar.exe'
-    $results = foreach ($case in @(@('tar', '-cf'), @('tar.gz', '-czf'), @('tar.xz', '-cJf'), @('tar.bz2', '-cjf'))) {
+    $results = foreach ($case in @(@('tar', '-cf'), @('tar.gz', '-czf'), @('tar.xz', '-cJf'), @('tar.bz2', '-cjf'),
+            @('7z', '--format=7zip', '-cf'), @('cpio', '--format=cpio', '-cf'), @('iso', '--format=iso9660', '-cf'))) {
         $archive = Join-Path $folder "a.$($case[0])"
-        & $tarExe $case[1] $archive -C $source d0 d1 2>$null
+        & $tarExe @($case[1..($case.Count - 1)]) $archive -C $source d0 d1 2>$null
         if ($LASTEXITCODE -ne 0) { "$($case[0]) skipped: tar.exe does not write it"; continue }
         Set-Content -LiteralPath $archive -Stream 'Zone.Identifier' -Value "[ZoneTransfer]`r`nZoneId=3"
         $out = Join-Path $folder "out-$($case[0])"

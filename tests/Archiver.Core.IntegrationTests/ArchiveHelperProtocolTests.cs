@@ -69,22 +69,19 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
     }
 
     [Fact]
-    public async Task Extract_WritesOnlyTheSelectedFiles_UnderTheirIndex_WithTheirTime()
+    public async Task Extract_SendsOnlyTheSelectedFiles_OneAfterAnother()
     {
-        string archive = Tar([File("a.txt", "A"), File("b.txt", "B"), File("c.txt", "C")]);
+        string archive = Tar([File("a.txt", "A"), File("b.txt", "B"), File("c.txt", "CC")]);
 
         Run run = await RunAsync(archive, ["extract", "--format", "tar", "--select", @"list\sel.txt", "--max-total", "1000"], "0\n2\n");
 
         run.ExitCode.Should().Be(0);
-        run.Lines.Should().Contain(["K 0 1", "K 2 1"]);
-        run.OutFiles.Should().BeEquivalentTo(["0", "2"]);
-        System.IO.File.ReadAllText(run.Out("0")).Should().Be("A");
-        System.IO.File.ReadAllText(run.Out("2")).Should().Be("C");
-        System.IO.File.GetLastWriteTimeUtc(run.Out("0")).Should().Be(DateTimeOffset.FromUnixTimeSeconds(Mtime).UtcDateTime);
+        run.Lines.Should().Contain(["K 0 1", "K 2 2"]);
+        run.Text.Should().Be("ACC");
     }
 
     [Fact]
-    public async Task Extract_SparseEntry_LandsWithItsHoles()
+    public async Task Extract_ASparseEntry_ComesWithItsHolesAsZeros()
     {
         string archive = Path.Combine(_temp.Path, "sparse.tar");
         System.IO.File.WriteAllBytes(archive, GnuSparseTar());
@@ -95,12 +92,13 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
         byte[] expected = new byte[3 * 65536];
         Array.Fill(expected, (byte)'A', 0, 512);
         Array.Fill(expected, (byte)'B', 131072, 512);
-        byte[] actual = System.IO.File.ReadAllBytes(run.Out("0"));
+        byte[] actual = run.Data;
+        run.Lines.Should().Contain($"K 0 {expected.Length}");
         actual.Length.Should().Be(expected.Length);
         Enumerable.Range(0, actual.Length).FirstOrDefault(i => actual[i] != expected[i], -1).Should().Be(-1, "the first differing offset");
     }
 
-    // A hole costs the disk what data does: NTFS zero-fills up to the end the archive claims.
+    // A hole costs the disk what data does: its zeros are written.
     [Theory]
     [InlineData(4096L, 8L << 30)]
     [InlineData(4L << 30, (4L << 30) + 512)]
@@ -113,7 +111,7 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
 
         run.ExitCode.Should().Be(1);
         run.Lines.Should().Contain("F -3 .");
-        new FileInfo(run.Out("0")).Length.Should().BeLessThanOrEqualTo(1000000);
+        run.Data.Length.Should().BeLessThanOrEqualTo(1000000);
     }
 
     [Fact]
@@ -240,7 +238,7 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
 
         run.ExitCode.Should().Be(1);
         run.Lines.Should().Contain("F -5 .");
-        run.OutFiles.Should().BeEmpty();
+        run.Data.Should().BeEmpty();
     }
 
     [Fact]
@@ -251,7 +249,7 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
         Run run = await RunAsync(archive, ["extract", "--format", "tar", "--select", @"list\sel.txt", "--max-total", "1000"], "0\n1\n2\n3\n4\n");
 
         run.ExitCode.Should().Be(0);
-        run.OutFiles.Should().BeEquivalentTo(["0", "1", "2", "3", "4"]);
+        run.Text.Should().Be("UADSC");
         Directory.EnumerateFileSystemEntries(run.Root).Select(Path.GetFileName).Should().BeEquivalentTo(["bin", "list", "out"]);
         Directory.EnumerateFileSystemEntries(_temp.Path).Select(Path.GetFileName).Should().NotContain(["up.txt", "abs.txt"]);
     }
@@ -269,7 +267,7 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
     }
 
     // A time FILETIME cannot hold (before 1601, or past year 30828) is not a write failure: the
-    // file lands, without its time.
+    // file comes whole (Pakko sets the times).
     [Theory]
     [InlineData("-20000000000")]
     [InlineData("4611686018427387904")]
@@ -281,8 +279,7 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
 
         run.ExitCode.Should().Be(0);
         run.Lines.Should().Contain(["K 0 1", "D"]);
-        System.IO.File.ReadAllText(run.Out("0")).Should().Be("A");
-        System.IO.File.GetLastWriteTimeUtc(run.Out("0")).Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromHours(1), "an unrepresentable time is not set, never wrapped");
+        run.Text.Should().Be("A");
     }
 
     [Fact]
@@ -338,7 +335,7 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
     }
 
     [Fact]
-    public async Task Extract_RawStream_WritesWhatItHolds()
+    public async Task Extract_RawStream_SendsWhatItHolds()
     {
         byte[] data = Bytes(100_000);
         string archive = Gzip(data);
@@ -347,7 +344,7 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
 
         run.ExitCode.Should().Be(0);
         run.Lines.Should().Contain("K 0 100000");
-        System.IO.File.ReadAllBytes(run.Out("0")).Should().Equal(data);
+        run.Data.Should().Equal(data);
     }
 
     // The bound is the decompressed bytes, in a list as in an extract: a small stream of many zeros stops.
@@ -543,7 +540,7 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
         Run run = await RunAsync(archive, ["extract", "--format", "tar", "--select", @"list\sel.txt", "--max-total", "100"], selection);
 
         run.ExitCode.Should().Be(5);
-        run.OutFiles.Should().BeEmpty();
+        run.Data.Should().BeEmpty();
     }
 
     [Fact]
@@ -634,6 +631,39 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
         new FileInfo(file).Length.Should().Be(0);
     }
 
+    // T-F658: a file or a console is no place for the entries' data.
+    [Fact]
+    public async Task Extract_IntoAFile_IsAUsageError()
+    {
+        string file = Path.Combine(_temp.Path, "not-a-pipe.bin");
+        using (FileStream sink = new(file, FileMode.CreateNew, FileAccess.Write))
+        {
+            Run run = await RunAsync(Tar([File("a.txt")]), ["extract", "--format", "tar", "--select", @"list\sel.txt", "--max-total", "1000"], "0\n", stdErr: sink.SafeFileHandle);
+
+            run.ExitCode.Should().Be(2);
+        }
+        new FileInfo(file).Length.Should().Be(0);
+    }
+
+    // T-F658: a hole at the end, an entry that is one hole, and what follows them: every entry is exactly
+    // its listed size in the pipe, or the next one would start inside it.
+    [Fact]
+    public async Task Extract_HolesAtTheEnd_AreSentToo_AndTheNextFileFollows()
+    {
+        string archive = Path.Combine(_temp.Path, "tail.tar");
+        byte[] plain = System.IO.File.ReadAllBytes(Tar([File("next.txt", "NEXT")]));
+        System.IO.File.WriteAllBytes(archive, [.. GnuSparseTar(131072, 200000)[..^1024], .. plain]);
+
+        Run run = await RunAsync(archive, ["extract", "--format", "tar", "--select", @"list\sel.txt", "--max-total", "1000000"], "0\n1\n");
+
+        run.ExitCode.Should().Be(0);
+        run.Lines.Should().Contain(["K 0 200000", "K 1 4", "D"]);
+        run.Data.Length.Should().Be(200004);
+        run.Data[^4..].Should().Equal("NEXT"u8.ToArray());
+        run.Data[131072..131584].Should().OnlyContain(b => b == (byte)'B');
+        run.Data[131584..200000].Should().OnlyContain(b => b == 0);
+    }
+
     [SkipIfFormatUnsupportedTheory("xz")]
     [InlineData("--format", "tar", "--max-total", "1000")]
     [InlineData("--format", "raw", "--filter", "xz")]
@@ -648,9 +678,15 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
 
     private sealed record Decompression(Run Run, byte[] Bytes);
 
+    private async Task<Decompression> DecompressAsync(string archive, string[] arguments)
+    {
+        Run run = await RunIntoPipeAsync(archive, ["decompress", .. arguments], null);
+        return new Decompression(run, run.Data);
+    }
+
     // The helper's stderr is the write end of a pipe this side reads on its own thread (T-F425) until the
     // helper's copy closes; the test's copy closes right after the launch.
-    private async Task<Decompression> DecompressAsync(string archive, string[] arguments)
+    private async Task<Run> RunIntoPipeAsync(string? archive, string[] arguments, string? selection)
     {
         SandboxedProcessLauncher.CreateDataPipe(out Microsoft.Win32.SafeHandles.SafeFileHandle readEnd, out Microsoft.Win32.SafeHandles.SafeFileHandle writeEnd);
         using (readEnd)
@@ -661,9 +697,10 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
             reader.Start();
             Run run;
             using (writeEnd)
-                run = await RunAsync(archive, ["decompress", .. arguments], stdErr: writeEnd);
+                run = await RunAsync(archive, arguments, selection, stdErr: writeEnd);
             reader.Join(TimeSpan.FromMinutes(1)).Should().BeTrue("the pipe ends once the helper exits");
-            return new Decompression(run, collected.ToArray());
+            run.OutFiles.Should().BeEmpty("the helper writes no file, even where the sandbox may");
+            return run with { Data = collected.ToArray() };
         }
     }
 
@@ -737,10 +774,14 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
         return path;
     }
 
+    // T-F658: extract sends the entries' data into a pipe (run.Data). out\ stays, a folder the sandbox may
+    // write in: that nothing appears there shows the helper writes no file even where it could.
     private async Task<Run> RunAsync(string? archive, string[] arguments, string? selection = null,
         Microsoft.Win32.SafeHandles.SafeFileHandle? stdinPipe = null, StdOutLineHandler? onLine = null, Action? onStarted = null,
         Microsoft.Win32.SafeHandles.SafeFileHandle? stdErr = null)
     {
+        if (stdErr is null && arguments is ["extract", ..])
+            return await RunIntoPipeAsync(archive, arguments, selection);
         _profile.EnsureExists();
         using SafeSidHandle sid = _profile.GetSid();
         string root = Path.Combine(_temp.Path, "q-" + Guid.NewGuid().ToString("N")[..8]);
@@ -780,7 +821,10 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
 
     private sealed record Run(int ExitCode, string[] Lines, string Root)
     {
-        public string Out(string name) => Path.Combine(Root, "out", name);
+        /// <summary>What came through the pipe of an extract or a decompress.</summary>
+        public byte[] Data { get; init; } = [];
+
+        public string Text => Encoding.ASCII.GetString(Data);
 
         public IReadOnlyList<string> OutFiles =>
             [.. Directory.EnumerateFileSystemEntries(Path.Combine(Root, "out")).Select(p => Path.GetFileName(p)!)];

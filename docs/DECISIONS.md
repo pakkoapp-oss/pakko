@@ -15085,6 +15085,38 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
 
+## T-F658 - the archive helper sends the files' data, Pakko writes them (2026-12-26)
+
+**What was wrong.** The helper wrote each selected file into `out\` as its index; Pakko then walked the folder, checked every file, moved it, read its
+permissions back and marked it. A 7z of 2,072 files took 22.4 s, about 6.3 of them in that second half.
+
+**What it does now.** `extract` sends the data of the selected files, in archive order, into the pipe `decompress` already used, and `HelperReader`
+writes each file through T-F655's `WriteInPlaceAsync`. **The pipe carries no marks**: the scan already refuses a file without a size, so Pakko cuts the bytes by
+its own listing. A frame of the helper's would have been one more untrusted format to parse. For this a file must be exactly its listed size: the helper sends a sparse entry's
+holes as zeros, the one at its end too, and the exemption sparse entries had from the size check is gone.
+
+**When it is believed.** Files are staged while the helper runs, and committed only after everything agrees: exit 0 and `D`, the scan's listing
+again (digest and count), `K` of the listed size for each file, their sum read and nothing after it. That is what `out\` was checked for, without
+the disk between.
+
+**What went, for the helper only** (`tar.exe` keeps all of it): the check that `out\` holds exactly the files read; taking the sandbox's rights
+off `out\`; the second try in `%TEMP%` when Controlled Folder Access refused every write, and keeping the quarantine there (T-F526). The helper writes nothing,
+so there is nothing for these to guard. That rule still decides who writes a 7z (`QuarantineLocation.HelperMayWriteNear`).
+
+**The scan's files** are written by Pakko into a `WorkRoot` folder, not into the scope's: the helper still runs while the first ones are on the disk.
+
+**The first cause is shown.** A full disk or a Cancel in Pakko closes the pipe, and the helper then fails to write; Pakko's own error is reported, not that one.
+
+**Measured** (published x64 builds, main against this, alternating, median of three, C: NVMe, the CPU 62 % busy with other work, seconds):
+
+| Archive | Before | After | |
+|---|---|---|---|
+| CAB, 1,500 files, 64 MB | 11.1 | 6.4 | -43 % |
+| 7z, 2,072 files, 338 MB | 26.3 | 19.1 | -27 % |
+| 7z, one 150 MB file (five pairs) | 16.0 | 16.6 | +4 %, within the noise |
+
+**Considered and left.** `tar.exe` through a pipe (`-xO`): it marks no ends and reports no sizes read, so nothing could be checked.
+
 ## T-F656 - a tar.xz and the others are decompressed once (2026-12-26)
 
 **What was wrong.** The first pass over a tar checks every name, size and the stream's end; the second writes the files. For the codecs .NET

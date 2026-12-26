@@ -385,7 +385,7 @@ dotnet run --project tests/Archiver.Core.Tests.GenerateFixtures
     gzip, folder times), test, a raw-name page and the antivirus scan under both backends (theory
     over tar.exe and the helper); the helper alone: names outside the ANSI page, every same-named
     copy through the conflict rule, a trailing dot, byte-exact content, the format routing, and the
-    checks of a run against the listing and `out\` on forged output; a damaged 7z and an encrypted
+    checks of a run against the listing on forged output; a damaged 7z and an encrypted
     one under both; extract, scan, list and Test through a real `ArchiveintGate`. Mutants:
     `docs/DECISIONS.md`, T-F470 step 3.
   - `tests/Archiver.Core.IntegrationTests/ArchiveintGateTests.cs`: the gate chooses the helper with
@@ -398,8 +398,8 @@ dotnet run --project tests/Archiver.Core.Tests.GenerateFixtures
 - T-F470 release batch, T-F474: `HelperReaderTests.TakeOut_*` (refused with a named stream, a hard link,
   the sandbox's own DACL entry, or a handle that may write; a gone file throws; an empty file, a name
   Windows trims, a reader sharing all and another volume move); `..._ASandboxedProcessCannotChangeTheQuarantine`
-  (cmd.exe in Pakko's AppContainer after each run, both readers); `Walk_*` (a file link, cancellation);
-  `Extract_AStreamPlantedBeforeTheMove_...` (both readers: a stream planted from the progress callback,
+  (cmd.exe in Pakko's AppContainer after each run; tar.exe's quarantine only since T-F658); `Walk_*` (a file link, cancellation);
+  `TarExe_Extract_AStreamPlantedBeforeTheMove_...` (a stream planted from the progress callback,
   found by its unique content, fails the archive and nothing lands); `Extract_AMarkedArchive_...`
   (both readers: the check does not refuse a downloaded archive); `Extract_AFileAndAFolderOfOneName_...`
   and `Helper_AFileAndAFolderOfOneNameOnDisk_...` (`X`, `x.`) fail only the entry under the file,
@@ -1191,13 +1191,17 @@ unhandled throw.
 
 ### One Table for Every Format Extracted in Process (T-F655, 2026-12-25)
 
-- `ExtractionPathTableTests` (IntegrationTests): the same cases for ZIP and the eight tar formats .NET reads, with the reader checked: content,
+- `ExtractionPathTableTests` (IntegrationTests): the same cases for ZIP, the eight tar formats .NET reads and (T-F658) a tar the archive helper reads, with the reader checked: content,
   times, folders, repeated names and names that meet under every conflict mode, the mark under every policy, permissions, long paths,
   unsafe entries, Cancel, the bar, two archives in one run; each file written once, where the commit takes it; a file that vanished
   before the commit is an error. A new format or a change to how files reach the disk gets its row here.
 - `UnwrittenNamesTests` (Core.Tests): a name claimed for a file never written, or that the commit could not move, is free for the next archive, for ZIP and a single .gz; tar is in `ExtractionPathTableTests` (`...CouldNotBeMade...`), which also has the 8.3 folder names and Pause over empty files.
-- The readers that still move files (tar.exe, the helper): `HelperReaderTests.Extract_AStreamPlantedBeforeTheMove_*` and
-  `Extract_CancelledDuringTheMove_*`.
+- The reader that still moves files (tar.exe): `HelperReaderTests.TarExe_Extract_AStreamPlantedBeforeTheMove_*` and
+  `TarExe_Extract_CancelledDuringTheMove_*`.
+- T-F658, the helper's data through a pipe: `ArchiveHelperProtocolTests.Extract_*` (the bytes, holes, a file instead of a pipe),
+  `HelperReaderTests.Pipe_*` (a fake helper through `HelperReader.ExtractRun` that sends less, more, another listing, no `D`),
+  `ExtractForScan_WhileTheHelperRuns_...` (its sandbox cannot reach the scan's files) and
+  `TarSandboxScopeHelperTests.AScopeForTheHelper_...` (no folder to write in).
 - T-F656, the decompressed tar kept between the two passes: `FirstPassCopyTests` (Core.Tests) has its limits, the slow disk under a fake clock,
   failed writes and reads; `SandboxDecompressedTarTests` counts the helper's runs per codec and looks for a copy left behind.
 

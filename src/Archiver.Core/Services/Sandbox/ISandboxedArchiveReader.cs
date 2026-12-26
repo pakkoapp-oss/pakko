@@ -23,7 +23,7 @@ internal interface ISandboxedArchiveReader : IDisposable
     /// archive (tar, tar.gz and tar.zst never start the helper while .NET reads them). <see cref="ReaderChoice.InProcess"/> gives what those
     /// backends read: one that cannot read the codec .NET left (a tar.zst on Windows 10) is never
     /// started, and the archive is refused with the reason the format policy gave before T-F579.
-    /// T-F524: an extraction passes its <paramref name="destination"/>, and its quarantine goes next to
+    /// T-F524: an extraction passes its <paramref name="destination"/>, and tar.exe's quarantine goes next to
     /// it where <see cref="QuarantineLocation"/> allows (.NET's work folder: next to it always).
     /// T-F610: a Test passes <paramref name="test"/>, and .NET reads the files in its first pass, keeping its
     /// catalog: the archive is read once. Other backends ignore it.
@@ -61,7 +61,7 @@ internal interface ISandboxedArchiveReader : IDisposable
             helper = await readWith.Gate!.HelperAsync(cancellationToken).ConfigureAwait(false);
         string? nearFolder = destination is null || !OperatingSystem.IsWindows() || QuarantineLocation.VolumesKeptInTemp is not { } keptInTemp
             ? null
-            : QuarantineLocation.NearDestination(destination, byHelper: helper is not null, new Win32RegistryReader(), keptInTemp);
+            : QuarantineLocation.NearDestination(destination, keptInTemp);
         try
         {
             return helper is null
@@ -106,8 +106,8 @@ internal interface ISandboxedArchiveReader : IDisposable
         IReadOnlyList<string>? selectedEntryPaths, Func<string, bool, bool>? entryFilter, CancellationToken cancellationToken);
 
     /// <summary>Extracts the selection into the quarantine; copies not extracted are reported into <paramref name="skippedFiles"/>.
-    /// T-F655: not for <see cref="DotNetTarReader"/>, whose files Pakko itself writes where the commit takes
-    /// them (<see cref="DotNetTarReader.SelectedFiles"/>, <see cref="DotNetTarReader.WriteSelectedAsync"/>).</summary>
+    /// T-F655, T-F658: only tar.exe's; the other readers' files Pakko itself writes where the commit takes
+    /// them (<see cref="IWritesInPlace"/>).</summary>
     Task<IQuarantinedEntries> ExtractAsync(ExtractionPoll? poll, List<SkippedFile> skippedFiles, CancellationToken cancellationToken);
 
     /// <summary>Extracts a selection (or everything) into the quarantine for the antivirus scan.</summary>
@@ -157,11 +157,11 @@ internal enum SelectionKind
 /// <summary>A resolved selection: its declared bytes and file count drive progress (T-F142).</summary>
 internal sealed record SelectionOutcome(SelectionKind Kind, long DeclaredBytes, int FileCount);
 
-/// <summary>Byte progress while the backend writes the quarantine (T-F142), or .NET the files (T-F655).</summary>
+/// <summary>Byte progress while tar.exe writes the quarantine (T-F142), or Pakko the files (T-F655, T-F658).</summary>
 internal sealed record ExtractionPoll(IProgress<ProgressReport> Progress, long TotalBytes, int ExtractionEnd);
 
 /// <summary>One quarantined file and the path it lands at, relative to the archive root, before any root strip.</summary>
-/// <param name="Path">The file in the quarantine; empty for a file .NET has not written yet (T-F655).</param>
+/// <param name="Path">The file in the quarantine; empty for a file Pakko has not written yet (T-F655, T-F658).</param>
 /// <param name="RelativePath">Its path below the archive root, OS separators.</param>
 /// <param name="Renamed">Its entry's name is one Windows writes as another (EntryDiskName).</param>
 /// <param name="Trimmed">Its entry's name is one Windows trims (EntryDiskName).</param>

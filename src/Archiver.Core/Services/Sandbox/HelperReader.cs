@@ -1,26 +1,30 @@
 using System.Globalization;
 using System.Text;
+using Archiver.Core.IO;
 using Archiver.Core.Models;
 using Archiver.Core.Text;
+using Microsoft.Win32.SafeHandles;
 using static Archiver.Core.Services.TarSandboxedService;
 
 namespace Archiver.Core.Services.Sandbox;
 
 /// <summary>
 /// T-F470: the archive helper's reader - Archiver.ArchiveHelper.exe over archiveint.dll, in the
-/// scope's sandbox. Entries are addressed by their index in the archive and written as
-/// out\&lt;index&gt;, so a name never travels back to the parser: names are the helper's exact UTF-16
-/// ones, checked here, and placed by the move phase. The helper is treated as compromised: every
-/// run's output is checked against the protocol (<see cref="ArchiveHelperOutput"/>), every
-/// extraction against the scan's listing, the selection and the files in out\.
+/// scope's sandbox. Entries are addressed by their index in the archive, so a name never travels back to
+/// the parser: names are the helper's exact UTF-16 ones, checked here. T-F658: the entries' data comes
+/// through a pipe, one after another, and Pakko writes each file itself, once, cut by the listed sizes;
+/// the helper writes no file. The helper is treated as compromised: every run's output is checked against
+/// the protocol (<see cref="ArchiveHelperOutput"/>), every extraction against the scan's listing, the
+/// selection and the bytes that came, and nothing is committed before that.
 /// Same-named copies: each is extracted by its index and meets the conflict rule in archive order,
 /// as duplicate ZIP entries do (T-F30); there is no first-copy pass.
 /// </summary>
-internal sealed class HelperReader : ISandboxedArchiveReader
+internal sealed class HelperReader : ISandboxedArchiveReader, IWritesInPlace
 {
     private const int RegularFile = 0x8000;
     private const int FolderType = 0x4000;
     private const string ScanFirst = "ScanAsync comes first.";
+    private const int CopyBufferSize = 1 << 17;
 
     private readonly TarSandboxScope _scope;
     private readonly IReadOnlyList<string> _formatArguments;
@@ -29,15 +33,28 @@ internal sealed class HelperReader : ISandboxedArchiveReader
     private string? _charset;
     private Listing? _listing;
     private int[]? _selected;
+    private WorkRoot? _work;
 
     // T-F542: what the scan keeps of the helper's listing - one compact entry each, the archive's root
     // left out - and the listing's digest and length, which every later run's own listing must match.
     // Steps after the scan hold positions in Entries, never copies of them.
     private sealed record Listing(CatalogEntry[] Entries, byte[] Digest, long Count);
 
+    /// <summary>One helper run into a pipe, as <see cref="TarSandboxScope.RunIntoPipeAsync"/>.</summary>
+    internal delegate Task<(ArchiveHelperExit Exit, string LimitHit)> RunIntoPipe(
+        ArchiveHelperMode mode, IReadOnlyList<string> arguments, IReadOnlyList<long>? selection,
+        (SafeFileHandle Archive, SafeFileHandle DataPipe) handles, Action onStarted, ArchiveHelperOutput output, CancellationToken cancellationToken);
+
+    /// <summary>The AppContainer the helper runs in; read by tests.</summary>
+    internal string SandboxName => _scope.SandboxName;
+
+    /// <summary>What runs an extraction; a test puts a helper that breaks its rules here.</summary>
+    internal RunIntoPipe ExtractRun { get; set; }
+
     private HelperReader(TarSandboxScope scope, IReadOnlyList<string> formatArguments, string? streamName = null)
     {
         _scope = scope;
+        ExtractRun = scope.RunIntoPipeAsync;
         _formatArguments = formatArguments;
         _streamName = streamName;
     }
@@ -49,12 +66,14 @@ internal sealed class HelperReader : ISandboxedArchiveReader
     /// T-F576 stage C: a bzip2, xz or lzip stream is first judged by its start (the helper's head,
     /// <see cref="BareGzip.Classify"/>): one file goes to raw, an archive inside the helper has no
     /// reader for to tar.exe, and the rest to the helper's containers as before.
+    /// T-F658: the helper's scope is always under %TEMP% and has no folder it may write in; an archive that
+    /// goes to tar.exe is opened again in a scope of tar.exe's own, whose quarantine goes to <paramref name="nearFolder"/>.
     /// </summary>
     internal static async Task<ISandboxedArchiveReader> OpenAsync(
         string archivePath, bool needsOutputDir, Encoding? outputEncoding, HelperSetup helper, CancellationToken cancellationToken,
         string? nearFolder = null)
     {
-        TarSandboxScope scope = await TarSandboxScope.CreateAsync(archivePath, needsOutputDir, cancellationToken, outputEncoding, helper.HelperPath, nearFolder)
+        TarSandboxScope scope = await TarSandboxScope.CreateAsync(archivePath, needsOutputDir: false, cancellationToken, outputEncoding, helper.HelperPath)
             .ConfigureAwait(false);
         try
         {
@@ -73,15 +92,24 @@ internal sealed class HelperReader : ISandboxedArchiveReader
                         throw new CoreTextIOException(CoreMessages.Text(MessageCode.SingleStreamWithoutChecksum,
                             Path.GetFileName(archivePath), HelperFormats.StreamFormatName(format)));
                     case BareGzip.StreamContent.OtherArchive when !HelperFormats.ContainersRead(head):
-                        return TarExeReader.On(scope);
+                        return await ThroughTarExeAsync().ConfigureAwait(false);
                 }
             }
-            return arguments is null ? TarExeReader.On(scope) : new HelperReader(scope, arguments);
+            return arguments is null ? await ThroughTarExeAsync().ConfigureAwait(false) : new HelperReader(scope, arguments);
         }
         catch
         {
             scope.Dispose();
             throw;
+        }
+
+        // The helper's scope holds the archive open against writes until tar.exe's does.
+        async Task<ISandboxedArchiveReader> ThroughTarExeAsync()
+        {
+            ISandboxedArchiveReader reader = await TarExeReader.OpenAsync(archivePath, needsOutputDir, outputEncoding, cancellationToken, nearFolder)
+                .ConfigureAwait(false);
+            scope.Dispose();
+            return reader;
         }
     }
 
@@ -94,7 +122,17 @@ internal sealed class HelperReader : ISandboxedArchiveReader
         return exit == ArchiveHelperExit.Done ? output : null;
     }
 
-    public void Dispose() => _scope.Dispose();
+    public void Dispose()
+    {
+        try
+        {
+            _work?.Dispose();
+        }
+        finally
+        {
+            _scope.Dispose();
+        }
+    }
 
     public async Task<ArchiveListSummary> ListAsync(Action<ArchiveEntryInfo> onEntry, CancellationToken cancellationToken)
     {
@@ -173,60 +211,36 @@ internal sealed class HelperReader : ISandboxedArchiveReader
         return Task.FromResult(new SelectionOutcome(SelectionKind.Entries, IndexedCatalog.SizeOf(entries, files), files.Length));
     }
 
-    public async Task<IQuarantinedEntries> ExtractAsync(
-        ExtractionPoll? poll, List<SkippedFile> skippedFiles, CancellationToken cancellationToken)
+    public Task<IQuarantinedEntries> ExtractAsync(ExtractionPoll? poll, List<SkippedFile> skippedFiles, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException("The helper's files are written where the commit takes them (WriteSelectedAsync), never into a quarantine.");
+
+    public IndexedQuarantine SelectedFiles()
     {
         CatalogEntry[] entries = Catalog();
-        int[] selected = _selected ?? throw new InvalidOperationException("SelectForExtractAsync comes first.");
-        int[] files = IndexedCatalog.FilesAmong(entries, selected);
-        if (files.Length > 0)
-        {
-            ArchiveHelperOutput output;
-            try
-            {
-                output = await ExtractPolledAsync(entries, files, poll, cancellationToken).ConfigureAwait(false);
-            }
-            catch (QuarantineRefusedException)
-            {
-                // T-F526: once, under %TEMP%; the scan, the selection and every decision on them stand.
-                _scope.MoveQuarantineToTemp();
-                output = await ExtractPolledAsync(entries, files, poll, cancellationToken).ConfigureAwait(false);
-            }
-            EnsureOutDirHoldsExactly(entries, files, output);
-        }
-        return new IndexedQuarantine(_scope.OutputDirectory!, entries, files, [.. selected.Where(i => entries[i].IsFolder)]);
+        int[] selected = Selected();
+        return new IndexedQuarantine(entries, IndexedCatalog.FilesAmong(entries, selected), [.. selected.Where(i => entries[i].IsFolder)]);
     }
 
-    private async Task<ArchiveHelperOutput> ExtractPolledAsync(CatalogEntry[] entries, int[] files, ExtractionPoll? poll, CancellationToken cancellationToken)
-    {
-        Task<ArchiveHelperOutput> run = ExtractFilesAsync(entries, files, cancellationToken);
-        if (poll is { } p)
-        {
-            await PollExtractionProgressAsync(_scope.OutputDirectory!, p.TotalBytes, new IndexedProgress(p.Progress, entries, files), run, cancellationToken, p.ExtractionEnd)
-                .ConfigureAwait(false);
-        }
-        return await run.ConfigureAwait(false);
-    }
-
-    public async Task<ScanQuarantine> ExtractForScanAsync(IReadOnlyList<string>? selectedEntryPaths, CancellationToken cancellationToken)
+    public Task WriteSelectedAsync(
+        Action<int, CatalogEntry, Action<Stream?>> write, ExtractionPoll? poll, PauseGate? pause, CancellationToken cancellationToken)
     {
         CatalogEntry[] entries = Catalog();
-        int[] files = IndexedCatalog.FilesAmong(entries, selectedEntryPaths is { Count: > 0 } ? IndexedCatalog.Expand(entries, selectedEntryPaths) : IndexedCatalog.All(entries));
-        if (files.Length == 0)
-            return new ScanQuarantine(null, [], 0, 0, false);
-        ArchiveHelperOutput output;
-        try
-        {
-            output = await ExtractFilesAsync(entries, files, cancellationToken).ConfigureAwait(false);
-        }
-        catch (CoreTextIOException failed)
-        {
-            return new ScanQuarantine(failed.Text, [], files.Length, files.Length, false);
-        }
-        EnsureOutDirHoldsExactly(entries, files, output);
-        string outDir = _scope.OutputDirectory!;
-        return new ScanQuarantine(null, files.Select(i => new ScanFile(Path.Combine(outDir, IndexedCatalog.IndexName(entries[i].Index)), entries[i].Name)),
-            files.Length, files.Length, false);
+        return InPlaceWrites.WriteAsync(IndexedCatalog.FilesAmong(entries, Selected()), PassOver(entries, cancellationToken), write, poll, pause, cancellationToken);
+    }
+
+    private int[] Selected() => _selected ?? throw new InvalidOperationException("SelectForExtractAsync comes first.");
+
+    public Task<ScanQuarantine> ExtractForScanAsync(IReadOnlyList<string>? selectedEntryPaths, CancellationToken cancellationToken)
+    {
+        CatalogEntry[] entries = Catalog();
+        return InPlaceWrites.ForScanAsync(entries, selectedEntryPaths, ScanFolder, PassOver(entries, cancellationToken), cancellationToken);
+    }
+
+    // Not the scope's folder: the helper still runs while the files before are on the disk.
+    private string ScanFolder()
+    {
+        _work ??= WorkRoot.Near(Path.GetTempPath());
+        return _work.Folder("q");
     }
 
     public Task<FirstCopiesForScan> ExtractFirstCopiesForScanAsync(CancellationToken cancellationToken) =>
@@ -385,7 +399,7 @@ internal sealed class HelperReader : ISandboxedArchiveReader
     // One entry of the helper's listing as the shared scan judges it (T-F579).
     private static ListedEntry Listed(ArchiveHelperEntry e) =>
         new ListedEntry(e.Index, e.Name!, e.FileType switch { RegularFile => ListedKind.File, FolderType => ListedKind.Folder, _ => ListedKind.Other },
-            e.Link is not null, e.Size, e.SparseCount > 0, e.Encrypted == true, ModifiedTimeOf(e));
+            e.Link is not null, e.Size, e.Encrypted == true, ModifiedTimeOf(e));
 
     // The whole archive, checked as tar.exe's scan checks it (T-F49, T-F420): a link or a special
     // entry, an unsafe name, an 8.3 alias of another name refuse it.
@@ -401,40 +415,97 @@ internal sealed class HelperReader : ISandboxedArchiveReader
 
     // --- Runs and their checks ---
 
-    private async Task<ArchiveHelperOutput> ExtractFilesAsync(CatalogEntry[] entries, int[] files, CancellationToken cancellationToken)
+    private InPlaceWrites.Pass PassOver(CatalogEntry[] entries, CancellationToken cancellationToken) =>
+        (files, write, onBytes, pause) => ReadFiles(entries, files, write, (onBytes, pause), cancellationToken);
+
+    // One extraction: the helper sends the files' data one after another, each exactly its listed size.
+    private void ReadFiles(CatalogEntry[] entries, int[] files, Action<int, CatalogEntry, Action<Stream?>> write,
+        (Action<CatalogEntry, int>? OnBytes, PauseGate? Pause) run, CancellationToken cancellationToken)
     {
-        var output = new ArchiveHelperOutput(ArchiveHelperMode.Extract, onEntry: Discard);
-        long maxTotal = IndexedCatalog.SizeOf(entries, files);
-        await RunAsync(ArchiveHelperMode.Extract, _charset, IndicesOf(entries, files), output, cancellationToken,
-            ["--max-total", maxTotal.ToString(CultureInfo.InvariantCulture)]).ConfigureAwait(false);
-        return output;
+        try
+        {
+            using HelperDataStream data = StartExtract(entries, files, cancellationToken);
+            byte[] buffer = new byte[CopyBufferSize];
+            for (int n = 0; n < files.Length; n++)
+            {
+                CatalogEntry entry = entries[files[n]];
+                write(n, entry, target => Copy(data, entry, target, buffer, run, cancellationToken));
+            }
+            // The end is what says the run was whole: nothing after the last file, "D", the same listing.
+            if (data.Read(buffer.AsSpan(0, 1)) != 0)
+                throw new ArchiveHelperProtocolException("data after the last entry's");
+        }
+        catch (SandboxStreamFailedException ex)
+        {
+            throw new CoreTextIOException(ex.Text, ex);
+        }
     }
 
-    private async Task RunAsync(
-        ArchiveHelperMode mode, string? charset, IReadOnlyList<long>? selection, ArchiveHelperOutput output,
-        CancellationToken cancellationToken, IReadOnlyList<string>? extra = null)
+    private HelperDataStream StartExtract(CatalogEntry[] entries, int[] files, CancellationToken cancellationToken)
+    {
+        var output = new ArchiveHelperOutput(ArchiveHelperMode.Extract, onEntry: Discard);
+        long total = IndexedCatalog.SizeOf(entries, files);
+        List<string> arguments = ArgumentsOf(_charset, ["--max-total", total.ToString(CultureInfo.InvariantCulture)]);
+        return HelperDataStream.Start(_scope,
+            (handles, onStarted, stop) => ExtractRun(
+                ArchiveHelperMode.Extract, arguments, IndicesOf(entries, files), handles, onStarted, output, stop),
+            (run, read) =>
+            {
+                (ArchiveHelperExit exit, string limitHit) = run();
+                if (exit != ArchiveHelperExit.Done)
+                    return FailureOf(ArchiveHelperMode.Extract, exit, limitHit, output);
+                EnsureListingAndReadsAgree(entries, files, output);
+                return read == total ? null : new ArchiveHelperProtocolException("other than the selected entries' bytes in the pipe");
+            }, total, cancellationToken);
+    }
+
+    // Between chunks it waits while the run's gate is paused (T-F578); the helper waits on the full pipe.
+    private static void Copy(HelperDataStream data, CatalogEntry entry, Stream? target, byte[] buffer,
+        (Action<CatalogEntry, int>? OnBytes, PauseGate? Pause) run, CancellationToken cancellationToken)
+    {
+        // An empty file has no chunk to wait between.
+        run.Pause?.Wait(cancellationToken);
+        long left = entry.Size;
+        while (left > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int read = data.Read(buffer.AsSpan(0, (int)Math.Min(buffer.Length, left)));
+            if (read == 0)
+                throw new ArchiveHelperProtocolException("fewer bytes than the entry's size");
+            target?.Write(buffer, 0, read);
+            left -= read;
+            run.OnBytes?.Invoke(entry, read);
+            run.Pause?.Wait(cancellationToken);
+        }
+    }
+
+    private List<string> ArgumentsOf(string? charset, IReadOnlyList<string> extra)
     {
         List<string> arguments = [.. _formatArguments];
         if (charset is not null)
             arguments.AddRange([HelperFormats.NamesSetBy(_formatArguments) == HelperFormats.NameSetting.Locale ? "--locale" : "--hdrcharset", charset]);
-        if (extra is not null)
-            arguments.AddRange(extra);
+        arguments.AddRange(extra);
+        return arguments;
+    }
+
+    private async Task RunAsync(
+        ArchiveHelperMode mode, string? charset, IReadOnlyList<long>? selection, ArchiveHelperOutput output, CancellationToken cancellationToken)
+    {
         // raw reads its stream whole in a list and a test too, bounded by the archive's ratio.
-        else if (_streamName is not null && mode != ArchiveHelperMode.Extract)
-            arguments.AddRange(["--max-total", _scope.DecompressedBound.ToString(CultureInfo.InvariantCulture)]);
+        List<string> arguments = ArgumentsOf(charset, _streamName is null
+            ? [] : ["--max-total", _scope.DecompressedBound.ToString(CultureInfo.InvariantCulture)]);
         (ArchiveHelperExit exit, string limitHit) = await _scope.RunHelperAsync(mode, arguments, selection, output, cancellationToken)
             .ConfigureAwait(false);
-        if (exit == ArchiveHelperExit.Done)
-            return;
-        // T-F526: refused at its first file (CFA refuses each one it creates; any other write failure
-        // leaves the files before it), next to the destination: the caller may run it again under %TEMP%.
-        if (mode == ArchiveHelperMode.Extract && exit == ArchiveHelperExit.Write && _scope.NearDestination
-            && QuarantineFiles.FolderEmpty(_scope.OutputDirectory!))
-            throw new QuarantineRefusedException(CoreMessages.Text(MessageCode.TarExtractionFailed, CoreText.Raw(Detail(exit, limitHit, output))));
+        if (exit != ArchiveHelperExit.Done)
+            throw FailureOf(mode, exit, limitHit, output);
+    }
+
+    private static CoreTextIOException FailureOf(ArchiveHelperMode mode, ArchiveHelperExit exit, string limitHit, ArchiveHelperOutput output)
+    {
         string detail = Detail(exit, limitHit, output);
         if (IsLikelyEncryptionFailure(detail))
-            throw new CoreTextIOException(CoreMessages.Text(MessageCode.PasswordProtectedFormatNotSupported));
-        throw new CoreTextIOException(mode == ArchiveHelperMode.Extract
+            return new CoreTextIOException(CoreMessages.Text(MessageCode.PasswordProtectedFormatNotSupported));
+        return new CoreTextIOException(mode == ArchiveHelperMode.Extract
             ? CoreMessages.Text(MessageCode.TarExtractionFailed, CoreText.Raw(detail))
             : CoreMessages.Text(MessageCode.CannotReadArchive, detail));
     }
@@ -446,56 +517,28 @@ internal sealed class HelperReader : ISandboxedArchiveReader
     {
         Listing listing = _listing ?? throw new InvalidOperationException(ScanFirst);
         EnsureListingAndReadsAgree(listing.Digest, listing.Count,
-            [.. files.Select(i => (entries[i].Index, entries[i].Size, entries[i].Sparse))], output);
-    }
-
-    private void EnsureOutDirHoldsExactly(CatalogEntry[] entries, int[] files, ArchiveHelperOutput output)
-    {
-        EnsureListingAndReadsAgree(entries, files, output);
-        EnsureOutDirHoldsExactly(_scope.OutputDirectory!, output);
+            [.. files.Select(i => (entries[i].Index, entries[i].Size))], output);
     }
 
     /// <summary>
     /// A test or an extraction lists the archive again as it reads: the same entries as the scan,
     /// field for field (<paramref name="digest"/> and <paramref name="count"/> are the scan's
     /// <see cref="ArchiveHelperOutput.ListingDigest"/> and <see cref="ArchiveHelperOutput.EntryCount"/>);
-    /// then K lines for exactly the selection, each a non-sparse entry's declared size.
+    /// then K lines for exactly the selection, each its entry's declared size, a sparse one's holes counted.
     /// </summary>
     internal static void EnsureListingAndReadsAgree(
-        byte[] digest, long count, IReadOnlyList<(long Index, long Size, bool Sparse)> files, ArchiveHelperOutput output)
+        byte[] digest, long count, IReadOnlyList<(long Index, long Size)> files, ArchiveHelperOutput output)
     {
         if (output.EntryCount != count || !output.ListingDigest.SequenceEqual(digest))
             throw new ArchiveHelperProtocolException("a second listing differs from the first");
         if (!output.Read.Select(r => r.Index).SequenceEqual(files.Select(e => e.Index)))
             throw new ArchiveHelperProtocolException("the entries read are not the selection");
-        foreach (((long _, long size, bool sparse), (long _, long bytes)) in files.Zip(output.Read))
+        foreach (((long _, long size), (long _, long bytes)) in files.Zip(output.Read))
         {
-            if (!sparse && bytes != size)
+            if (bytes != size)
                 throw new ArchiveHelperProtocolException("an entry read other than its declared size");
         }
     }
-
-    /// <summary>out\ holds exactly the files the run read, each named by its index, a plain file of the bytes read.</summary>
-    internal static void EnsureOutDirHoldsExactly(string outDir, ArchiveHelperOutput output)
-    {
-        IReadOnlyList<(long Index, long Bytes)> read = output.Read;
-        int found = 0;
-        foreach ((string path, bool isFolder) in QuarantineFiles.Walk(outDir))
-        {
-            int at = isFolder ? -1 : PositionOf(read, QuarantineFiles.Relative(outDir, path));
-            FileInfo info = QuarantineFiles.Info(path);
-            if (at < 0 || (info.Attributes & FileAttributes.ReparsePoint) != 0 || info.Length != read[at].Bytes)
-                throw new ArchiveHelperProtocolException("out\\ holds a file the run did not account for");
-            found++;
-        }
-        if (found != read.Count)
-            throw new ArchiveHelperProtocolException("a file the run read is missing from out\\");
-    }
-
-    // T-F542: where out\'s file of this name is among the reads (the parser keeps them in increasing
-    // index order), by its index - no table of every name; -1 for a name that is no index.
-    private static int PositionOf(IReadOnlyList<(long Index, long Bytes)> read, string name) =>
-        IndexedCatalog.Find(read.Count, at => read[at].Index, name);
 
     private static DateTime? ModifiedTimeOf(ArchiveHelperEntry e) =>
         e.MtimeSeconds is { } seconds && seconds >= -62135596800L && seconds <= 253402300799L
@@ -614,7 +657,3 @@ internal static class HelperFormats
     private static bool Ok(IReadOnlyDictionary<string, int?> capabilities, string name) =>
         capabilities.TryGetValue(name, out int? rc) && rc == ArchiveOk;
 }
-
-/// <summary>T-F526: the helper could write nothing into a quarantine next to the destination. Its text is
-/// the ordinary extraction failure, so a caller that does not run it again reports what it always did.</summary>
-internal sealed class QuarantineRefusedException(CoreText text) : CoreTextIOException(text); // NOSONAR: S3871 - internal, caught by ExtractAsync or reported as CoreTextIOException

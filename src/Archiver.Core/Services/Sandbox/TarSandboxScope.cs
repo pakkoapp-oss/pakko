@@ -149,17 +149,13 @@ internal sealed partial class TarSandboxScope : IDisposable
     }
 
     /// <summary>Null when this scope was created with needsOutputDir: false (listing only).</summary>
-    public string? OutputDirectory { get; private set; }
+    public string? OutputDirectory { get; }
 
     /// <summary>The operation-scoped quarantine directory (contains "out\" if present) — deleted whole by Dispose().</summary>
-    public string QuarantineRoot { get; private set; }
+    public string QuarantineRoot { get; }
 
-    /// <summary>T-F555: this scope's AppContainer profile, named once from the root it was made with; after
-    /// <see cref="MoveQuarantineToTemp"/> the root no longer names it.</summary>
+    /// <summary>T-F555: this scope's AppContainer profile, named from its root.</summary>
     internal string SandboxName => _profile.Name;
-
-    /// <summary>T-F524: the quarantine is next to the destination, not under %TEMP%.</summary>
-    internal bool NearDestination { get; private set; }
 
     /// <summary>
     /// T-F441: tar.exe's output encoding, read once for this scope, so a listing's lines and the
@@ -175,9 +171,8 @@ internal sealed partial class TarSandboxScope : IDisposable
 
     private TarSandboxScope( // NOSONAR: S107 — private, called once from CreateAsync with what it built; a parameter object would only rename the list
         SafeSidHandle sid, AppContainerProfile profile, string quarantineRoot, FileStream? archive, string? outputDirectory,
-        System.Text.Encoding? outputEncoding, string? helperSource, bool nearDestination)
+        System.Text.Encoding? outputEncoding, string? helperSource)
     {
-        NearDestination = nearDestination;
         _profile = profile;
         _helperSource = helperSource;
         OutputEncoding = outputEncoding ?? TextBoundaries.TarExeOutput(_machine).Lenient;
@@ -296,7 +291,7 @@ internal sealed partial class TarSandboxScope : IDisposable
                 QuarantineAcl.GrantModify(outDir, sid);
             }
 
-            return new TarSandboxScope(sid, profile, quarantineRoot, archive, outDir, outputEncoding, helperSource, nearFolder is not null);
+            return new TarSandboxScope(sid, profile, quarantineRoot, archive, outDir, outputEncoding, helperSource);
         }
         catch (Exception ex)
         {
@@ -363,39 +358,6 @@ internal sealed partial class TarSandboxScope : IDisposable
         // whoever the drive lets in could write into the quarantine.
         QuarantineAcl.CreatePrivateFolder(root);
         return root;
-    }
-
-    /// <summary>
-    /// T-F526: moves a quarantine next to the destination, whose out folder the sandbox was refused every
-    /// write in (Controlled Folder Access, switched on by a channel <see cref="QuarantineLocation"/> cannot
-    /// read), to a new root under %TEMP%, as one made there: the same sandbox, traverse on the root, Modify
-    /// on a new out folder. The old root is removed. Only between runs: nothing of it is in use.
-    /// </summary>
-    internal void MoveQuarantineToTemp()
-    {
-        if (!NearDestination || OutputDirectory is null)
-            throw new InvalidOperationException("Only an extraction's quarantine next to its destination moves.");
-        string old = QuarantineRoot;
-        string? root = null;
-        try
-        {
-            root = NewRootInTemp();
-            string outDir = Path.Combine(root, OutputFolderName);
-            QuarantineAcl.GrantTraverseListReadAttributes(root, _sid);
-            Directory.CreateDirectory(outDir);
-            QuarantineAcl.GrantModify(outDir, _sid);
-            QuarantineRoot = root;
-            OutputDirectory = outDir;
-            NearDestination = false;
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
-        {
-            if (root is not null)
-                _ = TempOwner.TryRemoveQuarantine(root); // best-effort: swept with %TEMP%'s quarantines
-            // An IOException, as the refusal it replaces: the extraction's own catch reports it.
-            throw new CoreTextIOException(CoreMessages.Text(MessageCode.SandboxSetupFailed, CoreMessages.Detail(ex)), ex);
-        }
-        _ = TempOwner.TryRemoveQuarantine(old); // false: held, swept by the next scope there
     }
 
     // Read-only, sharing read only: no writer can change the archive and no one can rename or
@@ -796,22 +758,8 @@ internal sealed partial class TarSandboxScope : IDisposable
         ArchiveHelperMode mode, IReadOnlyList<string> arguments, IReadOnlyList<long>? selection, ArchiveHelperOutput output,
         CancellationToken cancellationToken)
     {
-        if (mode == ArchiveHelperMode.Extract && OutputDirectory is null)
-            throw new InvalidOperationException("This scope was created without an output folder.");
-        if (mode == ArchiveHelperMode.Extract)
-            EnsureNotSealed(OutputDirectory!);
         string helper = EnsureHelperCopy();
-        string[] selectArguments = [];
-        if (selection is not null)
-        {
-            string folder = Path.Combine(QuarantineRoot, MemberListFolderName);
-            Directory.CreateDirectory(folder);
-            GrantOrFailSetup(() => QuarantineAcl.GrantReadExecute(folder, _sid));
-            string relative = Path.Combine(MemberListFolderName, SelectionFileName);
-            await File.WriteAllBytesAsync(Path.Combine(QuarantineRoot, relative), SelectionBytes(selection), cancellationToken).ConfigureAwait(false);
-            selectArguments = ["--select", relative];
-        }
-
+        string[] selectArguments = await SelectArgumentsAsync(selection, cancellationToken).ConfigureAwait(false);
         await using FileStream heldCopy = await HoldHelperCopyAsync(helper, cancellationToken).ConfigureAwait(false);
 
         SandboxJobObject job;
@@ -838,11 +786,21 @@ internal sealed partial class TarSandboxScope : IDisposable
                     .ConfigureAwait(false);
                 return exitCode;
             }
-            (ArchiveHelperExit Exit, string LimitHit) settled = await SettleHelperRunAsync(LaunchAsync(), output, job.ReadLimitHit, CpuTimeLimitFor(Archive.Length), RamLimitBytes).ConfigureAwait(false);
-            if (mode == ArchiveHelperMode.Extract)
-                Seal(OutputDirectory!);
-            return settled;
+            return await SettleHelperRunAsync(LaunchAsync(), output, job.ReadLimitHit, CpuTimeLimitFor(Archive.Length), RamLimitBytes).ConfigureAwait(false);
         }
+    }
+
+    // "--select" and the file of indices the sandbox may read; nothing without a selection.
+    private async Task<string[]> SelectArgumentsAsync(IReadOnlyList<long>? selection, CancellationToken cancellationToken)
+    {
+        if (selection is null)
+            return [];
+        string folder = Path.Combine(QuarantineRoot, MemberListFolderName);
+        Directory.CreateDirectory(folder);
+        GrantOrFailSetup(() => QuarantineAcl.GrantReadExecute(folder, _sid));
+        string relative = Path.Combine(MemberListFolderName, SelectionFileName);
+        await File.WriteAllBytesAsync(Path.Combine(QuarantineRoot, relative), SelectionBytes(selection), cancellationToken).ConfigureAwait(false);
+        return ["--select", relative];
     }
 
     // The copy is read again right before each launch, through a handle held until the helper
@@ -866,19 +824,21 @@ internal sealed partial class TarSandboxScope : IDisposable
     }
 
     /// <summary>
-    /// T-F622: one archive helper "decompress" run, as <see cref="RunHelperAsync"/> runs the others: this
-    /// scope's AppContainer, a fresh Job Object with the same memory and processor-time limits, the archive
-    /// as stdin (<paramref name="handles"/>' Archive, from <see cref="ReopenArchiveForHelper"/>, whose file
-    /// pointer the helper's reads move). Raw's one stream, at most <paramref name="maxTotal"/> bytes, goes into
-    /// the handles' DataPipe, the helper's stderr (<see cref="HelperDecompression"/> reads it).
+    /// T-F622, T-F658: one archive helper run that sends its data into a pipe ("decompress", "extract"), as
+    /// <see cref="RunHelperAsync"/> runs the others: this scope's AppContainer, a fresh Job Object with the same
+    /// memory and processor-time limits, the archive as stdin (<paramref name="handles"/>' Archive, from
+    /// <see cref="ReopenArchiveForHelper"/>, whose file pointer the helper's reads move). The data goes into
+    /// the handles' DataPipe, the helper's stderr (<see cref="HelperDataStream"/> reads it).
     /// <paramref name="onStarted"/> runs once the helper holds its own copy of the pipe.
     /// </summary>
-    public async Task<(ArchiveHelperExit Exit, string LimitHit)> RunDecompressorAsync(
-        IReadOnlyList<string> rawArguments, (SafeFileHandle Archive, SafeFileHandle DataPipe) handles, long maxTotal, Action onStarted,
+    public async Task<(ArchiveHelperExit Exit, string LimitHit)> RunIntoPipeAsync(
+        ArchiveHelperMode mode, IReadOnlyList<string> arguments, IReadOnlyList<long>? selection,
+        (SafeFileHandle Archive, SafeFileHandle DataPipe) handles, Action onStarted,
         ArchiveHelperOutput output, CancellationToken cancellationToken)
     {
         (SafeFileHandle stdIn, SafeFileHandle dataPipe) = handles;
         string helper = EnsureHelperCopy();
+        string[] selectArguments = await SelectArgumentsAsync(selection, cancellationToken).ConfigureAwait(false);
         await using FileStream heldCopy = await HoldHelperCopyAsync(helper, cancellationToken).ConfigureAwait(false);
 
         SandboxJobObject job;
@@ -896,8 +856,7 @@ internal sealed partial class TarSandboxScope : IDisposable
             {
                 (int exitCode, _, _) = await SandboxedProcessLauncher.RunAsync(
                     helper,
-                    [ArchiveHelperMode.Decompress.ToString().ToLowerInvariant(), .. rawArguments,
-                        "--max-total", maxTotal.ToString(CultureInfo.InvariantCulture)],
+                    [mode.ToString().ToLowerInvariant(), .. arguments, .. selectArguments],
                     new ProcessLaunchOptions(AppContainerSid: _sid, Job: job.Handle, StdIn: stdIn, WorkingDirectory: QuarantineRoot,
                         StdOutLines: HelperLines(output.Feed), StdErrFile: dataPipe, OnProcessStarted: _ => onStarted()),
                     cancellationToken)

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Archiver.Core.IO;
 using Archiver.Core.Models;
 using static Archiver.Core.Services.TarSandboxedService;
 
@@ -25,18 +26,17 @@ internal enum ListedKind
 /// <param name="Kind">What it is.</param>
 /// <param name="IsLink">A symbolic or a hard link.</param>
 /// <param name="Size">A file's declared size; null when the listing gave none.</param>
-/// <param name="Sparse">Stored sparse: its data is not its declared size.</param>
 /// <param name="Encrypted">Its data is encrypted.</param>
 /// <param name="ModifiedUtc">Its time, or null.</param>
 internal readonly record struct ListedEntry(
-    long Index, string Name, ListedKind Kind, bool IsLink, long? Size, bool Sparse, bool Encrypted, DateTime? ModifiedUtc);
+    long Index, string Name, ListedKind Kind, bool IsLink, long? Size, bool Encrypted, DateTime? ModifiedUtc);
 
 /// <summary>One scanned entry: its index, its name without "./" (a folder ends in '/'), its declared size.</summary>
-internal readonly record struct CatalogEntry(long Index, string Name, bool IsFolder, long Size, bool Sparse, bool Encrypted, DateTime? ModifiedUtc);
+internal readonly record struct CatalogEntry(long Index, string Name, bool IsFolder, long Size, bool Encrypted, DateTime? ModifiedUtc);
 
 /// <summary>
 /// T-F579: what the readers that address entries by index share (the archive helper's, .NET's):
-/// the scan's checks, a selection by name, the quarantine of files named by index. Steps after the
+/// the scan's checks, a selection by name, the files as they are written. Steps after the
 /// scan hold positions in the catalog, never copies of its entries (T-F542).
 /// </summary>
 internal static class IndexedCatalog
@@ -66,27 +66,6 @@ internal static class IndexedCatalog
     }
 
     internal static string IndexName(long index) => index.ToString(CultureInfo.InvariantCulture);
-
-    // The position among count increasing indices (indexAt) of the one an out\ file name spells; -1 if none.
-    internal static int Find(int count, Func<int, long> indexAt, string indexName)
-    {
-        if (!long.TryParse(indexName, NumberStyles.None, CultureInfo.InvariantCulture, out long index) || IndexName(index) != indexName)
-            return -1;
-        int low = 0;
-        int high = count - 1;
-        while (low <= high)
-        {
-            int middle = low + ((high - low) / 2);
-            long found = indexAt(middle);
-            if (found == index)
-                return middle;
-            if (found < index)
-                low = middle + 1;
-            else
-                high = middle - 1;
-        }
-        return -1;
-    }
 }
 
 /// <summary>
@@ -163,34 +142,86 @@ internal sealed class CatalogScanChecks(bool refuseEncrypted)
             refusal = new TarArchiveRejectedException(CoreMessages.Text(MessageCode.TarListingInconsistent));
             return null;
         }
-        return new CatalogEntry(e.Index, name, isFolder, isFolder ? 0 : e.Size!.Value, e.Sparse, e.Encrypted, e.ModifiedUtc);
+        return new CatalogEntry(e.Index, name, isFolder, isFolder ? 0 : e.Size!.Value, e.Encrypted, e.ModifiedUtc);
     }
 }
 
 /// <summary>
-/// The byte progress of an extraction names the file under way by its index; the user sees the
-/// entry's name, found among the files by that index (T-F542: no table of names).
+/// T-F658: a reader whose files Pakko itself writes, each once, where the commit takes it: .NET's (T-F655)
+/// and the archive helper's. tar.exe writes into the quarantine instead.
 /// </summary>
-internal sealed class IndexedProgress(IProgress<ProgressReport> inner, CatalogEntry[] entries, int[] files) : IProgress<ProgressReport>
+internal interface IWritesInPlace
 {
-    public void Report(ProgressReport value) =>
-        inner.Report(new ProgressReport
-        {
-            Percent = value.Percent,
-            BytesTransferred = value.BytesTransferred,
-            TotalBytes = value.TotalBytes,
-            Phase = value.Phase,
-            CanPause = value.CanPause,
-            CurrentFile = value.CurrentFile is { } f ? NameOf(f) : null,
-        });
+    /// <summary>T-F655: what <see cref="ISandboxedArchiveReader.SelectForExtractAsync"/> selected, before any of it is
+    /// written: the scan checked every name, so all of it is placed first and <see cref="WriteSelectedAsync"/> follows.</summary>
+    IndexedQuarantine SelectedFiles();
 
-    private string? NameOf(string indexName) =>
-        IndexedCatalog.Find(files.Length, at => entries[files[at]].Index, indexName) is int at and >= 0 ? entries[files[at]].Name : null;
+    /// <summary>
+    /// One pass over the archive that hands each selected file, in archive order, to
+    /// <paramref name="write"/>: its number among <see cref="SelectedFiles"/>, its entry, and a copy to call once
+    /// with the stream to write - or with null, which reads the data past and checks it all the same.
+    /// Damage, and what <paramref name="write"/> throws, end the pass.
+    /// </summary>
+    Task WriteSelectedAsync(Action<int, CatalogEntry, Action<Stream?>> write, ExtractionPoll? poll, PauseGate? pause, CancellationToken cancellationToken);
 }
 
-/// <summary>What an extraction left in out\: the files by index, placed under their entries' names. T-F655: a
-/// null <paramref name="outDir"/> is .NET's selection before any of it is written.</summary>
-internal sealed class IndexedQuarantine(string? outDir, CatalogEntry[] entries, int[] files, int[] folders) : IQuarantinedEntries
+/// <summary>T-F658: what the readers that write in place do alike, each around its own pass over the archive.</summary>
+internal static class InPlaceWrites
+{
+    /// <summary>One pass over the archive: each of the files' data read in full through the copy it is handed.</summary>
+    internal delegate void Pass(int[] files, Action<int, CatalogEntry, Action<Stream?>> write, Action<CatalogEntry, int>? onBytes, PauseGate? pause);
+
+    internal static async Task WriteAsync(int[] files, Pass pass, Action<int, CatalogEntry, Action<Stream?>> write,
+        ExtractionPoll? poll, PauseGate? pause, CancellationToken cancellationToken)
+    {
+        if (files.Length == 0)
+            return;
+        // Counts only: the pass waits for the gate and stops on the token itself. An archive of empty files
+        // has no bytes to go by, so the files are counted.
+        WorkMeter? meter = poll is null ? null : new WorkMeter(PausableProgress.For(pause, poll.Progress), null,
+            done => poll.TotalBytes > 0
+                ? new WorkStep((int)Math.Min(poll.ExtractionEnd, (double)done * poll.ExtractionEnd / poll.TotalBytes), Math.Min(done, poll.TotalBytes), poll.TotalBytes)
+                : new WorkStep((int)((double)done * poll.ExtractionEnd / files.Length)),
+            cancellationToken);
+        await Task.Run(() => pass(files, (n, entry, copy) =>
+        {
+            write(n, entry, copy);
+            if (poll?.TotalBytes == 0)
+                meter?.Report(1, entry.Name);
+        }, meter is null ? null : (entry, bytes) => meter.Report(bytes, entry.Name), pause), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>For the antivirus scan: every selected file into <paramref name="outDir"/> - Pakko's own folder,
+    /// which no sandbox may open - as its index, so no name becomes a path.</summary>
+    internal static async Task<ScanQuarantine> ForScanAsync(
+        CatalogEntry[] entries, IReadOnlyList<string>? selectedEntryPaths, Func<string> outDir, Pass pass, CancellationToken cancellationToken)
+    {
+        int[] files = IndexedCatalog.FilesAmong(entries, selectedEntryPaths is { Count: > 0 }
+            ? IndexedCatalog.Expand(entries, selectedEntryPaths) : IndexedCatalog.All(entries));
+        if (files.Length == 0)
+            return new ScanQuarantine(null, [], 0, 0, false);
+        string folder = outDir();
+        try
+        {
+            await Task.Run(() => pass(files, (_, entry, copy) =>
+            {
+                string target = Path.Combine(folder, IndexedCatalog.IndexName(entry.Index));
+                using var file = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.SequentialScan);
+                copy(file);
+            }, null, null), cancellationToken).ConfigureAwait(false);
+        }
+        catch (CoreTextIOException failed)
+        {
+            return new ScanQuarantine(failed.Text, [], files.Length, files.Length, false);
+        }
+        return new ScanQuarantine(null, files.Select(i => new ScanFile(Path.Combine(folder, IndexedCatalog.IndexName(entries[i].Index)), entries[i].Name)),
+            files.Length, files.Length, false);
+    }
+}
+
+/// <summary>T-F655: the selection of a reader that writes in place (<see cref="IWritesInPlace"/>), before any
+/// of it is written: the files, placed under their entries' names.</summary>
+internal sealed class IndexedQuarantine(CatalogEntry[] entries, int[] files, int[] folders) : IQuarantinedEntries
 {
     public int ExpectedMoves => files.Length;
 
@@ -201,20 +232,19 @@ internal sealed class IndexedQuarantine(string? outDir, CatalogEntry[] entries, 
     {
         CatalogEntry e = entries[files[n]];
         return new QuarantinedFile(
-            outDir is null ? string.Empty : Path.Combine(outDir, IndexedCatalog.IndexName(e.Index)),
+            string.Empty,
             EntryDiskName.AsPakkoWrites(e.Name).Replace('/', Path.DirectorySeparatorChar),
             EntryDiskName.Renames(e.Name),
             EntryDiskName.Trims(e.Name),
-            outDir is null ? (e.Size, e.ModifiedUtc) : null);
+            (e.Size, e.ModifiedUtc));
     }
 
     // The reader names each entry exactly, so the listing's root is the root on disk.
     public bool HoldsOneRoot() => true;
 
-    // Every file was checked present in out\ before this quarantine was made.
     public void EnsureNoneMissing()
     {
-        // nothing left to count: the reader accounted for every file in out\
+        // nothing left to count: the pass that wrote the files accounted for every one
     }
 
     public void RecordFolderTimesInto(FolderPlacement placement)
