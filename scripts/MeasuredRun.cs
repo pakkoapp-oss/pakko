@@ -60,6 +60,8 @@ public static class MeasuredRun
     [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)] private static extern IntPtr CreateFileW(string name, uint access, uint share, ref SecurityAttributes attributes, uint disposition, uint flags, IntPtr template);
     [DllImport("ntdll")] private static extern int NtQueryInformationProcess(IntPtr process, int infoClass, out BasicProcessInformation info, int length, IntPtr returned);
 
+    [DllImport("kernel32", SetLastError = true)] private static extern bool IsProcessInJob(IntPtr process, IntPtr job, out bool result);
+
     public static MeasuredResult Run(string commandLine) => Run(commandLine, null);
 
     /// <summary>
@@ -114,7 +116,7 @@ public static class MeasuredRun
                 try
                 {
                     while (WaitForSingleObject(started.Process, 100) == WaitTimeout)
-                        outsidePeak = Math.Max(outsidePeak, Follow(outside, started.ProcessId));
+                        outsidePeak = Math.Max(outsidePeak, Follow(outside, started.ProcessId, job));
                     watch.Stop();
                     if (!GetExitCodeProcess(started.Process, out int exitCode))
                         throw new Win32Exception();
@@ -182,13 +184,13 @@ public static class MeasuredRun
 
     // Adds the helper or tar.exe processes the measured process started since the last look, and
     // returns the private bytes of those still running.
-    private static long Follow(Dictionary<int, Process> outside, int parentId)
+    private static long Follow(Dictionary<int, Process> outside, int parentId, IntPtr job)
     {
         foreach (string name in OutsideNames)
         {
             foreach (Process found in Process.GetProcessesByName(name))
             {
-                if (outside.ContainsKey(found.Id) || !IsChildOf(found, parentId))
+                if (outside.ContainsKey(found.Id) || !IsChildOf(found, parentId) || IsInJob(found, job))
                 {
                     found.Dispose();
                     continue;
@@ -208,6 +210,19 @@ public static class MeasuredRun
             catch (InvalidOperationException) { /* exited between the two calls */ }
         }
         return sum;
+    }
+
+    // T-F656: the helper of an unpackaged pakko.exe stays in the job, whose accounting has it already.
+    private static bool IsInJob(Process process, IntPtr job)
+    {
+        try
+        {
+            return IsProcessInJob(process.Handle, job, out bool inJob) && inJob;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+        {
+            return true; // exited or closed to us: nothing to follow
+        }
     }
 
     private static bool IsChildOf(Process process, int parentId)
