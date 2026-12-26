@@ -314,6 +314,9 @@ public sealed class ExtractionPathTableTests : IDisposable
         ArchiveResult result = await ExtractAsync(archive, progress: progress);
 
         result.Errors.Should().BeEmpty();
+        // T-F656: beside them only the one decompressed tar the second pass reads ("tar-<guid>").
+        seen.RemoveWhere(name => name.StartsWith("tar-", StringComparison.Ordinal)).Should().Be(
+            format is "-J" or "-j" or "--lzma" or "--lzip" or "-Z" ? 1 : 0);
         seen.Should().NotBeEmpty().And.OnlyContain(name => name.StartsWith('f'));
     }
 

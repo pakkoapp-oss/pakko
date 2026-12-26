@@ -106,6 +106,142 @@ public sealed class SandboxDecompressedTarTests : IDisposable
         write.Should().Throw<IOException>();
     }
 
+    // --- T-F656: the first pass's copy ---
+
+    [HelperDecompressesTheory(ArchiveFormat.Xz, ArchiveFormat.Bz2, ArchiveFormat.Lzma, ArchiveFormat.Lzip, ArchiveFormat.Compress)]
+    [MemberData(nameof(Codecs))]
+    public async Task Extract_DecompressesTheArchiveOnce_AndLeavesNoCopy(string flag)
+    {
+        string archive = Compressed(flag, (Composed, "nfc"), ("dir/big.txt", Noise(3 << 20)), ("empty.txt", ""));
+        string near = Directory.CreateDirectory(Path.Combine(_temp.Path, "near")).FullName;
+        var read = new Dictionary<string, long>();
+
+        using (ISandboxedArchiveReader reader = await OpenAsync(archive, near))
+        {
+            DotNetTarReader dotNet = reader.Should().BeOfType<DotNetTarReader>().Subject;
+            Directory.GetFiles(near, "*", SearchOption.AllDirectories).Should().ContainSingle("the second pass reads the copy");
+            await reader.ScanAsync(CancellationToken.None);
+            await reader.SelectForExtractAsync(null, null, CancellationToken.None);
+            await dotNet.WriteSelectedAsync((_, entry, copy) =>
+            {
+                var data = new MemoryStream();
+                copy(data);
+                read[entry.Name] = data.Length;
+            }, null, null, CancellationToken.None);
+
+            dotNet.Decompressions.Should().Be(1);
+            Directory.GetFileSystemEntries(near).Should().BeEmpty("the room is free before the files are put in place");
+        }
+
+        read.Should().BeEquivalentTo(new Dictionary<string, long> { [Composed] = 3, ["dir/big.txt"] = 3 << 20, ["empty.txt"] = 0 });
+    }
+
+    [HelperDecompressesFact(ArchiveFormat.Xz)]
+    public async Task Extract_TheCopyIsLost_DecompressesAgain()
+    {
+        string archive = Compressed("-J", ("a.txt", "A"), ("b.txt", "B"));
+        // A volume that is not there: no copy can be made.
+        int files = 0;
+
+        using ISandboxedArchiveReader reader = await OpenAsync(archive, @"\\?\Volume{00000000-0000-0000-0000-000000000000}\x");
+        DotNetTarReader dotNet = reader.Should().BeOfType<DotNetTarReader>().Subject;
+        await reader.ScanAsync(CancellationToken.None);
+        await reader.SelectForExtractAsync(null, null, CancellationToken.None);
+        await dotNet.WriteSelectedAsync((_, _, copy) =>
+        {
+            copy(Stream.Null);
+            files++;
+        }, null, null, CancellationToken.None);
+
+        files.Should().Be(2);
+        dotNet.Decompressions.Should().Be(2);
+    }
+
+    [HelperDecompressesFact(ArchiveFormat.Xz)]
+    public async Task Extract_ATarPastTheBombRatio_KeepsNoCopy_AndAsksAsBefore()
+    {
+        string archive = Compressed("-J", ("zeros.bin", new string('\0', 16 << 20)));
+        string near = Directory.CreateDirectory(Path.Combine(_temp.Path, "near")).FullName;
+        CompressionBombWarning? asked = null;
+
+        using (await OpenAsync(archive, near))
+            Directory.GetFileSystemEntries(near).Should().BeEmpty();
+        ArchiveResult result = await Service().ExtractAsync(new ExtractOptions
+        {
+            ArchivePaths = [archive], DestinationFolder = near, Mode = ExtractMode.SingleFolder,
+            ConfirmCompressionBombExtraction = warning =>
+            {
+                asked = warning;
+                Directory.GetFileSystemEntries(near).Should().BeEmpty();
+                return Task.FromResult(false);
+            },
+        });
+
+        asked.Should().NotBeNull();
+        result.SkippedFiles.Should().ContainSingle();
+        Directory.GetFileSystemEntries(near).Should().BeEmpty();
+    }
+
+    [HelperDecompressesTheory(ArchiveFormat.Xz)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ListAndTest_ReadOnce_AndKeepNoCopy(bool test)
+    {
+        string archive = Compressed("-J", ("a.txt", "A"));
+        string near = Directory.CreateDirectory(Path.Combine(_temp.Path, "near")).FullName;
+
+        using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(archive, needsOutputDir: false,
+            new ReaderChoice(null, ThisTarExe, SharedSetup), CancellationToken.None, near,
+            test: test ? new DotNetTarReader.TestPass(null, null, null) : null, listing: !test);
+
+        Directory.GetFileSystemEntries(near).Should().BeEmpty();
+        reader.Should().BeOfType<DotNetTarReader>().Which.Decompressions.Should().Be(1);
+    }
+
+    // What the first pass refuses or leaves to another reader: no copy outlives it.
+    [HelperDecompressesTheory(ArchiveFormat.Xz)]
+    [InlineData("traversal")]
+    [InlineData("cut")]
+    [InlineData("not a tar")]
+    public async Task Extract_AnArchiveTheFirstPassTurnsDown_LeavesNoCopy(string what)
+    {
+        string archive = Compressed("-J", ("a.bin", Noise(400_000)), (what == "traversal" ? "../evil.txt" : "b.txt", "E"));
+        if (what == "cut")
+            File.WriteAllBytes(archive, File.ReadAllBytes(archive)[..200_000]);
+        if (what == "not a tar")
+        {
+            string bare = Path.Combine(_temp.Path, "notes.txt");
+            File.WriteAllText(bare, "not a tar");
+            archive = ExternalTarFixtureBuilder.CompressRaw(bare, "-J");
+        }
+        string near = Directory.CreateDirectory(Path.Combine(_temp.Path, "near")).FullName;
+
+        await Service().ExtractAsync(new ExtractOptions { ArchivePaths = [archive], DestinationFolder = near, Mode = ExtractMode.SingleFolder });
+
+        Directory.GetFileSystemEntries(near).Select(Path.GetFileName).Should().BeEquivalentTo(what == "not a tar" ? ["notes.txt"] : Array.Empty<string>());
+    }
+
+    [HelperDecompressesFact(ArchiveFormat.Xz)]
+    public async Task Extract_CancelledWhileFilesAreWritten_LeavesNoCopy()
+    {
+        string archive = Compressed("-J", ("a.bin", Noise(4 << 20)), ("b.bin", Noise(4 << 20)));
+        string dest = Directory.CreateDirectory(Path.Combine(_temp.Path, "out")).FullName;
+        using var cancel = new CancellationTokenSource();
+        var progress = new SyncProgress(r =>
+        {
+            if (r.BytesTransferred > 0)
+                cancel.Cancel();
+        });
+
+        Func<Task> extract = () => Service().ExtractAsync(new ExtractOptions
+        {
+            ArchivePaths = [archive], DestinationFolder = dest, Mode = ExtractMode.SingleFolder,
+        }, progress, cancel.Token).WaitAsync(TimeSpan.FromMinutes(2));
+
+        await extract.Should().ThrowAsync<OperationCanceledException>();
+        Directory.GetFileSystemEntries(dest).Should().BeEmpty();
+    }
+
     // --- Security & boundary ---
 
     [HelperDecompressesTheory(ArchiveFormat.Xz, ArchiveFormat.Bz2, ArchiveFormat.Lzma, ArchiveFormat.Lzip, ArchiveFormat.Compress)]
@@ -400,6 +536,10 @@ public sealed class SandboxDecompressedTarTests : IDisposable
 
     private static Task<ISandboxedArchiveReader> OpenAsync(string archive) =>
         ISandboxedArchiveReader.OpenAsync(archive, needsOutputDir: false, new ReaderChoice(null, ThisTarExe, SharedSetup), CancellationToken.None);
+
+    // As an extraction opens it, its work beside "near".
+    private static Task<ISandboxedArchiveReader> OpenAsync(string archive, string near) =>
+        ISandboxedArchiveReader.OpenAsync(archive, needsOutputDir: true, new ReaderChoice(null, ThisTarExe, SharedSetup), CancellationToken.None, near);
 
     private static async Task ShouldBeReadByDotNetAsync(string archive)
     {

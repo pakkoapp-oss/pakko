@@ -663,7 +663,7 @@ fix phase 4, 2026-09-25).
 
 Updated 2026-10-17 for T-F406 from `DestinationFolder.TryCreate` and `InputPaths.Problem` at the entry of `TarSandboxedService.ExtractAsync` and `ExtractOneArchiveAsync`.
 
-Updated 2026-12-25 for T-F655: nodes O and CM. .NET's files do not take this path: `WriteInPlaceAsync` places them all, then writes each straight into the staging folder; I (its claims), CF, CM and what follows are shared.
+Updated 2026-12-25 for T-F655: nodes O and CM. .NET's files do not take this path: `WriteInPlaceAsync` places them all, then writes each straight into the staging folder; I (its claims), CF, CM and what follows are shared. T-F656: for tar.xz, tar.bz2, tar.lzma, tar.lz and tar.Z the second pass reads the tar the first one kept (`FirstPassCopy`), or decompresses again where none was kept; no node changes.
 
 Per-arrow ritual 2026-10-29 (T-F226) from `ExtractSingleArchiveAsync`, `ScanForUnsafeEntriesAsync`, `ResolveConflictAsync` and `TryMoveSingleEntryAsync`: the selection and the filter are resolved BEFORE the bomb check (node S0; the old drawing put them after `PreDir`), gate D also refuses an entry named as another's 8.3 alias and a listing line that does not decode, the exceptions carry their real types and codes, a trimmed name is renamed apart, `-aot` meets a folder too, a failed move or a file that cannot take the destination's permissions fails only itself (T-F170/T-F389), the commit's link and folder outcomes, and Q3 follows T-F216.
 

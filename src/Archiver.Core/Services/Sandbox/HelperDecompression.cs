@@ -11,33 +11,67 @@ namespace Archiver.Core.Services.Sandbox;
 /// The first pass is bounded as libarchive's own reading of the archive is: by the job's processor time
 /// and the entry limits, never by a ratio to the archive's size, which a legitimate tar of one compressible
 /// file passes. Every later pass is bounded by the length the first one read to its end.
+/// T-F656: with a <paramref name="copy"/> the first pass keeps what it decompressed, and a later one reads that.
 /// </summary>
-internal sealed class SandboxDecompressor(TarSandboxScope scope, IReadOnlyList<string> rawArguments) : IDisposable
+internal sealed class SandboxDecompressor(TarSandboxScope scope, IReadOnlyList<string> rawArguments, FirstPassCopy? copy) : IDisposable
 {
     // The most "--max-total" says: the helper parses up to 19 digits.
     private const long FirstPassBound = long.MaxValue;
 
     private long? _wholeLength;
 
+    /// <summary>T-F656: how many times the helper decompressed the archive.</summary>
+    public int Runs { get; private set; }
+
     /// <summary>
     /// A scope on <paramref name="archivePath"/> that runs <paramref name="helper"/>, for the codecs
     /// <see cref="HelperFormats.HeadArgumentsFor"/> gives raw arguments for; null for any other format, or
     /// where the probe lacks raw or the codec's filter (Windows 10's archiveint.dll).
+    /// <paramref name="copyNear"/>: where the first pass's copy goes, when a second pass will read the archive.
     /// </summary>
     public static async Task<SandboxDecompressor?> TryCreateAsync(
-        string archivePath, ArchiveFormat format, HelperSetup helper, CancellationToken cancellationToken)
+        string archivePath, ArchiveFormat format, HelperSetup helper, string? copyNear, CancellationToken cancellationToken)
     {
         if (!DotNetTarReader.DecompressedInSandbox(format) || HelperFormats.HeadArgumentsFor(format, helper.Capabilities) is not { } raw)
             return null;
         TarSandboxScope scope = await TarSandboxScope.CreateAsync(archivePath, needsOutputDir: false, cancellationToken, helperSource: helper.HelperPath)
             .ConfigureAwait(false);
-        return new SandboxDecompressor(scope, raw);
+        return new SandboxDecompressor(scope, raw, copyNear is null ? null : FirstPassCopy.TryCreate(copyNear, scope.DecompressedBound));
     }
 
-    public HelperDecompression Open(CancellationToken cancellationToken) =>
-        HelperDecompression.Start(scope, rawArguments, _wholeLength ?? FirstPassBound, cancellationToken, length => _wholeLength ??= length);
+    /// <summary>The archive's one stream from its start: the first pass's copy where it is whole, else decompressed.</summary>
+    public Stream Open(CancellationToken cancellationToken)
+    {
+        bool first = Runs == 0;
+        if (!first && copy?.Open() is { } kept)
+            return kept;
+        Runs++;
+        return HelperDecompression.Start(scope, rawArguments, _wholeLength ?? FirstPassBound, cancellationToken, OnWhole, copy: first ? copy : null);
+    }
 
-    public void Dispose() => scope.Dispose();
+    /// <summary>T-F656: before <paramref name="bytes"/> of files are written near the copy.</summary>
+    public void LeaveRoomFor(long bytes, string writtenNear)
+    {
+        if (copy is { IsKept: true })
+            copy.LeaveRoomFor(bytes, ArchiveEntrySecurity.GetAvailableFreeSpace(writtenNear));
+    }
+
+    /// <summary>T-F656: no later pass is expected: the copy's room is free again.</summary>
+    public void DropCopy() => copy?.Drop();
+
+    private void OnWhole(long length)
+    {
+        if (_wholeLength is not null)
+            return;
+        _wholeLength = length;
+        copy?.Whole(length);
+    }
+
+    public void Dispose()
+    {
+        copy?.Dispose();
+        scope.Dispose();
+    }
 }
 
 /// <summary>
@@ -60,15 +94,16 @@ internal sealed class HelperDecompression : Stream
     private readonly long _bound;
     private readonly SafeFileHandle _archive;
     private readonly Action<long>? _onWhole;
+    private readonly FirstPassCopy? _copy;
     private long _read;
     private bool _ended;
     private bool _disposed;
 
     private HelperDecompression(
         FileStream data, Task<(ArchiveHelperExit Exit, string LimitHit)> run, ArchiveHelperOutput output, CancellationTokenSource stop,
-        (long Bound, SafeFileHandle Archive, Action<long>? OnWhole) read, CancellationToken cancellation)
+        (long Bound, SafeFileHandle Archive, Action<long>? OnWhole, FirstPassCopy? Copy) read, CancellationToken cancellation)
     {
-        (_bound, _archive, _onWhole) = read;
+        (_bound, _archive, _onWhole, _copy) = read;
         _data = data;
         _run = run;
         _output = output;
@@ -80,11 +115,11 @@ internal sealed class HelperDecompression : Stream
     /// Starts the helper on <paramref name="scope"/>'s archive, which may write at most
     /// <paramref name="bound"/> bytes. <paramref name="onWhole"/> gets the length of a stream read whole.
     /// <paramref name="helperBound"/>: a higher bound for the helper than for Pakko's own count, only so a
-    /// test can see that count stop a helper that writes past it.
+    /// test can see that count stop a helper that writes past it. <paramref name="copy"/> takes every byte read.
     /// </summary>
     internal static HelperDecompression Start(
         TarSandboxScope scope, IReadOnlyList<string> rawArguments, long bound, CancellationToken cancellationToken,
-        Action<long>? onWhole = null, long? helperBound = null)
+        Action<long>? onWhole = null, long? helperBound = null, FirstPassCopy? copy = null)
     {
         SandboxedProcessLauncher.CreateDataPipe(out SafeFileHandle readEnd, out SafeFileHandle writeEnd);
         SafeFileHandle? archive = null;
@@ -100,7 +135,7 @@ internal sealed class HelperDecompression : Stream
             // Ours must close however the run ends, or a run that never started its helper leaves the
             // pipe open and a Read blocks for good.
             _ = run.ContinueWith(_ => writeEnd.Dispose(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-            return new HelperDecompression(data, run, output, stop, (bound, archive, onWhole), cancellationToken);
+            return new HelperDecompression(data, run, output, stop, (bound, archive, onWhole, copy), cancellationToken);
         }
         catch
         {
@@ -137,6 +172,7 @@ internal sealed class HelperDecompression : Stream
             _read += n;
             if (_read > _bound)
                 throw Failed(CoreMessages.Text(MessageCode.CannotReadArchive, "the decompressed stream is larger than the archive allows"));
+            _copy?.Add(buffer[..n]);
             return n;
         }
         Finish();

@@ -14,6 +14,7 @@ public sealed partial class WorkMeterOwnerTests
     [
         ("IO/TempOwner.cs", 2, "the age of a left temporary file"),
         ("Services/ProgressSpeedSampler.cs", 1, "the speed a frontend shows, from reports it was given"),
+        ("Services/Sandbox/FirstPassCopy.cs", 3, "whether the disk or the decompression sets the pace, to drop the copy on a slow disk"),
         ("Services/TarSandboxedService.cs", 1, "how long one look at tar.exe's output folder took, to wait longer before the next"),
     ];
 
