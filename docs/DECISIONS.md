@@ -1222,7 +1222,8 @@ of those call sites. `null` (the default) auto-declines, preserving pre-T-F94 be
 paths (`\\server\share\...`), which this app's destination folder picker can legitimately point
 at — silently and permanently blocking every bomb-flagged archive extracted to a network
 destination regardless of actual free space. `GetDiskFreeSpaceExW` works uniformly for local
-drive letters and UNC shares. Queries the **volume/share root** (`Path.GetPathRoot`), not the
+drive letters and UNC shares. (Superseded by T-F656, 2026-12-26: it asks for the nearest existing folder, since the root can be
+another volume.) Queries the **volume/share root** (`Path.GetPathRoot`), not the
 exact destination subfolder — the per-archive `SeparateFolders` subfolder may not exist yet when
 the check runs, and `GetDiskFreeSpaceExW` requires an existing directory. Returns 0 on any
 failure (treated as "no room," blocking extraction) — conservative default, consistent with this
@@ -15097,9 +15098,9 @@ extraction and an antivirus scan; a List and a Test read once. It is read only o
 **It is a help, never a condition.** The copy is dropped, and the helper decompresses again as before, when it would pass half of the free space
 or 1000 times the archive (`TarSandboxScope.DecompressedBound`), when it cannot be made or written, or when another program took the room
 the files need. By the second bound it is gone before the compression-bomb question, whose free-space figure therefore stays true. It
-is also dropped when the disk sets the pace: the helper decompresses on while Pakko writes, so not "writing took longer than waiting", but
-"writing took over 90 % of a 64 MB window", means a disk slower than the codec. Judged window by window, since the write cache hides a slow
-disk at first.
+is also dropped on a slow disk. The helper decompresses on while Pakko writes, so writing alone costs little, but the copy is read back while the
+files are written, where a second decompression would have run beside them: with reading as fast as writing it loses once writing takes over half of
+the time. Judged by each 64 MB window, since the write cache hides a slow disk at first.
 
 **A failed read of the copy** is its own error with Windows' text (`CoreTextIOException`), not "the archive is damaged". The codec's checksum covers
 the first pass only, so the copy is read in 1 MiB pieces, each against the CRC32 it was written with: a byte the disk changed is an error
@@ -15124,7 +15125,7 @@ nothing that can be seen (-1 % and +2 %, on a PC 73 % busy).
 
 **Checked.** The trees of 1.14.3 and this build from one tar.xz (2,348 entries): the same content, times, attributes, permissions and marks.
 The installed package (1.14.3.2), started as Explorer starts it: tar.xz and tar.bz2 whole, Cancel in each pass, Pause in the second; one helper
-run, nothing left behind. Windows 10 (19045, libarchive 3.5.2): tar.Z takes the new path; its library has no xz, bzip2 or LZMA, refused as before.
+run, nothing left behind. Windows 10 (19045, libarchive 3.5.2): tar.Z is extracted right; its library has no xz, bzip2 or LZMA, refused as before.
 
 **Considered and left.** Writing the files in the first pass: they would be on the disk before the archive is known to be whole and safely
 named. A copy for tar.gz, tar.zst, a bare .gz or .zst: their second read is under 1 s. The copy in memory: a tar has no bound that fits it.

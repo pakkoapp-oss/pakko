@@ -136,6 +136,29 @@ public sealed class SandboxDecompressedTarTests : IDisposable
         read.Should().BeEquivalentTo(new Dictionary<string, long> { [Composed] = 3, ["dir/big.txt"] = 3 << 20, ["empty.txt"] = 0 });
     }
 
+    // The antivirus scan reads through the copy too, and it is gone before the files are scanned.
+    [HelperDecompressesFact(ArchiveFormat.Xz)]
+    public async Task ExtractForScan_DecompressesTheArchiveOnce_AndLeavesNoCopy()
+    {
+        string noise = Noise(3 << 20);
+        string archive = Compressed("-J", ("a.txt", "A"), ("dir/big.txt", noise));
+        string near = Directory.CreateDirectory(Path.Combine(_temp.Path, "scan")).FullName;
+
+        using (ISandboxedArchiveReader reader = await OpenAsync(archive, near))
+        {
+            await reader.ScanAsync(CancellationToken.None);
+            ScanQuarantine scan = await reader.ExtractForScanAsync(null, CancellationToken.None);
+
+            scan.Failure.Should().BeNull();
+            scan.Files.ToDictionary(f => f.Name, f => File.ReadAllText(f.Path)).Should().BeEquivalentTo(
+                new Dictionary<string, string> { ["a.txt"] = "A", ["dir/big.txt"] = noise });
+            reader.Should().BeOfType<DotNetTarReader>().Which.Decompressions.Should().Be(1);
+            Directory.GetFiles(near, "tar-*", SearchOption.AllDirectories).Should().BeEmpty();
+        }
+
+        Directory.GetFileSystemEntries(near).Should().BeEmpty();
+    }
+
     [HelperDecompressesFact(ArchiveFormat.Xz)]
     public async Task Extract_NoCopyCanBeMade_DecompressesAgain()
     {
