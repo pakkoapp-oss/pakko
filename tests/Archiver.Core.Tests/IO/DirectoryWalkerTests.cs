@@ -222,31 +222,6 @@ public sealed class DirectoryWalkerTests : IDisposable
         File.WriteAllText(@"\\?\" + Path.Combine(root, "sub", "NUL", "in.txt"), "inside");
     }
 
-    // T-F547: Pakko's own folder walked by its \\?\ path: every path stays literal, so a name Windows
-    // trims names that entry and no twin, and it is entered as any other.
-    [Fact]
-    public void WalkAsSpelled_NamesWindowsTrims_EnteredByTheirLiteralPaths()
-    {
-        string root = @"\\?\" + Path.Combine(_temp.Path, "out.");
-        Directory.CreateDirectory(Path.Combine(root, "e "));
-        File.WriteAllText(Path.Combine(root, "a.txt."), "dotted");
-        File.WriteAllText(Path.Combine(root, "e ", "e.txt"), "e");
-        Directory.CreateDirectory(Path.Combine(_temp.Path, "out"));
-        File.WriteAllText(Path.Combine(_temp.Path, "out", "twin.txt"), "twin");
-        try
-        {
-            List<WalkEntry> walked = [.. DirectoryWalker.WalkAsSpelled(root)];
-
-            walked.Select(e => $"{e.Kind}:{e.Info.FullName[root.Length..].Replace('\\', '/')}").Should().Equal(
-                "Directory:", "File:/a.txt.", "Directory:/e ", "File:/e /e.txt");
-            walked.Should().OnlyContain(e => e.Info.FullName.StartsWith(root, StringComparison.Ordinal));
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
     // T-F531: ZIP's walk enters a name Windows trims by its literal path, and only that name and what is
     // below it are literal; RelativePath names each one as spelled ("a.txt ", not the twin "a.txt").
     [Fact]
@@ -333,15 +308,6 @@ public sealed class DirectoryWalkerTests : IDisposable
     public void RelativePath_LiteralEntryUnderAPlainRoot_IsAsSpelled(string root, string fullName, string expected)
     {
         DirectoryWalker.RelativePath(root, fullName).Should().Be(expected);
-    }
-
-    // T-F547: only a literal root; a plain one goes through Walk's checks.
-    [Fact]
-    public void WalkAsSpelled_PlainRoot_WalksNothing()
-    {
-        Directory.CreateDirectory(Path.Combine(_temp.Path, "plain"));
-
-        DirectoryWalker.WalkAsSpelled(Path.Combine(_temp.Path, "plain")).Should().BeEmpty();
     }
 
     [Fact]

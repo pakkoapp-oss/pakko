@@ -104,19 +104,21 @@ internal static partial class QuarantineAcl
     }
 
     /// <summary>
-    /// T-F527: when the user owns the file or folder <paramref name="path"/> (the user, or the token's default
-    /// owner), writes the DACL of a private folder (<see cref="CreatePrivateFolder"/>) to it, itself (a
-    /// junction's own DACL, never its target's): the owner may write a DACL that lets it nothing else.
-    /// False when another principal owns it, or its owner cannot be read (an OWNER RIGHTS entry took the
-    /// owner's rights away); <see cref="IOException"/> when the write fails.
+    /// T-F527: when the user owns the file or folder open as <paramref name="entry"/> (the user, or the token's
+    /// default owner), writes the DACL of a private folder (<see cref="CreatePrivateFolder"/>) to it: the owner
+    /// may write a DACL that lets it nothing else. The handle needs READ_CONTROL and WRITE_DAC only.
+    /// False when another principal owns it, or its owner cannot be read; <see cref="IOException"/> or
+    /// <see cref="UnauthorizedAccessException"/> when the write fails.
     /// </summary>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    public static bool GiveBackIfOwned(string path)
+    public static bool GiveBackIfOwned(Microsoft.Win32.SafeHandles.SafeFileHandle entry)
     {
         using var token = System.Security.Principal.WindowsIdentity.GetCurrent();
-        if (OwnerOf(path) is not { } owner || (owner != token.User && owner != token.Owner))
+        if (OwnerOf(entry) is not { } owner || (owner != token.User && owner != token.Owner))
             return false;
-        WritePrivateDacl(path);
+        // Not SetSecurityInfo, which finds the path of a folder's handle and writes to what is below it by path.
+        if (!NativeMethods.SetKernelObjectSecurity(entry, DaclSecurityInformation, PrivateDescriptor()))
+            throw ErrorFor(Marshal.GetLastPInvokeError(), "");
         return true;
     }
 
@@ -135,11 +137,11 @@ internal static partial class QuarantineAcl
         return true;
     }
 
-    /// <summary>T-F659: <see cref="IsTrustedOwner"/> of <paramref name="path"/> itself (a link's own owner), and
+    /// <summary>T-F659: <see cref="IsTrustedOwner"/> of what <paramref name="entry"/> has open (a link's own owner), and
     /// true for Everyone, the owner Windows tells on a volume that keeps no permissions. False when it cannot be read.</summary>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    internal static bool IsOwnerTrustedOrUntold(string path) =>
-        OwnerOf(path) is { } owner
+    internal static bool IsOwnerTrustedOrUntold(Microsoft.Win32.SafeHandles.SafeFileHandle entry) =>
+        OwnerOf(entry) is { } owner
         && (IsTrustedOwner(owner) || owner.IsWellKnown(System.Security.Principal.WellKnownSidType.WorldSid));
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
@@ -154,7 +156,19 @@ internal static partial class QuarantineAcl
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static void WritePrivateDacl(string path)
     {
-        const uint DACL_SECURITY_INFORMATION = 0x00000004;
+        // Not through CreateFileW: it asks SYNCHRONIZE and FILE_READ_ATTRIBUTES too, which such a DACL
+        // denies; SetFileSecurityW asks WRITE_DAC alone, and writes a junction's own DACL, never its
+        // target's (measured).
+        if (!NativeMethods.SetFileSecurityW(path, DaclSecurityInformation, PrivateDescriptor()))
+            throw ErrorFor(Marshal.GetLastPInvokeError(), path);
+    }
+
+    private const uint DaclSecurityInformation = 0x00000004;
+
+    // The private folder's DACL as a self-relative descriptor.
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static byte[] PrivateDescriptor()
+    {
         const uint SddlRevision1 = 1;
         string ownersOnly;
         try
@@ -167,35 +181,34 @@ internal static partial class QuarantineAcl
         }
         if (!NativeMethods.ConvertStringSecurityDescriptorToSecurityDescriptorW(ownersOnly, SddlRevision1, out IntPtr securityDescriptor, 0))
             throw new IOException($"ConvertStringSecurityDescriptorToSecurityDescriptorW failed (Win32 error {Marshal.GetLastPInvokeError()}).");
-        try
-        {
-            byte[] descriptor = new byte[NativeMethods.GetSecurityDescriptorLength(securityDescriptor)];
-            Marshal.Copy(securityDescriptor, descriptor, 0, descriptor.Length);
-            // Not through CreateFileW: it asks SYNCHRONIZE and FILE_READ_ATTRIBUTES too, which such a DACL
-            // denies; SetFileSecurityW asks WRITE_DAC alone, and writes a junction's own DACL, never its
-            // target's (measured).
-            if (!NativeMethods.SetFileSecurityW(path, DACL_SECURITY_INFORMATION, descriptor))
-                throw ErrorFor(Marshal.GetLastPInvokeError(), path);
-        }
-        finally
-        {
-            NativeMethods.LocalFree(securityDescriptor);
-        }
+        return TakeDescriptor(securityDescriptor);
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private static System.Security.Principal.SecurityIdentifier? OwnerOf(string path)
+    private static System.Security.Principal.SecurityIdentifier? OwnerOf(string path) =>
+        NativeMethods.GetNamedSecurityInfoW(path, FileObject, OwnerSecurityInformation,
+            IntPtr.Zero, IntPtr.Zero, out _, IntPtr.Zero, out IntPtr securityDescriptor) == 0
+            ? new System.Security.AccessControl.RawSecurityDescriptor(TakeDescriptor(securityDescriptor), 0).Owner
+            : null;
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static System.Security.Principal.SecurityIdentifier? OwnerOf(Microsoft.Win32.SafeHandles.SafeFileHandle entry) =>
+        NativeMethods.GetSecurityInfo(entry, FileObject, OwnerSecurityInformation,
+            IntPtr.Zero, IntPtr.Zero, out _, IntPtr.Zero, out IntPtr securityDescriptor) == 0
+            ? new System.Security.AccessControl.RawSecurityDescriptor(TakeDescriptor(securityDescriptor), 0).Owner
+            : null;
+
+    private const int FileObject = 1;
+    private const uint OwnerSecurityInformation = 0x00000001;
+
+    // Copies a descriptor Windows allocated, and frees it.
+    private static byte[] TakeDescriptor(IntPtr securityDescriptor)
     {
-        const int SE_FILE_OBJECT = 1;
-        const uint OWNER_SECURITY_INFORMATION = 0x00000001;
-        if (NativeMethods.GetNamedSecurityInfoW(path, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION,
-                IntPtr.Zero, IntPtr.Zero, out _, IntPtr.Zero, out IntPtr securityDescriptor) != 0)
-            return null;
         try
         {
             byte[] bytes = new byte[NativeMethods.GetSecurityDescriptorLength(securityDescriptor)];
             Marshal.Copy(securityDescriptor, bytes, 0, bytes.Length);
-            return new System.Security.AccessControl.RawSecurityDescriptor(bytes, 0).Owner;
+            return bytes;
         }
         finally
         {

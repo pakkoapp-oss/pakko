@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Archiver.Core.Services;
 using Archiver.Core.Services.Sandbox;
+using Microsoft.Win32.SafeHandles;
 
 namespace Archiver.Core.IO;
 
@@ -28,7 +29,10 @@ internal readonly record struct TempScope(bool LocalOnly, TimeSpan UnownedMaxAge
 internal sealed record TempOwnerProbe(string MachineHash, Func<int, long?, bool> IsAlive, DateTime UtcNow)
 {
     /// <summary><see cref="TempOwner.IsOurs"/>, asked in %TEMP% only.</summary>
-    public Func<string, bool> IsOurs { get; init; } = TempOwner.IsOurs;
+    public Func<SafeFileHandle, bool> IsOurs { get; init; } = TempOwner.IsOurs;
+
+    /// <summary>Called with the name of each entry as it is about to be removed; null outside tests.</summary>
+    public Action<string>? Removing { get; init; }
 }
 
 /// <summary>
@@ -118,7 +122,7 @@ public static class TempOwner
     public static void SweepStaleInTemp(string directory, string prefix, TimeSpan unownedMaxAge)
     {
         if (MaySweepInTemp(directory, prefix))
-            SweepStale(directory, prefix, "", TempScope.LocalTemp(unownedMaxAge));
+            SweepStale(directory, [(prefix, "")], TempScope.LocalTemp(unownedMaxAge), CurrentProbe(), asItself: !IsTemp(directory));
     }
 
     /// <summary>
@@ -129,20 +133,8 @@ public static class TempOwner
     {
         if (!IsOwnFolderInTemp(directory))
             return;
-        string[] entries;
-        try
-        {
-            entries = Directory.GetFileSystemEntries(directory);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return; // best-effort: not there, or it cannot be listed
-        }
-        foreach (string entry in entries)
-        {
-            if (IsOurs(entry) && (File.Exists(entry) || !IsRunningHere(Path.GetFileName(entry))))
-                TryRemove(entry);
-        }
+        SweepEntries(directory, asItself: true, IsOurs,
+            entry => !entry.IsFolder || !IsRunningHere(entry.Name), new HeldRemoval(TakeBack: false, IsOurs));
     }
 
     // %TEMP% itself by a prefix only: without one every old entry in it would go.
@@ -153,15 +145,14 @@ public static class TempOwner
     // folder it reaches (the T-F511 review: %TEMP%\Archiver.CLI.Stdin planted as a junction).
     private static bool IsOwnFolderInTemp(string directory) =>
         InputPaths.Problem(directory) is null && IsBelow(directory, Path.GetTempPath())
-        && !AnyLinkBelowTemp(directory) && IsOurs(directory);
+        && !AnyLinkBelowTemp(directory);
 
     /// <summary>
-    /// T-F659: false when another account owns <paramref name="path"/> or its owner cannot be read. In a %TEMP%
-    /// that others can write to, such an entry is not Pakko's, and its owner could swap a folder in it for a
-    /// link while it is removed. A volume without permissions tells Everyone as the owner.
+    /// T-F659: false when another account owns <paramref name="entry"/> or its owner cannot be read. In a %TEMP%
+    /// that others can write to, such an entry is not Pakko's. A volume without permissions tells Everyone as the owner.
     /// </summary>
-    internal static bool IsOurs(string path) =>
-        !OperatingSystem.IsWindows() || QuarantineAcl.IsOwnerTrustedOrUntold(path);
+    internal static bool IsOurs(SafeFileHandle entry) =>
+        !OperatingSystem.IsWindows() || QuarantineAcl.IsOwnerTrustedOrUntold(entry);
 
     private static bool IsTemp(string directory) =>
         string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)),
@@ -203,16 +194,16 @@ public static class TempOwner
     /// T-F511: removes a temporary file or folder Pakko named: each link on its own, never its target,
     /// and a read-only file too. Best-effort: false when something in it is held, for a later sweep.
     /// A path Windows cannot open as spelled is refused: a name it trims would remove the twin.
-    /// T-F533: a literal path is opened as spelled, so no part of it is trimmed. T-F547: the folder is
-    /// removed by literal paths throughout, so a name Windows trims inside it is reached as itself.
+    /// T-F533: a literal path is opened as spelled, so no part of it is trimmed. What is in a folder is
+    /// opened by its own name in the folder held (<see cref="HeldFolder"/>), so a name Windows trims is
+    /// reached as itself (T-F547), and nothing outside it ever is (T-F659).
     /// </summary>
     public static bool TryRemove(string path) => TryRemoveEntry(path, takeBack: false);
 
     /// <summary>
     /// T-F527: <see cref="TryRemove(string)"/> for a sandbox quarantine root, which only the user and the
     /// sandbox could ever write to: an entry the sandbox left with a DACL that lets the user nothing is
-    /// taken back by its owner and removed. Never for a folder another principal can write to, where a
-    /// planted entry could steer the walk.
+    /// taken back by its owner and removed. Never for a folder another principal can write to.
     /// </summary>
     internal static bool TryRemoveQuarantine(string path) => TryRemoveEntry(path, takeBack: true);
 
@@ -223,11 +214,11 @@ public static class TempOwner
         try
         {
             // After the check: a plain path Windows would trim is the twin's by GetFullPath.
-            string literal = InputPaths.Literal(Path.GetFullPath(path));
-            FileSystemInfo entry = Directory.Exists(literal) ? new DirectoryInfo(literal) : new FileInfo(literal);
-            if (entry.Exists)
-                Remove(entry, takeBack);
-            return true;
+            string literal = Path.TrimEndingDirectorySeparator(InputPaths.Literal(Path.GetFullPath(path)));
+            if (Path.GetDirectoryName(literal) is not { } parent)
+                return false; // a drive or share root is never Pakko's
+            using var folder = HeldFolder.OpenToRemove(parent);
+            return folder is null || folder.Remove(Path.GetFileName(literal), new HeldRemoval(takeBack));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -244,59 +235,58 @@ public static class TempOwner
     /// <summary>T-F528: one listing of <paramref name="directory"/> for several names: a folder of
     /// thousands of entries is listed once per sweep, not once per name.</summary>
     internal static void SweepStale(string directory, IReadOnlyList<(string Prefix, string Suffix)> names, TempScope scope) =>
-        SweepStale(directory, names, scope, new TempOwnerProbe(MachineHash, IsProcessAlive, DateTime.UtcNow));
+        SweepStale(directory, names, scope, CurrentProbe());
+
+    private static TempOwnerProbe CurrentProbe() => new(MachineHash, IsProcessAlive, DateTime.UtcNow);
 
     internal static void SweepStale(string directory, string prefix, string suffix, TempScope scope, TempOwnerProbe probe) =>
         SweepStale(directory, [(prefix, suffix)], scope, probe);
 
     /// <summary>Best-effort: an entry that cannot be listed, checked or removed stays for the next sweep.</summary>
-    internal static void SweepStale(string directory, IReadOnlyList<(string Prefix, string Suffix)> names, TempScope scope, TempOwnerProbe probe)
-    {
+    internal static void SweepStale(string directory, IReadOnlyList<(string Prefix, string Suffix)> names, TempScope scope, TempOwnerProbe probe) =>
         // T-F659: without a prefix every old entry goes, and behind a link they are the user's.
-        if (names.Any(n => n.Prefix.Length == 0) && IsLinkOrUnreadable(directory))
-            return;
-        List<(FileSystemInfo Entry, string Prefix, string Suffix)> entries;
-        try
-        {
-            // T-F659: %TEMP% can hold tens of thousands of entries; with a pattern only the matches become objects.
-            string pattern = names.Count == 1 ? names[0].Prefix + "*" : "*";
-            entries = [.. new DirectoryInfo(directory).EnumerateFileSystemInfos(pattern)
-                .Select(e => (Entry: e, Name: names.FirstOrDefault(n => e.Name.StartsWith(n.Prefix, StringComparison.OrdinalIgnoreCase))))
-                .Where(m => m.Name.Prefix is not null)
-                .Select(m => (m.Entry, m.Name.Prefix, m.Name.Suffix))];
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return; // best-effort: nothing to sweep in a folder that cannot be listed
-        }
+        SweepStale(directory, names, scope, probe, asItself: names.Any(n => n.Prefix.Length == 0));
 
-        foreach ((FileSystemInfo entry, string prefix, string suffix) in entries)
+    private static void SweepStale(string directory, IReadOnlyList<(string Prefix, string Suffix)> names, TempScope scope, TempOwnerProbe probe, bool asItself)
+    {
+        Func<SafeFileHandle, bool>? isOurs = scope.LocalOnly ? probe.IsOurs : null;
+        SweepEntries(directory, asItself, isOurs, entry =>
         {
-            try
-            {
-                if (IsStale(entry, prefix, suffix, scope, probe) && (!scope.LocalOnly || probe.IsOurs(entry.FullName)))
-                    Remove(entry, scope.TakeBack);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // best-effort: a held entry is swept by a later operation
-            }
-        }
+            (string? prefix, string? suffix) = names.FirstOrDefault(n => entry.Name.StartsWith(n.Prefix, StringComparison.OrdinalIgnoreCase));
+            return prefix is not null && IsStale(entry, prefix, suffix, scope, probe);
+        }, new HeldRemoval(scope.TakeBack, isOurs, probe.Removing));
     }
 
-    private static bool IsLinkOrUnreadable(string directory)
+    // T-F659: one handle to the folder for the whole sweep, so what was listed and judged is what goes.
+    // asItself: a folder of Pakko's own, which is no link and belongs to this account; otherwise %TEMP% or a
+    // destination, which the user may have placed behind one.
+    private static void SweepEntries(string directory, bool asItself, Func<SafeFileHandle, bool>? isOurs, Func<HeldEntry, bool> isStale, HeldRemoval how)
     {
         try
         {
-            return (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0;
+            using var folder = HeldFolder.OpenToSweep(InputPaths.Literal(Path.GetFullPath(directory)), asItself);
+            if (folder is null || (asItself && (folder.IsLink || (isOurs is not null && !folder.Allows(isOurs)))))
+                return;
+            // All of them first: the removals below would change the listing under way.
+            foreach (HeldEntry entry in folder.Entries().Where(isStale).ToList())
+            {
+                try
+                {
+                    _ = folder.Remove(entry.Name, how);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // best-effort: a held entry is swept by a later operation
+                }
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return true; // fail closed: nothing is swept
+            // best-effort: nothing to sweep in a folder that cannot be listed
         }
     }
 
-    private static bool IsStale(FileSystemInfo entry, string prefix, string suffix, TempScope scope, TempOwnerProbe probe)
+    private static bool IsStale(HeldEntry entry, string prefix, string suffix, TempScope scope, TempOwnerProbe probe)
     {
         string rest = entry.Name[prefix.Length..];
         if (suffix.Length > 0 && rest.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
@@ -308,94 +298,8 @@ public static class TempOwner
         if (checkable)
             return !probe.IsAlive(owner!.Value.Pid!.Value, owner.Value.StartTicks);
 
-        return probe.UtcNow - entry.CreationTimeUtc > scope.UnownedMaxAge;
-    }
-
-    // Links first, each on its own (deleting a link never touches its target); the tree goes only
-    // once none is left, so the recursive delete cannot reach the user's files. T-F547: a folder is
-    // walked by its literal path (TryRemove's, or the sweep's listing below a checked %TEMP% or
-    // destination folder), one folder listed at a time as it is walked.
-    // T-F527: a compromised sandboxed run can leave a folder or file whose DACL lets the user nothing
-    // (the sandbox's own SID only); the token's default owner owns it (measured), and an owner may always
-    // write the DACL. Taken back then, only in a quarantine, and removed again. An OWNER RIGHTS entry takes
-    // that right away too: then it stays, and only an administrator can remove it (measured).
-    private static void Remove(FileSystemInfo entry, bool takeBack)
-    {
-        try
-        {
-            RemoveOnce(entry);
-        }
-        catch (UnauthorizedAccessException) when (takeBack && OperatingSystem.IsWindows())
-        {
-            TakeBack(entry);
-            RemoveOnce(entry);
-        }
-    }
-
-    // Top-down, each folder given back before it is listed; a link is never entered (it goes as a link),
-    // and an entry the user does not own is neither given back nor entered.
-    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private static void TakeBack(FileSystemInfo entry)
-    {
-        if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
-            return;
-        string literal = InputPaths.Literal(entry.FullName);
-        if (!QuarantineAcl.GiveBackIfOwned(literal) || entry is not DirectoryInfo)
-            return;
-        var pending = new Stack<string>();
-        pending.Push(literal);
-        while (pending.TryPop(out string? folder))
-        {
-            foreach (FileSystemInfo inner in new DirectoryInfo(folder).EnumerateFileSystemInfos())
-            {
-                if ((inner.Attributes & FileAttributes.ReparsePoint) != 0)
-                    continue;
-                if (QuarantineAcl.GiveBackIfOwned(inner.FullName) && inner is DirectoryInfo)
-                    pending.Push(inner.FullName);
-            }
-        }
-    }
-
-    private static void RemoveOnce(FileSystemInfo entry)
-    {
-        string literal = InputPaths.Literal(entry.FullName);
-        if (entry is FileInfo)
-        {
-            File.SetAttributes(literal, entry.Attributes & ~FileAttributes.ReadOnly);
-            File.Delete(literal);
-            return;
-        }
-        if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
-        {
-            Directory.Delete(literal, recursive: false);
-            return;
-        }
-
-        foreach (WalkEntry walked in DirectoryWalker.WalkAsSpelled(literal))
-        {
-            switch (walked.Kind)
-            {
-                case WalkEntryKind.ReparsePoint:
-                    if (walked.Info is DirectoryInfo)
-                        Directory.Delete(walked.Info.FullName, recursive: false);
-                    else
-                        File.Delete(walked.Info.FullName);
-                    break;
-                case WalkEntryKind.File when (walked.Info.Attributes & FileAttributes.ReadOnly) != 0:
-                    walked.Info.Attributes &= ~FileAttributes.ReadOnly;
-                    break;
-                // Walked as spelled, so no name is trimmed or a device; the recursive delete below
-                // removes the rest, and reports what it cannot.
-                case WalkEntryKind.File:
-                case WalkEntryKind.Directory:
-                case WalkEntryKind.UnreadableDirectory:
-                case WalkEntryKind.LeftOut:
-                case WalkEntryKind.TrimmedName:
-                case WalkEntryKind.DeviceName:
-                    break;
-            }
-        }
-        Directory.Delete(literal, recursive: true);
+        // In file times, which compare whatever the entry holds; a DateTime takes only some of them.
+        return probe.UtcNow.ToFileTimeUtc() - entry.CreationFileTime > scope.UnownedMaxAge.Ticks;
     }
 
     private readonly record struct Owner(string? Machine, int? Pid, long? StartTicks);

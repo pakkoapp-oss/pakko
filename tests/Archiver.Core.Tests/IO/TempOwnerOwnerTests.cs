@@ -53,6 +53,18 @@ public sealed partial class TempOwnerOwnerTests
             .Select(m => m.Value).Should().Equal("GetTempFileName", "GetRandomFileName", "CreateTempSubdirectory", "GetTempPath");
     }
 
+    // T-F659: a removal or a sweep by path can be steered out of the folder by a swap; the owner's goes
+    // through the folder held, and only the owner may remove so (a link's target, a read-only file).
+    [Fact]
+    public void Removal_GoesThroughTheHeldFolder_AndOnlyFromTheOwner()
+    {
+        RemovalByPath().Matches(Code(Owner)).Select(m => m.Value).Should().BeEmpty();
+        RemovalByPath().Matches("File.Delete(p); Directory.Delete(p, true); File.SetAttributes(p, a); d.EnumerateFileSystemInfos()").Should().HaveCount(4);
+
+        SourceFiles().Where(f => f != "Archiver.Core/IO/HeldFolder.cs" && Code(f).Contains("HeldFolder.Open", StringComparison.Ordinal))
+            .Should().Equal(Owner);
+    }
+
     private static IEnumerable<string> SourceFiles() =>
         Directory.EnumerateFiles(SrcRoot, "*.cs", SearchOption.AllDirectories)
             .Select(f => Path.GetRelativePath(SrcRoot, f).Replace(Path.DirectorySeparatorChar, '/'))
@@ -66,6 +78,9 @@ public sealed partial class TempOwnerOwnerTests
     // A temporary name by the calls that make one or find where it goes.
     [GeneratedRegex(@"\bGuid\.NewGuid\b|\bGetTempPath\b|\bGetTempFileName\b|\bGetRandomFileName\b|\bCreateTempSubdirectory\b")]
     private static partial Regex TempName();
+
+    [GeneratedRegex(@"\b(File|Directory)\.(Delete|SetAttributes|Move|GetFileSystemEntries|Enumerate\w+|GetFiles|GetDirectories)\(|\.Enumerate(FileSystemInfos|Files|Directories)\(|\.Delete\(")]
+    private static partial Regex RemovalByPath();
 
     private static string FindRepoRoot()
     {
