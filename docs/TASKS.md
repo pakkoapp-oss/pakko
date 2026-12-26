@@ -125,12 +125,6 @@ batches 10 to 12. T-F10 and T-F144 stay open past it (batch 12: a signing provid
 
 ## Future Tasks
 
-### T-F660 - a file extracted from a nested archive after the warning goes with the nested archive (P1, found by T-F659's review, 2026-12-26)
-
-- [ ] In an archive opened inside another, a double-click on a file outside the preview list warns and then extracts it "next to the archive". There that is the
-  temporary copy's folder, so going Up or closing the window deletes the file (`MainViewModel.ExtractSingleBrowserEntryWithWarningAsync`; read, not yet reproduced).
-- [ ] Put it next to the outermost archive, in the folder named after the nested one. A test first.
-
 ### T-F657 - two tests that fail by timing (P3, found by v1.14.3's canary and smoke, 2026-12-25)
 
 - [x] `StackedOperationsTests`: an operation may end its window between the window's HelperReady and its first read (T-F351), and the test's
