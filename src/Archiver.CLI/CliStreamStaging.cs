@@ -27,7 +27,7 @@ public static partial class CliStreamStaging
     private static readonly string[] OlderRoots = ["Archiver.CLI.Stdin", "Archiver.CLI.Stdout"];
 
     /// <summary>Where the staging folders are made: %TEMP%.</summary>
-    public static string StagingParent { get; } = Path.GetTempPath();
+    public static string StagingParent { get; } = Path.GetTempPath(); // NOSONAR: S5443 - only TempOwner.NewPrivateFolder's folders are made there
 
     /// <summary>Copies <paramref name="source"/> into a new folder in <paramref name="parent"/>
     /// as <see cref="StdinFileName"/>. The caller owns (and disposes) the returned folder. T-F525: with

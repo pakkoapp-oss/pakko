@@ -229,6 +229,8 @@ public static class TempOwner
     private static bool IsLiteral(string path) =>
         path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\??\", StringComparison.Ordinal);
 
+    private static TempOwnerProbe CurrentProbe() => new(MachineHash, IsProcessAlive, DateTime.UtcNow);
+
     internal static void SweepStale(string directory, string prefix, string suffix, TempScope scope) =>
         SweepStale(directory, [(prefix, suffix)], scope);
 
@@ -236,8 +238,6 @@ public static class TempOwner
     /// thousands of entries is listed once per sweep, not once per name.</summary>
     internal static void SweepStale(string directory, IReadOnlyList<(string Prefix, string Suffix)> names, TempScope scope) =>
         SweepStale(directory, names, scope, CurrentProbe());
-
-    private static TempOwnerProbe CurrentProbe() => new(MachineHash, IsProcessAlive, DateTime.UtcNow);
 
     internal static void SweepStale(string directory, string prefix, string suffix, TempScope scope, TempOwnerProbe probe) =>
         SweepStale(directory, [(prefix, suffix)], scope, probe);

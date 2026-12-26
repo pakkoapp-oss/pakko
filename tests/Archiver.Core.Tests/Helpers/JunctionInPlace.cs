@@ -37,5 +37,5 @@ internal static partial class JunctionInPlace
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool DeviceIoControl(SafeFileHandle device, uint code, byte[] input, int inputLength, nint output, int outputLength, out int returned, nint overlapped);
+    private static partial bool DeviceIoControl(SafeFileHandle device, uint code, [In] byte[] input, int inputLength, nint output, int outputLength, out int returned, nint overlapped);
 }
