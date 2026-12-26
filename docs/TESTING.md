@@ -1203,7 +1203,7 @@ unhandled throw.
   `TarSandboxedServiceDuplicateNamesTests.CompressAsync_TheCopyOf*` (looked at while tar.exe is about to start), `QuarantineLocationTests.AJunction_IsJudgedByItsOwnOwner`,
   `FirstPassCopyTests.TheFolder_TakesNoPermissionsFromTheOneAbove`, `TempOwnerTests.Sweep_LocalTemp_OnlyWhatThisAccountOwns`.
   The removal by handle: `TempOwnerTests.Sweep_*Junction*_LeavesWhatIsBehindIt` (a folder swapped, or made a junction in place, between two steps, by `TempOwnerProbe.Removing`), `TryRemove_ReadOnlyFileWithAnotherName_*`,
-  `TryRemove_OneFolderHeld_*`, `TryRemove_OnAShare_*` (through the drive's own share, which only an administrator can open); `TempOwnerOwnerTests.Removal_GoesThroughTheHeldFolder_*`.
+  `TryRemove_OneFolderHeld_*`, `TryRemove_FilesHeldAcrossTheEndOfAListingBuffer_*`, `TryRemoveQuarantine_ALockedJunction*`, `TryRemove_OnAShare_*` (through the drive's own share; where the account may not open it, the test passes without checking); `TempOwnerOwnerTests.Removal_GoesThroughTheHeldFolder_*`.
 - T-F658, the helper's data through a pipe: `ArchiveHelperProtocolTests.Extract_*` (the bytes, holes, a file instead of a pipe),
   `HelperReaderTests.Pipe_*` (a fake helper through `HelperReader.ExtractRun` that sends less, more, another listing, no `D`),
   `ExtractForScan_WhileTheHelperRuns_...` (its sandbox cannot reach the scan's files), `ExtractForScan_ItsFolderTakesNothingFromTemp`

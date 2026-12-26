@@ -1321,9 +1321,9 @@ creates.
 That clean-up removes only what the user, SYSTEM or Administrators own. It never lists through a link unless it
 looks for Pakko's own names, and it removes a link itself, not what the link leads to.
 
-It holds the folder open and opens everything in it from there, never by its full path again. So an account that can
-change `%TEMP%` cannot send the removal to another folder by swapping one for a link while it runs. See
-`DECISIONS.md`'s T-F659 entry.
+It holds the folder open and opens everything in it from there, never by its full path again. So, on a
+local disk, an account that can change `%TEMP%` cannot send the removal to another folder by swapping one for a link
+while it runs. See `DECISIONS.md`'s T-F659 entry.
 
 ### PAR2 Recovery Data (T-F275, v1.8)
 

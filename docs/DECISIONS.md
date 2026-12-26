@@ -15107,7 +15107,7 @@ day. T-F511 had closed that for the CLI only. The App and the CLI now go through
 lists no link when it has no prefix to go by. The same check took `%TEMP%\`, with its last separator, for a folder inside `%TEMP%`; no caller passed it, and it is refused now.
 
 **What the sweep costs.** `%TEMP%` itself is now listed once per kind at each start. With 20,000 entries in it that took `pakko l` from 148 to 213 ms, so a sweep for one
-prefix now lists by a pattern: 149 ms.
+prefix now lists by a pattern: 149 ms. (By handle too, since the last part below: `NtQueryDirectoryFile` takes the pattern.)
 
 **On the device** (1.14.3.7): Notepad (a packaged app) and XnView open previews from these folders; a nested archive's folder goes on the way up, the previews with the window.
 
@@ -15134,13 +15134,16 @@ sweep whose own folder was swapped deleted the user's folder of the same name. `
 name relative to that handle, never through a link.
 
 - **The pattern is Rust's** (`library/std/src/sys/fs/windows/remove_dir_all.rs`, read 2026-12-26), rewritten for this same race: "It must not be possible to trick this into deleting
-  files outside of the parent directory (see CVE-2022-21658)", by "`NtOpenFile` API to open a file relative to a parent directory". Win32 has no such open. Unlike Rust's, one
+  files outside of the parent directory (see CVE-2022-21658)", by "`NtOpenFile` API to open a file relative to a parent directory". Win32 has no such open. It holds on a local volume; on a share the server takes the whole path of each open. Unlike Rust's, one
   handle per level is open, not one per subfolder, and one failure does not stop the rest.
 - **Holding the folders and still deleting by path was rejected:** a folder that is emptied can be made a junction in place, whatever the handle shares (a test).
 - **Giving a quarantine's entry back to its owner (T-F527) goes through a handle too**, one entry at a time as it is refused, in place of a walk by path. `NtOpenFile` asks for `WRITE_DAC` alone,
   which `CreateFileW` cannot. `DirectoryWalker.WalkAsSpelled`, which only this removal used, is gone.
 - **A read-only file** goes with `FILE_DISPOSITION_IGNORE_READONLY_ATTRIBUTE`; its flag is not cleared, which a second name of the file (a hard link) lost before. A share refuses that request
-  (error 87, measured through `\\localhost`); there the flag is cleared and the older request used. FAT and exFAT take the same branch by their documentation, not measured: no such volume here.
+  (error 87, measured through `\\localhost`); there the flag is cleared and the older request used. FAT takes the same branch: its driver answers any class it does not know with `STATUS_INVALID_PARAMETER` (Microsoft's `fastfat/fileinfo.c`, read 2026-12-26); no FAT or exFAT volume here to measure on.
+- **The independent review (Opus, read-only) found, each now a test seen red:** a held file at the end of a listing buffer stopped the rest of its folder; a junction with a locked DACL of its own
+  stayed in a quarantine; a name longer than Windows can hold threw; a literal path with separators to spare emptied the folder above. The quarantines' sweep next to a destination
+  now asks for the owner too, since it may write a DACL.
 - **Speed** (5,000 files in 50 folders, old against new, 3 runs each): NTFS 684-781 and 666-767 ms, ReFS 327-407 and 312-437 ms; through a share, 500 files, 1,052-1,238 and 961-1,128 ms.
 
 Siblings: a removal of Pakko's own folder cannot be steered out of it; `Directory.Delete(..., recursive: true)` and `.Delete(true)` in `src`: 4 = fixed 3 (`TempOwner`, the sandbox's half-made

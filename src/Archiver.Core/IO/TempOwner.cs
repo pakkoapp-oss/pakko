@@ -28,7 +28,7 @@ internal readonly record struct TempScope(bool LocalOnly, TimeSpan UnownedMaxAge
 /// <summary>What a sweep needs from the machine — replaced in tests.</summary>
 internal sealed record TempOwnerProbe(string MachineHash, Func<int, long?, bool> IsAlive, DateTime UtcNow)
 {
-    /// <summary><see cref="TempOwner.IsOurs"/>, asked in %TEMP% only.</summary>
+    /// <summary><see cref="TempOwner.IsOurs"/>, asked in %TEMP%, and of a quarantine anywhere.</summary>
     public Func<SafeFileHandle, bool> IsOurs { get; init; } = TempOwner.IsOurs;
 
     /// <summary>Called with the name of each entry as it is about to be removed; null outside tests.</summary>
@@ -133,7 +133,7 @@ public static class TempOwner
     {
         if (!IsOwnFolderInTemp(directory))
             return;
-        SweepEntries(directory, asItself: true, IsOurs,
+        SweepEntries(directory, "", asItself: true, IsOurs,
             entry => !entry.IsFolder || !IsRunningHere(entry.Name), new HeldRemoval(TakeBack: false, IsOurs));
     }
 
@@ -203,7 +203,7 @@ public static class TempOwner
     /// <summary>
     /// T-F527: <see cref="TryRemove(string)"/> for a sandbox quarantine root, which only the user and the
     /// sandbox could ever write to: an entry the sandbox left with a DACL that lets the user nothing is
-    /// taken back by its owner and removed. Never for a folder another principal can write to.
+    /// taken back by its owner and removed. Never for a folder another account made.
     /// </summary>
     internal static bool TryRemoveQuarantine(string path) => TryRemoveEntry(path, takeBack: true);
 
@@ -249,8 +249,9 @@ public static class TempOwner
 
     private static void SweepStale(string directory, IReadOnlyList<(string Prefix, string Suffix)> names, TempScope scope, TempOwnerProbe probe, bool asItself)
     {
-        Func<SafeFileHandle, bool>? isOurs = scope.LocalOnly ? probe.IsOurs : null;
-        SweepEntries(directory, asItself, isOurs, entry =>
+        // TakeBack writes a DACL, so it takes only this account's own wherever it runs.
+        Func<SafeFileHandle, bool>? isOurs = scope.LocalOnly || scope.TakeBack ? probe.IsOurs : null;
+        SweepEntries(directory, names.Count == 1 ? names[0].Prefix : "", asItself, isOurs, entry =>
         {
             (string? prefix, string? suffix) = names.FirstOrDefault(n => entry.Name.StartsWith(n.Prefix, StringComparison.OrdinalIgnoreCase));
             return prefix is not null && IsStale(entry, prefix, suffix, scope, probe);
@@ -260,7 +261,7 @@ public static class TempOwner
     // T-F659: one handle to the folder for the whole sweep, so what was listed and judged is what goes.
     // asItself: a folder of Pakko's own, which is no link and belongs to this account; otherwise %TEMP% or a
     // destination, which the user may have placed behind one.
-    private static void SweepEntries(string directory, bool asItself, Func<SafeFileHandle, bool>? isOurs, Func<HeldEntry, bool> isStale, HeldRemoval how)
+    private static void SweepEntries(string directory, string prefix, bool asItself, Func<SafeFileHandle, bool>? isOurs, Func<HeldEntry, bool> isStale, HeldRemoval how)
     {
         try
         {
@@ -268,7 +269,7 @@ public static class TempOwner
             if (folder is null || (asItself && (folder.IsLink || (isOurs is not null && !folder.Allows(isOurs)))))
                 return;
             // All of them first: the removals below would change the listing under way.
-            foreach (HeldEntry entry in folder.Entries().Where(isStale).ToList())
+            foreach (HeldEntry entry in folder.Entries(prefix).Where(isStale).ToList())
             {
                 try
                 {
