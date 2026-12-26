@@ -15119,7 +15119,12 @@ a file beside their length, exFAT's cluster on a large volume. Not covered: two 
 | tar.xz of one 150 MB file | 23.3 | 12.3 | -47 % |
 | one file out of the first tar.xz | 20.8 | 11.0 | -47 % |
 
-The slow-disk rule was checked with a fake clock only; no slow device was at hand.
+The slow-disk rule was checked with a fake clock only; no slow device was at hand. The CRC32 of the pieces came after this table and costs
+nothing that can be seen (-1 % and +2 %, on a PC 73 % busy).
+
+**Checked.** The trees of 1.14.3 and this build from one tar.xz (2,348 entries): the same content, times, attributes, permissions and marks.
+The installed package (1.14.3.2), started as Explorer starts it: tar.xz and tar.bz2 whole, Cancel in each pass, Pause in the second; one helper
+run, nothing left behind. Windows 10 (19045, libarchive 3.5.2): tar.Z takes the new path; its library has no xz, bzip2 or LZMA, refused as before.
 
 **Considered and left.** Writing the files in the first pass: they would be on the disk before the archive is known to be whole and safely
 named. A copy for tar.gz, tar.zst, a bare .gz or .zst: their second read is under 1 s. The copy in memory: a tar has no bound that fits it.
