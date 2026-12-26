@@ -452,9 +452,15 @@ public sealed class TempOwnerTests : IDisposable
     [Fact]
     public void IsOurs_ByTheOwner_FalseWhereItCannotBeRead()
     {
-        TempOwner.IsOurs(_temp.Path).Should().BeTrue();
-        TempOwner.IsOurs(Environment.GetFolderPath(Environment.SpecialFolder.Windows)).Should().BeFalse("TrustedInstaller owns it");
-        TempOwner.IsOurs(Path.Combine(_temp.Path, "missing")).Should().BeFalse();
+        IsOurs(_temp.Path, asItself: true).Should().BeTrue();
+        IsOurs(Environment.GetFolderPath(Environment.SpecialFolder.Windows), asItself: true).Should().BeFalse("TrustedInstaller owns it");
+        IsOurs(_temp.Path, asItself: false).Should().BeFalse("without READ_CONTROL the owner cannot be read");
+
+        static bool IsOurs(string path, bool asItself)
+        {
+            using var folder = HeldFolder.OpenToSweep(@"\\?\" + path, asItself);
+            return folder!.Allows(TempOwner.IsOurs);
+        }
     }
 
     [Fact]
@@ -622,5 +628,162 @@ public sealed class TempOwnerTests : IDisposable
         TempOwner.SweepStale(_temp.Path, ".pakko-w-", "", TempScope.Destination with { TakeBack = true }, probe);
 
         Directory.Exists(stale).Should().BeFalse();
+    }
+
+    // T-F659: an account that may write in the folder swaps a subfolder for a junction once it was listed.
+    // By path the read-only flag came off the user's file behind the junction.
+    [Fact]
+    public void Sweep_SubfolderSwappedForAJunctionWhileRemoved_LeavesWhatIsBehindIt()
+    {
+        string victim = VictimWithReadOnly("staged.txt");
+        string dead = Dir($".pakko-x-{Here}-{DeadPid}-{LiveTicks}-{Guid32}");
+        string sub = Path.Combine(dead, "sub");
+        File.SetAttributes(Path.Combine(sub, "staged.txt"), FileAttributes.ReadOnly);
+        bool swapped = false;
+
+        SweepWhile(".pakko-x-", name =>
+        {
+            if (name != "staged.txt" || swapped)
+                return;
+            Directory.Move(sub, Path.Combine(_temp.Path, "moved"));
+            DirectoryJunction.Create(sub, victim);
+            swapped = true;
+        });
+
+        swapped.Should().BeTrue();
+        ShouldBeUntouched(victim, "staged.txt");
+    }
+
+    // T-F659: the same without a new name: a folder emptied and made a junction in place while it is held.
+    [Fact]
+    public void Sweep_SubfolderMadeAJunctionInPlaceWhileRemoved_LeavesWhatIsBehindIt()
+    {
+        string victim = VictimWithReadOnly("staged.txt");
+        string dead = Dir($".pakko-x-{Here}-{DeadPid}-{LiveTicks}-{Guid32}");
+        string sub = Path.Combine(dead, "sub");
+        File.SetAttributes(Path.Combine(sub, "staged.txt"), FileAttributes.ReadOnly);
+        bool swapped = false;
+
+        SweepWhile(".pakko-x-", name =>
+        {
+            if (name != "staged.txt" || swapped)
+                return;
+            File.SetAttributes(Path.Combine(sub, "staged.txt"), FileAttributes.Normal);
+            File.Delete(Path.Combine(sub, "staged.txt"));
+            JunctionInPlace.Make(sub, victim);
+            swapped = true;
+        });
+
+        swapped.Should().BeTrue();
+        ShouldBeUntouched(victim, "staged.txt");
+        Path.Exists(sub).Should().BeFalse("the junction goes as a link");
+        Sweep(".pakko-x-", TempScope.Destination);
+        Directory.Exists(dead).Should().BeFalse("a name behind the junction was refused, so the first sweep left the folder");
+    }
+
+    // T-F659: the swept folder itself swapped after its entries were listed (%TEMP%\PakkoPreview of v1.14.3).
+    [Fact]
+    public void Sweep_SweptFolderSwappedForAJunction_LeavesWhatIsBehindIt()
+    {
+        string stale = $"PakkoPreview_{DeadPid}_{Guid32}";
+        string root = Path.Combine(_temp.Path, "root");
+        Directory.CreateDirectory(Path.Combine(root, stale));
+        string victim = Path.Combine(_temp.Path, "victim");
+        Directory.CreateDirectory(Path.Combine(victim, stale));
+        File.WriteAllText(Path.Combine(victim, stale, "keep.txt"), "user data");
+        bool swapped = false;
+        TempOwnerProbe probe = Probe(_now) with
+        {
+            Removing = _ =>
+            {
+                if (swapped)
+                    return;
+                Directory.Move(root, Path.Combine(_temp.Path, "moved"));
+                DirectoryJunction.Create(root, victim);
+                swapped = true;
+            },
+        };
+
+        TempOwner.SweepStale(root, "PakkoPreview_", "", TempScope.LocalTemp(TimeSpan.FromDays(1)), probe);
+
+        swapped.Should().BeTrue();
+        File.ReadAllText(Path.Combine(victim, stale, "keep.txt")).Should().Be("user data");
+        Directory.Exists(Path.Combine(_temp.Path, "moved", stale)).Should().BeFalse("the folder held is the one swept");
+    }
+
+    // T-F659: a file with a second name elsewhere: clearing its read-only flag cleared the other name's too.
+    [Fact]
+    public void TryRemove_ReadOnlyFileWithAnotherName_TheOtherKeepsItsFlag()
+    {
+        string user = FileIn("user.txt");
+        string folder = Dir("staging");
+        File.CreateHardLink(Path.Combine(folder, "sub", "linked.txt"), user);
+        File.SetAttributes(user, FileAttributes.ReadOnly);
+
+        TempOwner.TryRemove(folder).Should().BeTrue();
+
+        Directory.Exists(folder).Should().BeFalse();
+        ShouldBeUntouched(_temp.Path, "user.txt", "partial archive");
+    }
+
+    // A folder another program has open without sharing its deletion (a console's current folder) stays,
+    // but what is in it and beside it goes.
+    [Fact]
+    public void TryRemove_OneFolderHeld_TheRestIsRemoved()
+    {
+        string folder = Dir("staging");
+        Directory.CreateDirectory(Path.Combine(folder, "a", "deep"));
+        File.WriteAllText(Path.Combine(folder, "z.txt"), "z");
+        using (JunctionInPlace.Hold(Path.Combine(folder, "sub")))
+        {
+            TempOwner.TryRemove(folder).Should().BeFalse();
+
+            Directory.GetFileSystemEntries(folder, "*", SearchOption.AllDirectories).Should().Equal(Path.Combine(folder, "sub"));
+        }
+        TempOwner.TryRemove(folder).Should().BeTrue();
+        Directory.Exists(folder).Should().BeFalse();
+    }
+
+    // A share knows only the older delete request, which refuses a read-only file; its flag alone, with no
+    // other, was not cleared by a handle at first (0 means "leave them as they are").
+    [Theory]
+    [InlineData(FileAttributes.ReadOnly)]
+    [InlineData(FileAttributes.ReadOnly | FileAttributes.Archive)]
+    public void TryRemove_OnAShare_ReadOnlyFileToo(FileAttributes attributes)
+    {
+        string folder = Dir("staging");
+        string share = $@"\\localhost\{folder[0]}$" + folder[2..];
+        if (!Directory.Exists(share))
+            return; // the drive's own share is open to administrators only
+        File.SetAttributes(Path.Combine(folder, "sub", "staged.txt"), attributes);
+
+        TempOwner.TryRemove(share).Should().BeTrue();
+
+        Directory.Exists(folder).Should().BeFalse();
+    }
+
+    [Fact]
+    public void TryRemove_ParentMissing_IsGone() =>
+        TempOwner.TryRemove(Path.Combine(_temp.Path, "missing", "x")).Should().BeTrue();
+
+    private void SweepWhile(string prefix, Action<string> removing) =>
+        TempOwner.SweepStale(_temp.Path, prefix, "", TempScope.Destination, Probe(_now) with { Removing = removing });
+
+    private string VictimWithReadOnly(string name)
+    {
+        string victim = Path.Combine(_temp.Path, "victim");
+        Directory.CreateDirectory(victim);
+        File.WriteAllText(Path.Combine(victim, name), "user data");
+        File.SetAttributes(Path.Combine(victim, name), FileAttributes.ReadOnly);
+        return victim;
+    }
+
+    private static void ShouldBeUntouched(string folder, string name, string content = "user data")
+    {
+        string file = Path.Combine(folder, name);
+        FileAttributes attributes = File.GetAttributes(file);
+        File.SetAttributes(file, FileAttributes.Normal); // so the test folder can be removed
+        attributes.Should().HaveFlag(FileAttributes.ReadOnly);
+        File.ReadAllText(file).Should().Be(content);
     }
 }

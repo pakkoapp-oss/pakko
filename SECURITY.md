@@ -1319,9 +1319,11 @@ process is gone (T-F252); `tar.exe`'s copies go when the archive is done, or wit
 creates.
 
 That clean-up removes only what the user, SYSTEM or Administrators own. It never lists through a link unless it
-looks for Pakko's own names, and it removes a link itself, not what the link leads to. It works by path, so in a
-`%TEMP%` that other accounts can change, one of them could still try to swap a folder that an older version left
-there while it is being removed. See `DECISIONS.md`'s T-F659 entry.
+looks for Pakko's own names, and it removes a link itself, not what the link leads to.
+
+It holds the folder open and opens everything in it from there, never by its full path again. So an account that can
+change `%TEMP%` cannot send the removal to another folder by swapping one for a link while it runs. See
+`DECISIONS.md`'s T-F659 entry.
 
 ### PAR2 Recovery Data (T-F275, v1.8)
 

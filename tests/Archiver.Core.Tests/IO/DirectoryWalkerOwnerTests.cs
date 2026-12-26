@@ -19,8 +19,6 @@ public sealed partial class DirectoryWalkerOwnerTests
         ("Archiver.App.Core/FileSystemBrowser.cs", ".EnumerateFiles(", 1, "the App's browser lists one folder, never a tree"),
         ("Archiver.CLI/CliSourceDeleter.cs", ".EnumerateFileSystemInfos(", 1, "whether a folder is empty before -sdel removes it"),
         ("Archiver.CLI/CliStreamStaging.cs", ".GetFiles(", 1, "-so's own staging folder"),
-        ("Archiver.Core/IO/TempOwner.cs", ".GetFileSystemEntries(", 1, "one level of the App's %TEMP% root of v1.14.3, for its sweep"),
-        ("Archiver.Core/IO/TempOwner.cs", ".EnumerateFileSystemInfos(", 2, "one level of a Pakko temp folder, for its sweep; and (T-F527) one level of Pakko's own folder after its DACL is given back: DirectoryWalker lists a folder before it yields it, so one its owner was locked out of would come back unreadable"),
         ("Archiver.Core/Recovery/Par2SetLocator.cs", ".EnumerateFiles(", 3, "the files of the one folder beside an archive"),
         ("Archiver.Core/Recovery/RecoveryDataWriter.cs", ".GetFiles(", 1, "the files of the one folder beside an archive"),
         ("Archiver.Core/Recovery/RecoveryDataWriter.cs", ".EnumerateFiles(", 1, "the files of the one folder beside an archive"),
@@ -100,15 +98,6 @@ public sealed partial class DirectoryWalkerOwnerTests
 
         found.Select(f => $"{f.Key} x{f.Value}").Should().BeEquivalentTo(WalkWithoutToken.Select(w => $"{w.File} x{w.Count}"),
             "a walk over the user's sources in an operation stops on its cancel (T-F645)");
-    }
-
-    // T-F547: WalkAsSpelled enters names Windows trims, which a walk over the user's folders must
-    // never do; only the removal of Pakko's own folders takes it.
-    [Fact]
-    public void WalkAsSpelled_OnlyTempOwnerCallsIt()
-    {
-        SourceFiles().Where(f => f != Owner && Code(f).Contains("WalkAsSpelled(", StringComparison.Ordinal))
-            .Should().Equal("Archiver.Core/IO/TempOwner.cs");
     }
 
     // T-F547: the \\?\ form of a path is InputPaths.Literal's; QuarantineFiles and WorkRoot each had

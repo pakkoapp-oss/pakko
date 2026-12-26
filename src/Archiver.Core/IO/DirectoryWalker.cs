@@ -102,16 +102,6 @@ public static class DirectoryWalker
         return Path.GetRelativePath(fullRoot, fullName);
     }
 
-    /// <summary>T-F547: Pakko's own folder, walked by its literal <c>\\?\</c> path: every path below
-    /// stays literal, so a name Windows trims names that entry and no twin, and is entered as any
-    /// other (never <see cref="WalkEntryKind.TrimmedName"/>). Links are still never entered. Only for
-    /// the removal of Pakko's own folders (<see cref="TempOwner"/>); a root not written as
-    /// <c>\\?\</c>, or holding a NUL, walks nothing.</summary>
-    internal static IEnumerable<WalkEntry> WalkAsSpelled(string literalRoot) =>
-        literalRoot.StartsWith(@"\\?\", StringComparison.Ordinal) && !literalRoot.Contains('\0')
-            ? WalkFrom(literalRoot, null, spelled: true, CancellationToken.None)
-            : [];
-
     private static bool IsLiteral(string path) => path.StartsWith(@"\\?\", StringComparison.Ordinal);
 
     // spelled: a name Windows trims is reached by its literal path; below a literal root every path already is.

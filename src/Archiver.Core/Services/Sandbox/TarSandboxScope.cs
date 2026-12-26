@@ -299,7 +299,7 @@ internal sealed partial class TarSandboxScope : IDisposable
             archive?.Dispose();
             sid?.Dispose();
             if (quarantineRoot is not null)
-                try { Directory.Delete(quarantineRoot, recursive: true); } catch { /* best-effort cleanup */ }
+                _ = TempOwner.TryRemoveQuarantine(quarantineRoot); // false: held, swept by the next scope there
             _ = profile?.TryDelete(); // only one this method created; the sweep takes it otherwise
 
             // AppContainer/ACL/attribute-list setup can fail at runtime (e.g. group policy
@@ -1104,7 +1104,7 @@ internal sealed partial class TarSandboxScope : IDisposable
         // T-F511's owner: links on their own; T-F527: what a run took from the user is taken back first.
         _ = TempOwner.TryRemoveQuarantine(QuarantineRoot); // false: held, swept by the next scope there
         if (HelperRoot is not null)
-            try { if (Directory.Exists(HelperRoot)) Directory.Delete(HelperRoot, recursive: true); } catch { /* best-effort: swept with %TEMP%'s quarantines */ }
+            _ = TempOwner.TryRemove(HelperRoot); // false: held, swept with %TEMP%'s quarantines
         // T-F523: every run of this scope has ended (each waits for its process, and its job kills
         // what is left when it closes), so nothing holds the profile's SID.
         _ = _profile.TryDelete(); // best-effort: the next process's sweep removes one Windows kept

@@ -182,7 +182,8 @@ public sealed class QuarantineLocationTests : IDisposable
         string before = new DirectoryInfo(windows).GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.Access);
 
         QuarantineAcl.MakePrivateIfTrusted(windows).Should().BeFalse();
-        QuarantineAcl.GiveBackIfOwned(windows).Should().BeFalse();
+        using (HeldFolder held = HeldFolder.OpenToSweep(@"\\?\" + windows, asItself: true)!)
+            held.Allows(QuarantineAcl.GiveBackIfOwned).Should().BeFalse();
 
         new DirectoryInfo(windows).GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.Access).Should().Be(before);
     }
@@ -210,7 +211,6 @@ public sealed class QuarantineLocationTests : IDisposable
         string missing = Path.Combine(_temp.Path, "missing");
 
         QuarantineAcl.MakePrivateIfTrusted(missing).Should().BeFalse();
-        QuarantineAcl.GiveBackIfOwned(missing).Should().BeFalse();
     }
 
     [Fact]

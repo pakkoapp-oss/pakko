@@ -19010,6 +19010,7 @@ drive can let other accounts in. Reasons and what was rejected: `docs/DECISIONS.
 - [x] Tests: `ProcessTempFoldersTests`, `CliStreamStagingTests.Create_*` and `SweepAbandoned_*`, `TarSandboxedServiceDuplicateNamesTests.*_IsPrivateWhileTarRuns`,
   `TempOwnerTests.MaySweepInTemp_*`; smoke `CLI-058`, `CLI-064`, `APP-006`.
 - [x] The independent review's findings: the kept tar is private too, a sweep takes only what this account owns, `tar.exe`'s copy of a read-only file goes.
+- [x] A removal holds the folder and opens what is in it by handle, so no swap for a link can send it elsewhere (`IO/HeldFolder`; four tests seen red).
 - [x] `SECURITY.md` rewritten for readers (the user, 2026-12-26): a summary, a contents list, one subsection per risk; its outdated statements corrected against the code.
 - **CHANGELOG, next release:** "Files opened from inside an archive, and what `pakko -si`/`-so` keeps on the disk while it runs, are closed to other ordinary accounts, even when the
   temporary folder is on a drive they can open." "Pakko no longer deletes files behind a link put in place of one of its temporary folders."

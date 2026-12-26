@@ -15118,8 +15118,7 @@ prefix now lists by a pattern: 149 ms.
 - The decompressed tar kept for a second reading (T-F656) was opened without sharing, but a hard link asks for no share mode, so its folder is private now, in `%TEMP%`
   and beside a destination (`WorkRoot.PrivateNear`).
 - In a `%TEMP%` others can write to, a sweep takes only what the user, SYSTEM or Administrators own (`TempOwner.IsOurs`): another account could plant a folder with
-  Pakko's name and swap a folder in it for a link while it is removed. **Left:** a folder an older version made without a DACL of its own can still be changed that
-  way; closing it needs a removal by handles. A FAT volume tells Everyone as the owner, by Microsoft's documentation, not measured here.
+  Pakko's name. A folder an older version made without a DACL of its own could still be changed while it is removed: closed by the removal by handles, below. A FAT volume tells Everyone as the owner, by Microsoft's documentation, not measured here.
 - Older roots under a `%TEMP%` that is a drive root were not swept; a long `%TEMP%` is taken as spelled; `tar.exe`'s copy of a read-only file is removed (seen red).
 - **Rejected:** sweeping a linked `PakkoTarSandbox` by owner names. An older name is `<pid>-<hex>`, and a user's folder `2024-10` reads as one.
 
@@ -15128,6 +15127,24 @@ archives, `-si`/`-so`, `tar.exe`'s copies, the kept tar) + holds 2 (the sandbox'
 
 Siblings: a sweep that takes any old entry never lists through a link; `SweepStale(`, `SweepStaleInTemp(`, `SweepProcessFoldersInTemp(` called in `src`: 12 =
 fixed 2 (the App's older roots, `PakkoTarSandbox`) + holds 10 (the CLI's older roots since T-F511; 9 by a prefix of Pakko's own, which take only its names) + n/a 0 + open 0.
+
+**The removal goes through handles (the user's yes, 2026-12-26).** By path, each step of a removal asks Windows for the whole path again, so an account that may
+write in the folder could swap a subfolder for a junction between two steps. Four tests did it on the old code: a user's read-only file behind the junction lost its flag, and a
+sweep whose own folder was swapped deleted the user's folder of the same name. `IO/HeldFolder` now holds the folder, lists it through the handle, and opens each entry by its
+name relative to that handle, never through a link.
+
+- **The pattern is Rust's** (`library/std/src/sys/fs/windows/remove_dir_all.rs`, read 2026-12-26), rewritten for this same race: "It must not be possible to trick this into deleting
+  files outside of the parent directory (see CVE-2022-21658)", by "`NtOpenFile` API to open a file relative to a parent directory". Win32 has no such open. Unlike Rust's, one
+  handle per level is open, not one per subfolder, and one failure does not stop the rest.
+- **Holding the folders and still deleting by path was rejected:** a folder that is emptied can be made a junction in place, whatever the handle shares (a test).
+- **Giving a quarantine's entry back to its owner (T-F527) goes through a handle too**, one entry at a time as it is refused, in place of a walk by path. `NtOpenFile` asks for `WRITE_DAC` alone,
+  which `CreateFileW` cannot. `DirectoryWalker.WalkAsSpelled`, which only this removal used, is gone.
+- **A read-only file** goes with `FILE_DISPOSITION_IGNORE_READONLY_ATTRIBUTE`; its flag is not cleared, which a second name of the file (a hard link) lost before. A share refuses that request
+  (error 87, measured through `\\localhost`); there the flag is cleared and the older request used. FAT and exFAT take the same branch by their documentation, not measured: no such volume here.
+- **Speed** (5,000 files in 50 folders, old against new, 3 runs each): NTFS 684-781 and 666-767 ms, ReFS 327-407 and 312-437 ms; through a share, 500 files, 1,052-1,238 and 961-1,128 ms.
+
+Siblings: a removal of Pakko's own folder cannot be steered out of it; `Directory.Delete(..., recursive: true)` and `.Delete(true)` in `src`: 4 = fixed 3 (`TempOwner`, the sandbox's half-made
+quarantine, the helper's folder) + holds 0 + n/a 1 (`DeletePermanently`: the user's own sources, by the path the user gave) + open 0.
 
 ## T-F658 - the archive helper sends the files' data, Pakko writes them (2026-12-26)
 
