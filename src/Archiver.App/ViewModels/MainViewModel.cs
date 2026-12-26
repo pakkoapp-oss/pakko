@@ -1262,6 +1262,8 @@ public sealed partial class MainViewModel : ObservableObject
                 // the user's Destination field currently holds — that field is for deliberate
                 // bulk Extract Selected/All operations, not a one-off security-gated extraction.
                 DestinationFolder = destinationOverride ?? DestinationPath,
+                // T-F660: that folder is already the archive's own.
+                Mode = destinationOverride is null ? ExtractMode.SeparateFolders : ExtractMode.SingleFolder,
                 OnConflict = OnConflict,
                 OpenDestinationFolder = OpenDestinationFolder,
                 ConfirmCompressionBombExtraction = _dialogService.ShowCompressionBombConfirmAsync,

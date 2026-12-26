@@ -19021,7 +19021,9 @@ In an archive opened inside another, a double-click on a file outside the previe
 temporary copy's folder, so going Up or closing the window deleted the file.
 
 - [x] It goes next to the outermost archive, in a folder named after the nested one (`BrowseNavigation.FolderBesideArchive`; seen red).
+- [x] Found by the device check: the file went into two folders of the same name, one in the other (`inner\inner\`), for an ordinary archive too and in released
+  versions. The default mode added the second; a folder given for one file is now used as it is (`ExtractToAGivenFolder_*`, seen red).
 - [x] The other actions of a nested archive checked: Extract Selected and Extract All go to the chosen destination, set when the outer archive was opened; Repair is hidden there.
 - [x] Tests: `BrowseNavigationTests.FolderBesideArchive_*`; smoke `APP-006`.
 - **CHANGELOG, next release:** "A file extracted from an archive inside another archive, after the warning that its type cannot be opened safely, is no longer deleted when you go up or close the
-  window: it goes next to the outer archive."
+  window: it goes next to the outer archive." "Such a file goes into one folder named after the archive, not into two, one inside the other."

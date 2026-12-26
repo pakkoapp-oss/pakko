@@ -92,4 +92,16 @@ public sealed class BrowseNavigationTests
     [InlineData(@"D:\", null, new string[0], null)]
     public void FolderBesideArchive_IsBesideTheArchiveTheUserHas(string open, string? nestedName, string[] outer, string? expected) =>
         BrowseNavigation.FolderBesideArchive(open, nestedName, outer).Should().Be(expected);
+
+    // T-F660: the folder is already the archive's own, and the default mode put a second one of that name in it.
+    [Fact]
+    public void ExtractToAGivenFolder_AddsNoFolderOfItsOwn()
+    {
+        string root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "windows-archiver-wrapper.sln")))
+            root = Path.GetDirectoryName(root)!;
+        string source = File.ReadAllText(Path.Combine(root, "src", "Archiver.App", "ViewModels", "MainViewModel.cs"));
+
+        source.Should().Contain("Mode = destinationOverride is null ? ExtractMode.SeparateFolders : ExtractMode.SingleFolder,");
+    }
 }
