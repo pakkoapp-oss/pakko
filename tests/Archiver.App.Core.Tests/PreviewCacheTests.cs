@@ -7,12 +7,12 @@ public sealed class PreviewCacheTests : IDisposable
     public void Dispose() => PreviewCache.DeleteOwn();
 
     [Fact]
-    public void CreateScope_ReturnsNewExistingDirectoryUnderRoot()
+    public void CreateScope_ReturnsNewExistingDirectoryInTemp()
     {
         string scope = PreviewCache.CreateScope();
 
         Directory.Exists(scope).Should().BeTrue();
-        Path.GetDirectoryName(scope).Should().Be(PreviewCache.OwnDirectory);
+        Path.GetDirectoryName(scope).Should().Be(Path.TrimEndingDirectorySeparator(Path.GetTempPath()));
     }
 
     [Fact]
@@ -27,14 +27,14 @@ public sealed class PreviewCacheTests : IDisposable
     }
 
     [Fact]
-    public void DeleteOwn_RemovesOwnDirectory()
+    public void DeleteOwn_RemovesTheScope()
     {
         string scope = PreviewCache.CreateScope();
         File.WriteAllText(Path.Combine(scope, "preview.txt"), "content");
 
         PreviewCache.DeleteOwn();
 
-        Directory.Exists(PreviewCache.OwnDirectory).Should().BeFalse();
+        Directory.Exists(scope).Should().BeFalse();
     }
 
     [Fact]

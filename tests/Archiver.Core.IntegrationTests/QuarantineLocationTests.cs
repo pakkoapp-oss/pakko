@@ -187,6 +187,24 @@ public sealed class QuarantineLocationTests : IDisposable
         new DirectoryInfo(windows).GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.Access).Should().Be(before);
     }
 
+    // T-F659: the sandbox parent planted as a junction. Its own owner decides, not the folder it reaches:
+    // C:\Windows, TrustedInstaller's, behind a junction the user owns is the user's junction, and one
+    // another account owns before a folder of the user's stays refused.
+    [Fact]
+    public void AJunction_IsJudgedByItsOwnOwner()
+    {
+        string link = Path.Combine(_temp.Path, "link");
+        DirectoryJunction.Create(link, Environment.GetFolderPath(Environment.SpecialFolder.Windows));
+        try
+        {
+            QuarantineAcl.MakePrivateIfTrusted(link).Should().BeTrue();
+        }
+        finally
+        {
+            Directory.Delete(link);
+        }
+    }
+
     [Fact]
     public void AFolderWhoseOwnerCannotBeRead_IsNotTrusted()
     {

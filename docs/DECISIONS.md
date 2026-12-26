@@ -10098,7 +10098,7 @@ blocked on a stalled stdin pipe never observes cancellation. Each run first swee
 owning process is gone (PID not running, or running but started after the folder was created —
 PID reuse); unknown ownership keeps the folder, and only exact `<pid>-<guid>` names are touched,
 so folders from builds before this change are never removed. No owner-only ACL: `%TEMP%` is
-already private to the user.
+already private to the user. (Superseded by T-F659: a `%TEMP%` moved to another drive is not.)
 
 **T-F241 (CLI half): no threat scan in `pakko`** — reasons in `docs/CLI.md`'s command table.
 
@@ -10853,7 +10853,8 @@ held on the device; stopped per the three-attempts rule.
 - **No owner-only ACL on destination-side staging (T-F263's ACL item, closed by decision).** The fast
   path moves the staging folder into place with `Directory.Move`, which keeps an explicit DACL: the
   user's extracted folder would end up owner-only and not inheriting. `%TEMP%` roots sit in the
-  user's profile already; the quarantine has its own ACL (T-F52).
+  user's profile already; the quarantine has its own ACL (T-F52). (The `%TEMP%` half is superseded by
+  T-F659: `%TEMP%` can be moved out of the profile.)
 - **T-F236, the App measures each folder once.** A pending-list row measures its folder with
   `FolderTotals` (the engines' walk: links not followed, an unreadable subfolder adds nothing) and
   stops when the row is removed or the list cleared (`FileItem` is `IDisposable`). The archive
@@ -15084,6 +15085,30 @@ two counts listed: `FileHashService` hashing what is read, a ZIP Test's readers)
   bound would mean another pass over the archive for each halving, for a choice few make (`-mmemuse` below
   768 MiB with `-rr`); recorded in `docs/CLI.md`.
 - `Measure-Comparison.ps1 -Budget` prints a Pakko creation above the bound as FAIL and ends with exit 1.
+
+## T-F659 - the user's data in %TEMP% is in private folders only (2026-12-26)
+
+**What was wrong.** Two earlier decisions left these folders without a DACL of their own because `%TEMP%` is private to the user. It is in the profile; moved to
+another drive, as people with a small system drive do, it can let every account of the PC read and change what is in it (T-F628 found that for the
+sandbox's folder). Four kinds of folder still took its permissions: the App's previews, its nested archives, the CLI's `-si`/`-so` staging, and the
+folder where `tar.exe`'s creation copies a second file of one name. An open preview, or an archive read from there, could be read or changed by another account.
+
+**What it does now.** `TempOwner.NewPrivateFolder` makes each: a new folder directly in `%TEMP%`, named by `TempOwner`, born with the protected DACL of the
+user, SYSTEM and Administrators.
+
+- **Rejected: a private folder of a fixed name above them**, as `PakkoTarSandbox` is. Where two accounts share a `%TEMP%`, the first would own `PakkoPreview`
+  and lock the second out of previews that work today; a new, unguessable name cannot be taken first, and nothing above it can be renamed.
+- `PakkoTarSandbox` keeps its form: it refuses an owner it does not trust, and a junction is judged by the junction's own owner (measured, now a test).
+
+**Found on the way: a sweep that followed a link.** The App's start-up sweep of `%TEMP%\PakkoPreview` and `%TEMP%\PakkoNestedArchive` listed whatever the name led
+to, so with a junction there it deleted every file and folder behind it. T-F511 had closed that for the CLI only. Both now go through one check in
+`TempOwner` (`IsOwnFolderInTemp`). The same check took `%TEMP%\`, with its last separator, for a folder inside `%TEMP%`; no caller passed it, and it is refused now.
+
+**Older versions.** Their fixed folders are still swept at the start, and a folder of a v1.14.3 window that still runs is kept however old it is.
+
+Siblings: a file or folder with the user's data in `%TEMP%` lets in only the user, SYSTEM and Administrators; `GetTempPath` in `src`: 19 lines = fixed 4 (previews, nested
+archives, `-si`/`-so`, `tar.exe`'s copies) + holds 3 (the sandbox's folders, T-F628; the scan's root, T-F658; the kept tar, one file opened without sharing
+and deleted with its handle) + n/a 12 (the two probe files, which hold no user data; places that only name, compare or sweep; a comment) + open 0.
 
 ## T-F658 - the archive helper sends the files' data, Pakko writes them (2026-12-26)
 

@@ -17,20 +17,26 @@ public static partial class CliStreamStaging
     /// <summary>The staged archive's file name inside its <see cref="CliStagingFolder"/>.</summary>
     public const string StdinFileName = "stdin.bin";
 
-    /// <summary>Root of the -si staging folders.</summary>
-    public static string StdinRoot { get; } = Path.Combine(Path.GetTempPath(), "Archiver.CLI.Stdin");
+    /// <summary>What a -si staging folder's name starts with.</summary>
+    public const string StdinPrefix = "PakkoStdin_";
 
-    /// <summary>Root of the -so staging folders.</summary>
-    public static string StdoutRoot { get; } = Path.Combine(Path.GetTempPath(), "Archiver.CLI.Stdout");
+    /// <summary>What a -so staging folder's name starts with.</summary>
+    public const string StdoutPrefix = "PakkoStdout_";
 
-    /// <summary>Copies <paramref name="source"/> into a new folder under <paramref name="root"/>
+    // T-F659: where v1.14.3 and older staged.
+    private static readonly string[] OlderRoots = ["Archiver.CLI.Stdin", "Archiver.CLI.Stdout"];
+
+    /// <summary>Where the staging folders are made: %TEMP%.</summary>
+    public static string StagingParent { get; } = Path.GetTempPath();
+
+    /// <summary>Copies <paramref name="source"/> into a new folder in <paramref name="parent"/>
     /// as <see cref="StdinFileName"/>. The caller owns (and disposes) the returned folder. T-F525: with
     /// <paramref name="near"/> (an extraction's destination), into its work root instead, so a large
-    /// archive does not need that room on the system drive; under <paramref name="root"/> when no
+    /// archive does not need that room on the system drive; in <paramref name="parent"/> when no
     /// root can be made there.</summary>
-    public static async Task<CliStagingFolder> StageStdinAsync(string root, Stream source, CancellationToken cancellationToken, string? near = null)
+    public static async Task<CliStagingFolder> StageStdinAsync(string parent, Stream source, CancellationToken cancellationToken, string? near = null)
     {
-        CliStagingFolder folder = (near is null ? null : TryNear(near)) ?? CliStagingFolder.Create(root);
+        CliStagingFolder folder = (near is null ? null : TryNear(near)) ?? CliStagingFolder.Create(parent, StdinPrefix);
         try
         {
             string filePath = Path.Combine(folder.Path, StdinFileName);
@@ -69,8 +75,10 @@ public static partial class CliStreamStaging
     /// longer run; v1.10's <c>&lt;pid&gt;-&lt;guid&gt;</c> folders included.</summary>
     public static void SweepAbandoned()
     {
-        TempOwner.SweepStaleInTemp(StdinRoot, "", UnownedMaxAge);
-        TempOwner.SweepStaleInTemp(StdoutRoot, "", UnownedMaxAge);
+        TempOwner.SweepStaleInTemp(StagingParent, StdinPrefix, UnownedMaxAge);
+        TempOwner.SweepStaleInTemp(StagingParent, StdoutPrefix, UnownedMaxAge);
+        foreach (string root in OlderRoots)
+            TempOwner.SweepStaleInTemp(Path.Combine(StagingParent, root), "", UnownedMaxAge);
     }
 
     /// <summary>

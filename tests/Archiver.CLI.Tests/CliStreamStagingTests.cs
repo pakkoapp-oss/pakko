@@ -1,5 +1,8 @@
-using Archiver.Core.IO;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Archiver.CLI;
+using Archiver.Core.IO;
 using FluentAssertions;
 
 namespace Archiver.CLI.Tests;
@@ -71,7 +74,7 @@ public sealed class CliStreamStagingTests
 
         using (CliStagingFolder folder = await CliStreamStaging.StageStdinAsync(root, new MemoryStream(content), CancellationToken.None))
         {
-            Path.GetFileName(folder.Path).Should().StartWith(TempOwner.CurrentTag + "-");
+            Path.GetFileName(folder.Path).Should().StartWith(CliStreamStaging.StdinPrefix + TempOwner.CurrentTag + "-");
             File.ReadAllBytes(Path.Combine(folder.Path, CliStreamStaging.StdinFileName)).Should().Equal(content);
         }
 
@@ -146,12 +149,34 @@ public sealed class CliStreamStagingTests
         Directory.GetFileSystemEntries(root).Should().BeEmpty();
     }
 
+    // T-F659: -si holds the whole archive and -so the extracted files; %TEMP% moved to another drive lets
+    // other accounts read and change what is in it.
+    [Theory]
+    [InlineData(CliStreamStaging.StdinPrefix)]
+    [InlineData(CliStreamStaging.StdoutPrefix)]
+    [SupportedOSPlatform("windows")]
+    public void Create_InAFolderOthersMayChange_LetsInTheUserOnly(string prefix)
+    {
+        var parent = new DirectoryInfo(CreateScratchDir());
+        DirectorySecurity open = parent.GetAccessControl();
+        open.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null),
+            FileSystemRights.Modify, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        parent.SetAccessControl(open);
+
+        using var folder = CliStagingFolder.Create(parent.FullName, prefix);
+
+        DirectorySecurity security = new DirectoryInfo(folder.Path).GetAccessControl();
+        security.AreAccessRulesProtected.Should().BeTrue();
+        security.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Select(rule => rule.IdentityReference.Value)
+            .Should().BeEquivalentTo("S-1-5-18", "S-1-5-32-544", WindowsIdentity.GetCurrent().User!.Value);
+    }
+
     // T-F511 PR 2: a read-only file stopped the recursive delete and left the staging in %TEMP%.
     [Fact]
     public void Dispose_ReadOnlyFile_RemovesTheFolder()
     {
         string root = CreateScratchDir();
-        var folder = CliStagingFolder.Create(root);
+        var folder = CliStagingFolder.Create(root, CliStreamStaging.StdoutPrefix);
         string file = Path.Combine(folder.Path, "decrypted.txt");
         File.WriteAllText(file, "plaintext");
         File.SetAttributes(file, FileAttributes.ReadOnly);
@@ -171,7 +196,7 @@ public sealed class CliStreamStagingTests
         string dead = Directory.CreateDirectory(Path.Combine(root, $"{machine}-{int.MaxValue}-1-{Guid.NewGuid():N}")).FullName;
         File.WriteAllText(Path.Combine(dead, "decrypted.txt"), "plaintext left by a killed x -so");
         string legacyDead = Directory.CreateDirectory(Path.Combine(root, $"{int.MaxValue}-{Guid.NewGuid():N}")).FullName;
-        string live = CliStagingFolder.Create(root).Path;
+        string live = CliStagingFolder.Create(root, CliStreamStaging.StdoutPrefix).Path;
         string other = Directory.CreateDirectory(Path.Combine(root, "notes")).FullName;
 
         TempOwner.SweepStaleInTemp(root, "", TimeSpan.FromDays(1));
@@ -182,12 +207,23 @@ public sealed class CliStreamStagingTests
         Directory.Exists(other).Should().BeTrue();
     }
 
-    [Fact]
-    public void SweepAbandoned_RunsOverBothRootsWithoutThrowing()
+    // T-F659: a killed run's folders go from %TEMP% itself and, from v1.14.3 and older, from their roots.
+    [Theory]
+    [InlineData("", CliStreamStaging.StdinPrefix)]
+    [InlineData("", CliStreamStaging.StdoutPrefix)]
+    [InlineData("Archiver.CLI.Stdin", "")]
+    [InlineData("Archiver.CLI.Stdout", "")]
+    public void SweepAbandoned_AKilledRunsFolder_IsRemoved(string root, string prefix)
     {
-        Action act = CliStreamStaging.SweepAbandoned;
+        string machine = TempOwner.CurrentTag.Split('-')[0];
+        string dead = Path.Combine(Path.GetTempPath(), root, $"{prefix}{machine}-{int.MaxValue}-1-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dead);
+        using var live = CliStagingFolder.Create(CliStreamStaging.StagingParent, CliStreamStaging.StdinPrefix);
 
-        act.Should().NotThrow();
+        CliStreamStaging.SweepAbandoned();
+
+        Directory.Exists(dead).Should().BeFalse();
+        Directory.Exists(live.Path).Should().BeTrue();
     }
 
     private static string CreateScratchDir() => CliTestTemp.NewDir();

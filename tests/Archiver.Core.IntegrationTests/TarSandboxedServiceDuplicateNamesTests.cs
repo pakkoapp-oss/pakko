@@ -1,3 +1,6 @@
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using Archiver.Core.Models;
 using Archiver.Core.Services;
@@ -244,6 +247,53 @@ public sealed class TarSandboxedServiceDuplicateNamesTests : IDisposable
             ["x (1)/f.txt"] = "in folder",
         });
     }
+
+    // T-F659: the copy of a second file of one name is the user's data. Its folder took %TEMP%'s
+    // entries, which on a drive %TEMP% was moved to can let other accounts read and change it before
+    // tar.exe packs it.
+    [Integration]
+    [SupportedOSPlatform("windows")]
+    public async Task CompressAsync_TheCopyOfASecondFileOfOneName_IsPrivateWhileTarRuns()
+    {
+        string first = Path.Combine(_temp.Path, "A", "x.txt");
+        string second = Path.Combine(_temp.Path, "B", "x.txt");
+        foreach (string file in (string[])[first, second])
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "secret");
+        }
+        string[] before = StagingFolders();
+        var folders = new List<(bool Protected, string[] Sids)>();
+        var copies = new List<string[]>();
+        var sut = new TarSandboxedService(new GroupPolicyOptions(), () => Task.FromResult(new TarCapabilities()),
+            beforeCreationLaunch: () =>
+            {
+                foreach (string folder in StagingFolders().Except(before))
+                {
+                    folders.Add((new DirectoryInfo(folder).GetAccessControl().AreAccessRulesProtected, Sids(new DirectoryInfo(folder).GetAccessControl())));
+                    copies.AddRange(Directory.GetFiles(folder).Select(copy => Sids(new FileInfo(copy).GetAccessControl())));
+                }
+            }) { InProcessWriting = false };
+
+        ArchiveResult result = await sut.CompressAsync(new ArchiveOptions
+        {
+            SourcePaths = [first, second],
+            DestinationFolder = _temp.Path,
+            ArchiveName = "private",
+            Format = ArchiveContainerFormat.Tar,
+        });
+
+        result.Errors.Should().BeEmpty();
+        string[] allowed = ["S-1-5-18", "S-1-5-32-544", WindowsIdentity.GetCurrent().User!.Value];
+        (bool isProtected, string[] sids) = folders.Should().ContainSingle().Subject;
+        isProtected.Should().BeTrue("the folder takes nothing from %TEMP%");
+        sids.Should().BeEquivalentTo(allowed);
+        copies.Should().ContainSingle().Which.Should().BeEquivalentTo(allowed);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static string[] Sids(FileSystemSecurity security) =>
+        [.. security.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>().Select(rule => rule.IdentityReference.Value).Distinct()];
 
     // A later collision that cannot be staged fails only its own source, and the junction staged
     // before it is still removed.

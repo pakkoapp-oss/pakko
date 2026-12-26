@@ -15,9 +15,8 @@ public sealed partial class DestinationFolderOwnerTests
 
     private static readonly (string File, string Call, int Count, string Why)[] Allowed =
     [
-        ("Archiver.App.Core/ProcessTempRoot.cs", "Directory.CreateDirectory(dir)", 1, "a scope under Pakko's %TEMP% root, Pakko's name"),
         ("Archiver.App/Services/LogService.cs", "Directory.CreateDirectory(dir)", 1, "Pakko's log folder"),
-        ("Archiver.CLI/CliStagingFolder.cs", "Directory.CreateDirectory(path)", 1, "the CLI's %TEMP% staging, Pakko's name"),
+        ("Archiver.Core/IO/TempOwner.cs", "Directory.CreateDirectory(parent)", 1, "%TEMP% itself, should it be gone (T-F659)"),
         ("Archiver.Core/Services/DirectoryJunction.cs", "Directory.CreateDirectory(junctionPath)", 1, "a junction Pakko names in its own staging"),
         ("Archiver.Core/Services/ExtractionStaging.cs", "Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(actualDest))!)", 1, "the folder above the destination, before the staging is renamed into it (T-F528)"),
         ("Archiver.Core/Services/ExtractionStaging.cs", "Directory.CreateDirectory(actualDest)", 1, "the destination after TryCreate, or its subfolder named by ArchiveNaming.GetFolderName"),

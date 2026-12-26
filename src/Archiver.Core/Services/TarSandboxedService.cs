@@ -2129,6 +2129,7 @@ public sealed partial class TarSandboxedService : ITarService
     private sealed class SourceNameClaims(string stagingDir, List<string> stagedJunctions, HashSet<string> takenNames, CancellationToken cancellationToken)
     {
         private readonly HashSet<string> _claimed = takenNames;
+        private bool _stagingMade;
 
         // False when the source was refused (its error is recorded).
         public bool TryAppendLines(List<ListedSource> nameList, string sourcePath, string fullSource, string name, List<ArchiveError> errors)
@@ -2179,6 +2180,10 @@ public sealed partial class TarSandboxedService : ITarService
             string stagedPath = Path.Combine(stagingDir, uniqueName);
             try
             {
+                // T-F659: private, so no other account reads or changes the copies before tar.exe packs them.
+                if (!_stagingMade)
+                    TempOwner.CreatePrivate(stagingDir);
+                _stagingMade = true;
                 Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!);
                 if (isFolder)
                 {
