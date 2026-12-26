@@ -664,6 +664,24 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
         run.Data[131584..200000].Should().OnlyContain(b => b == 0);
     }
 
+    // T-F658: a block before what was sent cannot be written into a pipe: the run fails, nothing of the block is sent.
+    [Fact]
+    public async Task Extract_ASparseMapGoingBackwards_Fails()
+    {
+        string archive = Path.Combine(_temp.Path, "back.tar");
+        System.IO.File.WriteAllBytes(archive, GnuSparseTar(secondOffset: 0, firstOffset: 131072));
+
+        Run run = await RunAsync(archive, ["extract", "--format", "tar", "--select", @"list\sel.txt", "--max-total", "1000000"], "0\n");
+
+        run.ExitCode.Should().Be(1);
+        run.Lines.Should().Contain("F -1 .").And.NotContain("D");
+        run.Data.Length.Should().Be(131584);
+        // Test refuses it too: an archive it passes must extract.
+        Run test = await RunAsync(archive, ["test", "--format", "tar", "--select", @"list\sel.txt"], "0\n");
+        test.ExitCode.Should().Be(1);
+        test.Lines.Should().Contain("F -1 .");
+    }
+
     [SkipIfFormatUnsupportedTheory("xz")]
     [InlineData("--format", "tar", "--max-total", "1000")]
     [InlineData("--format", "raw", "--filter", "xz")]
@@ -844,7 +862,7 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
 
     // A GNU old-style sparse entry: 'A' x 512 at 0 and 'B' x 512 at secondOffset, realSize long
     // (by default 192 KiB with the second block at 128 KiB).
-    private static byte[] GnuSparseTar(long secondOffset = 131072, long realSize = 196608)
+    private static byte[] GnuSparseTar(long secondOffset = 131072, long realSize = 196608, long firstOffset = 0)
     {
         static string Octal(long v) => Convert.ToString(v, 8).PadLeft(11, '0') + "\0";
         byte[] header = new byte[512];
@@ -857,7 +875,7 @@ public sealed class ArchiveHelperProtocolTests : IDisposable
         Field(136, Convert.ToString(Mtime, 8).PadLeft(11, '0') + "\0");
         header[156] = (byte)'S';
         Field(257, "ustar  \0");
-        Field(386, "00000000000\0" + "00000001000\0");
+        Field(386, Octal(firstOffset) + "00000001000\0");
         Field(410, Octal(secondOffset) + "00000001000\0");
         Field(483, Octal(realSize));
         Field(148, "        ");

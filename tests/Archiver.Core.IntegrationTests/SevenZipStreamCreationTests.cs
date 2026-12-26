@@ -250,6 +250,29 @@ public sealed class SevenZipStreamCreationTests : IDisposable
         Run(SevenZa, "t", archive).ExitCode.Should().Be(0, why);
     }
 
+    // T-F658: the last file's damage shows only after every other was staged whole: nothing lands.
+    [HelperWriterFact("raw", "xz", "7zip")]
+    public async Task Extract_TheLastFileDamaged_NothingLands()
+    {
+        string source = Path.Combine(_temp.Path, "src", "two");
+        Directory.CreateDirectory(source);
+        Write(Path.Combine(source, "a.txt"), "the first file, whole"u8.ToArray());
+        Write(Path.Combine(source, "b.txt"), "MARKER of the last file"u8.ToArray());
+        string archive = await CreateAsync(Options(source) with { SevenZipMethod = SevenZipMethod.Copy });
+        byte[] bytes = File.ReadAllBytes(archive);
+        int at = bytes.AsSpan().IndexOf("MARKER"u8);
+        at.Should().BePositive();
+        bytes[at] ^= 1;
+        File.WriteAllBytes(archive, bytes);
+        string extracted = Path.Combine(_temp.Path, "x");
+
+        ArchiveResult result = await Service().ExtractAsync(new ExtractOptions { ArchivePaths = [archive], DestinationFolder = extracted, Mode = ExtractMode.SingleFolder });
+
+        result.Errors.Should().ContainSingle();
+        result.CreatedFiles.Should().BeEmpty();
+        (Directory.Exists(extracted) ? Directory.GetFileSystemEntries(extracted) : []).Should().BeEmpty();
+    }
+
     // T-F629: a header of many entries (names, times, CRCs) is compressed, as libarchive's and 7-Zip's are.
     // Plain, 3,000 files of a few bytes made a 7z of 300 KB, all of it header; libarchive's was 10 KB.
     [HelperWriterFact("raw", "xz", "7zip")]

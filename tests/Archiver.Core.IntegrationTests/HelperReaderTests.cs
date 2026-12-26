@@ -1,4 +1,6 @@
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using Archiver.Core.Models;
 using Archiver.Core.Services;
@@ -1141,9 +1143,11 @@ public sealed class HelperReaderTests : IDisposable
     {
         if (backend == TarExe && !await TarReadsSevenZipAsync())
             return;
-        (ArchiveResult result, _) = await ExtractAsync(backend, Fixture("damaged_data.7z"));
+        (ArchiveResult result, string dest) = await ExtractAsync(backend, Fixture("damaged_data.7z"));
 
         result.Errors.Should().ContainSingle().Which.Text!.Code.Should().NotBe(MessageCode.PasswordProtectedFormatNotSupported);
+        result.CreatedFiles.Should().BeEmpty();
+        (Directory.Exists(dest) ? Directory.GetFileSystemEntries(dest) : []).Should().BeEmpty("the damage shows after the data was staged");
     }
 
     // --- T-F474: once a run ends, no sandboxed process can change what it wrote ---
@@ -1314,18 +1318,174 @@ public sealed class HelperReaderTests : IDisposable
 
     // The disk's failure reaches the user, not the helper's complaint about the pipe Pakko then closed.
     [Fact]
-    public async Task Pipe_AFailureToWrite_IsTheOneReported_AndTheHelperEnds()
+    public async Task Pipe_AFailureToWriteMidFile_IsTheOneReported_AndTheHelperEnds()
     {
         string archive = Path.Combine(_temp.Path, "big.tar");
         TarBuilder.WriteTar(archive, [new TarBuilder.Entry { Name = "big", Content = new byte[8 << 20], ModifiedUnixSeconds = 1700000000 }]);
-        using ISandboxedArchiveReader reader = await HelperReader.OpenAsync(archive, needsOutputDir: true, null, Setup.Value, CancellationToken.None);
-        await reader.ScanAsync(CancellationToken.None);
+        using ISandboxedArchiveReader opened = await HelperReader.OpenAsync(archive, needsOutputDir: true, null, Setup.Value, CancellationToken.None);
+        HelperReader reader = opened.Should().BeOfType<HelperReader>().Subject;
+        await opened.ScanAsync(CancellationToken.None);
         await reader.SelectForExtractAsync(null, null, CancellationToken.None);
+        HelperReader.RunIntoPipe real = reader.ExtractRun;
+        Task? run = null;
+        reader.ExtractRun = (mode, arguments, selection, handles, onStarted, output, stop) =>
+        {
+            Task<(ArchiveHelperExit, string)> started = real(mode, arguments, selection, handles, onStarted, output, stop);
+            run = started;
+            return started;
+        };
         var full = new IOException("disk full");
 
-        Func<Task> write = () => ((IWritesInPlace)reader).WriteSelectedAsync((_, _, copy) => throw full, null, null, CancellationToken.None);
+        Func<Task> write = () => reader.WriteSelectedAsync((_, _, copy) => copy(new FailingStream(full, after: 1 << 20)), null, null, CancellationToken.None);
 
         (await write.Should().ThrowAsync<IOException>()).Which.Should().BeSameAs(full);
+        run.Should().NotBeNull();
+        run!.IsCompleted.Should().BeTrue("the run is over when the caller hears of it");
+    }
+
+    // Takes some bytes, then fails every write.
+    private sealed class FailingStream(Exception failure, long after, Stream? to = null) : MemoryStream
+    {
+        private long _taken;
+
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            if (_taken >= after)
+                throw failure;
+            _taken += buffer.Length;
+            to?.Write(buffer);
+        }
+    }
+
+    // T-F170, T-F658: a file whose write fails in the middle fails only itself, and the rest of its data is read past,
+    // so the next file gets its own; a full disk fails the archive.
+    [Theory]
+    [InlineData(Helper, false)]
+    [InlineData(Helper, true)]
+    [InlineData(DotNet, false)]
+    [InlineData(DotNet, true)]
+    public async Task Extract_AWriteFailsMidFile_OnlyThatFileFails_UnlessTheDiskIsFull(string backend, bool diskFull)
+    {
+        const int errorIoDevice = unchecked((int)0x8007045D);
+        const int errorDiskFull = unchecked((int)0x80070070);
+        string archive = Path.Combine(_temp.Path, "three.tar");
+        TarBuilder.WriteTar(archive,
+        [
+            new TarBuilder.Entry { Name = "a.txt", Content = "AAA"u8.ToArray(), ModifiedUnixSeconds = 1700000000 },
+            new TarBuilder.Entry { Name = "big.bin", Content = new byte[5 << 20], ModifiedUnixSeconds = 1700000000 },
+            new TarBuilder.Entry { Name = "z.txt", Content = "ZZ"u8.ToArray(), ModifiedUnixSeconds = 1700000000 },
+        ]);
+        string dest = Path.Combine(_temp.Path, "dest");
+        var failure = new IOException("the disk", diskFull ? errorDiskFull : errorIoDevice);
+        var service = new TarSandboxedService(new GroupPolicyOptions())
+        {
+            Helper = backend == Helper ? Setup.Value : null,
+            InProcessReading = backend == DotNet,
+            StagedThrough = file => file.Name.EndsWith("big.bin", StringComparison.Ordinal) ? new FailingStream(failure, 1 << 20, file) : file,
+        };
+
+        ArchiveResult result = await service.ExtractAsync(new ExtractOptions { ArchivePaths = [archive], DestinationFolder = dest, Mode = ExtractMode.SingleFolder });
+
+        result.Errors.Should().ContainSingle().Which.Exception.Should().BeSameAs(failure);
+        Dictionary<string, string> landed = Directory.Exists(dest) ? Tree(dest) : [];
+        if (diskFull)
+            landed.Should().BeEmpty();
+        else
+            landed.Should().Equal(new Dictionary<string, string> { ["a.txt"] = "AAA", ["z.txt"] = "ZZ" });
+        result.Success.Should().BeFalse();
+    }
+
+    // An antivirus that empties a file in place, instead of deleting it, leaves nothing to call clean.
+    [Theory]
+    [InlineData(Helper)]
+    [InlineData(DotNet)]
+    public async Task Scan_AFileEmptiedBeforeItIsRead_IsNotClean(string backend)
+    {
+        const int marked = 6581;
+        string archive = Tar(("a.txt", "A"), ("b.txt", new string('b', marked)));
+        var scanner = new FakeAmsiScanner();
+        scanner.OnScan = () =>
+        {
+            foreach (string file in Directory.EnumerateDirectories(Path.GetTempPath(), Archiver.Core.IO.WorkRoot.Prefix + "*")
+                         .SelectMany(root => Directory.EnumerateFiles(root, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = true }))
+                         .Where(f => new FileInfo(f) is { Exists: true, Length: marked }))
+                File.WriteAllBytes(file, []);
+        };
+
+        ThreatScanResult scan = await Antivirus(backend, scanner).ScanAsync(new AntivirusScanOptions { ArchivePaths = [archive] });
+
+        scanner.ScannedContentNames.Should().Equal("a.txt");
+        scan.OverallVerdict.Should().Be(ThreatVerdict.Inconclusive);
+        scan.Findings.Should().ContainSingle().Which.EntryPath.Should().Be("b.txt");
+    }
+
+    // As when an antivirus refuses the file Pakko writes for it: a reason, not an exception out of the scan.
+    [Fact]
+    public async Task ExtractForScan_ItsFolderRefusesAFile_IsAFailedScanOfThisArchive()
+    {
+        DirectoryInfo folder = Directory.CreateDirectory(Path.Combine(_temp.Path, "refuses"));
+        var denied = new FileSystemAccessRule(WindowsIdentity.GetCurrent().User!, FileSystemRights.CreateFiles, AccessControlType.Deny);
+        DirectorySecurity security = folder.GetAccessControl();
+        security.AddAccessRule(denied);
+        folder.SetAccessControl(security);
+        CatalogEntry[] entries = [new CatalogEntry(0, "a.txt", false, 1, false, null)];
+        InPlaceWrites.Pass pass = (_, write, _, _) => write(0, entries[0], _ => { });
+
+        ScanQuarantine refused = await InPlaceWrites.ForScanAsync(entries, null, () => folder.FullName, pass, CancellationToken.None);
+        ScanQuarantine noFolder = await InPlaceWrites.ForScanAsync(entries, null, () => throw new UnauthorizedAccessException("no"), pass, CancellationToken.None);
+
+        refused.Failure.Should().NotBeNull();
+        refused.Files.Should().BeEmpty();
+        noFolder.Failure.Should().NotBeNull();
+    }
+
+    // A denied file is this archive's result, not an exception that loses the other archives' findings.
+    [Theory]
+    [InlineData(Helper)]
+    [InlineData(DotNet)]
+    public async Task Scan_AccessDenied_IsInconclusive_AndTheOtherArchivesKeepTheirFindings(string backend)
+    {
+        string first = Tar(("a.txt", "EVIL"));
+        string denied = Tar(("b.txt", "B"));
+        SecurityIdentifier user = WindowsIdentity.GetCurrent().User!;
+        var scanner = new FakeAmsiScanner { DetectedText = "EVIL" };
+        scanner.OnScan = () =>
+        {
+            FileSecurity security = new FileInfo(denied).GetAccessControl();
+            security.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.ReadData, AccessControlType.Deny));
+            new FileInfo(denied).SetAccessControl(security);
+        };
+
+        ThreatScanResult scan = await Antivirus(backend, scanner).ScanAsync(new AntivirusScanOptions { ArchivePaths = [first, denied] });
+
+        scan.OverallVerdict.Should().Be(ThreatVerdict.ThreatDetected);
+        scan.Findings.Should().HaveCount(2);
+        scan.Findings.Should().ContainSingle(f => f.Verdict == ThreatVerdict.Inconclusive).Which.ArchivePath.Should().Be(denied);
+    }
+
+    // %TEMP% moved to another drive can let other accounts, or every app package, write (T-F628): the files the
+    // antivirus scan reads are in a folder that takes nothing from it, or one could be swapped before it is read.
+    [Theory]
+    [InlineData(Helper)]
+    [InlineData(DotNet)]
+    public async Task ExtractForScan_ItsFolderTakesNothingFromTemp(string backend)
+    {
+        string archive = Tar(("a.txt", "A"));
+        using ISandboxedArchiveReader reader = await ISandboxedArchiveReader.OpenAsync(
+            archive, true, new ReaderChoice(null, backend == DotNet ? ThisTarExe : null, backend == Helper ? Setup.Value : null), CancellationToken.None);
+        await reader.ScanAsync(CancellationToken.None);
+
+        ScanQuarantine scan = await reader.ExtractForScanAsync(null, CancellationToken.None);
+
+        string file = scan.Files.Should().ContainSingle().Subject.Path;
+        var root = new DirectoryInfo(Path.GetDirectoryName(Path.GetDirectoryName(file))!);
+        root.Name.Should().StartWith(Archiver.Core.IO.WorkRoot.Prefix);
+        root.GetAccessControl().AreAccessRulesProtected.Should().BeTrue("the root's entries are its own");
+        string[] mayOpen = [WindowsIdentity.GetCurrent().User!.Value, "S-1-5-18", "S-1-5-32-544"];
+        new FileInfo(file).GetAccessControl().GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
+            .Select(rule => rule.IdentityReference.Value).Should().BeSubsetOf(mayOpen);
     }
 
     // The helper still runs while the files it sent are on the disk: its sandbox can neither change nor read them.

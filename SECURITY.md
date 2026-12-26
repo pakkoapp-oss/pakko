@@ -526,8 +526,8 @@ What does not change, and what is new:
 - **New code that handles archive data:** the helper itself, one C file (`src/Archiver.ArchiveHelper/main.c`),
   `/MT`, `/W4 /WX /analyze /sdl`, CFG, ASLR, NX and CET, importing only `kernel32.dll` (pinned by a
   test). It is built from this repository and signed with the package; it adds no third-party code.
-- **Same sandbox as `tar.exe`:** the same AppContainer (no capabilities, no network), Job Object and
-  quarantine; the archive arrives as an inherited read-only stdin handle.
+- **Same sandbox as `tar.exe`:** the same AppContainer (no capabilities, no network) and Job Object, in a
+  private work folder; the archive arrives as an inherited read-only stdin handle.
 - **No name from the archive becomes a path in the sandbox.** The helper never calls
   `archive_write_disk` and, since T-F658, writes no file when it extracts: it sends the data of each selected
   regular file into a pipe and refuses a selected
@@ -539,10 +539,12 @@ What does not change, and what is new:
 - **The helper is treated as compromisable**, like `tar.exe`: everything it prints is parsed as
   untrusted input. **While it extracts (T-F658) Pakko gives it no folder it may write in**: not its
   work folder, the staging folder, the folder of the antivirus scan or the destination. Only a destination whose own
-  permissions let every app package write lets this sandbox write there too, as they do any packaged app. Pakko takes no file
+  permissions let every app package write lets this sandbox write there too, as they do any packaged app; and Windows gives every AppContainer a data folder of its own, which
+  Pakko never reads and which goes with the sandbox. The files of the antivirus scan
+  are in a private folder, whatever the permissions of `%TEMP%` (.NET's too; until T-F658 .NET's took them from `%TEMP%`). Pakko takes no file
   from the helper. It cuts the pipe's bytes by the sizes of its own first listing, and an archive's files are
   kept only when the helper exited 0 with its `D` line, listed again exactly what the scan had listed, reported each
-  selected file at its listed size, and sent the sum of those sizes and not a byte more; anything else
+  selected file at its listed size, and sent the sum of those sizes; no byte past them is taken; anything else
   deletes what was staged. A compromised helper can still send wrong content, as any reader could. `tar.exe` keeps the quarantine, and its file
   moves out only with one name, no named stream (a stream would move out with it unseen by the
   antivirus scan), no link and no AppContainer entry of its own, asked through the handle that

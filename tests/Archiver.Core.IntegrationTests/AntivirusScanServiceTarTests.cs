@@ -17,6 +17,8 @@ internal sealed class FakeAmsiScanner : IAmsiScanner
     public string? DetectedText { get; set; }
     public List<string> ScannedContentNames { get; } = [];
     public bool Disposed { get; private set; }
+    // T-F658: what happens on the disk while a file is scanned.
+    public Action? OnScan { get; set; }
 
     public (ThreatVerdict Verdict, string? ThreatName) ScanBuffer(ReadOnlyMemory<byte> buffer, int length, string contentName)
     {
@@ -24,6 +26,7 @@ internal sealed class FakeAmsiScanner : IAmsiScanner
         if (length == 0)
             throw new InvalidOperationException("AmsiScanBuffer failed (HRESULT 0x80070057).");
         ScannedContentNames.Add(contentName);
+        OnScan?.Invoke();
         bool textMatch = DetectedText is not null && Encoding.ASCII.GetString(buffer.Span[..length]).Contains(DetectedText, StringComparison.Ordinal);
         return DetectedContentNames.Contains(contentName) || textMatch
             ? (ThreatVerdict.ThreatDetected, "Fake-Test-Threat")

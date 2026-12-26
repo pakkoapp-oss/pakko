@@ -533,8 +533,8 @@ static int copy_entry(void *ar, void *e, const unsigned __int64 *testIndex, int 
             return report_failure(ar, r);
         if (offset < 0 || (unsigned __int64)offset + length < (unsigned __int64)offset)
             return report_own_failure(FAIL_OFFSET);
-        /* What went into the pipe cannot be written over. */
-        if (write && length > 0 && (unsigned __int64)offset < sent)
+        /* What went into the pipe cannot be written over; a Test refuses it too, so what passes extracts. */
+        if (length > 0 && (unsigned __int64)offset < sent)
             return report_own_failure(FAIL_OFFSET);
         if ((unsigned __int64)offset + length > end)
             end = (unsigned __int64)offset + length;

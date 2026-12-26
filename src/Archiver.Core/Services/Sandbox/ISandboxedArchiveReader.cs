@@ -204,7 +204,10 @@ internal interface IQuarantinedEntries
 internal sealed record ScanQuarantine(CoreText? Failure, IEnumerable<ScanFile> Files, int TotalEntries, int ExpectedFiles, bool HasFirstCopies);
 
 /// <summary>A quarantined file for the antivirus scan, and the entry name a finding names (T-F470: not the file's own name).</summary>
-internal sealed record ScanFile(string Path, string Name);
+/// <param name="Path">Where it is.</param>
+/// <param name="Name">The entry's name.</param>
+/// <param name="Size">The size it was written with (T-F658), or null when tar.exe wrote it: its files were compared already.</param>
+internal sealed record ScanFile(string Path, string Name, long? Size = null);
 
 /// <summary>The first-copy pass for the antivirus scan (T-F171).</summary>
 /// <param name="Files">Its files and the entry names they are scanned under.</param>
