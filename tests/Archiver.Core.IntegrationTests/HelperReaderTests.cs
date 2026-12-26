@@ -1291,6 +1291,7 @@ public sealed class HelperReaderTests : IDisposable
     [InlineData("AAABB", $"{ListedA}|K 0 3|E 1 32768 2 1700000000 0 0 0 0063 -|K 1 2|D", 0)] // another listing
     [InlineData("AAABB", $"{ListedA}|K 0 3|{ListedB}|K 1 2", 0)] // no "D"
     [InlineData("AAABB", $"{ListedA}|K 0 3|{ListedB}|F -3 .", 1)] // every byte, then a failure
+    [InlineData("AAABB", $"{ListedA}|K 0 3|{ListedB}|K 1 2|F -3 .", 1)] // every file accounted for, then a failure
     [InlineData("AAABB", $"{ListedA}|K 0 3|{ListedB}|K 1 2|D", 9)] // an exit code it does not have
     public async Task Pipe_AHelperThatBreaksItsRules_FailsTheRun(string data, string lines, int exit)
     {
