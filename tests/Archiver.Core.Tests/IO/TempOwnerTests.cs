@@ -379,6 +379,28 @@ public sealed class TempOwnerTests : IDisposable
         }
     }
 
+    // T-F659: %TEMP%\PakkoTarSandbox as a junction the user made. The sandbox's sweep takes any old entry, so
+    // it removed the folders behind the junction; the folder itself stays usable.
+    [Fact]
+    public void SweepStale_NoPrefix_FolderIsALink_LeavesWhatIsBehindIt()
+    {
+        string behind = Dir("behind");
+        string photos = Directory.CreateDirectory(Path.Combine(behind, "photos")).FullName;
+        Directory.SetCreationTimeUtc(photos, _now.AddDays(-30));
+        string link = Path.Combine(_temp.Path, "PakkoTarSandbox");
+        DirectoryJunction.Create(link, behind);
+        try
+        {
+            TempOwner.SweepStale(link, "", "", TempScope.LocalTemp(TimeSpan.FromDays(1)) with { TakeBack = true });
+
+            Directory.Exists(photos).Should().BeTrue();
+        }
+        finally
+        {
+            Directory.Delete(link);
+        }
+    }
+
     // T-F659: %TEMP% itself is swept by a prefix only; without one every old entry in it would go.
     [Fact]
     public void MaySweepInTemp_TempItself_OnlyByAPrefix()
