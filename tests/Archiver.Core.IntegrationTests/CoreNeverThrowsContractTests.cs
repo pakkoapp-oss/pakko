@@ -274,6 +274,8 @@ public sealed class CoreNeverThrowsContractTests : IDisposable
     {
         string path = Path(kind);
         Archiver.Core.IO.TempOwner.SweepStaleInTemp(path, "", TimeSpan.FromDays(1));
+        Archiver.Core.IO.TempOwner.SweepStaleInTemp(path, "PakkoStdin_", TimeSpan.FromDays(1));
+        Archiver.Core.IO.TempOwner.SweepProcessFoldersInTemp(path);
         _ = Archiver.Core.IO.TempOwner.TryRemove(path);
         return Task.CompletedTask;
     });
@@ -521,6 +523,7 @@ public sealed class CoreNeverThrowsContractTests : IDisposable
         ["InputPaths.Listed"] = [nameof(PathIdentity_Path)],
         ["InputPaths.PlainParent"] = [nameof(PathIdentity_Path)],
         ["TempOwner.SweepStaleInTemp"] = [nameof(TempOwner_Path)],
+        ["TempOwner.SweepProcessFoldersInTemp"] = [nameof(TempOwner_Path)],
         ["DirectoryWalker.Walk"] = [nameof(DirectoryWalker_Path)],
         ["DirectoryWalker.RelativePath"] = [nameof(DirectoryWalker_Path)],
         ["TempOwner.TryRemove"] = [nameof(TempOwner_Path), nameof(TempOwner_LiteralPath)],
@@ -543,6 +546,7 @@ public sealed class CoreNeverThrowsContractTests : IDisposable
         ["EntryDiskName.SingleName"] = "one name Pakko writes, never opened",
         ["EntryDiskName.Damaged"] = "one name Pakko writes, never opened",
         ["InputPaths.NameTrimmed"] = "a question about a path's spelling, never opened",
+        ["TempOwner.NewPrivateFolder"] = "makes Pakko's folder in %TEMP%; IOException and UnauthorizedAccessException are its contract, as WorkRoot's",
         ["TempOwner.NewName"] = "a new name, never opened",
         ["TempOwner.IsRunningHere"] = "a question about a process, never a path",
         ["EntryDiskName.SameName"] = "names inside an archive, never opened",

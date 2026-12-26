@@ -108,7 +108,7 @@ public sealed class CliMessagesSubprocessTests
         (int exitCode, _, string stdErr) = CliProcessRunner.RunWithBinaryStdio([], args);
 
         exitCode.Should().Be(2);
-        stdErr.Should().Contain("stdin was empty").And.NotContain("stdin.bin").And.NotContain("Archiver.CLI.Stdin");
+        stdErr.Should().Contain("stdin was empty").And.NotContain("stdin.bin").And.NotContain("PakkoStdin_");
     }
 
     [Theory]

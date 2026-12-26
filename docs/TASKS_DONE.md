@@ -18997,3 +18997,17 @@ their data through a pipe and Pakko writes each file once. Numbers, reasons and 
   `ExtractionPathTableTests`; smoke `CLI-102`.
 - **CHANGELOG, next release:** "Extracting 7z, RAR, CAB, ISO, cpio and ar archives of many files takes a quarter to two fifths less time." "Pause works
   while these archives are extracted."
+
+### T-F659 - folders with the user's data in %TEMP% took its permissions (P1, security, found by T-F658's review, 2026-12-26)
+
+Previews, nested archives, the CLI's `-si`/`-so` staging and `tar.exe`'s copies of same-named files lay in folders with the permissions of `%TEMP%`, which on another
+drive can let other accounts in. Reasons and what was rejected: `docs/DECISIONS.md`, "T-F659".
+
+- [x] One owner, `TempOwner.NewPrivateFolder`: a new private folder directly in `%TEMP%`.
+- [x] The App's start-up sweep no longer deletes through a junction (seen red).
+- [x] Folders older versions left are still swept, a running older window's kept.
+- [x] A nested archive for which no folder can be made shows the error instead of failing unseen.
+- [x] Tests: `ProcessTempFoldersTests`, `CliStreamStagingTests.Create_*` and `SweepAbandoned_*`, `TarSandboxedServiceDuplicateNamesTests.*_IsPrivateWhileTarRuns`,
+  `TempOwnerTests.MaySweepInTemp_*`; smoke `CLI-058`, `CLI-064`.
+- **CHANGELOG, next release:** "Files opened from inside an archive, and what `pakko -si`/`-so` keeps on the disk while it runs, can be read only by you, even when the temporary
+  folder is on a drive other accounts can open."

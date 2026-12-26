@@ -1420,7 +1420,7 @@ Add-SmokeStep 'CLI-058' {
     $zip = Join-Path $folder 'a.zip'
     $made = Invoke-Pakko @('a', $zip, $source)
     Assert-Smoke ($made.ExitCode -eq 0) "pakko a: exit $($made.ExitCode) $($made.Text)"
-    $stdinRoot = Join-Path ([System.IO.Path]::GetTempPath()) 'Archiver.CLI.Stdin'
+    $temp = [System.IO.Path]::GetTempPath()
     $info = New-Object System.Diagnostics.ProcessStartInfo
     $info.FileName = $Smoke.Pakko
     $info.Arguments = 't -si'
@@ -1435,12 +1435,11 @@ Add-SmokeStep 'CLI-058' {
         $marker = "-$($killed.Id)-"
         $left = $null
         for ($i = 0; $i -lt 100 -and -not $left; $i++) {
-            if ([System.IO.Directory]::Exists($stdinRoot)) {
-                $left = [System.IO.Directory]::GetDirectories($stdinRoot) | Where-Object { (Split-Path $_ -Leaf).Contains($marker) } | Select-Object -First 1
-            }
+            $left = [System.IO.Directory]::GetDirectories($temp, 'PakkoStdin_*') | Where-Object { (Split-Path $_ -Leaf).Contains($marker) } | Select-Object -First 1
             if (-not $left) { [System.Threading.Thread]::Sleep(100) }
         }
-        Assert-Smoke ($null -ne $left) "no -si staging folder for pid $($killed.Id) under $stdinRoot"
+        Assert-Smoke ($null -ne $left) "no -si staging folder for pid $($killed.Id) in $temp"
+        Assert-Smoke ((Get-Acl -LiteralPath $left).AreAccessRulesProtected) "$left takes permissions from %TEMP%"
         $killed.Kill()
         $null = $killed.WaitForExit(10000)
     }
@@ -1465,7 +1464,7 @@ Add-SmokeStep 'CLI-064' {
     $made = Invoke-Pakko @('a', $zip, $source)
     Assert-Smoke ($made.ExitCode -eq 0) "pakko a: exit $($made.ExitCode) $($made.Text)"
     $out = Join-Path $folder 'out'
-    $stdinRoot = Join-Path ([System.IO.Path]::GetTempPath()) 'Archiver.CLI.Stdin'
+    $temp = [System.IO.Path]::GetTempPath()
     $info = New-Object System.Diagnostics.ProcessStartInfo
     $info.FileName = $Smoke.Pakko
     $info.Arguments = "x -si `"-o$out`""
@@ -1486,7 +1485,7 @@ Add-SmokeStep 'CLI-064' {
         }
         Assert-Smoke ($null -ne $staged) "no -si staging in a .pakko-w-* folder of $folder"
         $marker = "-$($run.Id)-"
-        $inTemp = @(if ([System.IO.Directory]::Exists($stdinRoot)) { [System.IO.Directory]::GetDirectories($stdinRoot) | Where-Object { (Split-Path $_ -Leaf).Contains($marker) } })
+        $inTemp = @([System.IO.Directory]::GetDirectories($temp, 'PakkoStdin_*') | Where-Object { (Split-Path $_ -Leaf).Contains($marker) })
         Assert-Smoke ($inTemp.Count -eq 0) "-si was staged in %TEMP% too: $($inTemp -join ', ')"
         $run.StandardInput.Close()
         Assert-Smoke ($run.WaitForExit(30000)) 'pakko x -si did not end within 30 s'

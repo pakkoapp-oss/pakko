@@ -1635,7 +1635,17 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        string scopeDir = NestedArchiveCache.CreateScope();
+        string scopeDir;
+        try
+        {
+            scopeDir = NestedArchiveCache.CreateScope();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logService.Error("No folder for a nested archive", ex);
+            await _dialogService.ShowErrorAsync(_res.GetString("DialogErrorTitle"), ex.Message);
+            return;
+        }
         var options = new ExtractOptions
         {
             ArchivePaths = (string[])[BrowsedArchivePath],

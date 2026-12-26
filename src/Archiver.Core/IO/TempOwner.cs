@@ -39,8 +39,8 @@ public static class TempOwner
 
     private static readonly char[] NameSeparators = ['-', '_'];
 
-    /// <summary>"&lt;pid&gt;-&lt;start ticks&gt;" — v1.6.0's owner name, still used under %TEMP%, where
-    /// the machine adds nothing and a v1.6.0 window would take a longer name for a dead owner's.</summary>
+    /// <summary>"&lt;pid&gt;-&lt;start ticks&gt;" — the owner's name in the App's %TEMP% folders until
+    /// v1.14.3, whose windows may still run beside this one (<see cref="SweepProcessFoldersInTemp"/>).</summary>
     public static string ProcessTag { get; } = string.Create(CultureInfo.InvariantCulture,
         $"{Environment.ProcessId}-{CurrentStartTicks()}");
 
@@ -50,6 +50,35 @@ public static class TempOwner
     /// <summary>A new name owned by this process: prefix, tag, a unique part, suffix.</summary>
     public static string NewName(string prefix, string suffix = "") =>
         string.Create(CultureInfo.InvariantCulture, $"{prefix}{CurrentTag}-{Guid.NewGuid():N}{suffix}");
+
+    /// <summary>
+    /// T-F659: makes a new folder of this process in <paramref name="parent"/> and returns its path. It lets in
+    /// the user, SYSTEM and Administrators only (<see cref="QuarantineAcl.CreatePrivateFolder"/>) and takes
+    /// nothing from <paramref name="parent"/>: a <c>%TEMP%</c> moved to another drive can let other accounts
+    /// or every app package read and write. It goes directly in <c>%TEMP%</c>, never under a folder of a
+    /// fixed name, which another account could make first. Throws <see cref="IOException"/> or
+    /// <see cref="UnauthorizedAccessException"/>.
+    /// </summary>
+    public static string NewPrivateFolder(string parent, string prefix)
+    {
+        Directory.CreateDirectory(parent);
+        string folder = Path.Combine(parent, NewName(prefix));
+        CreatePrivate(folder);
+        return folder;
+    }
+
+    /// <summary><see cref="NewPrivateFolder"/> for a path <see cref="NewName"/> already named.</summary>
+    internal static void CreatePrivate(string path)
+    {
+        try
+        {
+            QuarantineAcl.CreatePrivateFolder(path);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new IOException(ex.Message, ex);
+        }
+    }
 
     /// <summary>
     /// T-F316: true when <paramref name="fullPath"/>, below <paramref name="fullRoot"/>, is or lies
@@ -77,15 +106,50 @@ public static class TempOwner
     /// T-F511: sweeps a Pakko folder under %TEMP% of the entries named with <paramref name="prefix"/>
     /// whose owner no longer runs here; an entry whose owner cannot be told goes once older than
     /// <paramref name="unownedMaxAge"/>. Best-effort. A folder outside %TEMP% is left alone: there an
-    /// old entry may be the user's.
+    /// old entry may be the user's; so is %TEMP% itself without a prefix (T-F659).
     /// </summary>
     public static void SweepStaleInTemp(string directory, string prefix, TimeSpan unownedMaxAge)
     {
-        // A name Windows trims would list, and sweep, its twin; a link would list, and sweep, the
-        // folder it reaches (the T-F511 review: %TEMP%\Archiver.CLI.Stdin planted as a junction).
-        if (InputPaths.Problem(directory) is null && IsBelowTemp(directory) && !AnyLinkBelowTemp(directory))
+        if (MaySweepInTemp(directory, prefix))
             SweepStale(directory, prefix, "", TempScope.LocalTemp(unownedMaxAge));
     }
+
+    /// <summary>
+    /// T-F659: sweeps a folder below %TEMP% that holds one folder per process, each named by a bare tag (the
+    /// App's until v1.14.3): what no running process owns goes at once, and stray files too. Best-effort.
+    /// </summary>
+    public static void SweepProcessFoldersInTemp(string directory)
+    {
+        if (!IsOwnFolderInTemp(directory))
+            return;
+        string[] entries;
+        try
+        {
+            entries = Directory.GetFileSystemEntries(directory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return; // best-effort: not there, or it cannot be listed
+        }
+        foreach (string entry in entries)
+        {
+            if (File.Exists(entry) || !IsRunningHere(Path.GetFileName(entry)))
+                TryRemove(entry);
+        }
+    }
+
+    // %TEMP% itself by a prefix only: without one every old entry in it would go.
+    internal static bool MaySweepInTemp(string directory, string prefix) =>
+        InputPaths.Problem(directory) is null && ((prefix.Length > 0 && IsTemp(directory)) || IsOwnFolderInTemp(directory));
+
+    // A name Windows trims would list, and sweep, its twin; a link would list, and sweep, the
+    // folder it reaches (the T-F511 review: %TEMP%\Archiver.CLI.Stdin planted as a junction).
+    private static bool IsOwnFolderInTemp(string directory) =>
+        InputPaths.Problem(directory) is null && IsBelowTemp(directory) && !AnyLinkBelowTemp(directory);
+
+    private static bool IsTemp(string directory) =>
+        string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)),
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath())), StringComparison.OrdinalIgnoreCase);
 
     // The folder itself or one between it and %TEMP% is a link; one that cannot be read counts as
     // one. %TEMP% itself is the user's to place.
@@ -113,7 +177,7 @@ public static class TempOwner
     private static bool IsBelowTemp(string directory)
     {
         string temp = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath())) + Path.DirectorySeparatorChar;
-        return Path.GetFullPath(directory).StartsWith(temp, StringComparison.OrdinalIgnoreCase);
+        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)).StartsWith(temp, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

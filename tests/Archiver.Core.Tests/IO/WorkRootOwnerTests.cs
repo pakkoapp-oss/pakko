@@ -14,7 +14,6 @@ public sealed partial class WorkRootOwnerTests
 
     private static readonly (string File, int Count, string Why)[] Allowed =
     [
-        ("Archiver.CLI/CliStagingFolder.cs", 1, "-so's folder, and -si's when no root can be made near -o: %TEMP%"),
         ("Archiver.Core/Services/Sandbox/ArchiveintGate.cs", 1, "the probe's empty archive, one file in %TEMP%"),
         ("Archiver.Core/Services/Sandbox/QuarantineLocation.cs", 1, "only the length of a quarantine root's name"),
         ("Archiver.Core/Services/Sandbox/TarSandboxScope.cs", 3, "the quarantine: its own protected root, not a role of a root that inherits the destination's DACL; the helper's bin in %TEMP%"),

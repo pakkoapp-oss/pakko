@@ -3,7 +3,7 @@ using Archiver.Core.IO;
 namespace Archiver.CLI;
 
 /// <summary>
-/// T-F244 item 4 / T-F263: one private %TEMP% folder owned by this pakko run for -si/-so staging.
+/// T-F244 item 4 / T-F263: one private %TEMP% folder (<see cref="TempOwner.NewPrivateFolder"/>, T-F659) owned by this pakko run for -si/-so staging.
 /// Named by <see cref="TempOwner"/> (T-F511) so a later run can tell a dead process's leftover from a
 /// live run's folder (<see cref="CliStreamStaging.SweepAbandoned"/>); <see cref="Dispose"/> removes
 /// it, best-effort. T-F525: or a folder in the <see cref="WorkRoot"/> next to an extraction's
@@ -22,13 +22,8 @@ public sealed class CliStagingFolder : IDisposable
     /// <summary>The folder.</summary>
     public string Path { get; }
 
-    /// <summary>Creates a new, never-reused folder under <paramref name="root"/>.</summary>
-    public static CliStagingFolder Create(string root)
-    {
-        string path = System.IO.Path.Combine(root, TempOwner.NewName(""));
-        Directory.CreateDirectory(path);
-        return new CliStagingFolder(path);
-    }
+    /// <summary>Creates a new, never-reused folder in <paramref name="parent"/>, private to the user.</summary>
+    public static CliStagingFolder Create(string parent, string prefix) => new(TempOwner.NewPrivateFolder(parent, prefix));
 
     /// <summary>T-F525: a new folder in the work root next to <paramref name="destination"/>. Throws
     /// <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> when none can be made there.</summary>

@@ -191,7 +191,7 @@ static async Task<int> RunExtractAsync(ParsedCliCommand command, PakkoServices s
             command, cancellation.Token, near: StdinStagingNear(command)).ConfigureAwait(false);
         if (RejectEmptyStdin(stdinFolder) is { } emptyStdin)
             return emptyStdin;
-        using CliStagingFolder? stdoutFolder = command.WriteToStdout ? CliStagingFolder.Create(CliStreamStaging.StdoutRoot) : null;
+        using CliStagingFolder? stdoutFolder = command.WriteToStdout ? CliStagingFolder.Create(CliStreamStaging.StagingParent, CliStreamStaging.StdoutPrefix) : null;
         string destination = stdoutFolder?.Path ?? ResolveExtractDestination(command);
 
         var report = new CliReportContext
@@ -254,7 +254,7 @@ static async Task<CliStagingFolder?> StageStdinIfRequestedAsync(ParsedCliCommand
     if (!command.ReadFromStdin)
         return null;
     await using Stream stdin = Console.OpenStandardInput();
-    return await CliStreamStaging.StageStdinAsync(CliStreamStaging.StdinRoot, stdin, cancellationToken, near).ConfigureAwait(false);
+    return await CliStreamStaging.StageStdinAsync(CliStreamStaging.StagingParent, stdin, cancellationToken, near).ConfigureAwait(false);
 }
 
 static IReadOnlyList<string> ArchivePathsFor(ParsedCliCommand command, CliStagingFolder? stdinFolder) =>
@@ -694,7 +694,7 @@ static async Task<Stream?> OpenDirectStdoutAsync(
         : null;
 
 static CliStagingFolder? StdoutStaging(ParsedCliCommand command, Stream? directStdout) =>
-    command.WriteToStdout && directStdout is null ? CliStagingFolder.Create(CliStreamStaging.StdoutRoot) : null;
+    command.WriteToStdout && directStdout is null ? CliStagingFolder.Create(CliStreamStaging.StagingParent, CliStreamStaging.StdoutPrefix) : null;
 
 // T-F606: an archive was written - into a file, or whole into stdout.
 static bool ArchiveWritten(ArchiveResult result) => result.CreatedFiles.Count > 0 || result.StreamedArchive;

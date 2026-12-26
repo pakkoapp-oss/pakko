@@ -833,7 +833,8 @@ held briefly and throughout), `TarSandboxedServiceCompressTests` (the same old `
 Overwrite cases through real tar.exe), `ZipArchiveServiceExtractStagingTests`,
 `ParallelSingleArchiveWriterTests` and `TarSandboxScopeTests` (a dead run's staging, an older
 build's chunk folder and quarantine swept). Overwrite of an archive inside the folder being archived, ZIP (both
-modes) and tar: the old archive is not packed. `ProcessTempRootTests.CurrentOwnerName_IsTheV160Shape`.
+modes) and tar: the old archive is not packed. `ProcessTempFoldersTests.SweepStale_OlderRoot_KeepsARunningProcessesFolder_RemovesTheRest`
+(until T-F659: `ProcessTempRootTests.CurrentOwnerName_IsTheV160Shape`).
 The dead owner is the current pid with another start time (`Helpers/DeadOwner`). Mutants killed: liveness always false, the machine check removed, link
 removal removed, each of the four sweeps removed, the fixed `.tmp` name, the narrow retry predicate,
 the delete-first Overwrite in tar.
@@ -1198,6 +1199,8 @@ unhandled throw.
 - `UnwrittenNamesTests` (Core.Tests): a name claimed for a file never written, or that the commit could not move, is free for the next archive, for ZIP and a single .gz; tar is in `ExtractionPathTableTests` (`...CouldNotBeMade...`), which also has the 8.3 folder names and Pause over empty files.
 - The reader that still moves files (tar.exe): `HelperReaderTests.TarExe_Extract_AStreamPlantedBeforeTheMove_*` and
   `TarExe_Extract_CancelledDuringTheMove_*`.
+- T-F659, private folders in %TEMP%: `ProcessTempFoldersTests`, `CliStreamStagingTests.Create_InAFolderOthersMayChange_*` (a parent that lets in Authenticated Users),
+  `TarSandboxedServiceDuplicateNamesTests.CompressAsync_TheCopyOf*` (looked at while tar.exe is about to start), `QuarantineLocationTests.AJunction_IsJudgedByItsOwnOwner`.
 - T-F658, the helper's data through a pipe: `ArchiveHelperProtocolTests.Extract_*` (the bytes, holes, a file instead of a pipe),
   `HelperReaderTests.Pipe_*` (a fake helper through `HelperReader.ExtractRun` that sends less, more, another listing, no `D`),
   `ExtractForScan_WhileTheHelperRuns_...` (its sandbox cannot reach the scan's files), `ExtractForScan_ItsFolderTakesNothingFromTemp`
@@ -1642,7 +1645,7 @@ The `ActivateApplication` call itself is device-only (it needs package identity)
   (`OutcomeLine`, `FooterLine.Pick`, `EncryptionSummary`), `BrowseModeTests`
   (`BrowseLocationState`, `BrowseWork`, badge and notes, the tree carrying encryption to the row), row UIA names
   via `ToString()` in `FileItemTests`/`ArchiveEntryViewModelTests`, `SessionPasswordMemoryTests`
-  (T-F200), `WindowCascadeTests` (T-F201), `ProcessTempRootTests` (T-F252), `BuildStampTests`
+  (T-F200), `WindowCascadeTests` (T-F201), `ProcessTempFoldersTests` (T-F252, T-F659), `BuildStampTests`
   (T-F218), `BrowserEntryRoutingTests` (T-F242). `AppResourceKeysTests` now requires every en-US
   key in all 37 `.resw` files with English's placeholders (only the About URLs are exempt), every
   key to be used and every `x:Uid` to have a key. Core/CLI: the per-entry `Encryption` marker and

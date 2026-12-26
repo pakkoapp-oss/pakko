@@ -379,6 +379,38 @@ public sealed class TempOwnerTests : IDisposable
         }
     }
 
+    // T-F659: %TEMP% itself is swept by a prefix only; without one every old entry in it would go.
+    [Fact]
+    public void MaySweepInTemp_TempItself_OnlyByAPrefix()
+    {
+        string temp = Path.GetTempPath();
+
+        TempOwner.MaySweepInTemp(temp, "").Should().BeFalse();
+        TempOwner.MaySweepInTemp(temp, "PakkoStdin_").Should().BeTrue();
+        TempOwner.MaySweepInTemp(Path.TrimEndingDirectorySeparator(temp).ToUpperInvariant(), "PakkoStdin_").Should().BeTrue();
+        TempOwner.MaySweepInTemp(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(temp))!, "PakkoStdin_").Should().BeFalse();
+        TempOwner.MaySweepInTemp(_temp.Path, "").Should().BeTrue();
+    }
+
+    [Fact]
+    public void NewPrivateFolder_ParentMissing_IsMadeToo()
+    {
+        string parent = Path.Combine(_temp.Path, "gone", "temp");
+
+        string folder = TempOwner.NewPrivateFolder(parent, "PakkoStdin_");
+
+        Directory.Exists(folder).Should().BeTrue();
+        Path.GetDirectoryName(folder).Should().Be(parent);
+    }
+
+    [Fact]
+    public void NewPrivateFolder_ParentIsAFile_ThrowsIOException()
+    {
+        Action act = () => TempOwner.NewPrivateFolder(FileIn("temp"), "PakkoStdin_");
+
+        act.Should().Throw<IOException>();
+    }
+
     [Fact]
     public void SweepStaleInTemp_OldUnownedEntryInTemp_Removed()
     {

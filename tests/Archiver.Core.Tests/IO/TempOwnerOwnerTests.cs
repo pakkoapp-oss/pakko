@@ -14,10 +14,9 @@ public sealed partial class TempOwnerOwnerTests
 
     private static readonly (string File, string Call, int Count, string Why)[] Allowed =
     [
-        ("Archiver.App.Core/NestedArchiveCache.cs", "GetTempPath", 1, "a fixed root; ProcessTempRoot names a folder per process in it"),
-        ("Archiver.App.Core/PreviewCache.cs", "GetTempPath", 1, "a fixed root; ProcessTempRoot names a folder per process in it"),
-        ("Archiver.App.Core/ProcessTempRoot.cs", "Guid.NewGuid", 1, "a scope inside this process's own folder, which carries the owner"),
-        ("Archiver.CLI/CliStreamStaging.cs", "GetTempPath", 2, "the -si and -so roots; each run's folder is TempOwner's"),
+        ("Archiver.App.Core/NestedArchiveCache.cs", "GetTempPath", 2, "where TempOwner makes and sweeps its private folders, and the root v1.14.3 used"),
+        ("Archiver.App.Core/PreviewCache.cs", "GetTempPath", 2, "where TempOwner makes and sweeps its private folders, and the root v1.14.3 used"),
+        ("Archiver.CLI/CliStreamStaging.cs", "GetTempPath", 1, "where TempOwner makes and sweeps the -si and -so folders"),
         ("Archiver.Core/Services/Sandbox/ArchiveintGate.cs", "GetTempPath", 2, "where the probe file is named and swept by TempOwner"),
         ("Archiver.Core/IO/WorkRoot.cs", "GetTempPath", 1, "the private root of the files the antivirus scan reads, named and swept by TempOwner (T-F658)"),
         ("Archiver.Core/Services/Sandbox/HelperWriterProbe.cs", "GetTempPath", 2, "where the writer probe's file is named and swept by the gate's TempOwner names (T-F576)"),

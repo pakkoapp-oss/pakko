@@ -7,12 +7,12 @@ public sealed class NestedArchiveCacheTests : IDisposable
     public void Dispose() => NestedArchiveCache.DeleteOwn();
 
     [Fact]
-    public void CreateScope_ReturnsNewExistingDirectoryUnderRoot()
+    public void CreateScope_ReturnsNewExistingDirectoryInTemp()
     {
         string scope = NestedArchiveCache.CreateScope();
 
         Directory.Exists(scope).Should().BeTrue();
-        Path.GetDirectoryName(scope).Should().Be(NestedArchiveCache.OwnDirectory);
+        Path.GetDirectoryName(scope).Should().Be(Path.TrimEndingDirectorySeparator(Path.GetTempPath()));
     }
 
     [Fact]
@@ -42,20 +42,20 @@ public sealed class NestedArchiveCacheTests : IDisposable
     [Fact]
     public void DeleteScope_ScopeDoesNotExist_DoesNotThrow()
     {
-        Action act = () => NestedArchiveCache.DeleteScope(Path.Combine(NestedArchiveCache.RootDirectory, "nonexistent"));
+        Action act = () => NestedArchiveCache.DeleteScope(Path.Combine(Path.GetTempPath(), "nonexistent"));
 
         act.Should().NotThrow();
     }
 
     [Fact]
-    public void DeleteOwn_RemovesOwnDirectory()
+    public void DeleteOwn_RemovesTheScope()
     {
         string scope = NestedArchiveCache.CreateScope();
         File.WriteAllText(Path.Combine(scope, "inner.rar"), "content");
 
         NestedArchiveCache.DeleteOwn();
 
-        Directory.Exists(NestedArchiveCache.OwnDirectory).Should().BeFalse();
+        Directory.Exists(scope).Should().BeFalse();
     }
 
     [Fact]
