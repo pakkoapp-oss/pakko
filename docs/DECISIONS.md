@@ -15107,13 +15107,17 @@ so there is nothing for these to guard. That rule still decides who writes a 7z 
 
 **The first cause is shown.** A full disk or a Cancel in Pakko closes the pipe, and the helper then fails to write; Pakko's own error is reported, not that one.
 
-**Measured** (published x64 builds, main against this, alternating, median of three, C: NVMe, the CPU 62 % busy with other work, seconds):
+**Measured** (published x64 builds, main against this, alternating, median of three, C: NVMe, the CPU 74 % busy with other work, seconds):
 
 | Archive | Before | After | |
 |---|---|---|---|
-| CAB, 1,500 files, 64 MB | 11.1 | 6.4 | -43 % |
-| 7z, 2,072 files, 338 MB | 26.3 | 19.1 | -27 % |
-| 7z, one 150 MB file (five pairs) | 16.0 | 16.6 | +4 %, within the noise |
+| CAB, 1,500 files, 64 MB | 11.7 | 7.3 | -38 % |
+| 7z, 2,072 files, 338 MB | 24.6 | 17.5 | -29 % |
+| 7z, one 150 MB file | 14.2 | 14.3 | +1 %, within the noise |
+
+**Checked.** The trees of main's build and this one from 7z, CAB, ISO, cpio, cpio.zst, ar, RAR, .xz, .bz2 and .lz: equal content, times, attributes,
+permissions and marks, but for the time where the archive stores none. The installed package: a 7z whole, Pause, Cancel, Cancel while paused.
+Windows 10 (libarchive 3.5.2): 7z with Deflate, cpio, ISO, tar.gz, tar.Z.
 
 **Considered and left.** `tar.exe` through a pipe (`-xO`): it marks no ends and reports no sizes read, so nothing could be checked.
 

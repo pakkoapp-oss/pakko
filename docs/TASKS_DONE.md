@@ -18992,7 +18992,7 @@ their data through a pipe and Pakko writes each file once. Numbers, reasons and 
 - [x] Kept only after exit 0, `D`, the scan's listing again, a `K` of the listed size for every file, and exactly their bytes.
 - [x] The antivirus scan reads files Pakko wrote into a folder of its own.
 - [x] Pause works while these formats are extracted, and the bar follows the bytes written.
-- [x] Measured before and after by published builds: many files 27-43 % faster, one large file unchanged.
+- [x] Measured before and after by published builds: many files 29-38 % faster, one large file unchanged.
 - [x] Tests: `ArchiveHelperProtocolTests.Extract_*`, `HelperReaderTests.Pipe_*` and `Extract_PausedMidFile_*`, a helper row in
   `ExtractionPathTableTests`; smoke `CLI-102`.
 - **CHANGELOG, next release:** "Extracting 7z, RAR, CAB, ISO, cpio and ar archives of many files takes a quarter to two fifths less time." "Pause works
