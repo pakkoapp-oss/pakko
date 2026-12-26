@@ -66,6 +66,17 @@ public sealed class FirstPassCopyTests : IDisposable
         Directory.GetFileSystemEntries(_folder).Should().BeEmpty();
     }
 
+    // T-F659: a hard link needs no share mode, so the folder must let no other account in.
+    [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public void TheFolder_TakesNoPermissionsFromTheOneAbove()
+    {
+        using FirstPassCopy copy = FirstPassCopy.TryCreate(_folder, 1 << 20)!;
+        string root = Directory.GetDirectories(_folder).Should().ContainSingle().Subject;
+
+        new DirectoryInfo(root).GetAccessControl().AreAccessRulesProtected.Should().BeTrue();
+    }
+
     [Theory]
     [InlineData(100_000, 1_000_000, 100_000)] // the most the archive may decompress to
     [InlineData(1_000_000, 1_000_000, 500_000)] // half the free space

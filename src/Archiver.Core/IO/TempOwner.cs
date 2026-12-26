@@ -25,7 +25,11 @@ internal readonly record struct TempScope(bool LocalOnly, TimeSpan UnownedMaxAge
 }
 
 /// <summary>What a sweep needs from the machine — replaced in tests.</summary>
-internal sealed record TempOwnerProbe(string MachineHash, Func<int, long?, bool> IsAlive, DateTime UtcNow);
+internal sealed record TempOwnerProbe(string MachineHash, Func<int, long?, bool> IsAlive, DateTime UtcNow)
+{
+    /// <summary><see cref="TempOwner.IsOurs"/>, asked in %TEMP% only.</summary>
+    public Func<string, bool> IsOurs { get; init; } = TempOwner.IsOurs;
+}
 
 /// <summary>
 /// T-F263/T-F312: the one owner of the names of Pakko's temporary files and folders. A name holds
@@ -61,7 +65,6 @@ public static class TempOwner
     /// </summary>
     public static string NewPrivateFolder(string parent, string prefix)
     {
-        Directory.CreateDirectory(parent);
         string folder = Path.Combine(parent, NewName(prefix));
         CreatePrivate(folder);
         return folder;
@@ -70,9 +73,13 @@ public static class TempOwner
     /// <summary><see cref="NewPrivateFolder"/> for a path <see cref="NewName"/> already named.</summary>
     internal static void CreatePrivate(string path)
     {
+        string full = Path.GetFullPath(path);
+        if (Path.GetDirectoryName(full) is { } parent)
+            Directory.CreateDirectory(parent);
         try
         {
-            QuarantineAcl.CreatePrivateFolder(path);
+            // As spelled: a %TEMP% can be long, and Windows takes a plain path up to 247 characters only.
+            QuarantineAcl.CreatePrivateFolder(InputPaths.Literal(full));
         }
         catch (InvalidOperationException ex)
         {
@@ -133,7 +140,7 @@ public static class TempOwner
         }
         foreach (string entry in entries)
         {
-            if (File.Exists(entry) || !IsRunningHere(Path.GetFileName(entry)))
+            if (IsOurs(entry) && (File.Exists(entry) || !IsRunningHere(Path.GetFileName(entry))))
                 TryRemove(entry);
         }
     }
@@ -145,7 +152,16 @@ public static class TempOwner
     // A name Windows trims would list, and sweep, its twin; a link would list, and sweep, the
     // folder it reaches (the T-F511 review: %TEMP%\Archiver.CLI.Stdin planted as a junction).
     private static bool IsOwnFolderInTemp(string directory) =>
-        InputPaths.Problem(directory) is null && IsBelowTemp(directory) && !AnyLinkBelowTemp(directory);
+        InputPaths.Problem(directory) is null && IsBelow(directory, Path.GetTempPath())
+        && !AnyLinkBelowTemp(directory) && IsOurs(directory);
+
+    /// <summary>
+    /// T-F659: false when another account owns <paramref name="path"/> or its owner cannot be read. In a %TEMP%
+    /// that others can write to, such an entry is not Pakko's, and its owner could swap a folder in it for a
+    /// link while it is removed. A volume without permissions tells Everyone as the owner.
+    /// </summary>
+    internal static bool IsOurs(string path) =>
+        !OperatingSystem.IsWindows() || QuarantineAcl.IsOwnerTrustedOrUntold(path);
 
     private static bool IsTemp(string directory) =>
         string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)),
@@ -174,10 +190,13 @@ public static class TempOwner
         }
     }
 
-    private static bool IsBelowTemp(string directory)
+    internal static bool IsBelow(string directory, string root)
     {
-        string temp = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath())) + Path.DirectorySeparatorChar;
-        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)).StartsWith(temp, StringComparison.OrdinalIgnoreCase);
+        string above = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        if (!Path.EndsInDirectorySeparator(above)) // a drive root ("T:\") keeps its own
+            above += Path.DirectorySeparatorChar;
+        string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        return full.Length > above.Length && full.StartsWith(above, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -255,7 +274,7 @@ public static class TempOwner
         {
             try
             {
-                if (IsStale(entry, prefix, suffix, scope, probe))
+                if (IsStale(entry, prefix, suffix, scope, probe) && (!scope.LocalOnly || probe.IsOurs(entry.FullName)))
                     Remove(entry, scope.TakeBack);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

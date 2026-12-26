@@ -2,6 +2,7 @@ using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
+using Archiver.Core.IO;
 using Archiver.Core.Models;
 using Archiver.Core.Services;
 using FluentAssertions;
@@ -268,7 +269,7 @@ public sealed class TarSandboxedServiceDuplicateNamesTests : IDisposable
         var sut = new TarSandboxedService(new GroupPolicyOptions(), () => Task.FromResult(new TarCapabilities()),
             beforeCreationLaunch: () =>
             {
-                foreach (string folder in StagingFolders().Except(before))
+                foreach (string folder in StagingFolders().Except(before).Where(f => f.Contains(TempOwner.CurrentTag, StringComparison.Ordinal)))
                 {
                     folders.Add((new DirectoryInfo(folder).GetAccessControl().AreAccessRulesProtected, Sids(new DirectoryInfo(folder).GetAccessControl())));
                     copies.AddRange(Directory.GetFiles(folder).Select(copy => Sids(new FileInfo(copy).GetAccessControl())));
@@ -289,6 +290,36 @@ public sealed class TarSandboxedServiceDuplicateNamesTests : IDisposable
         isProtected.Should().BeTrue("the folder takes nothing from %TEMP%");
         sids.Should().BeEquivalentTo(allowed);
         copies.Should().ContainSingle().Which.Should().BeEquivalentTo(allowed);
+    }
+
+    // T-F659: the copy keeps the read-only attribute, and a plain recursive delete stops at it.
+    [Integration]
+    public async Task CompressAsync_TheCopyOfAReadOnlyFile_IsRemoved()
+    {
+        string first = Path.Combine(_temp.Path, "A", "r.txt");
+        string second = Path.Combine(_temp.Path, "B", "r.txt");
+        foreach (string file in (string[])[first, second])
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "x");
+        }
+        File.SetAttributes(second, FileAttributes.ReadOnly);
+        string[] made = [];
+        var sut = new TarSandboxedService(new GroupPolicyOptions(), () => Task.FromResult(new TarCapabilities()),
+            beforeCreationLaunch: () => made = [.. StagingFolders().Where(f => f.Contains(TempOwner.CurrentTag, StringComparison.Ordinal))]) { InProcessWriting = false };
+
+        ArchiveResult result = await sut.CompressAsync(new ArchiveOptions
+        {
+            SourcePaths = [first, second],
+            DestinationFolder = _temp.Path,
+            ArchiveName = "readonly",
+            Format = ArchiveContainerFormat.Tar,
+        });
+        File.SetAttributes(second, FileAttributes.Normal);
+
+        result.Errors.Should().BeEmpty();
+        made.Should().NotBeEmpty();
+        made.Where(Directory.Exists).Should().BeEmpty();
     }
 
     [SupportedOSPlatform("windows")]

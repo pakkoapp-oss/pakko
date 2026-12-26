@@ -188,8 +188,7 @@ public sealed class QuarantineLocationTests : IDisposable
     }
 
     // T-F659: the sandbox parent planted as a junction. Its own owner decides, not the folder it reaches:
-    // C:\Windows, TrustedInstaller's, behind a junction the user owns is the user's junction, and one
-    // another account owns before a folder of the user's stays refused.
+    // C:\Windows, TrustedInstaller's, behind a junction the user owns is the user's junction.
     [Fact]
     public void AJunction_IsJudgedByItsOwnOwner()
     {

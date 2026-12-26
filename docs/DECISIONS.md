@@ -15093,11 +15093,11 @@ another drive, as people with a small system drive do, it can let every account 
 sandbox's folder). Four kinds of folder still took its permissions: the App's previews, its nested archives, the CLI's `-si`/`-so` staging, and the
 folder where `tar.exe`'s creation copies a second file of one name. An open preview, or an archive read from there, could be read or changed by another account.
 
-**What it does now.** `TempOwner.NewPrivateFolder` makes each: a new folder directly in `%TEMP%`, named by `TempOwner`, born with the protected DACL of the
+**What it does now.** `TempOwner.NewPrivateFolder` (`CreatePrivate` where the name is chosen earlier: `tar.exe`'s copies, a private work root) makes each: a new folder directly in `%TEMP%`, named by `TempOwner`, born with the protected DACL of the
 user, SYSTEM and Administrators.
 
 - **Rejected: a private folder of a fixed name above them**, as `PakkoTarSandbox` is. Where two accounts share a `%TEMP%`, the first would own `PakkoPreview`
-  and lock the second out of previews that work today; a new, unguessable name cannot be taken first, and nothing above it can be renamed.
+  and lock the second out of previews that work today; a new, unguessable name cannot be taken first.
 - `PakkoTarSandbox` keeps its form: it refuses an owner it does not trust, and a junction is judged by the junction's own owner (measured, now a test).
   One the user made is therefore used, but never swept (below).
 
@@ -15113,9 +15113,18 @@ prefix now lists by a pattern: 149 ms.
 
 **Older versions.** Their fixed folders are still swept at the start, and a folder of a v1.14.3 window that still runs is kept however old it is.
 
-Siblings: a file or folder with the user's data in `%TEMP%` lets in only the user, SYSTEM and Administrators; `GetTempPath` in `src`: 19 lines = fixed 4 (previews, nested
-archives, `-si`/`-so`, `tar.exe`'s copies) + holds 3 (the sandbox's folders, T-F628; the scan's root, T-F658; the kept tar, one file opened without sharing
-and deleted with its handle) + n/a 12 (the two probe files, which hold no user data; places that only name, compare or sweep; a comment) + open 0.
+**The independent review (Opus, read-only) changed this too.**
+
+- The decompressed tar kept for a second reading (T-F656) was opened without sharing, but a hard link asks for no share mode, so its folder is private now, in `%TEMP%`
+  and beside a destination (`WorkRoot.PrivateNear`).
+- In a `%TEMP%` others can write to, a sweep takes only what the user, SYSTEM or Administrators own (`TempOwner.IsOurs`): another account could plant a folder with
+  Pakko's name and swap a folder in it for a link while it is removed. **Left:** a folder an older version made without a DACL of its own can still be changed that
+  way; closing it needs a removal by handles. A FAT volume tells Everyone as the owner, by Microsoft's documentation, not measured here.
+- Older roots under a `%TEMP%` that is a drive root were not swept; a long `%TEMP%` is taken as spelled; `tar.exe`'s copy of a read-only file is removed (seen red).
+- **Rejected:** sweeping a linked `PakkoTarSandbox` by owner names. An older name is `<pid>-<hex>`, and a user's folder `2024-10` reads as one.
+
+Siblings: a file or folder with the user's data in `%TEMP%` lets in only the user, SYSTEM and Administrators; `GetTempPath` in `src`: 19 lines = fixed 5 (previews, nested
+archives, `-si`/`-so`, `tar.exe`'s copies, the kept tar) + holds 2 (the sandbox's folders, T-F628; the scan's root, T-F658) + n/a 12 (the two probe files, which hold no user data; places that only name, compare or sweep; a comment) + open 0.
 
 Siblings: a sweep that takes any old entry never lists through a link; `SweepStale(`, `SweepStaleInTemp(`, `SweepProcessFoldersInTemp(` called in `src`: 12 =
 fixed 2 (the App's older roots, `PakkoTarSandbox`) + holds 10 (the CLI's older roots since T-F511; 9 by a prefix of Pakko's own, which take only its names) + n/a 0 + open 0.

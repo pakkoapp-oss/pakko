@@ -135,6 +135,13 @@ internal static partial class QuarantineAcl
         return true;
     }
 
+    /// <summary>T-F659: <see cref="IsTrustedOwner"/> of <paramref name="path"/> itself (a link's own owner), and
+    /// true for Everyone, the owner Windows tells on a volume that keeps no permissions. False when it cannot be read.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal static bool IsOwnerTrustedOrUntold(string path) =>
+        OwnerOf(path) is { } owner
+        && (IsTrustedOwner(owner) || owner.IsWellKnown(System.Security.Principal.WellKnownSidType.WorldSid));
+
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     internal static bool IsTrustedOwner(System.Security.Principal.SecurityIdentifier owner)
     {
