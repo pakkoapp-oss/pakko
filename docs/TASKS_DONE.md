@@ -19028,3 +19028,15 @@ temporary copy's folder, so going Up or closing the window deleted the file.
 - [x] Tests: `BrowseNavigationTests.FolderBesideArchive_*`; smoke `APP-006`.
 - **CHANGELOG, next release:** "A file extracted from an archive inside another archive, after the warning that its type cannot be opened safely, is no longer deleted when you go up or close the
   window: it goes next to the outer archive." "Such a file goes into one folder named after the archive, not into two, one inside the other."
+
+### T-F662 - Pakko's speed beside 7-Zip's in the README, as ratios (P3, user, 2026-12-27)
+
+Agreed by the user on 2026-12-27, after a designer's and a product manager's opinion. Ratios only (1.0 = the same time), losses shown as plainly as wins,
+creation compared only at equal archive size.
+
+- [x] Measure on a free PC: extraction and creation, two sets (programs; source code and texts), three runs in turn, the median. Look for a 7z
+      pair of equal size. No video in the sets: Pakko stores what does not compress, and that would flatter it.
+- [x] A section in `README.md` (after "Compression levels") and `README.uk.md` (after the formats), with the versions, the date and the computer.
+- [x] One sentence without numbers and a link on both site pages, near the features.
+- [x] Both site pages say all compression runs through `System.IO.Compression`; 7z, xz and bzip2 do not. Correct it.
+- Numbers, settings and the sets: `docs/DECISIONS.md`, "T-F662".
