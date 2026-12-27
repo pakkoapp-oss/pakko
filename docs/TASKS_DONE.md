@@ -19052,3 +19052,26 @@ because `docs` and `deploy-pages` were skipped. Agreed by the user on 2026-12-27
       product's own limits stay held by `TheTimeLimits_LetEveryShellWaitAsLongAsTheOneThatStartedTheWindow`.
 - [x] `SharedWindowStarvedPoolTests`: five Shells with the pool held for 6 s; red with the product's limits (4 own windows).
 - [x] GitHub Pages publishes from Actions only: `docs/DECISIONS.md`, "T-F663".
+
+### T-F661 - research: should Pakko ship for Linux distributions (P3, user, 2026-12-27)
+
+Backlog, research only: no product code until the user has read the findings and chosen. Pakko is a Windows program today
+(`docs/SPEC.md`), and shipping for Linux would change that scope. The result is a section in `docs/DECISIONS.md` with a recommendation:
+do it, do a part of it, or not.
+
+- [x] Need: who would use it. Linux has `tar`, `unzip`, `7z` and the desktops' own archivers; what Pakko would add there (one command on
+      both systems, names checked before writing, tests of what was written, AES ZIP, PAR2), and what users ask for.
+- [x] Scope: `pakko` alone first, or a window as well. WinUI 3 does not run on Linux, so a window is a new front end; the Explorer
+      menu, MSIX, AMSI and Group Policy have no direct counterpart.
+- [x] What of `Archiver.Core` runs there: try to build Core and the CLI for `linux-x64` in a throwaway branch and list what fails. Known
+      from the code: 25 files call Windows' own libraries (`kernel32`, `advapi32`, `ntdll`, `amsi`, `wintrust`, `crypt32`, `userenv`).
+      Decide for each: .NET has it, a Linux counterpart, or left out.
+- [x] Formats: .NET writes and reads ZIP, tar, tar.gz and tar.zst everywhere. 7z, RAR, xz and bzip2 go through Windows' `archiveint.dll`;
+      on Linux that would be the distribution's own libarchive. Check that this keeps "no third-party compression code" true as written.
+- [x] Safety: what replaces the AppContainer and the Job Object (Landlock, seccomp, user namespaces, bubblewrap), on which kernels;
+      file names, symbolic links, permissions and owners, hard links; removal by handle (`openat`, `unlinkat`); Mark of the Web.
+- [x] Distribution: .deb, .rpm, Flatpak, Snap, AppImage, AUR, a plain tar.gz; Debian's and Fedora's rules for .NET programs and Native
+      AOT; the oldest glibc; musl; ARM64; signing and updates.
+- [x] Cost: CI on Linux, a second set of tests and device checks, support by one person. An estimate for each scope.
+- [x] The findings and a recommendation (not now): `docs/DECISIONS.md`, "T-F661".
+- [x] The user, 2026-12-27: not for now. When to reopen it: the same section.
