@@ -125,6 +125,38 @@ batches 10 to 12. T-F10 and T-F144 stay open past it (batch 12: a signing provid
 
 ## Future Tasks
 
+### T-F661 - research: should Pakko ship for Linux distributions (P3, user, 2026-12-27)
+
+Backlog, research only: no product code until the user has read the findings and chosen. Pakko is a Windows program today
+(`docs/SPEC.md`), and shipping for Linux would change that scope. The result is a section in `docs/DECISIONS.md` with a recommendation:
+do it, do a part of it, or not.
+
+- [ ] Need: who would use it. Linux has `tar`, `unzip`, `7z` and the desktops' own archivers; what Pakko would add there (one command on
+      both systems, names checked before writing, tests of what was written, AES ZIP, PAR2), and what users ask for.
+- [ ] Scope: `pakko` alone first, or a window as well. WinUI 3 does not run on Linux, so a window is a new front end; the Explorer
+      menu, MSIX, AMSI and Group Policy have no direct counterpart.
+- [ ] What of `Archiver.Core` runs there: try to build Core and the CLI for `linux-x64` in a throwaway branch and list what fails. Known
+      from the code: 25 files call Windows' own libraries (`kernel32`, `advapi32`, `ntdll`, `amsi`, `wintrust`, `crypt32`, `userenv`).
+      Decide for each: .NET has it, a Linux counterpart, or left out.
+- [ ] Formats: .NET writes and reads ZIP, tar, tar.gz and tar.zst everywhere. 7z, RAR, xz and bzip2 go through Windows' `archiveint.dll`;
+      on Linux that would be the distribution's own libarchive. Check that this keeps "no third-party compression code" true as written.
+- [ ] Safety: what replaces the AppContainer and the Job Object (Landlock, seccomp, user namespaces, bubblewrap), on which kernels;
+      file names, symbolic links, permissions and owners, hard links; removal by handle (`openat`, `unlinkat`); Mark of the Web.
+- [ ] Distribution: .deb, .rpm, Flatpak, Snap, AppImage, AUR, a plain tar.gz; Debian's and Fedora's rules for .NET programs and Native
+      AOT; the oldest glibc; musl; ARM64; signing and updates.
+- [ ] Cost: CI on Linux, a second set of tests and device checks, support by one person. An estimate for each scope.
+
+### T-F662 - Pakko's speed beside 7-Zip's in the README, as ratios (P3, user, 2026-12-27)
+
+Agreed by the user on 2026-12-27, after a designer's and a product manager's opinion. Ratios only (1.0 = the same time), losses shown as plainly as wins,
+creation compared only at equal archive size.
+
+- [ ] Measure on a free PC: extraction and creation, two sets (programs; source code and texts), three runs in turn, the median. Look for a 7z
+      pair of equal size. No video in the sets: Pakko stores what does not compress, and that would flatter it.
+- [ ] A section in `README.md` (after "Compression levels") and `README.uk.md` (after the formats), with the versions, the date and the computer.
+- [ ] One sentence without numbers and a link on both site pages, near the features.
+- [ ] Both site pages say all compression runs through `System.IO.Compression`; 7z, xz and bzip2 do not. Correct it.
+
 ### T-F657 - two tests that fail by timing (P3, found by v1.14.3's canary and smoke, 2026-12-25)
 
 - [x] `StackedOperationsTests`: an operation may end its window between the window's HelperReady and its first read (T-F351), and the test's
