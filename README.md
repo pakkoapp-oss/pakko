@@ -135,15 +135,18 @@ How long Pakko takes when 7-Zip takes 1.0: 0.5 is twice as fast, 2.0 takes twice
 | tar | 0.9 | 0.6 | - | - |
 | tar.gz | 1.2 | 0.6 | 0.2 | 0.05 |
 | tar.zst | 1.1 | 0.6 | - | - |
-| 7z | 1.2 | 0.5 | 2.9 | 1.7 |
-| tar.xz | 1.5 | 0.7 | 3.2 | 1.9 |
-| tar.bz2 | 1.9 | 1.0 | 1.3 | 0.6 |
+| 7z | 1.2 | 0.5 | 3.0 - 1.5 | 1.7 - 1.0 |
+| tar.xz | 1.5 | 0.7 | 3.2 - 1.6 | 1.9 - 1.0 |
+| tar.bz2 | 1.9 | 1.0 | 1.3 | 0.7 |
 
 - **Extracting:** source code is up to twice as fast as with 7-Zip, tar.bz2 the same. Programs take about the same time from ZIP and tar and
   longer from the rest, from tar.bz2 almost twice.
 - **Creating:** tar.gz is many times faster, as Pakko uses every core for it and 7-Zip one. ZIP is faster for source code and
-  slower for programs. 7z and tar.xz take 1.7 to 3.2 times as long: Windows' own library writes them, and 7-Zip's compressor is faster.
-- **Memory:** creating took Pakko up to 0.5 GB and 7-Zip up to 1 GB; extracting, up to 36 MB and 410 MB.
+  slower for programs. 7z and tar.xz take longer, or the same time for source code with more memory: Windows' own library writes them, and 7-Zip's compressor is faster.
+- **Two numbers, as in "3.0 - 1.5":** Pakko holds the creation of one archive to 1 GB of memory, which leaves 7z and tar.xz fewer cores. The first number is
+  with that limit, the second with "Use more memory" in the app or `-mmemuse=4g` in `pakko` (at most half of the computer's memory and never more than
+  4 GB). The archive is the same size. tar.bz2 gains almost nothing from it; ZIP and tar.gz need far less memory anyway.
+- **Memory:** creating took Pakko up to 0.5 GB, up to 1.8 GB with more memory allowed, and 7-Zip up to 1 GB; extracting, up to 36 MB and 410 MB.
 
 Speeds are compared only at the same archive size. Pakko ran at Normal, and 7-Zip at the setting whose archive came out
 within 2 % of Pakko's, which is not always the same `-mx`. tar has no compression to compare, and 7-Zip does not
@@ -151,7 +154,7 @@ create tar.zst.
 
 Measured on 2026-12-27: `pakko` 1.14.4 and `7za` 26.02, x64, Windows 11, Ryzen 5 PRO 4650U (6 cores), 30 GB of memory, an SSD, Microsoft
 Defender on. Programs: 2,070 files of the .NET SDK, 200 MB. Source code: 6,351 files of the Windows SDK's headers and Python's
-library, 371 MB. The median of three runs in turn (five for extracting the programs). Another computer gives other numbers. The settings and the
+library, 371 MB. The median of three to nine runs in turn. Another computer gives other numbers. The settings and the
 seconds: `docs/DECISIONS.md`, "T-F662".
 
 ### In Explorer

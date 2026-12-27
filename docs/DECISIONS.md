@@ -15634,8 +15634,9 @@ extraction made the T-F280 pass too, after its last file.
 
 ## T-F662 - Pakko's speed beside 7-Zip's, measured for the README (2026-12-27)
 
-`pakko` 1.14.4 (the published x64 file) and `7za` 26.02, one operation at a time, the two tools in turn, the median of three runs (five for extracting the programs).
-Seconds and sizes are Pakko / 7za; Pakko at `-mx=5`, 7za at the setting in the last column.
+`pakko` 1.14.4 (the published x64 file) and `7za` 26.02, one operation at a time, the two tools in turn, the median of three runs or more.
+Seconds and sizes are Pakko / 7za; Pakko at `-mx=5`, 7za at the setting in the last column. In brackets: Pakko with
+`-mmemuse=4g`, the most it may take on this computer (T-F618), for 1 GiB by default.
 
 | Set | Format | Extract, s | Create, s | Archive, MB | 7za's setting |
 |---|---|---|---|---|---|
@@ -15643,16 +15644,16 @@ Seconds and sizes are Pakko / 7za; Pakko at `-mx=5`, 7za at the setting in the l
 | programs | tar | 3.32 / 3.87 | - | - | - |
 | programs | tar.gz | 4.72 / 4.04 | 1.11 / 4.66 | 78.7 / 78.5 | `-mx=1` |
 | programs | tar.zst | 4.29 / 3.93 | - | - | - |
-| programs | 7z | 5.15 / 4.27 | 26.88 / 9.27 | 47.2 / 47.5 | `-mx=5 -md=8m` |
-| programs | tar.xz | 6.33 / 4.31 | 25.17 / 7.79 | 47.1 / 46.9 | `-mx=5 -md=8m` |
-| programs | tar.bz2 | 11.78 / 6.06 | 5.80 / 4.54 | 72.7 / 73.0 | `-mx=5` |
+| programs | 7z | 5.15 / 4.27 | 24.72 (12.89) / 8.32 | 47.2 / 47.5 | `-mx=5 -md=8m` |
+| programs | tar.xz | 6.33 / 4.31 | 24.77 (12.66) / 7.68 | 47.1 / 46.9 | `-mx=5 -md=8m` |
+| programs | tar.bz2 | 11.78 / 6.06 | 5.78 (5.23) / 4.48 | 72.7 / 73.0 | `-mx=5` |
 | source code | zip | 8.64 / 13.36 | 1.65 / 4.67 | 39.5 / 39.9 | `-mx=5` |
 | source code | tar | 7.01 / 12.11 | - | - | - |
 | source code | tar.gz | 7.71 / 12.18 | 1.20 / 25.72 | 37.2 / 36.6 | `-mx=5` |
 | source code | tar.zst | 7.58 / 12.57 | - | - | - |
-| source code | 7z | 7.58 / 13.89 | 28.12 / 16.63 | 25.1 / 25.0 | `-mx=7 -md=8m` |
-| source code | tar.xz | 9.19 / 13.95 | 29.32 / 15.52 | 25.2 / 25.2 | `-mx=7 -md=8m` |
-| source code | tar.bz2 | 14.87 / 14.52 | 8.48 / 13.42 | 25.8 / 25.5 | `-mx=5` |
+| source code | 7z | 7.58 / 13.89 | 28.25 (15.66) / 16.24 | 25.1 / 25.0 | `-mx=7 -md=8m` |
+| source code | tar.xz | 9.19 / 13.95 | 29.57 (15.00) / 15.46 | 25.2 / 25.2 | `-mx=7 -md=8m` |
+| source code | tar.bz2 | 14.87 / 14.52 | 8.50 (8.46) / 11.93 | 25.8 / 25.5 | `-mx=5` |
 
 - **The sets.** Programs: 2,070 files of the .NET SDK, 200 MB. Source code: 6,351 files, 371 MB, the headers of Windows SDK 10.0.26100 and the library of
   Python 3.13, without identical files. An earlier text set was dropped: 185 of its 200 MB were XML documentation, half of it repeated.
@@ -15661,6 +15662,10 @@ Seconds and sizes are Pakko / 7za; Pakko at `-mx=5`, 7za at the setting in the l
   a pipe between them, so nothing goes to the disk twice.
 - **Repeated:** the first pass over the programs had runs three times as long as the others (14.8 s beside 4.4 s), so its extraction was measured again.
 - **Memory** is the peak of all processes of an operation: creating 516 MB / 972 MB, extracting 36 MB / 410 MB.
+- **The memory limit** (the owner's question, 2026-12-27): 7z and tar.xz compress on fewer threads to fit 1 GiB. With 4 GiB they took about half the time and
+  1,289 MB (programs) or 1,813 MB (source code), the archive the same size to the byte. tar.bz2 gained 1 to 4 % within one session. ZIP, tar.gz and tar.zst
+  were not run with it: at this level they take 130 MB or less (ZIP, tar.gz), or 7-Zip has no such archive to compare (tar.zst).
+- **Runs:** creation of tar.bz2, and of 7z and tar.xz from source code, six; 7z and tar.xz from programs, nine; extraction of the programs, five; the rest three. With 4 GiB three, or six.
 
 ## v1.14.4 - the release record (2026-12-27)
 
