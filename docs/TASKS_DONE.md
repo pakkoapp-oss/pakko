@@ -19040,3 +19040,15 @@ creation compared only at equal archive size.
 - [x] One sentence without numbers and a link on both site pages, near the features.
 - [x] Both site pages say all compression runs through `System.IO.Compression`; 7z, xz and bzip2 do not. Correct it.
 - Numbers, settings and the sets: `docs/DECISIONS.md`, "T-F662".
+
+### T-F663 - the shared window's tests on a loaded runner, and one publisher for the site (P2, 2026-12-27)
+
+`main`'s build of 108d9857 went red on `FiveShellsWhileTheWindowStartsSlowly_AllJoinIt` (also on 2026-12-21), and the site's `/dev/` answered 404
+because `docs` and `deploy-pages` were skipped. Agreed by the user on 2026-12-27.
+
+- [x] The cause reproduced: with the thread pool held, the fake window answers past the product's limits (0.5 s, 4 s, 5 s), and four of five Shells
+      take their own windows. The product is right to; the tests are not.
+- [x] `PatientLauncher` (tests) gives every test that expects a join 30 s; a test of a limit passes its own. The checks are unchanged, and the
+      product's own limits stay held by `TheTimeLimits_LetEveryShellWaitAsLongAsTheOneThatStartedTheWindow`.
+- [x] `SharedWindowStarvedPoolTests`: five Shells with the pool held for 6 s; red with the product's limits (4 own windows).
+- [x] GitHub Pages publishes from Actions only: `docs/DECISIONS.md`, "T-F663".

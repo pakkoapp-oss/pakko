@@ -385,11 +385,8 @@ public sealed class StackedOperationsTests : IDisposable
         {
             Window = FakeSharedWindow.Start(_pipe);
             Window.ShowAtOnce = true;
-            Launcher = new SharedWindowLauncher(_pipe, @"Local\" + _pipe, () => throw new InvalidOperationException("The window runs already."),
-                _ => true, _ownWindow)
-            {
-                HandshakeTimeout = RoundLimit,
-            };
+            Launcher = PatientLauncher.Create(_pipe, @"Local\" + _pipe, () => throw new InvalidOperationException("The window runs already."),
+                _ownWindow, handshake: RoundLimit);
         }
 
         public FakeSharedWindow Window { get; }

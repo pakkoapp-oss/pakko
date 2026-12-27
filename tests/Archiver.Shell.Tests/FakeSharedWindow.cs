@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Archiver.OperationUi.Core;
 using Archiver.OperationUi.Protocol;
 using Archiver.Shell;
+using Microsoft.Win32.SafeHandles;
 
 namespace Archiver.Shell.Tests;
 
@@ -151,4 +152,24 @@ internal sealed class StartedFake(Func<bool> hasExited) : IStartedWindow
     {
         // The test owns the fake window; the launcher only lets go of its handle.
     }
+}
+
+/// <summary>
+/// The product's launcher for a test that expects its Shells to join the window (T-F663). The fake window and every
+/// Shell share this process's thread pool, so a loaded runner can hold the window's answer past the product's limits,
+/// and the Shell then rightly takes its own window. A test of a limit passes its own.
+/// </summary>
+internal static class PatientLauncher
+{
+    public static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
+
+    public static SharedWindowLauncher Create(string pipeName, string startMutexName, Func<IStartedWindow> startWindow, IHelperLauncher ownWindow,
+        Func<SafePipeHandle, bool>? isWindow = null, TimeSpan? handshake = null, TimeSpan? startMutex = null) =>
+        new(pipeName, startMutexName, startWindow, isWindow ?? (_ => true), ownWindow)
+        {
+            StartMutexTimeout = startMutex ?? Limit,
+            BusyTimeout = Limit,
+            StartedConnectTimeout = TimeSpan.FromSeconds(2),
+            HandshakeTimeout = handshake ?? Limit,
+        };
 }
