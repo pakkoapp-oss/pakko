@@ -15635,13 +15635,15 @@ extraction made the T-F280 pass too, after its last file.
 ## T-F661 - research: Pakko for Linux distributions (2026-12-27)
 
 Research only; no product code. Three parts: a real build run on a Raspberry Pi 5 (Debian 12, ARM64, glibc 2.36), a reading of the sandbox and file APIs,
-and a search for demand and packaging rules. "Seen" means it ran on that Pi. Nothing ran on x64.
+and a search for demand and packaging rules. "Seen" means it ran on that Pi, with the throwaway changes. Nothing ran on x64. .NET 11 supports Debian 13,
+not the Pi's 12.
 
-**Recommendation: not now.** No sign of demand was found, the build is the small part, and the guarantees Pakko is chosen for are the ones that do not
-carry over by themselves. If the user wants it anyway: the command `pakko` alone, first with only what .NET does (scope S1 below), as a preview.
-Reopen when people ask for it, or when an organisation that uses Pakko names Linux workstations.
+**Decision (the user, 2026-12-27): not for now.** Reopen when people ask for it, or when an organisation that uses Pakko names Linux workstations.
 
-**Need.** 7-Zip has its own Linux command line since 21.01 (2021), so "one command on both systems" exists. What none of the tools looked at does together: check
+**Recommendation: not now.** No sign of demand was found (weak evidence: defence users rarely ask in public), the build is the small part, and the guarantees
+Pakko is chosen for are the ones that do not carry over by themselves. If it is ever wanted: the command `pakko` alone, first with only what .NET does (S1).
+
+**Need.** 7-Zip has its own Linux command line since 21.01 (2021), so "one command on both systems" exists. What none of the tools looked at (Info-ZIP, 7-Zip, bsdtar, unar, File Roller, Nautilus, Ark, PeaZip) was found to do together: check
 names before writing, test what was written by default, handle PAR2, and (as far as was found) read archives in a sandbox. Requests for such a tool: none
 found (Reddit could not be searched). Linux workstations in Ukrainian government or defence: no public evidence found.
 
@@ -15651,32 +15653,50 @@ Native AOT too (9.9 MB): ZIP, AES ZIP, tar, tar.gz, tar.zst and PAR2, with 7-Zip
 7z, RAR, xz and bzip2 did not. ICU and OpenSSL have to be installed, or even a plain ZIP command aborts.
 
 **What compiles, runs and is wrong (seen).** This is the real work of S1:
-- a second `pakko` deletes the work folder of a running one: `TempOwner.IsProcessAlive` compares start times exactly, and on Linux they differ at each read;
+- a second `pakko` deletes the work folder of a running one: `TempOwner.IsProcessAlive` compares start times exactly, and on
+  Linux two processes work out different ones for the same process (one process alone does not show it);
 - modes are lost: a 0600 file comes out 0644, readable by others, and the executable bit goes;
 - of `File.txt` and `file.txt` the second is skipped (166 `OrdinalIgnoreCase` in 48 files of Core and CLI to review);
 - a tar holding any link is refused whole, as on Windows, but on Linux such archives are ordinary;
 - a named pipe among the sources hangs the operation; a backslash in a name becomes a folder; a name that is not UTF-8 is not archived;
-- the policy reads as "none" without a word, and the Mark of the Web becomes a visible file `name:Zone.Identifier`.
+- with a file named `archive.zip:Zone.Identifier` beside the archive, each extracted file gets such a visible neighbour; without one, no mark is passed on;
+- from the code, not run: the policy reads as "none" without a word (`Win32RegistryReader`).
+
+| Windows library (declarations) | Carries | On Linux |
+|---|---|---|
+| kernel32 (60), ntdll (5) | file identity, free space, copying, removal by handle, code pages, processes, the Job Object | .NET for copying, space and code pages; libc for identity (`statx`) and removal (`unlinkat`); the rest goes with the sandbox |
+| advapi32 (15) | private folders (ACL), tokens, integrity level | mode 0700; the rest is left out |
+| userenv (4) | the AppContainer profile | the new sandbox (S2) |
+| wintrust (7), crypt32 (7) | Microsoft's signature on `tar.exe` and `archiveint.dll` | no counterpart; root-owned files of the package manager |
+| amsi (5) | the antivirus scan | left out; `clamd` would be a new feature |
 
 **Safety.**
-- ZIP, tar, gzip and zstd run with the user's rights, as on Windows. What guards them there, removal and renaming through a held folder and a file held
-  against writes, has no public .NET API on Linux: the path-based calls still compile and the guarantee is gone. It needs a small libc layer (`openat`,
-  `unlinkat`, `openat2`, `renameat2`) with race tests, before any release.
-- 7z, RAR, xz and bzip2 can have a sandbox at least as strict as AppContainer: the helper gets open descriptors, then denies itself everything with seccomp and
+- ZIP, tar, gzip and zstd run with the user's rights, as on Windows. Two guards there do not carry over: Pakko's temporary folders are removed through a held
+  folder (`HeldFolder`), which has no public .NET API on Linux, and an open archive is held against writes, while .NET's file locks on Linux are only advisory.
+  The path-based calls still compile and run. It needs `openat` and `unlinkat` with race tests before any release; `openat2` and `renameat2` would add,
+  for results put in place, a guarantee ZIP and tar do not have on Windows either.
+- Not built or run: 7z, RAR, xz and bzip2 should be able to have a sandbox at least as strict as AppContainer. The helper gets open descriptors, then denies itself everything with seccomp and
   Landlock before it reads the first byte (`xz` does this with Landlock). The kernels of Debian 12, Ubuntu 22.04, RHEL 9 and newer have it; RHEL 8 lacks Landlock,
-  and its libarchive is too old. No bubblewrap and no user namespaces: Ubuntu restricts them and Flatpak blocks them. Not built or run.
+  and its libarchive is too old. No bubblewrap and no user namespaces: Ubuntu restricts them and Flatpak blocks them.
+  The Job Object's limits become `RLIMIT_AS`, `RLIMIT_CPU`, seccomp against new processes, and .NET 11's `KillOnParentExit`.
+- Owners, setuid, extended attributes and capabilities from an archive: never applied.
 - The Mark of the Web has no working counterpart, AMSI has no vendor-neutral one; Group Policy would be a root-owned file in `/etc`.
 - "No third-party compression code" would have to be reworded for 7z and RAR: libarchive and liblzma would come from the distribution, without the Microsoft
   signature Pakko checks today. Their fixes arrive unevenly: CVE-2026-14164 (RAR5, 2026-06-30) was still open in Debian 13, which
   calls it minor.
 
 **Channels, if ever.** A `tar.gz` with checksums and attestation on GitHub Releases, and a `.deb` and `.rpm` of the same file beside it; COPR or a PPA only when asked.
-Flathub takes no console programs, Debian has no .NET source packages. Native AOT must be built on Linux (GitHub's x64 and ARM64 runners are free for a public
-repository) and runs only on that glibc or newer; musl is a separate build.
+Flathub takes no console programs. Debian has no .NET source packages; Fedora has the SDK with Native AOT, but its archive wants a build without a network, a
+packager and a review. Snap does not give access to removable drives by itself, an AppImage adds little to one file, and AUR closed registrations in June 2026 after
+malware (whether they are open again was not confirmed). None of the files on GitHub Releases updates itself. Native AOT must be built on Linux (GitHub's x64 and ARM64 runners are free for a public
+repository) and runs only on that glibc or newer
+(.NET 11 itself goes down to glibc 2.27, musl 1.2.3); musl is a separate build.
 
 | Scope | What it takes (estimates) |
 |---|---|
-| S1: the command, .NET's formats | 35-50 source files: a platform layer behind one owner, names, modes, links, liveness, policy, messages; Linux CI; several hundred tests to split or mark (on the Pi, as they are: Core 3,956 passed and 403 failed before the host crashed, CLI 1,372 and 405, Integration 688 and 561; failures not triaged) |
+| S0: no port | a CI job on Linux that opens the archives Pakko makes on Windows with `tar`, `unzip` and `7z` |
+| S0.5: a read-only command | list, test, hash and verify PAR2: no modes, links or name clashes on disk; temporary folders and policy still to do |
+| S1: the command, .NET's formats | 35-50 source files (the 13 changed for the Pi, done properly, and those behind the faults above): a platform layer behind one owner, names, modes, links, liveness, policy, messages; Linux CI; at least 1,369 failing tests to triage and about 880 Core tests that never ran (on the Pi: Core 3,956 passed and 403 failed before the host crashed, CLI 1,372 and 405, Integration 688 and 561; some may be the throwaway code's own) |
 | S2: S1 and 7z, RAR, xz, bzip2 | 15-20 more files: the helper built for Linux, its launcher and sandbox, a new trust rule; tests against libarchive 3.6 to 3.8 of each distribution |
 | S3: a window | a new front end (Avalonia, Uno or GTK) and menus for each desktop; WinUI 3 does not run there |
 
