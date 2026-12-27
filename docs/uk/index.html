@@ -140,7 +140,7 @@
       <div class="pillars">
         <div class="pillar">
           <h3>Мінімальна поверхня атаки</h3>
-          <p>Стиснення працює через <code>System.IO.Compression</code> — жодного стороннього коду 7-Zip, WinRAR чи libarchive у застосунку.</p>
+          <p>Стиснення працює через бібліотеки самої .NET, а для 7z, xz і bzip2 — через <code>archiveint.dll</code> зі складу Windows; жодного стороннього коду 7-Zip, WinRAR чи libarchive у застосунку.</p>
         </div>
         <div class="pillar">
           <h3>Ізоляція під час видобування</h3>
@@ -164,6 +164,7 @@
         <p class="eyebrow">Що зроблено</p>
         <h2>Що реалізовано</h2>
         <p>Кожен пункт із позначкою нижче вже випущено й перевірено в реальному Провіднику Windows, а не лише в тестах.</p>
+        <p>Наскільки Pakko швидкий поруч із 7-Zip, де виграє і де програє: <a href="https://github.com/pakkoapp-oss/pakko/blob/main/README.uk.md#швидкість-порівняно-з-7-zip">таблиця в README</a>.</p>
       </div>
       <div class="manifest">
         <div class="manifest-group">

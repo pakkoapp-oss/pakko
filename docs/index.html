@@ -139,7 +139,7 @@
       <div class="pillars">
         <div class="pillar">
           <h3>Minimal attack surface</h3>
-          <p>Compression runs through <code>System.IO.Compression</code> — no vendored 7-Zip, WinRAR, or libarchive code linked into the app.</p>
+          <p>Compression runs through .NET's own libraries and, for 7z, xz and bzip2, the <code>archiveint.dll</code> that ships with Windows — no vendored 7-Zip, WinRAR, or libarchive code linked into the app.</p>
         </div>
         <div class="pillar">
           <h3>Sandboxed extraction</h3>
@@ -163,6 +163,7 @@
         <p class="eyebrow">What's built</p>
         <h2>What's implemented</h2>
         <p>Everything ticked below has shipped and been verified against the real Windows shell, not just a test suite.</p>
+        <p>How fast it is beside 7-Zip, where it wins and where it loses: <a href="https://github.com/pakkoapp-oss/pakko#speed-beside-7-zip">the table in the README</a>.</p>
       </div>
       <div class="manifest">
         <div class="manifest-group">

@@ -15632,6 +15632,36 @@ extraction made the T-F280 pass too, after its last file.
   it reads the whole archive as a Test does, and the disk is the cost; on a mismatch the Test would
   still have to read everything to name the file; without a signature it proves nothing against a change.
 
+## T-F662 - Pakko's speed beside 7-Zip's, measured for the README (2026-12-27)
+
+`pakko` 1.14.4 (the published x64 file) and `7za` 26.02, one operation at a time, the two tools in turn, the median of three runs (five for extracting the programs).
+Seconds and sizes are Pakko / 7za; Pakko at `-mx=5`, 7za at the setting in the last column.
+
+| Set | Format | Extract, s | Create, s | Archive, MB | 7za's setting |
+|---|---|---|---|---|---|
+| programs | zip | 4.88 / 4.95 | 1.57 / 0.86 | 84.5 / 84.9 | `-mx=1` |
+| programs | tar | 3.32 / 3.87 | - | - | - |
+| programs | tar.gz | 4.72 / 4.04 | 1.11 / 4.66 | 78.7 / 78.5 | `-mx=1` |
+| programs | tar.zst | 4.29 / 3.93 | - | - | - |
+| programs | 7z | 5.15 / 4.27 | 26.88 / 9.27 | 47.2 / 47.5 | `-mx=5 -md=8m` |
+| programs | tar.xz | 6.33 / 4.31 | 25.17 / 7.79 | 47.1 / 46.9 | `-mx=5 -md=8m` |
+| programs | tar.bz2 | 11.78 / 6.06 | 5.80 / 4.54 | 72.7 / 73.0 | `-mx=5` |
+| source code | zip | 8.64 / 13.36 | 1.65 / 4.67 | 39.5 / 39.9 | `-mx=5` |
+| source code | tar | 7.01 / 12.11 | - | - | - |
+| source code | tar.gz | 7.71 / 12.18 | 1.20 / 25.72 | 37.2 / 36.6 | `-mx=5` |
+| source code | tar.zst | 7.58 / 12.57 | - | - | - |
+| source code | 7z | 7.58 / 13.89 | 28.12 / 16.63 | 25.1 / 25.0 | `-mx=7 -md=8m` |
+| source code | tar.xz | 9.19 / 13.95 | 29.32 / 15.52 | 25.2 / 25.2 | `-mx=7 -md=8m` |
+| source code | tar.bz2 | 14.87 / 14.52 | 8.48 / 13.42 | 25.8 / 25.5 | `-mx=5` |
+
+- **The sets.** Programs: 2,070 files of the .NET SDK, 200 MB. Source code: 6,351 files, 371 MB, the headers of Windows SDK 10.0.26100 and the library of
+  Python 3.13, without identical files. An earlier text set was dropped: 185 of its 200 MB were XML documentation, half of it repeated.
+- **The setting** was searched for by size alone: 7-Zip's own steps leave Pakko's 7z between `-mx=4` and `-mx=5`, hence the dictionary.
+- **The extracted archives** are the same file for both, made by 7za (tar.zst by Pakko). 7za reads and writes a compressed tar as two processes with
+  a pipe between them, so nothing goes to the disk twice.
+- **Repeated:** the first pass over the programs had runs three times as long as the others (14.8 s beside 4.4 s), so its extraction was measured again.
+- **Memory** is the peak of all processes of an operation: creating 516 MB / 972 MB, extracting 36 MB / 410 MB.
+
 ## v1.14.4 - the release record (2026-12-27)
 
 - **The tag** `v1.14.4` is on `d22ec3da` (#362: T-F656, T-F658, T-F659, T-F660). Its run 52045047374 waited for the owner twice, for signing and

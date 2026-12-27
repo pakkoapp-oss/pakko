@@ -146,17 +146,6 @@ do it, do a part of it, or not.
       AOT; the oldest glibc; musl; ARM64; signing and updates.
 - [ ] Cost: CI on Linux, a second set of tests and device checks, support by one person. An estimate for each scope.
 
-### T-F662 - Pakko's speed beside 7-Zip's in the README, as ratios (P3, user, 2026-12-27)
-
-Agreed by the user on 2026-12-27, after a designer's and a product manager's opinion. Ratios only (1.0 = the same time), losses shown as plainly as wins,
-creation compared only at equal archive size.
-
-- [ ] Measure on a free PC: extraction and creation, two sets (programs; source code and texts), three runs in turn, the median. Look for a 7z
-      pair of equal size. No video in the sets: Pakko stores what does not compress, and that would flatter it.
-- [ ] A section in `README.md` (after "Compression levels") and `README.uk.md` (after the formats), with the versions, the date and the computer.
-- [ ] One sentence without numbers and a link on both site pages, near the features.
-- [ ] Both site pages say all compression runs through `System.IO.Compression`; 7z, xz and bzip2 do not. Correct it.
-
 ### T-F657 - two tests that fail by timing (P3, found by v1.14.3's canary and smoke, 2026-12-25)
 
 - [x] `StackedOperationsTests`: an operation may end its window between the window's HelperReady and its first read (T-F351), and the test's
