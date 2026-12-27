@@ -402,7 +402,7 @@ public sealed class SharedWindowCommandTests : IDisposable
         });
 
     private SharedWindowLauncher Launcher() =>
-        new(_pipe, _mutex, () => throw new InvalidOperationException("The window runs already."), _ => true, _ownWindow);
+        PatientLauncher.Create(_pipe, _mutex, () => throw new InvalidOperationException("The window runs already."), _ownWindow);
 
     private Task RunAsync(Command command, Fixture fixture, Action? scanAsks = null)
     {

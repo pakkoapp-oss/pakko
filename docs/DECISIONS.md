@@ -15632,6 +15632,13 @@ extraction made the T-F280 pass too, after its last file.
   it reads the whole archive as a Test does, and the disk is the cost; on a mismatch the Test would
   still have to read everything to name the file; without a signature it proves nothing against a change.
 
+## T-F663 - the site has one publisher (2026-12-27)
+
+T-F172 left the repository's Pages source at "legacy" (branch `main`, folder `/docs`), since the Actions deployment took over anyway. It did, but
+only until the next push: GitHub's own `pages-build-deployment` then published the whole `docs` folder again, so `/dev/` was gone and `TASKS.md`
+and `DECISIONS.md` were served until `deploy-pages` ran, 20-40 minutes later, or not at all when `test` failed. On 2026-12-27 the source was
+switched to Actions (`build_type=workflow`), with the user's yes. A red `main` now leaves the previous site in place.
+
 ## T-F662 - Pakko's speed beside 7-Zip's, measured for the README (2026-12-27)
 
 `pakko` 1.14.4 (the published x64 file) and `7za` 26.02, one operation at a time, the two tools in turn, the median of three runs or more.
