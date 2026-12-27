@@ -15632,6 +15632,69 @@ extraction made the T-F280 pass too, after its last file.
   it reads the whole archive as a Test does, and the disk is the cost; on a mismatch the Test would
   still have to read everything to name the file; without a signature it proves nothing against a change.
 
+## T-F661 - research: Pakko for Linux distributions (2026-12-27)
+
+Research only; no product code. Three parts: a real build run on a Raspberry Pi 5 (Debian 12, ARM64, glibc 2.36), a reading of the sandbox and file APIs,
+and a search for demand and packaging rules. "Seen" means it ran on that Pi. Nothing ran on x64.
+
+**Recommendation: not now.** No sign of demand was found, the build is the small part, and the guarantees Pakko is chosen for are the ones that do not
+carry over by themselves. If the user wants it anyway: the command `pakko` alone, first with only what .NET does (scope S1 below), as a preview.
+Reopen when people ask for it, or when an organisation that uses Pakko names Linux workstations.
+
+**Need.** 7-Zip has its own Linux command line since 21.01 (2021), so "one command on both systems" exists. What none of the tools looked at does together: check
+names before writing, test what was written by default, handle PAR2, and (as far as was found) read archives in a sandbox. Requests for such a tool: none
+found (Reddit could not be searched). Linux workstations in Ukrainian government or defence: no public evidence found.
+
+**What runs (seen).** Core and the CLI compile for Linux unchanged, with no errors, and every command then fails at its first Windows call: a compile says
+nothing here, and CA1416 does not warn about our own P/Invokes (103 in 26 files). With throwaway changes to 13 source files and one new file `pakko` ran, as
+Native AOT too (9.9 MB): ZIP, AES ZIP, tar, tar.gz, tar.zst and PAR2, with 7-Zip, GNU tar, Python and `zstd` reading its archives and it reading theirs.
+7z, RAR, xz and bzip2 did not. ICU and OpenSSL have to be installed, or even a plain ZIP command aborts.
+
+**What compiles, runs and is wrong (seen).** This is the real work of S1:
+- a second `pakko` deletes the work folder of a running one: `TempOwner.IsProcessAlive` compares start times exactly, and on Linux they differ at each read;
+- modes are lost: a 0600 file comes out 0644, readable by others, and the executable bit goes;
+- of `File.txt` and `file.txt` the second is skipped (166 `OrdinalIgnoreCase` in 48 files of Core and CLI to review);
+- a tar holding any link is refused whole, as on Windows, but on Linux such archives are ordinary;
+- a named pipe among the sources hangs the operation; a backslash in a name becomes a folder; a name that is not UTF-8 is not archived;
+- the policy reads as "none" without a word, and the Mark of the Web becomes a visible file `name:Zone.Identifier`.
+
+**Safety.**
+- ZIP, tar, gzip and zstd run with the user's rights, as on Windows. What guards them there, removal and renaming through a held folder and a file held
+  against writes, has no public .NET API on Linux: the path-based calls still compile and the guarantee is gone. It needs a small libc layer (`openat`,
+  `unlinkat`, `openat2`, `renameat2`) with race tests, before any release.
+- 7z, RAR, xz and bzip2 can have a sandbox at least as strict as AppContainer: the helper gets open descriptors, then denies itself everything with seccomp and
+  Landlock before it reads the first byte (`xz` does this with Landlock). The kernels of Debian 12, Ubuntu 22.04, RHEL 9 and newer have it; RHEL 8 lacks Landlock,
+  and its libarchive is too old. No bubblewrap and no user namespaces: Ubuntu restricts them and Flatpak blocks them. Not built or run.
+- The Mark of the Web has no working counterpart, AMSI has no vendor-neutral one; Group Policy would be a root-owned file in `/etc`.
+- "No third-party compression code" would have to be reworded for 7z and RAR: libarchive and liblzma would come from the distribution, without the Microsoft
+  signature Pakko checks today. Their fixes arrive unevenly: CVE-2026-14164 (RAR5, 2026-06-30) was still open in Debian 13, which
+  calls it minor.
+
+**Channels, if ever.** A `tar.gz` with checksums and attestation on GitHub Releases, and a `.deb` and `.rpm` of the same file beside it; COPR or a PPA only when asked.
+Flathub takes no console programs, Debian has no .NET source packages. Native AOT must be built on Linux (GitHub's x64 and ARM64 runners are free for a public
+repository) and runs only on that glibc or newer; musl is a separate build.
+
+| Scope | What it takes (estimates) |
+|---|---|
+| S1: the command, .NET's formats | 35-50 source files: a platform layer behind one owner, names, modes, links, liveness, policy, messages; Linux CI; several hundred tests to split or mark (on the Pi, as they are: Core 3,956 passed and 403 failed before the host crashed, CLI 1,372 and 405, Integration 688 and 561; failures not triaged) |
+| S2: S1 and 7z, RAR, xz, bzip2 | 15-20 more files: the helper built for Linux, its launcher and sandbox, a new trust rule; tests against libarchive 3.6 to 3.8 of each distribution |
+| S3: a window | a new front end (Avalonia, Uno or GTK) and menus for each desktop; WinUI 3 does not run there |
+
+After any of them, for one maintainer: a second platform to test at each release, and fault reports by distribution, file system and locale.
+
+**Questions to settle before S1:** Windows-unsafe names as they are, or refused so that results match on both systems; modes restored fully, or the executable bit
+and never wider than stored; links stored and restored, or refused; the system's ICU and OpenSSL as a dependency.
+
+**Not verified:** x64 at run time, musl, older glibc, other file systems, 7z and RAR through the distribution's libarchive, the sandbox itself, the slow tests.
+
+Sources: [supported systems of .NET 11](https://github.com/dotnet/core/blob/main/release-notes/11.0/supported-os.md),
+[Landlock](https://man7.org/linux/man-pages/man7/landlock.7.html), [xz's sandbox](https://github.com/tukaani-project/xz/blob/master/src/xz/sandbox.c),
+[.NET's file calls on Unix](https://github.com/dotnet/runtime/blob/release/11.0/src/libraries/System.Private.CoreLib/src/System/IO/FileSystem.Unix.cs),
+[Chromium's quarantine](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/components/services/quarantine/quarantine.cc),
+[CVE-2026-14164](https://security-tracker.debian.org/tracker/CVE-2026-14164), [Flathub's requirements](https://docs.flathub.org/docs/for-app-authors/requirements),
+[Debian's .NET request](https://bugs.debian.org/1078132), [Native AOT](https://learn.microsoft.com/dotnet/core/deploying/native-aot/),
+[7-Zip's history](https://www.7-zip.org/history.txt).
+
 ## T-F663 - the site has one publisher (2026-12-27)
 
 T-F172 left the repository's Pages source at "legacy" (branch `main`, folder `/docs`), since the Actions deployment took over anyway. It did, but
