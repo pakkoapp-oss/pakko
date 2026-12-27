@@ -8,8 +8,8 @@
 
 ## Goal
 
-A lightweight archiver over what .NET and Windows already ship: ZIP through `System.IO.Compression`,
-the other formats through Windows' own `tar.exe`.  
+A lightweight archiver over what .NET and Windows already ship: ZIP, tar, tar.gz and tar.zst through .NET,
+the other formats through Windows' own libarchive (`archiveint.dll`, or `tar.exe` where the helper cannot run).  
 Fill the usability gap in Windows Explorer — not replace advanced archivers like 7-Zip.
 
 **Target:** covers ~90% of everyday archive tasks with zero third-party dependencies.
@@ -18,7 +18,7 @@ Fill the usability gap in Windows Explorer — not replace advanced archivers li
 
 ## Security Rationale
 
-Pakko uses only `System.IO.Compression` (.NET BCL) and Windows' own `tar.exe` instead of 7-Zip/WinRAR — a deliberate
+Pakko uses only .NET's own libraries and Windows' own libarchive (`archiveint.dll`, `tar.exe`) instead of 7-Zip/WinRAR — a deliberate
 architectural constraint driven by supply-chain trust concerns (developer jurisdiction, lack of
 reproducible builds, CVE history), not a technical limitation.
 
@@ -35,8 +35,8 @@ is a teaser only, per `CLAUDE.md`'s Documentation Map).
 | UI Framework | WinUI 3 + Windows App SDK |
 | Language | C# 15 |
 | Runtime | .NET 11 (supported to 2028-11-14, the same day as .NET 10 LTS) |
-| Compression | `System.IO.Compression` (built-in) |
-| Other formats | `tar.exe` (Windows built-in), in an AppContainer sandbox |
+| ZIP, tar, tar.gz, tar.zst | `System.IO.Compression` and `System.Formats.Tar` (.NET) |
+| Other formats | `archiveint.dll` through the archive helper, or `tar.exe` (both part of Windows), in an AppContainer sandbox |
 
 ---
 
@@ -136,7 +136,7 @@ Errors must **never crash the app**. Each failed item should be reported individ
 - No GPO policy for format restrictions
 
 ### Pakko's Unique Value
-- Auditable stack — `System.IO.Compression` + Windows built-in `tar.exe`, no third-party binaries
+- Auditable stack — the .NET libraries + Windows' built-in libarchive (`archiveint.dll`, `tar.exe`), no third-party binaries
 - MOTW propagation — extracted files inherit Zone.Identifier from archive
 - Shell integration — modern IExplorerCommand context menu
 - Security-first defaults — reparse point protection, ADS blocking, ZIP bomb detection
