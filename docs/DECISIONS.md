@@ -15644,6 +15644,8 @@ extraction made the T-F280 pass too, after its last file.
   ZIP of the old version read; ZIP and Deflate 7z written. The daily prompt was not waited for.
 - **Rows on the published files:** `REL-003`, `REL-005..008`, `CLI-017` (303 tests), `STO-001`, `STO-002` OK. `STO-003` failed: the listing's
   "What's new" was still v1.14.2's text, as it had been for v1.14.3.
+  The owner's decision (2026-12-27): it stays. Both releases are mostly fixes, and the listing import in Partner Center is slow and nearly
+  always ends with an error it does not explain. The package goes to the Store without a new text.
 - **The smoke** ran on the dev package 1.14.4.1, built from the same tree as the tag: 136 scripted rows without elevation; `REL-001`, `REL-002`;
   `PKG-006..009`; `POL-001..008`, `POL-011`, `POL-012` and `PKG-005` with the user at the UAC prompt; `APP-006` by hand. `OPW-001`, `OPW-010`
   and `APP-048` passed on a repeat: on an idle PC the first two operations ended before the row could act, so `OPW-010` now reads three
