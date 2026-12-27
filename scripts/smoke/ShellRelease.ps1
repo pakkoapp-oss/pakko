@@ -158,7 +158,8 @@ Add-SmokeStep 'OPW-010' {
     $folder = Get-StepFolder 'opw010'
     $source = Join-Path $folder 'content'
     $null = [System.IO.Directory]::CreateDirectory($source)
-    foreach ($i in 1..8) { New-Item -ItemType HardLink -Path (Join-Path $source "big-$i.txt") -Target (Get-Fixture BigDeflatable) | Out-Null }
+    # 4.8 GB to read, no room on the disk: a Test of 1.6 GB ended before its first press on an idle PC.
+    foreach ($i in 1..24) { New-Item -ItemType HardLink -Path (Join-Path $source "big-$i.txt") -Target (Get-Fixture BigDeflatable) | Out-Null }
     $hashes = @{}
     foreach ($file in Get-ChildItem -LiteralPath $source -File) { $hashes[$file.Name] = Get-Sha256 $file.FullName }
     $inbox = Join-Path $folder 'inbox'
@@ -272,7 +273,7 @@ Add-SmokeStep 'OPW-010' {
         Assert-Smoke (-not (Test-Path -LiteralPath (Join-Path $folder 'content.zip'))) 'the cancelled ZIP was kept'
         $tar = Join-Path $folder 'content.tar.gz'
         $listed = Invoke-Tool -Exe $Smoke.Tar -Arguments @('-tf', $tar)
-        Assert-Smoke ($listed.ExitCode -eq 0 -and @($listed.Output -split '\r?\n' | Where-Object { $_ -match 'big-\d\.txt$' }).Count -eq 8) "the tar.gz is not whole: $($listed.Text)"
+        Assert-Smoke ($listed.ExitCode -eq 0 -and @($listed.Output -split '\r?\n' | Where-Object { $_ -match 'big-\d+\.txt$' }).Count -eq 24) "the tar.gz is not whole: $($listed.Text)"
         $extracted = @(Get-ChildItem -LiteralPath $inbox -Directory)
         Assert-Smoke ($extracted.Count -eq 1) "expected the one extraction that went on to its end, found $($extracted.Name -join ', ')"
         foreach ($name in $hashes.Keys) {

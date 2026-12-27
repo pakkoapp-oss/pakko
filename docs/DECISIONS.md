@@ -15632,6 +15632,27 @@ extraction made the T-F280 pass too, after its last file.
   it reads the whole archive as a Test does, and the disk is the cost; on a mismatch the Test would
   still have to read everything to name the file; without a signature it proves nothing against a change.
 
+## v1.14.4 - the release record (2026-12-27)
+
+- **The tag** `v1.14.4` is on `d22ec3da` (#362: T-F656, T-F658, T-F659, T-F660). Its run 52045047374 waited for the owner twice, for signing and
+  for publishing; published 03:57 UTC with 14 files.
+- **The canary** (run 52015403439) on that commit: every job green, `canary-failed-day` skipped.
+- **Between signing and publishing:** both bundles carry certificate C017D208..., timestamped, 1.14.4.0, 37 languages; the managed exes name the
+  tag's commit. The published bundles are the same files, byte for byte.
+- **On the PakkoW10 VM:** the x64 bundle's signature is valid (the development PC does not trust the certificate, so `REL-004` fails there). The
+  published 1.14.3.0 went to 1.14.4.0 through `Add-AppxPackage -AppInstallerFile` on the published address in 6 s, the package data kept, a
+  ZIP of the old version read; ZIP and Deflate 7z written. The daily prompt was not waited for.
+- **Rows on the published files:** `REL-003`, `REL-005..008`, `CLI-017` (303 tests), `STO-001`, `STO-002` OK. `STO-003` failed: the listing's
+  "What's new" was still v1.14.2's text, as it had been for v1.14.3.
+- **The smoke** ran on the dev package 1.14.4.1, built from the same tree as the tag: 136 scripted rows without elevation; `REL-001`, `REL-002`;
+  `PKG-006..009`; `POL-001..008`, `POL-011`, `POL-012` and `PKG-005` with the user at the UAC prompt; `APP-006` by hand. `OPW-001`, `OPW-010`
+  and `APP-048` passed on a repeat: on an idle PC the first two operations ended before the row could act, so `OPW-010` now reads three
+  times the data. `PKG-006..008` need a previous release whose certificate the PC trusts: they passed with 1.14.3 as `main` built it.
+- **Extraction against 7za 26.02** (2,072 files, 330 MB, median of 3, seconds, 1.14.4 / 1.14.3 / 7za): zip 5.0/5.1/5.1, tar 3.1/3.2/3.3,
+  tar.gz 5.1/5.1/4.3, tar.zst 3.7/3.7/3.3, 7z 6.8/9.1/5.3, tar.xz 7.9/11.0/4.5, tar.bz2 16.8/28.9/7.8.
+- **Not run:** `POL-009`, `POL-010`, `PKG-010`; a real NAS or Samba share, exFAT, `\\tsclient`; the ARM64 package on a device; the App and
+  operation window rows whose code did not change.
+
 ## v1.14.3 - the release record (2026-12-25)
 
 - **The tag** `v1.14.3` is on `2a915bab` (#358: T-F654, T-F655, action bumps). Its run 51831046524 waited for the owner twice, for signing and
