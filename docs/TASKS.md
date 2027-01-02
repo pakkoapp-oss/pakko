@@ -185,31 +185,6 @@ every file came out. The entry names the destination itself: nothing to create, 
   resolve to the destination and are skipped silently, while `../`, `./../` and the rest stay refused.
 - [ ] Tests red first: ZIP and tar.gz made by tar.exe that way, at every level; `./../x` still refused.
 
-### T-F646 - the site's packages: Microsoft-signed beside self-signed, and updates for the self-signed one (P2, user, 2026-12-21)
-
-This release (the user, 2026-12-21). The site offers only the self-signed bundles. The user wants the Store's Microsoft-signed
-bundle beside them, kept current by the release pipeline (the user asked for the CI step), and the self-signed package to update
-itself.
-
-**Checked 2026-12-21:** no documented route without an Entra ID admin sign-in (`winget download --source msstore` asks for one).
-Microsoft's own delivery service, the one the Store app uses, gives the bundle anonymously: `displaycatalog.mp.microsoft.com`
-names the published versions, each bundle's SHA-256 and the `WuCategoryId`; `fe3.delivery.mp.microsoft.com` (`GetCookie`,
-`SyncUpdates`, `GetExtendedUpdateInfo2`) names the file's address. 1.14.1.0 came so: 38,434,604 bytes, the catalogue's SHA-256,
-signature valid, issued by Microsoft Marketplace CA. It is one bundle for x64 and ARM64. The service is undocumented for this use
-and may change; no third-party site is involved. StoreLib (MPL-2.0) carries somebody's device ticket in its source: not used,
-and not needed.
-
-- [x] The Microsoft-signed bundle: dropped (the user, 2026-12-22). From a file it does not start on a PC on which the Store never
-  put Pakko (`docs/DECISIONS.md`, "T-F646").
-- [x] An `.appinstaller` per architecture on the release. Only an install made through that file updates itself.
-- [x] Before they ship (the user's yes, 2026-12-22): a timestamp in the signature; a `-rc` tag published as a prerelease; `v*` tags
-  only by the owner, and an approval before publishing; the package's oldest Windows is 19041, as the manifest says.
-- [x] On device: an install made by `.msixbundle` is taken over by the `.appinstaller`, also at the same version.
-- [ ] Before the Store submission: Pakko installed by the Store itself on a Windows 10 that never had it. On PakkoW10 the Store's
-  1.14.1 did not start until a restart, but there the Microsoft-signed file had been installed first.
-- [x] The site in both languages, once the files are on the latest release (2026-12-23).
-- [x] What follows the certificate that ends 2027-03-16: T-F650.
-
 ### T-F650 - a release certificate until 2031, and its key behind the owner's approval (P1, user, 2026-12-22)
 
 This release (the user, 2026-12-22): before the first self-updating install, so that those PCs trust the new one from the start.
