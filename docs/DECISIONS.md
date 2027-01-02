@@ -15359,7 +15359,8 @@ installed. The price is T-F361's: `winget uninstall` leaves the entry behind. Ch
   1.14.1.0 and a licence with it (Client-Licensing events 116, 117); it still did not start until Windows was restarted. From
   then on the file starts too, also right after the self-signed package or one installed through an `.appinstaller`. NanaZip from
   the Store ran at once. So the missing desktop was not the cause. The licence is the one cause that fits every run, inferred
-  and not shown apart from the restart; not tried on Windows 11.
+  and not shown apart from the restart; not tried on Windows 11. An install by the Store itself on a Windows 10 that never had its package
+  starts at once (2027-01-02, 1.14.4), so this concerns only the package installed from a file.
 - **The update Windows makes itself, seen:** 1.14.0.0 started from the Start menu's entry asked for the `.appinstaller`, fetched
   1.14.1.0 in about six seconds with no question and left the open Pakko alone; the next start opened 1.14.1.0. With no server
   Pakko started as usual. Not seen: a first start by an Explorer command or `pakko` in a script.
@@ -15779,6 +15780,14 @@ Seconds and sizes are Pakko / 7za; Pakko at `-mx=5`, 7za at the setting in the l
   tar.gz 5.1/5.1/4.3, tar.zst 3.7/3.7/3.3, 7z 6.8/9.1/5.3, tar.xz 7.9/11.0/4.5, tar.bz2 16.8/28.9/7.8.
 - **Not run:** `POL-009`, `POL-010`, `PKG-010`; a real NAS or Samba share, exFAT, `\\tsclient`; the ARM64 package on a device; the App and
   operation window rows whose code did not change.
+- **The Store serves 1.14.4.0** (the user's word and the public catalogue, 2027-01-01, x64 and ARM64). Checked on 2027-01-02:
+  - *Windows 11, the development PC* (the development package removed first, `winget install --id 9P5MW010D8PR --source msstore`): registered
+    at once, `SignatureKind` Store; the App starts. `CLI-002`, `SHL-001`, `PAR-001` (`STO-006`), `CLI-026`, `SHL-012` (`STO-008`, x64) OK.
+    The Store's package stays there, so that the next release can be a real `STO-005`.
+  - *Windows 10 19045, PakkoW10* from its 2026-12-05 checkpoint, whose logs name no Store package of Pakko (a development 1.10.0 was removed
+    first): installed the same way, the App and `pakko` ran at once with no restart. ZIP and tar.gz written and extracted; a 7z refused
+    with Pakko's own message, as this tar.exe (3.5.2) has no LZMA2 writer (`STO-008`). This closes T-F646.
+  - *Not done:* `STO-005`, as the Store no longer gives 1.14.3; ARM64 on a device.
 
 ## v1.14.3 - the release record (2026-12-25)
 
